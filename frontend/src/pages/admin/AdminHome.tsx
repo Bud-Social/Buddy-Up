@@ -44,17 +44,18 @@ const PROBES: Probe[] = [
 ];
 
 const QUEUES = [
-  { to: '/admin/shops', label: 'Shop certifications', icon: ShieldCheck },
-  { to: '/admin/stations', label: 'Station applications', icon: RadioTower },
-  { to: '/admin/delivery', label: 'Delivery applications', icon: Bike },
-  { to: '/admin/moderation', label: 'Content moderation', icon: ShieldCheck },
-  { to: '/admin/verification', label: 'Verification reviews', icon: ShieldCheck },
+  { key: 'certifications', to: '/admin/shops', label: 'Shop certifications', icon: ShieldCheck, load: () => adminPortalApi.getShopCertifications({ status: 'pending', page_size: 1 }) },
+  { key: 'stations', to: '/admin/stations', label: 'Station applications', icon: RadioTower, load: () => adminPortalApi.getStationApplications({ status: 'pending', page_size: 1 }) },
+  { key: 'delivery-applications', to: '/admin/delivery', label: 'Delivery applications', icon: Bike, load: () => adminPortalApi.getDeliveryApplications({ status: 'pending', page_size: 1 }) },
+  { key: 'moderation', to: '/admin/moderation', label: 'Content moderation', icon: ShieldCheck, load: () => adminPortalApi.getModerationReports({ status: 'pending', page_size: 1 }) },
+  { key: 'verification', to: '/admin/verification', label: 'Verification reviews', icon: ShieldCheck },
 ];
 
 type ProbeState = { count: number | null; error: string };
 
 export default function AdminHome() {
   const [states, setStates] = useState<Record<string, ProbeState>>({});
+  const [queueStates, setQueueStates] = useState<Record<string, ProbeState>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [nonce, setNonce] = useState(0);
@@ -91,6 +92,30 @@ export default function AdminHome() {
       setLoading(false);
     };
     void run();
+    return () => { cancelled = true; };
+  }, [nonce]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const probes = QUEUES.filter((queue) => queue.load);
+    Promise.allSettled(probes.map((queue) => queue.load!())).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, ProbeState> = {};
+      results.forEach((result, index) => {
+        const queue = probes[index];
+        if (result.status === 'fulfilled') {
+          const items = portalListItems(result.value?.data);
+          const count = result.value?.pagination?.count;
+          next[queue.key] = {
+            count: typeof count === 'number' ? count : items.length,
+            error: '',
+          };
+        } else {
+          next[queue.key] = { count: null, error: adminPortalErrorMessage(result.reason, 'Unavailable.') };
+        }
+      });
+      setQueueStates(next);
+    });
     return () => { cancelled = true; };
   }, [nonce]);
 
@@ -147,11 +172,18 @@ export default function AdminHome() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-buddy-text-secondary mb-2">Review queues</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {QUEUES.map(({ to, label, icon: Icon }) => (
+          {QUEUES.map(({ key, to, label, icon: Icon }) => (
             <Link key={to + label} to={to} className="group" aria-label={`Open ${label}`}>
               <Card className="p-3 flex items-center gap-2 transition-colors group-hover:bg-buddy-surface-raised">
                 <Icon size={15} className="text-buddy-green shrink-0" />
                 <span className="text-xs truncate flex-1">{label}</span>
+                {key && queueStates[key]?.error ? (
+                  <span className="text-[10px] text-buddy-red">Unavailable</span>
+                ) : key && queueStates[key]?.count !== undefined ? (
+                  <span className="font-display text-sm font-extrabold text-buddy-green" aria-label={`${queueStates[key]?.count ?? 0} pending`}>
+                    {queueStates[key]?.count ?? 0}
+                  </span>
+                ) : null}
                 <ChevronRight size={13} className="text-buddy-text-secondary shrink-0" />
               </Card>
             </Link>

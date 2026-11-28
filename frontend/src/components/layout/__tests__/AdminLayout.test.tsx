@@ -138,9 +138,14 @@ describe('AdminHome', () => {
     vi.spyOn(adminPortalApi, 'getCommunities').mockResolvedValue(envelope(4));
     vi.spyOn(adminPortalApi, 'getStations').mockResolvedValue(envelope(2));
     vi.spyOn(adminPortalApi, 'getDeliveryPersonnel').mockResolvedValue(envelope(11));
+    vi.spyOn(adminPortalApi, 'getShopCertifications').mockResolvedValue(envelope(5));
+    vi.spyOn(adminPortalApi, 'getStationApplications').mockResolvedValue(envelope(2));
+    vi.spyOn(adminPortalApi, 'getDeliveryApplications').mockResolvedValue(envelope(4));
+    vi.spyOn(adminPortalApi, 'getModerationReports').mockResolvedValue(envelope(6) as never);
     vi.spyOn(adminPortalApi, 'getTransactions').mockRejectedValue(
       Object.assign(new Error('x'), { response: { status: 500, data: { message: 'Ledger unavailable.' } } }),
     );
+    vi.spyOn(adminPortalApi, 'getStaffRoles').mockResolvedValue(envelope(3));
 
     render(
       <MemoryRouter>
@@ -169,6 +174,11 @@ describe('AdminHome', () => {
     vi.spyOn(adminPortalApi, 'getStations').mockResolvedValue(envelope(null));
     vi.spyOn(adminPortalApi, 'getDeliveryPersonnel').mockResolvedValue(envelope(null));
     vi.spyOn(adminPortalApi, 'getTransactions').mockResolvedValue(envelope(null));
+    vi.spyOn(adminPortalApi, 'getStaffRoles').mockResolvedValue(envelope(null));
+    vi.spyOn(adminPortalApi, 'getShopCertifications').mockResolvedValue(envelope(null));
+    vi.spyOn(adminPortalApi, 'getStationApplications').mockResolvedValue(envelope(null));
+    vi.spyOn(adminPortalApi, 'getDeliveryApplications').mockResolvedValue(envelope(null));
+    vi.spyOn(adminPortalApi, 'getModerationReports').mockResolvedValue(envelope(null) as never);
 
     render(
       <MemoryRouter>
@@ -179,7 +189,7 @@ describe('AdminHome', () => {
   });
 
   it('surfaces a console-wide failure when every probe fails', async () => {
-    for (const key of ['getUsers', 'getShops', 'getProducts', 'getOrders', 'getGyms', 'getCommunities', 'getStations', 'getDeliveryPersonnel', 'getTransactions'] as const) {
+    for (const key of ['getUsers', 'getShops', 'getProducts', 'getOrders', 'getGyms', 'getCommunities', 'getStations', 'getDeliveryPersonnel', 'getTransactions', 'getStaffRoles', 'getShopCertifications', 'getStationApplications', 'getDeliveryApplications', 'getModerationReports'] as const) {
       vi.spyOn(adminPortalApi, key).mockRejectedValue(new Error('down'));
     }
     render(
