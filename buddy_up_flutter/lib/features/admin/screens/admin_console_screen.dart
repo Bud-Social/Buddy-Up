@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/error_view.dart';
+import '../../verification/providers/verification_provider.dart';
 import '../providers/admin_provider.dart';
 import '../providers/governance_provider.dart';
 import '../widgets/admin_widgets.dart';
@@ -285,6 +286,7 @@ class AdminConsoleScreen extends ConsumerWidget {
       approvalsProvider(PortalQuery.of(1, {'status': 'pending'})),
     );
     final staffRoles = ref.watch(staffRolesProvider(PortalQuery.of(1)));
+    final verificationSubmissions = ref.watch(verificationSubmissionsProvider);
 
     Widget queueBadge(AsyncValue<dynamic> state) => state.when(
       loading: () => const SizedBox(
@@ -313,12 +315,47 @@ class AdminConsoleScreen extends ConsumerWidget {
       ),
     );
 
+    Widget verificationBadge() => verificationSubmissions.when(
+      loading: () => const SizedBox(
+        width: 14,
+        height: 14,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      error: (_, _) =>
+          const Icon(Icons.error_outline, size: 16, color: BuddyColors.red),
+      data: (submissions) {
+        final pending = submissions
+            .where((submission) =>
+                submission.status == 'submitted' ||
+                submission.status == 'under_review')
+            .length;
+        return Container(
+          constraints: const BoxConstraints(minWidth: 22),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: BuddyColors.green.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            '$pending',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: BuddyColors.green,
+            ),
+          ),
+        );
+      },
+    );
+
     Widget? badgeFor(String route) => switch (route) {
       '/admin/shops' => queueBadge(pendingCertifications),
       '/admin/stations' => queueBadge(pendingStations),
       '/admin/delivery' => queueBadge(pendingDeliveries),
       '/admin/approvals' => queueBadge(pendingApprovals),
       '/admin/staff-roles' => queueBadge(staffRoles),
+      '/admin/verification' => verificationBadge(),
       _ => null,
     };
 
@@ -334,6 +371,7 @@ class AdminConsoleScreen extends ConsumerWidget {
               ref.invalidate(adminDeliveryApplicationsProvider);
               ref.invalidate(approvalsProvider);
               ref.invalidate(staffRolesProvider);
+              ref.invalidate(verificationSubmissionsProvider);
             },
             icon: const Icon(Icons.refresh),
           ),

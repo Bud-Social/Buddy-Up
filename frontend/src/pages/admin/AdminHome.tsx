@@ -7,6 +7,7 @@ import {
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { adminPortalApi, adminPortalErrorMessage, portalListItems } from '@/api/adminPortal';
+import { verificationApi } from '@/api/verification';
 import type { ApiResponse } from '@/types';
 import { AdminErrorBanner } from './shared';
 
@@ -48,7 +49,7 @@ const QUEUES = [
   { key: 'stations', to: '/admin/stations', label: 'Station applications', icon: RadioTower, load: () => adminPortalApi.getStationApplications({ status: 'pending', page_size: 1 }) },
   { key: 'delivery-applications', to: '/admin/delivery', label: 'Delivery applications', icon: Bike, load: () => adminPortalApi.getDeliveryApplications({ status: 'pending', page_size: 1 }) },
   { key: 'moderation', to: '/admin/moderation', label: 'Content moderation', icon: ShieldCheck, load: () => adminPortalApi.getModerationReports({ status: 'pending', page_size: 1 }) },
-  { key: 'verification', to: '/admin/verification', label: 'Verification reviews', icon: ShieldCheck },
+  { key: 'verification', to: '/admin/verification', label: 'Verification reviews', icon: ShieldCheck, load: () => verificationApi.listSubmissions() },
 ];
 
 type ProbeState = { count: number | null; error: string };
