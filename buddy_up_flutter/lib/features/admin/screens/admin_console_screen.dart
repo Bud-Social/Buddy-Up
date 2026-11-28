@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/error_view.dart';
 import '../providers/admin_provider.dart';
+import '../providers/governance_provider.dart';
 import '../widgets/admin_widgets.dart';
 
 /// Staff-gated admin console for `/api/v1/portal/**`, `/governance/**` and
@@ -202,8 +203,9 @@ class AdminConsoleScreen extends ConsumerWidget {
   static Widget _sectionTile(
     BuildContext context,
     ColorScheme cs,
-    ({String route, String label, String blurb, IconData icon}) section,
-  ) {
+    ({String route, String label, String blurb, IconData icon}) section, {
+    Widget? badge,
+  }) {
     return InkWell(
       onTap: () => context.push(section.route),
       borderRadius: BorderRadius.circular(12),
@@ -238,6 +240,7 @@ class AdminConsoleScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            if (badge != null) ...[badge, const SizedBox(width: 8)],
             Icon(
               Icons.chevron_right,
               size: 20,
@@ -265,6 +268,58 @@ class AdminConsoleScreen extends ConsumerWidget {
       );
     }
 
+    final pendingCertifications = ref.watch(
+      adminShopCertificationsProvider(PortalQuery.of(1, {'status': 'pending'})),
+    );
+    final pendingStations = ref.watch(
+      adminStationApplicationsProvider(
+        PortalQuery.of(1, {'status': 'pending'}),
+      ),
+    );
+    final pendingDeliveries = ref.watch(
+      adminDeliveryApplicationsProvider(
+        PortalQuery.of(1, {'status': 'pending'}),
+      ),
+    );
+    final pendingApprovals = ref.watch(
+      approvalsProvider(PortalQuery.of(1, {'status': 'pending'})),
+    );
+
+    Widget queueBadge(AsyncValue<dynamic> state) => state.when(
+      loading: () => const SizedBox(
+        width: 14,
+        height: 14,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      error: (_, _) =>
+          const Icon(Icons.error_outline, size: 16, color: BuddyColors.red),
+      data: (page) => Container(
+        constraints: const BoxConstraints(minWidth: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(
+          color: BuddyColors.green.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          '${page.count}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: BuddyColors.green,
+          ),
+        ),
+      ),
+    );
+
+    Widget? badgeFor(String route) => switch (route) {
+      '/admin/shops' => queueBadge(pendingCertifications),
+      '/admin/stations' => queueBadge(pendingStations),
+      '/admin/delivery' => queueBadge(pendingDeliveries),
+      '/admin/approvals' => queueBadge(pendingApprovals),
+      _ => null,
+    };
+
     return Scaffold(
       appBar: AppBar(title: const Text('Admin Console')),
       body: ListView(
@@ -280,14 +335,24 @@ class AdminConsoleScreen extends ConsumerWidget {
           for (final section in sections)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _sectionTile(context, cs, section),
+              child: _sectionTile(
+                context,
+                cs,
+                section,
+                badge: badgeFor(section.route),
+              ),
             ),
           const SizedBox(height: 12),
           _navRowLabel(context, cs, 'GOVERNANCE'),
           for (final section in governanceSections)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _sectionTile(context, cs, section),
+              child: _sectionTile(
+                context,
+                cs,
+                section,
+                badge: badgeFor(section.route),
+              ),
             ),
           const SizedBox(height: 12),
           _navRowLabel(context, cs, 'PLATFORM ANALYTICS'),
