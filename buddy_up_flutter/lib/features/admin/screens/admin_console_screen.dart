@@ -284,6 +284,7 @@ class AdminConsoleScreen extends ConsumerWidget {
     final pendingApprovals = ref.watch(
       approvalsProvider(PortalQuery.of(1, {'status': 'pending'})),
     );
+    final staffRoles = ref.watch(staffRolesProvider(PortalQuery.of(1)));
 
     Widget queueBadge(AsyncValue<dynamic> state) => state.when(
       loading: () => const SizedBox(
@@ -317,11 +318,27 @@ class AdminConsoleScreen extends ConsumerWidget {
       '/admin/stations' => queueBadge(pendingStations),
       '/admin/delivery' => queueBadge(pendingDeliveries),
       '/admin/approvals' => queueBadge(pendingApprovals),
+      '/admin/staff-roles' => queueBadge(staffRoles),
       _ => null,
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin Console')),
+      appBar: AppBar(
+        title: const Text('Admin Console'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh admin data',
+            onPressed: () {
+              ref.invalidate(adminShopCertificationsProvider);
+              ref.invalidate(adminStationApplicationsProvider);
+              ref.invalidate(adminDeliveryApplicationsProvider);
+              ref.invalidate(approvalsProvider);
+              ref.invalidate(staffRolesProvider);
+            },
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
