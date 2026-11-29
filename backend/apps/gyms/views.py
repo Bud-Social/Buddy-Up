@@ -21,6 +21,7 @@ from rest_framework.response import Response
 import requests
 
 from common.pagination import PageNumberPagination
+from common.upload_security import inspect_upload
 from common.age_gating import gate_mature_queryset, can_view_content
 from .models import (
     Gym, GymMembership, GymCategory, GymOnboardingChecklist,
@@ -2221,15 +2222,22 @@ class GymMediaView(views.APIView):
 
         created = []
         for upload in uploads:
-            if upload.size > 60 * 1024 * 1024:
+            allowed = {
+                '.jpg', '.jpeg', '.png', '.webp', '.gif',
+            } if kind == 'photo' else {
+                '.mp4', '.mov', '.webm', '.m4v', '.mpeg', '.mkv',
+            }
+            safe, reason, payload = inspect_upload(upload, allowed)
+            if not safe:
                 return Response({
                     'success': False,
-                    'message': f'{upload.name} is larger than 60 MB.',
+                    'message': reason,
+                    'upload_flag': 'unsafe_file',
                 }, status=400)
             ext = os.path.splitext(upload.name)[1].lower()
             saved_name = storage.save(
                 f'gyms/{gym.id}/media/{uuid.uuid4().hex}{ext}',
-                ContentFile(upload.read()),
+                ContentFile(payload),
             )
             created.append(GymMedia.objects.create(
                 gym=gym,

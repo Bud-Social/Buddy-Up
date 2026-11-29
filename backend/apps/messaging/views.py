@@ -16,6 +16,7 @@ from django.http import FileResponse, Http404
 from django.utils import timezone
 from django.core.cache import cache
 from django.core.files.storage import default_storage
+from django.core.files.base import ContentFile
 from django.core import signing
 
 from rest_framework import views, permissions, status
@@ -25,6 +26,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from common.utils import validate_file_signature
+from common.upload_security import inspect_upload
 from .models import (
     Conversation, ConversationPreference, ConversationPromotion, Message,
     MessageReaction, CallLog,
@@ -728,6 +730,14 @@ class UploadAttachmentView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        safe, reason, payload = inspect_upload(file, self.ALLOWED_EXTENSIONS)
+        if not safe:
+            logger.warning('UploadAttachmentView: unsafe file %s: %s', file.name, reason)
+            return Response({
+                'success': False, 'data': None, 'message': reason,
+                'errors': {'file': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         # ── Magic byte validation ────────────────────────────────────────
         chunk = file.read(512)
         file.seek(0)
@@ -756,7 +766,7 @@ class UploadAttachmentView(views.APIView):
 
         # ── Stream to storage (avoid full read into memory) ──────────────
         filename = f'messaging/{uuid.uuid4().hex}{ext}'
-        saved_name = default_storage.save(filename, file)
+        saved_name = default_storage.save(filename, ContentFile(payload))
         url = default_storage.url(saved_name)
 
         return Response({

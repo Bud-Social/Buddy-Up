@@ -24,6 +24,7 @@ from .serializers import (
 from . import engine
 from . import report as report_service
 from .tasks import watermark_video
+from common.upload_security import inspect_upload
 
 logger = logging.getLogger(__name__)
 
@@ -198,16 +199,24 @@ class BodyMetricView(BaseOwnedView):
         data = request.data.copy()
         photo = request.FILES.get('photo')
         if photo:
+            safe, reason, payload = inspect_upload(photo, {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'photo': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             ext = os.path.splitext(photo.name)[1].lower() or '.jpg'
             filename = f'body_snaps/{uuid.uuid4().hex}{ext}'
-            saved = default_storage.save(filename, ContentFile(photo.read()))
+            saved = default_storage.save(filename, ContentFile(payload))
             data['photo_url'] = request.build_absolute_uri(default_storage.url(saved))
 
         scale_photo = request.FILES.get('scale_photo')
         if scale_photo:
+            safe, reason, payload = inspect_upload(scale_photo, {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'scale_photo': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             ext = os.path.splitext(scale_photo.name)[1].lower() or '.jpg'
             filename = f'body_snaps/{uuid.uuid4().hex}{ext}'
-            saved = default_storage.save(filename, ContentFile(scale_photo.read()))
+            saved = default_storage.save(filename, ContentFile(payload))
             data['scale_photo_url'] = request.build_absolute_uri(default_storage.url(saved))
             # Auto-read the weight from the scale display when not provided manually.
             if not data.get('weight_kg'):
@@ -239,6 +248,13 @@ class BodyReadWeightView(views.APIView):
                 'message': 'No scale photo provided.',
                 'errors': 'scale_photo field is required.', 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
+
+        safe, reason, _payload = inspect_upload(
+            scale_photo, {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+        )
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'scale_photo': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
 
         reading = engine.read_weight_from_photo(request, scale_photo)
         if reading is None:
