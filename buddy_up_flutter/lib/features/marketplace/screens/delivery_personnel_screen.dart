@@ -57,6 +57,7 @@ class _DeliveryPersonnelScreenState
   PlatformFile? _licenceFile;
 
   bool _submitting = false;
+  double? _uploadProgress;
   String? _serverError;
   String? _notice;
   DeliveryPersonnel? _savedProfile;
@@ -188,10 +189,15 @@ class _DeliveryPersonnelScreenState
     if (bytes.length > 50 * 1024 * 1024) {
       throw StateError('Verification files must be 50 MB or smaller.');
     }
-    return ref.read(verificationRepositoryProvider).uploadCredentialFile({
-      'file': MultipartFile.fromBytes(bytes, filename: file.name),
-      'document_type': type,
-    });
+    return ref.read(verificationRepositoryProvider).uploadCredentialFile(
+      {
+        'file': MultipartFile.fromBytes(bytes, filename: file.name),
+        'document_type': type,
+      },
+      sendProgress: (sent, total) {
+        if (mounted && total > 0) setState(() => _uploadProgress = sent / total);
+      },
+    );
   }
 
   String? _documentUrl(dynamic raw) {
@@ -219,6 +225,7 @@ class _DeliveryPersonnelScreenState
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _submitting = true;
+      _uploadProgress = null;
       _serverError = null;
       _notice = null;
     });
@@ -234,7 +241,7 @@ class _DeliveryPersonnelScreenState
         );
       }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() { _submitting = false; _uploadProgress = null; });
     }
   }
 
@@ -267,6 +274,15 @@ class _DeliveryPersonnelScreenState
             onSubmit: _submitApplication,
             submitLabel: 'Submit application',
           ),
+          if (_uploadProgress != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: LinearProgressIndicator(
+                value: _uploadProgress,
+                color: BuddyColors.green,
+                semanticsLabel: 'Document upload progress',
+              ),
+            ),
         ],
       ),
     );
@@ -306,7 +322,7 @@ class _DeliveryPersonnelScreenState
                 decoration: BoxDecoration(
                   color: _vehicleType == entry.value
                       ? BuddyColors.green.withValues(alpha: 0.1)
-                      : BuddyColors.surface,
+                      : Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: _vehicleType == entry.value

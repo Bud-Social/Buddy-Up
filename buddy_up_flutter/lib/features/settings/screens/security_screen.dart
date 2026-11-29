@@ -76,7 +76,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
         title: const Text('Sign out all devices?'),
         content: const Text(
           'Every signed-in session will be revoked, including this one.',

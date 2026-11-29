@@ -18,7 +18,7 @@ class SettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
         title: const Text('Sign Out?'),
         content: const Text('You will need to sign in again to use BuddyUp.'),
         actions: [

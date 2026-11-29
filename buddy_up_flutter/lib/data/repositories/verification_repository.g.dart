@@ -63,9 +63,13 @@ class _VerificationRepository implements VerificationRepository {
   }
 
   @override
-  Future<dynamic> uploadCredentialFile(Map<String, dynamic> fields) async {
+  Future<dynamic> uploadCredentialFile(
+    Map<String, dynamic> fields, {
+    void Function(int, int)? sendProgress,
+  }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     final _data = FormData.fromMap(fields);
     final _options = _setStreamType<dynamic>(
@@ -80,6 +84,7 @@ class _VerificationRepository implements VerificationRepository {
             '/verification/documents/upload/',
             queryParameters: queryParameters,
             data: _data,
+            onSendProgress: sendProgress,
           )
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );
@@ -227,24 +232,17 @@ class _VerificationRepository implements VerificationRepository {
     String submissionId,
     MultipartFile file,
     String step,
-    String documentType,
-  ) async {
+    String documentType, {
+    void Function(int, int)? sendProgress,
+  }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     final _data = FormData();
-    _data.files.add(MapEntry(
-      'file',
-      file,
-    ));
-    _data.fields.add(MapEntry(
-      'step',
-      step,
-    ));
-    _data.fields.add(MapEntry(
-      'document_type',
-      documentType,
-    ));
+    _data.files.add(MapEntry('file', file));
+    _data.fields.add(MapEntry('step', step));
+    _data.fields.add(MapEntry('document_type', documentType));
     final _options = _setStreamType<dynamic>(
       Options(
             method: 'POST',
@@ -257,6 +255,7 @@ class _VerificationRepository implements VerificationRepository {
             '/verification/submissions/${submissionId}/upload_step/',
             queryParameters: queryParameters,
             data: _data,
+            onSendProgress: sendProgress,
           )
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );

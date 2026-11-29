@@ -425,7 +425,9 @@ SIMPLE_JWT = {
     # Access tokens are bearer credentials and must be short lived. Refresh
     # tokens are bound to a DeviceSession and are rotated on use.
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
+    # Unchecked sessions are intentionally limited to seven days. The login
+    # opt-in marks the device token as durable (revocable, but long-lived).
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
     'AUTH_HEADER_TYPES': ('Bearer',),

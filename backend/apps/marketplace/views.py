@@ -20,6 +20,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from common.pagination import PageNumberPagination
 from common.utils import validate_file_signature
+from common.upload_security import inspect_upload
 from apps.guardians.services import guardian_blocks_spends
 from apps.profiles.models import BuddyRelationship
 from common.age_gating import gate_mature_queryset, can_view_content
@@ -708,16 +709,24 @@ class ShopVerificationApplicationView(views.APIView):
         # Handle document uploads
         if 'id_document' in request.FILES:
             f = request.FILES['id_document']
+            safe, reason, payload = inspect_upload(f, {'.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.pdf'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'id_document': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             # Server-generated storage name — never persist the client's
             # (potentially revealing or path-crafting) filename.
             ext = os.path.splitext(f.name)[1].lower()[:10] or '.pdf'
-            p = default_storage.save(f'certs/id_docs/{uuid4().hex}{ext}', ContentFile(f.read()))
+            p = default_storage.save(f'certs/id_docs/{uuid4().hex}{ext}', ContentFile(payload))
             app.id_document_url = request.build_absolute_uri(f'{settings.MEDIA_URL}{p}')
 
         if 'professional_cert' in request.FILES:
             f = request.FILES['professional_cert']
+            safe, reason, payload = inspect_upload(f, {'.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.pdf'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'professional_cert': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             ext = os.path.splitext(f.name)[1].lower()[:10] or '.pdf'
-            p = default_storage.save(f'certs/prof_certs/{uuid4().hex}{ext}', ContentFile(f.read()))
+            p = default_storage.save(f'certs/prof_certs/{uuid4().hex}{ext}', ContentFile(payload))
             app.professional_cert_url = request.build_absolute_uri(f'{settings.MEDIA_URL}{p}')
 
         # If submission requested, move from draft → submitted
@@ -1223,6 +1232,7 @@ class DeliveryPersonnelApplicationView(views.APIView):
     """Apply to be approved as delivery personnel (draft → submitted)."""
 
     permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
         profile = request.user.profile
@@ -1245,6 +1255,23 @@ class DeliveryPersonnelApplicationView(views.APIView):
             return Response({'success': False, 'data': None, 'message': 'Validation failed.',
                              'errors': serializer.errors, 'pagination': None}, status=400)
         app = serializer.save()
+
+        # Accept the actual multipart evidence here as well as legacy URL
+        # fields.  URLs are never treated as proof by themselves.
+        for field, folder in (('id_document', 'couriers/id_docs'), ('licence_document', 'couriers/licences')):
+            upload = request.FILES.get(field)
+            if upload is None:
+                continue
+            safe, reason, payload = inspect_upload(upload, {'.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.pdf'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {field: [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+            ext = os.path.splitext(upload.name)[1].lower()[:10] or '.pdf'
+            stored = default_storage.save(f'{folder}/{uuid4().hex}{ext}', ContentFile(payload))
+            url = request.build_absolute_uri(f'{settings.MEDIA_URL}{stored}')
+            setattr(app, f'{field}_url', url)
+        if any(request.FILES.get(field) for field in ('id_document', 'licence_document')):
+            app.save(update_fields=['id_document_url', 'licence_document_url', 'updated_at'])
 
         submit = (str(request.query_params.get('submit', '')).lower() == 'true'
                   or str(request.data.get('submit', '')).lower() == 'true')

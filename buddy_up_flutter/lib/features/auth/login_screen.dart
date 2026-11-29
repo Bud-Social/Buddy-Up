@@ -35,6 +35,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
+  bool _rememberDevice = false;
   String _loginToken = '';
   String _maskedEmail = '';
 
@@ -78,6 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         LoginPayload(
           email: _emailController.text.trim(),
           password: _passwordController.text,
+          rememberMe: _rememberDevice,
           reactivate: reactivate,
         ),
       );
@@ -184,7 +186,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _isLoading = true);
     try {
       final response = await _authRepo.verifyLoginOtp(
-        LoginOTPSerializer(loginToken: _loginToken, otp: otp),
+        LoginOTPSerializer(
+          loginToken: _loginToken,
+          otp: otp,
+          rememberMe: _rememberDevice,
+        ),
       );
       if (response.isComplete) {
         await ref
@@ -466,6 +472,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 v == null || v.isEmpty ? 'Enter your password' : null,
           ),
           const SizedBox(height: 8),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _rememberDevice,
+            activeColor: BuddyColors.green,
+            title: const Text('Remember this device'),
+            subtitle: Text(
+              _rememberDevice
+                  ? 'Keeps this device signed in until you sign out or revoke it.'
+                  : 'If not selected, this authenticated session lasts 7 days.',
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            onChanged: _isLoading
+                ? null
+                : (value) => setState(() => _rememberDevice = value ?? false),
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(

@@ -30,6 +30,7 @@ export function IdVerificationWizard({ onDone }: IdVerificationWizardProps) {
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [docType, setDocType] = useState('id_card');
   const [uploadingStep, setUploadingStep] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [faceMatch, setFaceMatch] = useState<{ status: string; score: number | null } | null>(null);
 
   // Selfie camera state
@@ -102,9 +103,10 @@ export function IdVerificationWizard({ onDone }: IdVerificationWizardProps) {
 
   const handleUpload = async (blob: Blob, filename: string, stepName: 'id_document' | 'selfie_liveness') => {
     setUploadingStep(true);
+    setUploadProgress(0);
     try {
       const id = await ensureDraft();
-      const res = await verificationApi.uploadStep(id, stepName, blob, filename, stepName === 'id_document' ? docType : undefined);
+      const res = await verificationApi.uploadStep(id, stepName, blob, filename, stepName === 'id_document' ? docType : undefined, setUploadProgress);
       if (res.data.face_match) setFaceMatch(res.data.face_match);
       toast('success', stepName === 'id_document' ? 'ID document uploaded' : 'Selfie captured — checking match…');
       setStep(stepName === 'id_document' ? 'selfie_liveness' : 'review');
@@ -115,6 +117,7 @@ export function IdVerificationWizard({ onDone }: IdVerificationWizardProps) {
       return false;
     } finally {
       setUploadingStep(false);
+      setUploadProgress(0);
     }
   };
 
@@ -233,7 +236,8 @@ export function IdVerificationWizard({ onDone }: IdVerificationWizardProps) {
           </div>
           <label className={`block cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition-colors ${uploadingStep ? 'opacity-50 pointer-events-none' : 'border-buddy-green/30 hover:border-buddy-green/60'}`}>
             <CreditCard size={28} className="mx-auto text-buddy-text-secondary mb-2" />
-            <p className="text-sm">{uploadingStep ? 'Uploading…' : 'Tap to upload a photo of your document'}</p>
+            <p className="text-sm">{uploadingStep ? `Uploading… ${Math.round(uploadProgress * 100)}%` : 'Tap to upload a photo of your document'}</p>
+            {uploadingStep && <div className="h-1.5 rounded-full bg-buddy-surface-raised mt-3 overflow-hidden"><div className="h-full bg-buddy-green transition-all" style={{ width: `${uploadProgress * 100}%` }} /></div>}
             <p className="text-xs text-buddy-text-secondary mt-1">JPG or PNG · max 10 MB · all details must be legible</p>
             <input type="file" accept="image/*" className="hidden" disabled={uploadingStep}
               onChange={(e) => handleFileSelected(e, 'id_document')} />
@@ -278,7 +282,7 @@ export function IdVerificationWizard({ onDone }: IdVerificationWizardProps) {
               <label className={`flex-1 ${uploadingStep ? 'pointer-events-none opacity-50' : ''}`}>
                 <span className="sr-only">Upload selfie</span>
                 <span className="block text-center cursor-pointer bg-buddy-surface-raised hover:bg-buddy-surface-raised/70 border border-buddy-surface-raised text-buddy-text-primary font-medium py-2.5 px-4 rounded-xl text-sm transition-colors">
-                  {uploadingStep ? 'Uploading…' : 'Upload selfie photo'}
+                  {uploadingStep ? `Uploading… ${Math.round(uploadProgress * 100)}%` : 'Upload selfie photo'}
                 </span>
                 <input type="file" accept="image/*" className="hidden" disabled={uploadingStep}
                   onChange={(e) => handleFileSelected(e, 'selfie_liveness')} />

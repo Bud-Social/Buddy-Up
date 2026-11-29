@@ -95,8 +95,12 @@ def _generate_otp():
 def _get_tokens_for_user(user, remember_me=False):
     refresh = RefreshToken.for_user(user)
     refresh['device_id'] = str(uuid.uuid4())
+    refresh['remember_me'] = bool(remember_me)
     if remember_me:
-        refresh.set_exp(lifetime=timedelta(days=30))
+        # "Remember this device" is a durable device session. It is still
+        # revocable from Settings and by logout-all; it is not an immortal
+        # bearer token.
+        refresh.set_exp(lifetime=timedelta(days=3650))
     return {
         'access': str(refresh.access_token),
         'refresh': str(refresh),
@@ -131,10 +135,15 @@ def _set_refresh_cookie(response, refresh_token):
     Native clients keep consuming the JSON body and ignore the cookie.
     Path is scoped to /auth/ so it only rides on auth endpoints.
     """
+    try:
+        payload = jwt.decode(refresh_token, options={'verify_signature': False})
+        max_age = max(0, int(payload.get('exp', 0) - timezone.now().timestamp()))
+    except Exception:  # noqa: BLE001
+        max_age = int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds())
     response.set_cookie(
         REFRESH_COOKIE_NAME,
         refresh_token,
-        max_age=int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds()),
+        max_age=max_age,
         httponly=True,
         path='/auth/',
         **_refresh_cookie_kwargs(),
@@ -1940,6 +1949,10 @@ class TokenRefreshView(views.APIView):
                     token.blacklist()
                     new_token = RefreshToken.for_user(session.user)
                     new_token['device_id'] = token.payload.get('device_id', str(uuid.uuid4()))
+                    remembered = bool(token.payload.get('remember_me', False))
+                    new_token['remember_me'] = remembered
+                    if remembered:
+                        new_token.set_exp(lifetime=timedelta(days=3650))
                     new_refresh = str(new_token)
 
                 if new_refresh:

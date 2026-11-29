@@ -208,14 +208,17 @@ export const verificationApi = {
   startIdWizard: (id: string) =>
     apiClient.post<ApiResponse<VerificationSubmission>>(`/verification/submissions/${id}/start/`).then((r) => r.data),
 
-  uploadStep: (id: string, step: 'id_document' | 'selfie_liveness', file: Blob, filename: string, documentType?: string) => {
+  uploadStep: (id: string, step: 'id_document' | 'selfie_liveness', file: Blob, filename: string, documentType?: string, onProgress?: (ratio: number) => void) => {
     const form = new FormData();
     form.append('step', step);
     form.append('file', file, filename);
     if (documentType) form.append('document_type', documentType);
     return apiClient.post<ApiResponse<VerificationSubmission & { uploaded_document: VerificationDocument; face_match: { status: string; score: number | null } | null }>>(
       `/verification/submissions/${id}/upload_step/`, form,
-      { headers: { 'Content-Type': 'multipart/form-data' } },
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (e) => onProgress?.(e.total ? Math.min(1, e.loaded / e.total) : 0),
+      },
     ).then((r) => r.data);
   },
 

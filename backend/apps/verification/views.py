@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.core import signing
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
+from common.upload_security import inspect_upload
 
 from .models import (
     VerificationDocument, VerificationDocumentAccess, VerificationSubmission,
@@ -175,8 +176,9 @@ class VerificationDocumentUploadView(views.APIView):
         upload = request.FILES.get('file')
         if upload is None:
             return Response({'detail': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.size > 50 * 1024 * 1024:
-            return Response({'detail': 'File too large (max 50 MB).'}, status=status.HTTP_400_BAD_REQUEST)
+        safe, reason, payload = inspect_upload(upload, ALLOWED_UPLOAD_EXTENSIONS)
+        if not safe:
+            return Response({'detail': reason, 'upload_flag': 'unsafe_file'}, status=status.HTTP_400_BAD_REQUEST)
 
         document_type = (request.data.get('document_type') or '').strip()
         allowed = ID_DOC_TYPES | CREDENTIAL_DOC_TYPES | GYM_DOC_TYPES
@@ -194,7 +196,7 @@ class VerificationDocumentUploadView(views.APIView):
         # Profile's primary key is the `user` OneToOne, not `id`.
         filename = f'verification/{profile.user_id}/{document_type}/{uuid.uuid4().hex}{ext}'
         try:
-            saved = default_storage.save(filename, ContentFile(upload.read()))
+            saved = default_storage.save(filename, ContentFile(payload))
         except Exception:
             logger.exception('Failed to store verification credential upload')
             return Response({'detail': 'Upload failed.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -312,8 +314,9 @@ class VerificationSubmissionViewSet(
         upload = request.FILES.get('file')
         if upload is None:
             return Response({'detail': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.size > 50 * 1024 * 1024:
-            return Response({'detail': 'File too large (max 50 MB).'}, status=status.HTTP_400_BAD_REQUEST)
+        safe, reason, payload = inspect_upload(upload, ALLOWED_UPLOAD_EXTENSIONS)
+        if not safe:
+            return Response({'detail': reason, 'upload_flag': 'unsafe_file'}, status=status.HTTP_400_BAD_REQUEST)
 
         if step == 'id_document':
             document_type = request.data.get('document_type', 'id_card')
@@ -329,7 +332,7 @@ class VerificationSubmissionViewSet(
         # storage, and the stored reference is internal (never a public URL).
         filename = f'verification/{submission.profile_id}/{step}/{uuid.uuid4().hex}{ext}'
         try:
-            saved = default_storage.save(filename, ContentFile(upload.read()))
+            saved = default_storage.save(filename, ContentFile(payload))
         except Exception:
             logger.exception('Failed to store verification upload')
             return Response({'detail': 'Upload failed.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

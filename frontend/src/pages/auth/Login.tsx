@@ -396,7 +396,10 @@ export default function Login() {
               <div className="flex items-center justify-between text-sm">
                 <label className="flex items-center gap-2 text-buddy-text-secondary cursor-pointer">
                   <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} className="rounded accent-buddy-green" />
-                  Remember this device
+                  <span>
+                    Remember this device
+                    <span className="block text-[11px] text-buddy-text-secondary">{rememberMe ? 'Stays signed in until you sign out or revoke it.' : 'Otherwise this authenticated session lasts 7 days.'}</span>
+                  </span>
                 </label>
                 <Link to="/forgot-password" className="text-buddy-green hover:text-buddy-green-deep">Forgot password?</Link>
               </div>

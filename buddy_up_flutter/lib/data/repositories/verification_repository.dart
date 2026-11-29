@@ -45,7 +45,10 @@ abstract class VerificationRepository {
   /// attached. Anything that needs real evidence has to go through this.
   @MultiPart()
   @POST('/verification/documents/upload/')
-  Future<dynamic> uploadCredentialFile(@Part() Map<String, dynamic> fields);
+  Future<dynamic> uploadCredentialFile(
+    @Part() Map<String, dynamic> fields, {
+    @SendProgress() ProgressCallback? sendProgress,
+  });
 
   @GET('/verification/documents/{id}/')
   Future<dynamic> getDocument(@Path('id') String documentId);
@@ -91,6 +94,9 @@ abstract class VerificationRepository {
     @Part(name: 'file') MultipartFile file,
     @Part(name: 'step') String step,
     @Part(name: 'document_type') String documentType,
+    {
+    @SendProgress() ProgressCallback? sendProgress,
+    }
   );
 
   /// **Asks for a decision. Applies nothing.**
