@@ -383,12 +383,28 @@ class ShopListView(views.APIView):
             return Response({'success': False, 'data': None, 'message': 'Validation failed',
                              'errors': serializer.errors, 'pagination': None}, status=400)
 
+        for field in ('logo', 'banner'):
+            upload = request.FILES.get(field)
+            if upload:
+                safe, reason, _payload = inspect_upload(upload, {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+                if not safe:
+                    return Response({'success': False, 'data': None, 'message': reason,
+                                     'errors': {field: [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
         shop = serializer.save()
 
         # Handle logo/banner file uploads
         if 'logo' in request.FILES:
+            safe, reason, _payload = inspect_upload(request.FILES['logo'], {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'logo': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             shop.logo = request.FILES['logo']
         if 'banner' in request.FILES:
+            safe, reason, _payload = inspect_upload(request.FILES['banner'], {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'banner': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             shop.banner = request.FILES['banner']
         # Handle logo/banner URL fallbacks (from the upload-cover endpoint)
         if 'logo_url' in request.data:
@@ -637,13 +653,17 @@ class CoverImageUploadView(views.APIView):
         if not image_file:
             return Response({'success': False, 'data': None, 'message': 'No image provided.',
                              'errors': None, 'pagination': None}, status=400)
+        safe, reason, payload = inspect_upload(image_file, {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'image': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
 
         # Try Cloudinary first
         try:
             import cloudinary.uploader
             folder = request.data.get('folder', 'marketplace/covers')
             result = cloudinary.uploader.upload(
-                image_file,
+                ContentFile(payload, name=image_file.name),
                 folder=folder,
                 resource_type='image',
                 transformation=[{'quality': 'auto', 'fetch_format': 'auto'}],
@@ -658,10 +678,9 @@ class CoverImageUploadView(views.APIView):
 
         # Fallback: save to Django media
         from django.core.files.storage import default_storage
-        from django.core.files.base import ContentFile
         import os
         ext = os.path.splitext(image_file.name)[1]
-        path = default_storage.save(f'marketplace/covers/{uuid4().hex}{ext}', ContentFile(image_file.read()))
+        path = default_storage.save(f'marketplace/covers/{uuid4().hex}{ext}', ContentFile(payload))
         url = request.build_absolute_uri(f'{settings.MEDIA_URL}{path}')
         return Response({
             'success': True,
@@ -2597,6 +2616,12 @@ class EventMediaManageView(views.APIView):
             alt_text=alt_text,
         )
         if 'file' in request.FILES:
+            safe, reason, _payload = inspect_upload(request.FILES['file'], {
+                '.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.mov', '.webm', '.m4v',
+            })
+            if not safe:
+                return Response({'success': False, 'message': reason,
+                                 'upload_flag': 'unsafe_file'}, status=400)
             em.file = request.FILES['file']
             em.save()
         elif 'url' in request.data:

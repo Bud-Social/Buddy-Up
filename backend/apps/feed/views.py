@@ -1547,11 +1547,18 @@ class CommentMediaUploadView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        safe, reason, payload = inspect_upload(
+            file, {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+        )
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'file': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
         # Upload to Cloudinary
         import cloudinary.uploader
         try:
             result = cloudinary.uploader.upload(
-                file,
+                ContentFile(payload, name=file.name),
                 resource_type = 'auto',
                 folder = 'buddyup/comments',
             )
@@ -2509,11 +2516,19 @@ class WorkoutFormAnalysisView(views.APIView):
                 'errors': 'image or video field is required.', 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        allowed = {'.jpg', '.jpeg', '.png', '.webp', '.gif'} if request.FILES.get('image') else {
+            '.mp4', '.mov', '.webm', '.m4v', '.mpeg', '.mkv',
+        }
+        safe, reason, payload = inspect_upload(file, allowed)
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'file': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
         ai_url = f'{settings.AI_SERVICE_URL}/api/v1/form-analyzer/analyze'
         try:
             resp = ai_post(
                 ai_url,
-                files={'file': (file.name, file.read(), file.content_type)},
+                files={'file': (file.name, payload, file.content_type)},
                 data={'exercise': exercise},
                 timeout=120,
             )
@@ -2564,12 +2579,18 @@ class StudioTranscribeView(views.APIView):
                 'message': 'Media is too large for in-studio transcription.',
                 'errors': 'media must be 150 MB or smaller.', 'pagination': None,
             }, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        safe, reason, payload = inspect_upload(
+            file, {'.mp4', '.mov', '.webm', '.m4v', '.mpeg', '.mkv', '.mp3', '.wav', '.ogg', '.m4a'},
+        )
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'media': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
 
         ai_url = f'{settings.AI_SERVICE_URL}/api/v1/transcribe-file'
         try:
             resp = ai_post(
                 ai_url,
-                files={'file': (file.name, file.read(), file.content_type or 'application/octet-stream')},
+                files={'file': (file.name, payload, file.content_type or 'application/octet-stream')},
                 timeout=240,
             )
             if resp.status_code >= 400:
@@ -2949,6 +2970,21 @@ class PostVideoCardView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
         over_png = request.FILES.get('over')
 
+        safe, reason, base_bytes = inspect_upload(
+            base_png, {'.png', '.jpg', '.jpeg', '.webp'},
+        )
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'base': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+        over_bytes = None
+        if over_png:
+            safe, reason, over_bytes = inspect_upload(
+                over_png, {'.png', '.jpg', '.jpeg', '.webp'},
+            )
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'over': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
         try:
             rect = parse_rect(request.data.get('rect'))
         except VideoCardError as exc:
@@ -2959,8 +2995,6 @@ class PostVideoCardView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         radius = parse_radius(request.data.get('radius'))
-        base_bytes = base_png.read()
-        over_bytes = over_png.read() if over_png else None
         link = f"{request.build_absolute_uri('/')[:-1]}/videos?start={post.id}"
         caption = post.body or ''
         author = post.author.username
