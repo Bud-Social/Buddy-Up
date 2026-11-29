@@ -51,6 +51,7 @@ MAGIC_BYTES: dict[str, bytes] = {
     '.mp3': b'\xff\xfb',
     '.ogg': b'OggS',
     '.m4a': b'\x00\x00\x00\x18ftypM4A',
+    '.aac': b'\xff',
     '.wav': b'RIFF',
     '.pdf': b'%PDF',
     '.txt': None,

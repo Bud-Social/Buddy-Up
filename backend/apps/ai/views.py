@@ -4,6 +4,8 @@ from rest_framework import viewsets, mixins, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
+from common.upload_security import inspect_upload
+from django.core.files.base import ContentFile
 
 from .models import AIPredictionJob, ModelMetadata, APIKey
 from .serializers import (
@@ -32,10 +34,15 @@ class AIPredictionJobViewSet(
         upload = request.FILES.get('file')
         if not upload:
             return Response({'detail': 'file is required'}, status=status.HTTP_400_BAD_REQUEST)
+        safe, reason, payload = inspect_upload(
+            upload, {'.mp4', '.mov', '.webm', '.m4v', '.mpeg', '.mkv'},
+        )
+        if not safe:
+            return Response({'detail': reason, 'upload_flag': 'unsafe_file'}, status=status.HTTP_400_BAD_REQUEST)
         exercise = request.POST.get('exercise', 'auto')
 
         name = f'ai/videos/{timezone.now().strftime("%Y%m%d%H%M%S")}_{upload.name}'
-        path = default_storage.save(name, upload)
+        path = default_storage.save(name, ContentFile(payload))
         url = default_storage.url(path)
         if not url.startswith('http'):
             url = f'{request.build_absolute_uri("/")[:-1]}{url}'
@@ -194,10 +201,15 @@ class BandedViewSet(viewsets.GenericViewSet):
         if not upload:
             return Response({'detail': 'file is required'},
                             status=status.HTTP_400_BAD_REQUEST)
+        safe, reason, payload = inspect_upload(
+            upload, {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+        )
+        if not safe:
+            return Response({'detail': reason, 'upload_flag': 'unsafe_file'}, status=status.HTTP_400_BAD_REQUEST)
         return self._run_job(
             request, 'banded_vision', '/api/v1/banded/vision/classify',
             {'filename': upload.name, 'size': upload.size},
-            files={'file': (upload.name, upload.read(),
+            files={'file': (upload.name, payload,
                             upload.content_type or 'image/jpeg')},
         )
 

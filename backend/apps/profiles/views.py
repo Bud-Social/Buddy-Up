@@ -22,6 +22,7 @@ from .meetup_serializers import (
     BuddyMeetupRatingInputSerializer,
 )
 from common.pagination import CursorPagination, PageNumberPagination
+from common.upload_security import inspect_upload
 from common.age_gating import gate_mature_queryset, request_can_access_mature, can_view_content
 from apps.ai.client import ai_post
 from apps.messaging.blocking import is_blocked_pair
@@ -294,6 +295,10 @@ class AvatarUploadView(views.APIView):
                 'message': error,
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
+        safe, reason, payload = inspect_upload(file, ALLOWED_IMAGE_EXTENSIONS)
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'avatar': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
 
         import os
         import uuid
@@ -303,7 +308,7 @@ class AvatarUploadView(views.APIView):
         # Unique key per upload: identical URLs across uploads make browsers
         # serve a stale cached avatar (the 'success but no change' bug).
         filename = f'avatars/{request.user.profile.user_id}_{uuid.uuid4().hex[:8]}{ext}'
-        saved_name = default_storage.save(filename, ContentFile(file.read()))
+        saved_name = default_storage.save(filename, ContentFile(payload))
         url = request.build_absolute_uri(default_storage.url(saved_name))
 
         request.user.profile.avatar_url = url
@@ -330,13 +335,17 @@ class CoverUploadView(views.APIView):
                 'message': error,
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
+        safe, reason, payload = inspect_upload(file, ALLOWED_IMAGE_EXTENSIONS)
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'cover': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
 
         import os
         from django.core.files.storage import default_storage
         from django.core.files.base import ContentFile
         ext = os.path.splitext(file.name)[1].lower() or '.jpg'
         filename = f'covers/{request.user.profile.user_id}{ext}'
-        saved_name = default_storage.save(filename, ContentFile(file.read()))
+        saved_name = default_storage.save(filename, ContentFile(payload))
         url = default_storage.url(saved_name)
 
         request.user.profile.cover_url = url

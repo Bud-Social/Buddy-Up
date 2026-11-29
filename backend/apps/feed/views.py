@@ -18,6 +18,7 @@ from rest_framework.response import Response
 
 from common.pagination import CursorPagination, PageNumberPagination
 from common.age_gating import gate_mature_queryset, can_view_content
+from common.upload_security import inspect_upload
 from apps.moderation.takedown import active_takedown_for
 from apps.moderation.visibility import (
     VIS_FULL, VIS_HIDDEN, VIS_TOMBSTONE, takedown_map, tombstone_payload, visibility_for,
@@ -786,10 +787,14 @@ def _handle_media_uploads(request_files):
     """
     urls = []
     for f in request_files:
+        allowed = {f'.{ext}' for ext in ALLOWED_EXTS}
+        safe, reason, payload = inspect_upload(f, allowed)
+        if not safe:
+            raise RuntimeError(f'{f.name}: {reason}')
         ext = os.path.splitext(f.name)[1].lower()
         filename = f'posts/{uuid.uuid4().hex}{ext}'
         try:
-            saved_name = default_storage.save(filename, ContentFile(f.read()))
+            saved_name = default_storage.save(filename, ContentFile(payload))
             url = default_storage.url(saved_name)
         except Exception as exc:  # noqa: BLE001
             logger.exception('Media upload failed for %s: %s', f.name, exc)

@@ -9,6 +9,7 @@ from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from common.upload_security import inspect_upload
 
 from .models import (
     CountdownTemplate, UserCountdown, Routine, RoutineCheckIn, RoutineHighlight,
@@ -488,16 +489,24 @@ class RoutineHighlightListView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         if upload:
-            if upload.size > 60 * 1024 * 1024:
+            allowed = {
+                '.jpg', '.jpeg', '.png', '.webp', '.gif',
+            } if kind == 'photo' else {
+                '.mp3', '.wav', '.ogg', '.m4a',
+            } if kind == 'voice' else {
+                '.mp4', '.mov', '.webm', '.m4v',
+            }
+            safe, reason, payload = inspect_upload(upload, allowed)
+            if not safe:
                 return Response({
                     'success': False, 'data': None,
-                    'message': f'{upload.name} is larger than 60 MB.',
-                    'errors': None, 'pagination': None,
+                    'message': reason, 'upload_flag': 'unsafe_file',
+                    'errors': {'file': [reason]}, 'pagination': None,
                 }, status=status.HTTP_400_BAD_REQUEST)
             ext = os.path.splitext(upload.name)[1].lower()
             saved_name = default_storage.save(
                 f'routines/{routine.id}/highlights/{uuid.uuid4().hex}{ext}',
-                ContentFile(upload.read()),
+                ContentFile(payload),
             )
             file_url = default_storage.url(saved_name)
 
