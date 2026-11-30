@@ -2369,6 +2369,17 @@ class CommunityPostVideoCardView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
         over_png = request.FILES.get('over')
 
+        safe, reason, base_bytes = inspect_upload(base_png, {'.png', '.jpg', '.jpeg', '.webp'})
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'base': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+        over_bytes = None
+        if over_png:
+            safe, reason, over_bytes = inspect_upload(over_png, {'.png', '.jpg', '.jpeg', '.webp'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'over': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
         try:
             rect = parse_rect(request.data.get('rect'))
         except VideoCardError as exc:
@@ -2379,8 +2390,6 @@ class CommunityPostVideoCardView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         radius = parse_radius(request.data.get('radius'))
-        base_bytes = base_png.read()
-        over_bytes = over_png.read() if over_png else None
         link = f"{request.build_absolute_uri('/')[:-1]}/communities/{conv.id}?post={post.id}"
         caption = post.body or ''
         author = post.author.username

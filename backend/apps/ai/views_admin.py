@@ -19,6 +19,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
+from common.upload_security import inspect_upload
 
 from .client import ai_post, ai_service_url
 from .models import ModelMetadata, TrainingRun
@@ -266,8 +267,12 @@ class AdminDashboardViewSet(viewsets.ViewSet):
                         'message': 'An image file is required for this route.',
                         'errors': None, 'pagination': None,
                     }, status=status.HTTP_400_BAD_REQUEST)
+                safe, reason, payload = inspect_upload(upload, {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+                if not safe:
+                    return Response({'success': False, 'data': None, 'message': reason,
+                                     'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
                 resp = ai_post(url, files={
-                    'file': (upload.name, upload.read(),
+                    'file': (upload.name, payload,
                              upload.content_type or 'image/jpeg'),
                 }, timeout=120)
             elif spec['kind'] == 'json':

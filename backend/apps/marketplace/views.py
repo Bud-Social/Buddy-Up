@@ -470,8 +470,16 @@ class ShopDetailView(views.APIView):
 
         # Handle image uploads
         if 'logo' in request.FILES:
+            safe, reason, _payload = inspect_upload(request.FILES['logo'], {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'logo': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             shop.logo = request.FILES['logo']
         if 'banner' in request.FILES:
+            safe, reason, _payload = inspect_upload(request.FILES['banner'], {'.jpg', '.jpeg', '.png', '.webp', '.gif'})
+            if not safe:
+                return Response({'success': False, 'data': None, 'message': reason,
+                                 'errors': {'banner': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
             shop.banner = request.FILES['banner']
 
         for field in ('name', 'description', 'category', 'accent_color', 'contact_email',
@@ -3166,6 +3174,13 @@ class FoodRecognizeView(views.APIView):
                 'errors': 'invalid content type.', 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        safe, reason, payload = inspect_upload(
+            file, self.ALLOWED_EXTENSIONS, max_bytes=self.MAX_SIZE_MB * 1024 * 1024,
+        )
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'file': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
         if file.size > self.MAX_SIZE_MB * 1024 * 1024:
             return Response({
                 'success': False, 'data': None,
@@ -3184,8 +3199,7 @@ class FoodRecognizeView(views.APIView):
         # The declared extension cannot be a costume: verify the leading bytes
         # look like a real image before anything is read forward to the AI
         # service (same discipline as messaging uploads).
-        chunk = file.read(512)
-        file.seek(0)
+        chunk = payload[:512]
         if not validate_file_signature(chunk, ext):
             return Response({
                 'success': False, 'data': None,
@@ -3196,7 +3210,7 @@ class FoodRecognizeView(views.APIView):
         ai_url = f'{settings.AI_SERVICE_URL}/api/v1/food/recognize'
         try:
             resp = ai_post(
-                ai_url, files={'file': (file.name, file.read(), file.content_type)},
+                ai_url, files={'file': (file.name, payload, file.content_type)},
                 timeout=30,
             )
             resp.raise_for_status()
