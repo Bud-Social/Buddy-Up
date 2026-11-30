@@ -38,6 +38,17 @@ services:
     networks:
       - buddyup_internal
 
+  clamav:
+    image: clamav/clamav:latest
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 2>/dev/null | grep -q PONG"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+    networks:
+      - buddyup_internal
+
   backend:
     build:
       context: ./backend
@@ -91,6 +102,8 @@ services:
       - RELEASE_VERSION=${RELEASE_VERSION:-docker}
       - RELEASE_COMMIT=${RELEASE_COMMIT:-unknown}
       - METRICS_TOKEN=${METRICS_TOKEN}
+      - CLAMD_HOST=${CLAMD_HOST:-clamav:3310}
+      - UPLOAD_REQUIRE_AV_SCAN=${UPLOAD_REQUIRE_AV_SCAN:-true}
     volumes:
       - backend_static:/app/staticfiles
       - backend_media:/app/media
@@ -100,6 +113,8 @@ services:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      clamav:
         condition: service_healthy
       livekit:
         condition: service_started

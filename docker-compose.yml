@@ -37,6 +37,17 @@ services:
       timeout: 5s
       retries: 5
 
+  # ── MALWARE SCANNER (optional but recommended for production) ─────────
+  clamav:
+    image: clamav/clamav:latest
+    container_name: buddyup_clamav
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 2>/dev/null | grep -q PONG"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+
   # ── AI MICROSERVICE ────────────────────────────────────────────────────
   ai-service:
     build:
@@ -124,6 +135,8 @@ services:
       - FLUTTERWAVE_PUBLIC_KEY=${FLUTTERWAVE_PUBLIC_KEY:-}
       - FLUTTERWAVE_WEBHOOK_HASH=${FLUTTERWAVE_WEBHOOK_HASH:-}
       - SENTRY_DSN=${SENTRY_DSN:-}
+      - CLAMD_HOST=${CLAMD_HOST:-clamav:3310}
+      - UPLOAD_REQUIRE_AV_SCAN=${UPLOAD_REQUIRE_AV_SCAN:-false}
     volumes:
       - ./backend:/app
       - backend_static:/app/staticfiles
@@ -135,6 +148,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      clamav:
+        condition: service_started
       livekit:
         condition: service_started
 
