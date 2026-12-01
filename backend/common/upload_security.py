@@ -2,8 +2,10 @@
 
 Every upload is checked before it reaches storage.  Signature checks catch
 renamed executables and malformed files; the EICAR test string is rejected in
-all environments.  Production can enable a free ClamAV/clamdscan scanner by
-setting ``UPLOAD_AV_COMMAND`` (for example ``clamdscan --no-summary``).
+all environments. Production can enable a free ClamAV daemon through
+``CLAMD_HOST`` (for example ``clamav:3310``), or use ``UPLOAD_AV_COMMAND``
+(for example ``clamdscan --no-summary``). Set ``UPLOAD_REQUIRE_AV_SCAN=true``
+to fail closed when the configured scanner cannot be reached.
 """
 
 import os
