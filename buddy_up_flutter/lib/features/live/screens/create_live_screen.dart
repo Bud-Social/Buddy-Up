@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../providers/live_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/constants.dart';
+import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/input.dart';
 import '../../../shared/navigation/main_header.dart';
 
@@ -390,15 +391,29 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
       };
       final raw = await repo.startLive(data);
       if (mounted) {
-        final live = raw['data'] as Map<String, dynamic>;
+        final payload = raw is Map && raw['data'] is Map
+            ? Map<String, dynamic>.from(raw['data'] as Map)
+            : <String, dynamic>{};
+        final live = payload['live'] is Map
+            ? Map<String, dynamic>.from(payload['live'] as Map)
+            : const <String, dynamic>{};
+        final liveId = live['id']?.toString() ?? '';
+        if (liveId.isEmpty) {
+          throw const FormatException(
+            'The server did not return the new live.',
+          );
+        }
         Navigator.of(context).pop();
-        context.push('/lives/${live['live']['id']}');
+        context.push('/lives/$liveId');
       }
     } catch (e) {
       if (mounted) {
+        final message = apiStatusCode(e) == 409
+            ? 'You already have an active live. End it before starting another.'
+            : apiErrorMessage(e, fallback: 'Could not start this live.');
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
