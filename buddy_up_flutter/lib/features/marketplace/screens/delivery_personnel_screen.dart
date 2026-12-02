@@ -160,16 +160,12 @@ class _DeliveryPersonnelScreenState
         );
         licenceUrl = _documentUrl(raw);
       }
-      if ((idUrl == null || idUrl.isEmpty) &&
-          _idDocumentController.text.trim().isEmpty &&
-          _idFile != null) {
+      if (_idFile != null && (idUrl == null || idUrl.isEmpty)) {
         throw StateError(
           'The ID document upload did not return a usable document reference.',
         );
       }
-      if ((licenceUrl == null || licenceUrl.isEmpty) &&
-          _licenceController.text.trim().isEmpty &&
-          _licenceFile != null) {
+      if (_licenceFile != null && (licenceUrl == null || licenceUrl.isEmpty)) {
         throw StateError(
           'The driving licence upload did not return a usable document reference.',
         );
@@ -179,9 +175,9 @@ class _DeliveryPersonnelScreenState
           .applyAsDeliveryPersonnel({
             ..._basePayload,
             'phone': _phoneController.text.trim(),
-            'id_document_url': idUrl ?? _idDocumentController.text.trim(),
-            'licence_document_url':
-                licenceUrl ?? _licenceController.text.trim(),
+            if (idUrl != null && idUrl.isNotEmpty) 'id_document_url': idUrl,
+            if (licenceUrl != null && licenceUrl.isNotEmpty)
+              'licence_document_url': licenceUrl,
             'submit': true,
           });
       _application = DeliveryPersonnelApplication.fromJson(
