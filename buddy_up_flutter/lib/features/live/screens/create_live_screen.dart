@@ -17,6 +17,7 @@ class CreateLiveScreen extends ConsumerStatefulWidget {
 
 class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
   final _titleController = TextEditingController();
+  final _audienceNoteController = TextEditingController();
   final _feeController = TextEditingController();
   String _liveType = 'open_sweat';
   String _category = 'strength';
@@ -30,6 +31,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
   @override
   void dispose() {
     _titleController.dispose();
+    _audienceNoteController.dispose();
     _feeController.dispose();
     super.dispose();
   }
@@ -132,6 +134,13 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
               label: 'Title',
               controller: _titleController,
               hint: 'Give your live a title...',
+            ),
+            const SizedBox(height: 12),
+            BuddyInput(
+              label: 'Audience prompt (optional)',
+              controller: _audienceNoteController,
+              hint: 'e.g. Ask questions in the chat or follow along…',
+              maxLines: 2,
             ),
             const SizedBox(height: 20),
             Text(
@@ -381,6 +390,8 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
       final fee = int.tryParse(_feeController.text.trim()) ?? 0;
       final data = {
         'title': _titleController.text.trim(),
+        if (_audienceNoteController.text.trim().isNotEmpty)
+          'audience_note': _audienceNoteController.text.trim(),
         'live_type': _liveType,
         'category': _category,
         'access': _access,

@@ -30,7 +30,7 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
     class Meta:
         model = BuddyLive
         fields = [
-            'id', 'title', 'live_type', 'category', 'content_rating', 'access',
+            'id', 'title', 'audience_note', 'live_type', 'category', 'content_rating', 'access',
             'artifact_fee', 'member_fee_artifacts', 'non_member_fee_artifacts',
             'linked_event_id',
             'gym_id', 'community_id', 'community_name', 'status', 'started_at',
@@ -126,7 +126,7 @@ class CreateLiveSerializer(serializers.ModelSerializer):
     class Meta:
         model = BuddyLive
         fields = [
-            'title', 'live_type', 'category', 'content_rating', 'access',
+            'title', 'audience_note', 'live_type', 'category', 'content_rating', 'access',
             'artifact_fee', 'member_fee_artifacts', 'non_member_fee_artifacts',
             'gym_id', 'co_hosts', 'scheduled_for', 'is_recurring',
             'recurrence_rule', 'equipment_list', 'recording_consent',

@@ -58,6 +58,7 @@ abstract class BuddyLive with _$BuddyLive {
     required String id,
     required BuddyLiveHost host,
     required String title,
+    @JsonKey(name: 'audience_note') @Default('') String audienceNote,
     @Default('open_sweat') String liveType,
     @Default('') String category,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,

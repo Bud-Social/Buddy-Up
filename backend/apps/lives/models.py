@@ -34,6 +34,10 @@ class BuddyLive(TimestampedModel):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     host = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='hosted_lives')
     title = models.CharField(max_length=80)
+    audience_note = models.CharField(
+        max_length=240, blank=True,
+        help_text='Optional prompt or short overlay shown to the live audience.',
+    )
     live_type = models.CharField(max_length=20, choices=LIVE_TYPES)
     category = models.CharField(max_length=50)
     content_rating = models.CharField(
