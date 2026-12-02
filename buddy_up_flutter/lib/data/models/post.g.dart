@@ -65,9 +65,9 @@ Map<String, dynamic> _$PostMediaToJson(_PostMedia instance) =>
 
 _AuthorData _$AuthorDataFromJson(Map<String, dynamic> json) => _AuthorData(
   userId: json['user_id'] as String?,
-  username: json['username'] as String,
-  displayName: json['display_name'] as String,
-  avatarUrl: json['avatar_url'] as String,
+  username: json['username'] as String? ?? '',
+  displayName: json['display_name'] as String? ?? '',
+  avatarUrl: json['avatar_url'] as String? ?? '',
   verificationStatus: json['verification_status'] as String? ?? 'none',
   isVerified: json['is_verified'] as bool? ?? false,
   tier: json['tier'] as String? ?? 'regular',

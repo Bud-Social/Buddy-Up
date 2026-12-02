@@ -6,9 +6,9 @@ part 'profile.g.dart';
 @freezed
 abstract class Profile with _$Profile {
   const factory Profile({
-    @JsonKey(name: 'user_id') required String userId,
-    required String username,
-    @JsonKey(name: 'display_name') required String displayName,
+    @JsonKey(name: 'user_id') @Default('') String userId,
+    @Default('') String username,
+    @JsonKey(name: 'display_name') @Default('') String displayName,
     @Default('') String bio,
     @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
     @JsonKey(name: 'cover_url') @Default('') String coverUrl,
@@ -18,11 +18,17 @@ abstract class Profile with _$Profile {
     @JsonKey(name: 'external_link') String? externalLink,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
     @Default('user') String role,
-    @JsonKey(name: 'verification_status') @Default('none') String verificationStatus,
+    @JsonKey(name: 'verification_status')
+    @Default('none')
+    String verificationStatus,
     @JsonKey(name: 'privacy_level') @Default('public') String privacyLevel,
-    @JsonKey(name: 'onboarding_completed') @Default(true) bool onboardingCompleted,
+    @JsonKey(name: 'onboarding_completed')
+    @Default(true)
+    bool onboardingCompleted,
     @JsonKey(name: 'streak_days') @Default(0) int streakDays,
-    @JsonKey(name: 'artifact_balance') @Default({}) Map<String, int> artifactBalance,
+    @JsonKey(name: 'artifact_balance')
+    @Default({})
+    Map<String, int> artifactBalance,
     @JsonKey(name: 'buddy_count') @Default(0) int buddyCount,
     @JsonKey(name: 'following_count') @Default(0) int followingCount,
     @JsonKey(name: 'follower_count') @Default(0) int followerCount,
@@ -32,7 +38,9 @@ abstract class Profile with _$Profile {
     @JsonKey(name: 'buddy_status') String? buddyStatus,
     @JsonKey(name: 'is_following') @Default(false) bool isFollowing,
     @JsonKey(name: 'show_active_status') @Default(true) bool showActiveStatus,
-    @JsonKey(name: 'auto_routines_enabled') @Default(true) bool autoRoutinesEnabled,
+    @JsonKey(name: 'auto_routines_enabled')
+    @Default(true)
+    bool autoRoutinesEnabled,
     Map<String, dynamic>? preferences,
     @JsonKey(name: 'created_at') String? createdAt,
     @JsonKey(name: 'updated_at') String? updatedAt,

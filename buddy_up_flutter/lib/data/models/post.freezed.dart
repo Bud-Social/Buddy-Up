@@ -816,11 +816,11 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 @JsonSerializable()
 
 class _AuthorData implements AuthorData {
-  const _AuthorData({@JsonKey(name: 'user_id') this.userId, required this.username, @JsonKey(name: 'display_name') required this.displayName, @JsonKey(name: 'avatar_url') required this.avatarUrl, @JsonKey(name: 'verification_status') this.verificationStatus = 'none', @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', this.followedByViewer = false});
+  const _AuthorData({@JsonKey(name: 'user_id') this.userId, this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'verification_status') this.verificationStatus = 'none', @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', this.followedByViewer = false});
   factory _AuthorData.fromJson(Map<String, dynamic> json) => _$AuthorDataFromJson(json);
 
 @override@JsonKey(name: 'user_id') final  String? userId;
-@override final  String username;
+@override@JsonKey() final  String username;
 @override@JsonKey(name: 'display_name') final  String displayName;
 @override@JsonKey(name: 'avatar_url') final  String avatarUrl;
 @override@JsonKey(name: 'verification_status') final  String verificationStatus;

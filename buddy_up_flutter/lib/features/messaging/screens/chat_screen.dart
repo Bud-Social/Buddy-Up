@@ -100,6 +100,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     super.key,
     required this.conversationId,
     this.fromBuddyMessages = false,
+
     /// Set by the Calls tab's Rejoin pill (the `?call=audio|video` query on
     /// the route) — dials immediately once the screen exists.
     this.autoStartCall,
@@ -139,7 +140,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _updatePreference(String key, bool value) async {
     try {
-      final response = await ref.read(messagingRepositoryProvider)
+      final response = await ref
+          .read(messagingRepositoryProvider)
           .updateConversationPreferences(widget.conversationId, {key: value});
       final data = response is Map && response['data'] is Map
           ? response['data'] as Map<String, dynamic>
@@ -157,7 +159,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
       }
     } catch (e) {
-      if (mounted) showToast(context, 'Could not update conversation: $e', type: ToastType.error);
+      if (mounted)
+        showToast(
+          context,
+          'Could not update conversation: $e',
+          type: ToastType.error,
+        );
     }
   }
 
@@ -171,8 +178,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           'conversation will be hidden from your inbox.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Block')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Block'),
+          ),
         ],
       ),
     );
@@ -182,7 +195,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await _updatePreference('is_archived', true);
       if (mounted) context.pop();
     } catch (e) {
-      if (mounted) showToast(context, 'Could not block user: $e', type: ToastType.error);
+      if (mounted)
+        showToast(context, 'Could not block user: $e', type: ToastType.error);
     }
   }
 
@@ -192,7 +206,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       builder: (ctx) => SimpleDialog(
         title: const Text('Report conversation'),
         children: [
-          for (final option in const ['spam', 'harassment', 'hate_speech', 'nudity', 'other'])
+          for (final option in const [
+            'spam',
+            'harassment',
+            'hate_speech',
+            'nudity',
+            'other',
+          ])
             SimpleDialogOption(
               onPressed: () => Navigator.of(ctx).pop(option),
               child: Text(option.replaceAll('_', ' ')),
@@ -208,9 +228,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         'description': 'Reported from a conversation in BuddyUp Fit.',
         'content_url': '',
       });
-      if (mounted) showToast(context, 'Report submitted. Thank you.', type: ToastType.success);
+      if (mounted)
+        showToast(
+          context,
+          'Report submitted. Thank you.',
+          type: ToastType.success,
+        );
     } catch (e) {
-      if (mounted) showToast(context, 'Could not submit report: $e', type: ToastType.error);
+      if (mounted)
+        showToast(
+          context,
+          'Could not submit report: $e',
+          type: ToastType.error,
+        );
     }
   }
 
@@ -222,16 +252,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(convo?.isPinned == true ? Icons.push_pin : Icons.push_pin_outlined),
-              title: Text(convo?.isPinned == true ? 'Unpin conversation' : 'Pin conversation'),
+              leading: Icon(
+                convo?.isPinned == true
+                    ? Icons.push_pin
+                    : Icons.push_pin_outlined,
+              ),
+              title: Text(
+                convo?.isPinned == true
+                    ? 'Unpin conversation'
+                    : 'Pin conversation',
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 _updatePreference('is_pinned', convo?.isPinned != true);
               },
             ),
             ListTile(
-              leading: Icon(convo?.isMuted == true ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
-              title: Text(convo?.isMuted == true ? 'Unmute conversation' : 'Mute conversation'),
+              leading: Icon(
+                convo?.isMuted == true
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_off_outlined,
+              ),
+              title: Text(
+                convo?.isMuted == true
+                    ? 'Unmute conversation'
+                    : 'Mute conversation',
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 _updatePreference('is_muted', convo?.isMuted != true);
@@ -283,13 +329,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final map = jsonDecode(raw) as Map<String, dynamic>;
         setState(() {
           if ((map['background'] as String?)?.isNotEmpty == true) {
-            _bgColor = Color(int.parse(map['background'].toString().replaceFirst('#', '0xff')));
+            _bgColor = Color(
+              int.parse(map['background'].toString().replaceFirst('#', '0xff')),
+            );
           }
           if ((map['senderBubbleColor'] as String?)?.isNotEmpty == true) {
-            _senderColor = Color(int.parse(map['senderBubbleColor'].toString().replaceFirst('#', '0xff')));
+            _senderColor = Color(
+              int.parse(
+                map['senderBubbleColor'].toString().replaceFirst('#', '0xff'),
+              ),
+            );
           }
           if ((map['receiverBubbleColor'] as String?)?.isNotEmpty == true) {
-            _receiverColor = Color(int.parse(map['receiverBubbleColor'].toString().replaceFirst('#', '0xff')));
+            _receiverColor = Color(
+              int.parse(
+                map['receiverBubbleColor'].toString().replaceFirst('#', '0xff'),
+              ),
+            );
           }
         });
       } catch (_) {}
@@ -321,22 +377,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       event.when(
         message: (data) {
           final msg = Message.fromJson(data);
-          ref.read(messagesProvider(widget.conversationId).notifier).addMessage(msg);
+          ref
+              .read(messagesProvider(widget.conversationId).notifier)
+              .addMessage(msg);
           _scrollToBottom();
         },
         typingStart: (userId, username, displayName, avatarUrl) {
-          ref.read(messagesProvider(widget.conversationId).notifier).setTyping(true, displayName);
+          ref
+              .read(messagesProvider(widget.conversationId).notifier)
+              .setTyping(true, displayName);
         },
         typingStop: (userId, username) {
-          ref.read(messagesProvider(widget.conversationId).notifier).setTyping(false, null);
+          ref
+              .read(messagesProvider(widget.conversationId).notifier)
+              .setTyping(false, null);
         },
         read: (conversationId, readerId, messageId, count) {
           if (readerId != _myUserId) {
-            ref.read(messagesProvider(widget.conversationId).notifier).setRead(readerId);
+            ref
+                .read(messagesProvider(widget.conversationId).notifier)
+                .setRead(readerId);
           }
         },
         react: (conversationId, messageId, reactions) {
-          ref.read(messagesProvider(widget.conversationId).notifier).updateMessage(messageId, reactions);
+          ref
+              .read(messagesProvider(widget.conversationId).notifier)
+              .updateMessage(messageId, reactions);
         },
         callSignal: (_, _, _) {},
       );
@@ -354,7 +420,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         .any((c) => c.id == widget.conversationId);
     if (known && !force) return;
     try {
-      final raw = await ref.read(messagingRepositoryProvider).getConversation(widget.conversationId);
+      final raw = await ref
+          .read(messagingRepositoryProvider)
+          .getConversation(widget.conversationId);
       final data = raw['data'];
       if (data is! Map<String, dynamic>) return;
       final convo = Conversation.fromJson(data);
@@ -377,10 +445,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: BuddyColors.surface,
-        title: Text('Call again?', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        title: Text(
+          'Call again?',
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+        ),
         content: Text(
-          isVideo ? 'Start a video call in this chat?' : 'Start a voice call in this chat?',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          isVideo
+              ? 'Start a video call in this chat?'
+              : 'Start a voice call in this chat?',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
@@ -412,7 +487,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Consume first: the server returns the media URL only on the first open.
     dynamic response;
     try {
-      response = await ref.read(messagingRepositoryProvider).markViewOnceOpened(msg.id);
+      response = await ref
+          .read(messagingRepositoryProvider)
+          .markViewOnceOpened(msg.id);
     } catch (_) {
       response = null;
     }
@@ -430,9 +507,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
       return;
     }
-    ref.read(messagesProvider(widget.conversationId).notifier).markViewOnceOpened(msg.id);
+    ref
+        .read(messagesProvider(widget.conversationId).notifier)
+        .markViewOnceOpened(msg.id);
     if (!mounted) return;
-    final isAudio = (data?['message_type'] as String?) == 'voice' ||
+    final isAudio =
+        (data?['message_type'] as String?) == 'voice' ||
         msg.mediaMime.startsWith('audio/');
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -446,11 +526,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _startCall(String callType) async {
-    await ref.read(liveKitCallProvider.notifier).join(widget.conversationId, callType);
+    await ref
+        .read(liveKitCallProvider.notifier)
+        .join(widget.conversationId, callType);
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels <= _scrollController.position.minScrollExtent + 100) {
+    if (_scrollController.position.pixels <=
+        _scrollController.position.minScrollExtent + 100) {
       ref.read(messagesProvider(widget.conversationId).notifier).loadMore();
     }
   }
@@ -458,7 +541,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
-        _scrollController.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        );
       }
     });
   }
@@ -495,7 +582,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       'media_mime': '',
       'file_name': '',
       'reply_to_id': replyTo?.id,
-      'metadata': replyTo != null ? {'reply_sender_name': replyTo.senderData.displayName, 'reply_body': replyTo.body} : {},
+      'metadata': replyTo != null
+          ? {
+              'reply_sender_name': replyTo.senderData.displayName,
+              'reply_body': replyTo.body,
+            }
+          : {},
     });
     socket.sendTypingStop();
   }
@@ -513,11 +605,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _onAttachmentTap(String type) async {
     switch (type) {
       case 'camera':
-        final file = await _imagePicker.pickImage(source: ImageSource.camera, imageQuality: 85);
+        final file = await _imagePicker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 85,
+        );
         if (file != null) _setPendingMedia(file, isImage: true);
         break;
       case 'photo':
-        final file = await _imagePicker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+        final file = await _imagePicker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 85,
+        );
         if (file != null) _setPendingMedia(file, isImage: true);
         break;
       case 'video':
@@ -586,10 +684,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final kind = mime.startsWith('image/')
           ? 'photo'
           : mime.startsWith('video/')
-              ? 'video'
-              : mime.startsWith('audio/')
-                  ? 'voice'
-                  : 'document';
+          ? 'video'
+          : mime.startsWith('audio/')
+          ? 'voice'
+          : 'document';
       // View-once only makes sense for photo/video/voice — the server
       // enforces nothing, but the toggle already only renders for those.
       final viewOnce = _viewOncePending && kind != 'document';
@@ -705,9 +803,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final messagesState = ref.watch(messagesProvider(widget.conversationId));
     final conversationsState = ref.watch(conversationsProvider);
-    final convo = conversationsState.conversations.where((c) => c.id == widget.conversationId).firstOrNull ?? _convo;
+    final convo =
+        conversationsState.conversations
+            .where((c) => c.id == widget.conversationId)
+            .firstOrNull ??
+        _convo;
 
-    final other = convo?.participantsData.where((p) => p.userId != _myUserId).firstOrNull;
+    final other = convo?.participantsData
+        .where((p) => p.userId != _myUserId)
+        .firstOrNull;
     final identity = ConversationIdentity.of(convo, _myUserId);
     final title = identity.name;
     final isGroupChat = identity.isGroup;
@@ -726,15 +830,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             GestureDetector(
               onTap: () {
                 final username = other?.username;
-                if (username != null && username.isNotEmpty) context.push('/$username');
+                if (username != null && username.isNotEmpty)
+                  context.push('/$username');
               },
               child: CircleAvatar(
                 radius: 18,
                 backgroundColor: BuddyColors.surfaceRaised,
-                backgroundImage: identity.avatarUrl.isNotEmpty ? NetworkImage(identity.avatarUrl) : null,
+                backgroundImage: identity.avatarUrl.isNotEmpty
+                    ? NetworkImage(identity.avatarUrl)
+                    : null,
                 child: identity.avatarUrl.isEmpty
-                    ? Text((title.isNotEmpty ? title[0] : '?').toUpperCase(),
-                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface))
+                    ? Text(
+                        (title.isNotEmpty ? title[0] : '?').toUpperCase(),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      )
                     : null,
               ),
             ),
@@ -743,14 +854,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   if (messagesState.isTyping)
-                    const Text('typing...', style: TextStyle(fontSize: 11, color: BuddyColors.green))
+                    const Text(
+                      'typing...',
+                      style: TextStyle(fontSize: 11, color: BuddyColors.green),
+                    )
                   else if (isGroupChat)
-                    Text('${convo?.participantsData.length ?? 0} members',
-                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))
+                    Text(
+                      '${convo?.participantsData.length ?? 0} members',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    )
                   else
-                    Text(other?.username ?? '', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    Text(
+                      other?.username ?? '',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -786,62 +917,97 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             child: Container(
               color: _bgColor,
               child: messagesState.isLoading
-                ? const Center(child: CircularProgressIndicator(color: BuddyColors.green))
-                : displayMessages.isEmpty
-                    ? ListView(
-                        children: [
-                          const SizedBox(height: 120),
-                          Center(
-                            child: Column(
-                              children: [
-                                Icon(Icons.chat_bubble_outline, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                const SizedBox(height: 12),
-                                Text('Say hello!', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        reverse: true,
-                        padding: const EdgeInsets.only(top: 8, bottom: 8),
-                        itemCount: displayMessages.length + (messagesState.isTyping ? 1 : 0),
-                        itemBuilder: (_, index) {
-                          if (index == 0 && messagesState.isTyping) {
-                            return const Padding(
-                              padding: EdgeInsets.only(left: 12, bottom: 8),
-                              child: TypingIndicator(),
-                            );
-                          }
-                          final msgIndex = messagesState.isTyping ? index - 1 : index;
-                          final msg = displayMessages[msgIndex];
-                          final isMine = msg.senderId == _myUserId;
-                          final nextMsg = msgIndex < displayMessages.length - 1 ? displayMessages[msgIndex + 1] : null;
-                          final showSender = !isMine && (nextMsg == null || nextMsg.senderId != msg.senderId);
-
-                          return MessageBubble(
-                            message: msg,
-                            isMine: isMine,
-                            showSender: showSender,
-                            senderBubbleColor: _senderColor,
-                            receiverBubbleColor: _receiverColor,
-                            onOpenProfile: (username) => context.push('/$username'),
-                            onReply: () => setState(() => _replyToMessage = msg),
-                            onOpenViewOnce: _openViewOnce,
-                            onCallAgain: _showCallAgainDialog,
-                            onReact: (emoji) {
-                              final socket = ref.read(chatSocketProvider(widget.conversationId));
-                              socket?.sendReact(msg.id, emoji);
-                            },
-                            onDelete: () {
-                              ref.read(messagesProvider(widget.conversationId).notifier).removeMessage(msg.id);
-                            },
-                            onForward: () {},
-                          );
-                        },
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: BuddyColors.green,
                       ),
+                    )
+                  : displayMessages.isEmpty
+                  ? ListView(
+                      children: [
+                        const SizedBox(height: 120),
+                        Center(
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.chat_bubble_outline,
+                                size: 48,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Say hello!',
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      controller: _scrollController,
+                      reverse: true,
+                      padding: const EdgeInsets.only(top: 8, bottom: 8),
+                      itemCount:
+                          displayMessages.length +
+                          (messagesState.isTyping ? 1 : 0),
+                      itemBuilder: (_, index) {
+                        if (index == 0 && messagesState.isTyping) {
+                          return const Padding(
+                            padding: EdgeInsets.only(left: 12, bottom: 8),
+                            child: TypingIndicator(),
+                          );
+                        }
+                        final msgIndex = messagesState.isTyping
+                            ? index - 1
+                            : index;
+                        final msg = displayMessages[msgIndex];
+                        final isMine = msg.senderId == _myUserId;
+                        final nextMsg = msgIndex < displayMessages.length - 1
+                            ? displayMessages[msgIndex + 1]
+                            : null;
+                        final showSender =
+                            !isMine &&
+                            (nextMsg == null ||
+                                nextMsg.senderId != msg.senderId);
+
+                        return MessageBubble(
+                          message: msg,
+                          isMine: isMine,
+                          showSender: showSender,
+                          senderBubbleColor: _senderColor,
+                          receiverBubbleColor: _receiverColor,
+                          onOpenProfile: (username) =>
+                              context.push('/$username'),
+                          onReply: () => setState(() => _replyToMessage = msg),
+                          onOpenViewOnce: _openViewOnce,
+                          onCallAgain: _showCallAgainDialog,
+                          onReact: (emoji) {
+                            final socket = ref.read(
+                              chatSocketProvider(widget.conversationId),
+                            );
+                            socket?.sendReact(msg.id, emoji);
+                          },
+                          onDelete: () {
+                            ref
+                                .read(
+                                  messagesProvider(
+                                    widget.conversationId,
+                                  ).notifier,
+                                )
+                                .removeMessage(msg.id);
+                          },
+                          onForward: () {},
+                        );
+                      },
                     ),
+            ),
           ),
           // Pending attachment preview — send with the send button.
           if (_pendingMedia != null)
@@ -861,7 +1027,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             width: 52,
                             height: 52,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const _AttachmentThumbIcon(),
+                            errorBuilder: (_, _, _) =>
+                                const _AttachmentThumbIcon(),
                           )
                         : const _AttachmentThumbIcon(),
                   ),
@@ -875,21 +1042,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           _pendingMedia!.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 13,
+                          ),
                         ),
                         Text(
                           'Attachment',
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 11,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   // View-once toggle — image/video/audio only
                   GestureDetector(
-                    onTap: () => setState(() => _viewOncePending = !_viewOncePending),
+                    onTap: () =>
+                        setState(() => _viewOncePending = !_viewOncePending),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 140),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: _viewOncePending
                             ? BuddyColors.green
@@ -907,7 +1086,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             size: 12,
                             color: _viewOncePending
                                 ? Theme.of(context).colorScheme.surface
-                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -917,7 +1098,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               fontWeight: FontWeight.bold,
                               color: _viewOncePending
                                   ? Theme.of(context).colorScheme.surface
-                                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -926,7 +1109,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
                   const SizedBox(width: 4),
                   IconButton(
-                    icon: Icon(Icons.close, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    icon: Icon(
+                      Icons.close,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                     onPressed: _clearPendingMedia,
                     tooltip: 'Discard',
                   ),
@@ -945,24 +1132,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
             child: SafeArea(
               child: Padding(
-                padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewInsets.bottom,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     IconButton(
-                      icon: Icon(Icons.add_circle_outline, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      icon: Icon(
+                        Icons.add_circle_outline,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                       onPressed: () {
                         showModalBottomSheet(
                           context: context,
                           backgroundColor: Colors.transparent,
-                          builder: (_) => AttachmentMenu(onSelect: _onAttachmentTap),
+                          builder: (_) =>
+                              AttachmentMenu(onSelect: _onAttachmentTap),
                         );
                       },
                     ),
                     IconButton(
                       tooltip: 'Add emoji',
-                      icon: Icon(Icons.emoji_emotions_outlined,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      icon: Icon(
+                        Icons.emoji_emotions_outlined,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                       onPressed: () async {
                         final emoji = await showEmojiPickerSheet(context);
                         if (emoji == null) return;
@@ -972,15 +1167,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         final end = sel.end < 0 ? text.length : sel.end;
                         _textController.text =
                             '${text.substring(0, start)}$emoji${text.substring(end)}';
-                        _textController.selection =
-                            TextSelection.collapsed(offset: start + emoji.length);
+                        _textController.selection = TextSelection.collapsed(
+                          offset: start + emoji.length,
+                        );
                       },
                     ),
                     Expanded(
                       child: TextField(
                         controller: _textController,
                         focusNode: _focusNode,
-                        onChanged: _handleTyping,
+                        onChanged: (value) {
+                          _handleTyping(value);
+                          // The send/mic action depends on the current text.
+                          // Rebuild immediately as the user types.
+                          setState(() {});
+                        },
                         onSubmitted: (_) => _sendMessage(),
                         maxLines: 5,
                         minLines: 1,
@@ -989,7 +1190,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           hintText: 'Message...',
                           border: InputBorder.none,
                           filled: false,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 10,
+                          ),
                         ),
                       ),
                     ),
@@ -1005,14 +1209,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           ),
                         ),
                       )
-                    else if (_textController.text.trim().isEmpty && _pendingMedia == null)
+                    else if (_textController.text.trim().isEmpty &&
+                        _pendingMedia == null)
                       IconButton(
-                        icon: Icon(Icons.mic_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        icon: Icon(
+                          Icons.mic_outlined,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                         onPressed: _showVoiceRecorder,
                       )
                     else
                       IconButton(
-                        icon: const Icon(Icons.send_rounded, color: BuddyColors.green),
+                        icon: const Icon(
+                          Icons.send_rounded,
+                          color: BuddyColors.green,
+                        ),
                         onPressed: () => _sendMessage(),
                       ),
                   ],
@@ -1038,7 +1249,10 @@ class _AttachmentThumbIcon extends StatelessWidget {
         color: BuddyColors.surfaceRaised,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(Icons.videocam_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      child: Icon(
+        Icons.videocam_outlined,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }
@@ -1098,16 +1312,21 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.65,
         child: Column(
           children: [
             Container(
               margin: const EdgeInsets.only(top: 12),
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1128,30 +1347,51 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
-                              color: _sender ?? BuddyColors.green.withValues(alpha: 0.15),
+                              color:
+                                  _sender ??
+                                  BuddyColors.green.withValues(alpha: 0.15),
                               borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(16), topRight: Radius.circular(16),
-                                bottomLeft: Radius.circular(16), bottomRight: Radius.circular(4),
+                                topLeft: Radius.circular(16),
+                                topRight: Radius.circular(16),
+                                bottomLeft: Radius.circular(16),
+                                bottomRight: Radius.circular(4),
                               ),
                             ),
-                            child: const Text('Hey! How is it going?', style: TextStyle(fontSize: 13)),
+                            child: const Text(
+                              'Hey! How is it going?',
+                              style: TextStyle(fontSize: 13),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: _receiver ?? BuddyColors.surface,
                               borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(16), topRight: Radius.circular(16),
-                                bottomLeft: Radius.circular(4), bottomRight: Radius.circular(16),
+                                topLeft: Radius.circular(16),
+                                topRight: Radius.circular(16),
+                                bottomLeft: Radius.circular(4),
+                                bottomRight: Radius.circular(16),
                               ),
                             ),
-                            child: Text('I am good, thanks!', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface)),
+                            child: Text(
+                              'I am good, thanks!',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -1160,26 +1400,47 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                   const SizedBox(height: 20),
 
                   // Background presets
-                  Text('Background', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(
+                    'Background',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
-                    spacing: 8, runSpacing: 8,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: _bgPresets.map((c) {
                       final selected = _bg == c;
                       return GestureDetector(
                         onTap: () => setState(() => _bg = c),
                         child: Container(
-                          width: 48, height: 48,
+                          width: 48,
+                          height: 48,
                           decoration: BoxDecoration(
                             color: c ?? Theme.of(context).colorScheme.surface,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: selected ? BuddyColors.green : BuddyColors.surfaceRaised,
+                              color: selected
+                                  ? BuddyColors.green
+                                  : BuddyColors.surfaceRaised,
                               width: selected ? 2.5 : 1,
                             ),
                           ),
                           child: c == null
-                              ? Center(child: Text('X', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)))
+                              ? Center(
+                                  child: Text(
+                                    'X',
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                )
                               : null,
                         ),
                       );
@@ -1188,26 +1449,42 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                   const SizedBox(height: 20),
 
                   // Sender color
-                  Text('Your bubble color', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(
+                    'Your bubble color',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
-                    spacing: 8, runSpacing: 8,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: _bubblePresets.map((c) {
                       final selected = _sender == c;
                       return GestureDetector(
                         onTap: () => setState(() => _sender = c),
                         child: Container(
-                          width: 40, height: 40,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
-                            color: c ?? BuddyColors.green.withValues(alpha: 0.15),
+                            color:
+                                c ?? BuddyColors.green.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: selected ? BuddyColors.green : BuddyColors.surfaceRaised,
+                              color: selected
+                                  ? BuddyColors.green
+                                  : BuddyColors.surfaceRaised,
                               width: selected ? 2.5 : 1,
                             ),
                           ),
                           child: selected
-                              ? const Icon(Icons.check, size: 16, color: BuddyColors.green)
+                              ? const Icon(
+                                  Icons.check,
+                                  size: 16,
+                                  color: BuddyColors.green,
+                                )
                               : null,
                         ),
                       );
@@ -1216,26 +1493,41 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                   const SizedBox(height: 20),
 
                   // Receiver color
-                  Text('Their bubble color', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(
+                    'Their bubble color',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
-                    spacing: 8, runSpacing: 8,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: _bubblePresets.map((c) {
                       final selected = _receiver == c;
                       return GestureDetector(
                         onTap: () => setState(() => _receiver = c),
                         child: Container(
-                          width: 40, height: 40,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
                             color: c ?? BuddyColors.surface,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: selected ? BuddyColors.green : BuddyColors.surfaceRaised,
+                              color: selected
+                                  ? BuddyColors.green
+                                  : BuddyColors.surfaceRaised,
                               width: selected ? 2.5 : 1,
                             ),
                           ),
                           child: selected
-                              ? const Icon(Icons.check, size: 16, color: BuddyColors.green)
+                              ? const Icon(
+                                  Icons.check,
+                                  size: 16,
+                                  color: BuddyColors.green,
+                                )
                               : null,
                         ),
                       );
@@ -1252,9 +1544,14 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                         backgroundColor: BuddyColors.green,
                         foregroundColor: Theme.of(context).colorScheme.surface,
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
-                      child: const Text('Apply Theme', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: const Text(
+                        'Apply Theme',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),

@@ -55,13 +55,22 @@ class _BuddyListScreenState extends State<BuddyListScreen>
       final buddies = await _profileRepo.getBuddies(widget.username);
       final followers = await _profileRepo.getFollowers(widget.username, 1);
       final following = await _profileRepo.getFollowing(widget.username, 1);
+      List<dynamic> items(dynamic raw) {
+        if (raw is List) return raw;
+        if (raw is Map) {
+          final data = raw['data'];
+          if (data is List) return data;
+          if (data is Map && data['results'] is List)
+            return data['results'] as List;
+          if (raw['results'] is List) return raw['results'] as List;
+        }
+        return const [];
+      }
+
       setState(() {
-        _buddies =
-            buddies['data'] as List? ?? buddies['results'] as List? ?? [];
-        _followers =
-            followers['data'] as List? ?? followers['results'] as List? ?? [];
-        _following =
-            following['data'] as List? ?? following['results'] as List? ?? [];
+        _buddies = items(buddies);
+        _followers = items(followers);
+        _following = items(following);
         _isLoading = false;
       });
     } catch (e) {
@@ -113,12 +122,16 @@ class _BuddyListScreenState extends State<BuddyListScreen>
             Icon(
               Icons.people_outline,
               size: 48,
-              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
             ),
             const SizedBox(height: 8),
             Text(
               'Nothing here yet',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -132,7 +145,7 @@ class _BuddyListScreenState extends State<BuddyListScreen>
         final item = items[i];
         final name = item['display_name'] ?? item['username'] ?? 'Unknown';
         final username = item['username'] ?? '';
-        final avatarUrl = item['avatar_url'] as String?;
+        final avatarUrl = item['avatar_url']?.toString();
         return ListTile(
           leading: Avatar(src: avatarUrl, alt: name, size: AvatarSize.md),
           title: Text(

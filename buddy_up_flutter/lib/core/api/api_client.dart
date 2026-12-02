@@ -50,7 +50,8 @@ class ApiClient {
         if (data is Map &&
             data.containsKey('data') &&
             (path.startsWith('/auth/') ||
-                path.startsWith('/profiles/onboarding/'))) {
+                path.startsWith('/profiles/onboarding/') ||
+                path == '/profiles/me/')) {
           response.data = data['data'];
         }
         handler.next(response);

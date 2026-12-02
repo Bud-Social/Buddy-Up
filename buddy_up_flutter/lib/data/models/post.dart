@@ -101,12 +101,15 @@ extension PostMediaX on PostMedia {
 abstract class AuthorData with _$AuthorData {
   const factory AuthorData({
     @JsonKey(name: 'user_id') String? userId,
-    required String username,
-    @JsonKey(name: 'display_name') required String displayName,
-    @JsonKey(name: 'avatar_url') required String avatarUrl,
-    @JsonKey(name: 'verification_status') @Default('none') String verificationStatus,
+    @Default('') String username,
+    @JsonKey(name: 'display_name') @Default('') String displayName,
+    @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
+    @JsonKey(name: 'verification_status')
+    @Default('none')
+    String verificationStatus,
     @JsonKey(name: 'is_verified') @Default(false) bool isVerified,
     @JsonKey(name: 'tier') @Default('regular') String tier,
+
     /// Client-managed follow state; the backend does not echo this yet.
     @Default(false) bool followedByViewer,
   }) = _AuthorData;
@@ -141,7 +144,9 @@ abstract class Poll with _$Poll {
     @JsonKey(name: 'total_votes') @Default(0) int totalVotes,
     @JsonKey(name: 'is_closed') @Default(false) bool isClosed,
     required List<PollOption> options,
-    @JsonKey(name: 'user_voted_option_ids') @Default(<String>[]) List<String> userVotedOptionIds,
+    @JsonKey(name: 'user_voted_option_ids')
+    @Default(<String>[])
+    List<String> userVotedOptionIds,
   }) = _Poll;
 
   factory Poll.fromJson(Map<String, dynamic> json) => _$PollFromJson(json);
@@ -182,7 +187,9 @@ abstract class OriginalPostData with _$OriginalPostData {
     @JsonKey(name: 'view_count') @Default(0) int viewCount,
     @JsonKey(name: 'share_count') @Default(0) int shareCount,
     @JsonKey(name: 'save_count') @Default(0) int saveCount,
-    @JsonKey(name: 'reaction_counts') @Default(<String, int>{}) Map<String, int> reactionCounts,
+    @JsonKey(name: 'reaction_counts')
+    @Default(<String, int>{})
+    Map<String, int> reactionCounts,
     @JsonKey(name: 'user_reaction') String? userReaction,
     @JsonKey(name: 'gym_tag_name') String? gymTagName,
     @JsonKey(name: 'created_at') required String createdAt,
@@ -203,12 +210,15 @@ abstract class Post with _$Post {
     @JsonKey(name: 'media_urls') @Default(<String>[]) List<String> mediaUrls,
     @Default(<PostMedia>[]) List<PostMedia> media,
     @JsonKey(readValue: _readCommentsDisabled)
-    @Default(false) bool commentsDisabled,
+    @Default(false)
+    bool commentsDisabled,
     @Default(<String>[]) List<String> tags,
     @JsonKey(name: 'workout_log_data') Map<String, dynamic>? workoutLogData,
     @JsonKey(name: 'location_label') @Default('') String locationLabel,
     @JsonKey(name: 'view_count') @Default(0) int viewCount,
-    @JsonKey(name: 'reaction_counts') @Default(<String, int>{}) Map<String, int> reactionCounts,
+    @JsonKey(name: 'reaction_counts')
+    @Default(<String, int>{})
+    Map<String, int> reactionCounts,
     @JsonKey(name: 'user_reaction') String? userReaction,
     @JsonKey(name: 'comment_count') @Default(0) int commentCount,
     @JsonKey(name: 'repost_count') @Default(0) int repostCount,
@@ -223,7 +233,10 @@ abstract class Post with _$Post {
     @JsonKey(name: 'is_pinned') @Default(false) bool isPinned,
     @Default('public') String visibility,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
-    @JsonKey(name: 'moderation_status') @Default('clean') String moderationStatus,
+    @JsonKey(name: 'moderation_status')
+    @Default('clean')
+    String moderationStatus,
+
     /// Present when this post is taken down. Carries no content -- only that it
     /// happened, why, and how long an appeal is still open. Sent to the author
     /// and to staff; other viewers get a 410 carrying the same shape.
@@ -253,7 +266,9 @@ abstract class Comment with _$Comment {
     @JsonKey(name: 'parent_id') String? parentId,
     @JsonKey(name: 'is_anonymous') @Default(false) bool isAnonymous,
     @JsonKey(name: 'reply_count') @Default(0) int replyCount,
-    @JsonKey(name: 'reaction_counts') @Default(<String, int>{}) Map<String, int> reactionCounts,
+    @JsonKey(name: 'reaction_counts')
+    @Default(<String, int>{})
+    Map<String, int> reactionCounts,
     @JsonKey(name: 'user_reaction') String? userReaction,
     @JsonKey(name: 'created_at') required String createdAt,
     @JsonKey(name: 'updated_at') String? updatedAt,
@@ -265,10 +280,8 @@ abstract class Comment with _$Comment {
 
 @freezed
 abstract class FeedFilter with _$FeedFilter {
-  const factory FeedFilter({
-    @Default('for_you') String tab,
-    String? cursor,
-  }) = _FeedFilter;
+  const factory FeedFilter({@Default('for_you') String tab, String? cursor}) =
+      _FeedFilter;
 
   factory FeedFilter.fromJson(Map<String, dynamic> json) =>
       _$FeedFilterFromJson(json);
@@ -287,10 +300,16 @@ abstract class CreatePostPayload with _$CreatePostPayload {
     @Default(<String>[]) List<String> tags,
     @JsonKey(name: 'is_anonymous') @Default(false) bool isAnonymous,
     @JsonKey(name: 'poll_question') String? pollQuestion,
-    @JsonKey(name: 'poll_options') @Default(<String>[]) List<String> pollOptions,
+    @JsonKey(name: 'poll_options')
+    @Default(<String>[])
+    List<String> pollOptions,
     @JsonKey(name: 'poll_closes_at') String? pollClosesAt,
-    @JsonKey(name: 'poll_allow_multiple') @Default(false) bool pollAllowMultiple,
-    @JsonKey(name: 'mentioned_users') @Default(<String>[]) List<String> mentionedUsers,
+    @JsonKey(name: 'poll_allow_multiple')
+    @Default(false)
+    bool pollAllowMultiple,
+    @JsonKey(name: 'mentioned_users')
+    @Default(<String>[])
+    List<String> mentionedUsers,
   }) = _CreatePostPayload;
 
   factory CreatePostPayload.fromJson(Map<String, dynamic> json) =>
@@ -334,9 +353,7 @@ abstract class RepostPayload with _$RepostPayload {
 
 @freezed
 abstract class SavePayload with _$SavePayload {
-  const factory SavePayload({
-    String? collection,
-  }) = _SavePayload;
+  const factory SavePayload({String? collection}) = _SavePayload;
 
   factory SavePayload.fromJson(Map<String, dynamic> json) =>
       _$SavePayloadFromJson(json);
@@ -356,11 +373,17 @@ abstract class Draft with _$Draft {
     @JsonKey(name: 'media_urls') @Default(<String>[]) List<String> mediaUrls,
     @Default(<String>[]) List<String> tags,
     @JsonKey(name: 'poll_question') @Default('') String pollQuestion,
-    @JsonKey(name: 'poll_options') @Default(<String>[]) List<String> pollOptions,
-    @JsonKey(name: 'poll_allow_multiple') @Default(false) bool pollAllowMultiple,
+    @JsonKey(name: 'poll_options')
+    @Default(<String>[])
+    List<String> pollOptions,
+    @JsonKey(name: 'poll_allow_multiple')
+    @Default(false)
+    bool pollAllowMultiple,
     @JsonKey(name: 'poll_min_selections') @Default(1) int pollMinSelections,
     @JsonKey(name: 'poll_max_selections') @Default(1) int pollMaxSelections,
-    @JsonKey(name: 'mentioned_user_ids') @Default(<String>[]) List<String> mentionedUserIds,
+    @JsonKey(name: 'mentioned_user_ids')
+    @Default(<String>[])
+    List<String> mentionedUserIds,
     @JsonKey(name: 'is_anonymous') @Default(false) bool isAnonymous,
   }) = _Draft;
 

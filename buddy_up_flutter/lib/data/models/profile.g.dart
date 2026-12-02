@@ -7,9 +7,9 @@ part of 'profile.dart';
 // **************************************************************************
 
 _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
-  userId: json['user_id'] as String,
-  username: json['username'] as String,
-  displayName: json['display_name'] as String,
+  userId: json['user_id'] as String? ?? '',
+  username: json['username'] as String? ?? '',
+  displayName: json['display_name'] as String? ?? '',
   bio: json['bio'] as String? ?? '',
   avatarUrl: json['avatar_url'] as String? ?? '',
   coverUrl: json['cover_url'] as String? ?? '',

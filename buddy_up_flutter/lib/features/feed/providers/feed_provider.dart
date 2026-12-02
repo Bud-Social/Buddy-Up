@@ -23,9 +23,17 @@ final apiClientProvider = Provider<ApiClient>((_) => ApiClient());
 List<Post> _parsePostList(dynamic data) => (data as List)
     .map((e) => Post.fromJson(e as Map<String, dynamic>))
     .toList();
-List<Comment> _parseCommentList(dynamic data) => (data as List)
-    .map((e) => Comment.fromJson(e as Map<String, dynamic>))
-    .toList();
+List<Comment> _parseCommentList(dynamic data) {
+  final list = data is List
+      ? data
+      : data is Map && data['results'] is List
+      ? data['results'] as List
+      : const [];
+  return list
+      .whereType<Map>()
+      .map((e) => Comment.fromJson(Map<String, dynamic>.from(e)))
+      .toList();
+}
 
 class FeedState {
   final List<Post> posts;
@@ -620,7 +628,7 @@ final commentsProvider = FutureProvider.family<List<Comment>, String>((
 ) async {
   final repo = ref.watch(feedRepositoryProvider);
   final raw = await repo.getComments(postId);
-  return _parseCommentList(raw['data']);
+  return _parseCommentList(raw is Map ? raw['data'] : raw);
 });
 
 /// Replies to a single comment, lazily loaded by the PostDetailScreen.
@@ -630,5 +638,5 @@ final commentRepliesProvider = FutureProvider.family
       final (postId, commentId) = params;
       final repo = ref.watch(feedRepositoryProvider);
       final raw = await repo.getCommentReplies(postId, commentId);
-      return _parseCommentList(raw['data']);
+      return _parseCommentList(raw is Map ? raw['data'] : raw);
     });
