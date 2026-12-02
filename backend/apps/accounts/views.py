@@ -494,7 +494,7 @@ class RegisterView(views.APIView):
                 username=username,
                 display_name=display_name,
                 role=data['role'],
-                privacy_level='private',
+                privacy_level='public',
                 # The encrypted copy of the date of birth, so "find a buddy"
                 # can show an age band without asking for it again.
                 date_of_birth=data['dob'].isoformat(),
@@ -510,7 +510,7 @@ class RegisterView(views.APIView):
                 username=username,
                 display_name=display_name,
                 role=data['role'],
-                privacy_level='private',
+                privacy_level='public',
                 date_of_birth=data['dob'].isoformat(),
             )
 
@@ -1418,7 +1418,7 @@ def _ensure_social_profile(user, display_name='', avatar_url=''):
             username=_generate_username(base),
             display_name=display_name or base,
             role='user',
-            privacy_level='private',
+            privacy_level='public',
             avatar_url=avatar_url or '',
         )
 
