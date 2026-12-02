@@ -17,6 +17,7 @@ class CallTile {
   final bool isAudioEnabled;
   final bool isVideoEnabled;
   final bool isScreenSharing;
+
   /// Active video track to render (screen share wins over camera), if any.
   final lk.VideoTrack? videoTrack;
 
@@ -90,7 +91,8 @@ class LiveKitCallState {
     );
   }
 
-  bool get isActive => phase == LkCallPhase.calling || phase == LkCallPhase.inCall;
+  bool get isActive =>
+      phase == LkCallPhase.calling || phase == LkCallPhase.inCall;
 }
 
 /// Multi-party audio/video calls over the self-hosted LiveKit SFU.
@@ -126,12 +128,18 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   CallTile _tileFor(lk.Participant? p, {required bool isLocal}) {
     if (p == null) {
       return const CallTile(
-        identity: 'local', name: 'You', isLocal: true,
-        isAudioEnabled: false, isVideoEnabled: false, isScreenSharing: false,
+        identity: 'local',
+        name: 'You',
+        isLocal: true,
+        isAudioEnabled: false,
+        isVideoEnabled: false,
+        isScreenSharing: false,
       );
     }
     lk.VideoTrack? video;
-    final screenPub = p.getTrackPublicationBySource(lk.TrackSource.screenShareVideo);
+    final screenPub = p.getTrackPublicationBySource(
+      lk.TrackSource.screenShareVideo,
+    );
     if (screenPub?.track is lk.VideoTrack && screenPub?.muted != true) {
       video = screenPub!.track as lk.VideoTrack;
     } else {
@@ -164,27 +172,41 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
 
     Map<String, dynamic> creds;
     try {
-      final res = await _repo.startOrJoinCallSession(conversationId, {'call_type': callType});
-      creds = (res['data'] as Map<String, dynamic>);
+      final res = await _repo.startOrJoinCallSession(conversationId, {
+        'call_type': callType,
+      });
+      dynamic payload = res;
+      if (payload is Map && payload['data'] is Map) payload = payload['data'];
+      if (payload is Map && payload['data'] is Map) payload = payload['data'];
+      if (payload is! Map)
+        throw const FormatException('Invalid call session response');
+      creds = Map<String, dynamic>.from(payload);
     } catch (_) {
       _resetToIdle();
       return false;
     }
     if (attempt != _attempt) return false;
 
-    final livekit = creds['livekit'] as Map<String, dynamic>?;
-    final url = livekit?['url'] as String? ?? '';
-    final token = livekit?['token'] as String? ?? '';
+    final livekit = creds['livekit'] is Map
+        ? Map<String, dynamic>.from(creds['livekit'] as Map)
+        : const <String, dynamic>{};
+    final url = livekit['url']?.toString() ?? '';
+    final token = livekit['token']?.toString() ?? '';
     if (url.isEmpty || token.isEmpty) {
       _resetToIdle();
       return false;
     }
-    state = state.copyWith(sessionId: creds['session_id'] as String?, callMessages: const []);
+    state = state.copyWith(
+      sessionId: creds['session_id'] as String?,
+      callMessages: const [],
+    );
 
     final room = lk.Room(
       roomOptions: const lk.RoomOptions(
-        adaptiveStream: true, // don't blast video when the remote tile is backgrounded
-        dynacast: true, // pause un-consumed simulcast layers — meaningfully less upstream CPU + data
+        adaptiveStream:
+            true, // don't blast video when the remote tile is backgrounded
+        dynacast:
+            true, // pause un-consumed simulcast layers — meaningfully less upstream CPU + data
       ),
     );
     _room = room;
@@ -218,7 +240,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
       return false;
     }
     if (attempt != _attempt) {
-      try { await room.disconnect(); } catch (_) {}
+      try {
+        await room.disconnect();
+      } catch (_) {}
       return false;
     }
 
@@ -237,7 +261,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
           await lp.setMicrophoneEnabled(true);
           state = state.copyWith(cameraError: 'Camera unavailable');
         } catch (_) {
-          state = state.copyWith(cameraError: 'Microphone unavailable — joined listen-only');
+          state = state.copyWith(
+            cameraError: 'Microphone unavailable — joined listen-only',
+          );
         }
       }
     }
@@ -256,16 +282,22 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
       final text = map['text'];
       if (kind != 'text' && kind != 'caption') return;
       if (text is! String || text.trim().isEmpty) return;
-      state = state.copyWith(callMessages: [
-        ...state.callMessages,
-        CallChatEvent(
-          id: _chatId++,
-          text: text.length > 300 ? text.substring(0, 300) : text,
-          from: (map['from'] as String?)?.trim().isNotEmpty == true ? map['from'] as String : 'Someone',
-          isLocal: false,
-        ),
-      ]);
-    } catch (_) { /* not a call-chat payload */ }
+      state = state.copyWith(
+        callMessages: [
+          ...state.callMessages,
+          CallChatEvent(
+            id: _chatId++,
+            text: text.length > 300 ? text.substring(0, 300) : text,
+            from: (map['from'] as String?)?.trim().isNotEmpty == true
+                ? map['from'] as String
+                : 'Someone',
+            isLocal: false,
+          ),
+        ],
+      );
+    } catch (_) {
+      /* not a call-chat payload */
+    }
   }
 
   /// Send a short text line to everyone in the call. Returns false when the
@@ -274,22 +306,35 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     final room = _room;
     final trimmed = text.trim();
     if (room == null || trimmed.isEmpty) return false;
-    final payload = utf8.encode(jsonEncode({
-      'kind': 'text',
-      'text': trimmed,
-      'from': fromName,
-      'final': true,
-      'at': DateTime.now().millisecondsSinceEpoch,
-    }));
+    final payload = utf8.encode(
+      jsonEncode({
+        'kind': 'text',
+        'text': trimmed,
+        'from': fromName,
+        'final': true,
+        'at': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
     try {
-      await room.localParticipant?.publishData(payload, reliable: true, topic: kCallEventsTopic);
+      await room.localParticipant?.publishData(
+        payload,
+        reliable: true,
+        topic: kCallEventsTopic,
+      );
     } catch (_) {
       return false;
     }
-    state = state.copyWith(callMessages: [
-      ...state.callMessages,
-      CallChatEvent(id: _chatId++, text: trimmed, from: fromName, isLocal: true),
-    ]);
+    state = state.copyWith(
+      callMessages: [
+        ...state.callMessages,
+        CallChatEvent(
+          id: _chatId++,
+          text: trimmed,
+          from: fromName,
+          isLocal: true,
+        ),
+      ],
+    );
     return true;
   }
 
@@ -310,21 +355,27 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   Future<void> toggleMute() async {
     final lp = _room?.localParticipant;
     if (lp == null) return;
-    try { await lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled()); } catch (_) {}
+    try {
+      await lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled());
+    } catch (_) {}
     _rebuildTiles();
   }
 
   Future<void> toggleCamera() async {
     final lp = _room?.localParticipant;
     if (lp == null) return;
-    try { await lp.setCameraEnabled(!lp.isCameraEnabled()); } catch (_) {}
+    try {
+      await lp.setCameraEnabled(!lp.isCameraEnabled());
+    } catch (_) {}
     _rebuildTiles();
   }
 
   Future<void> toggleScreenShare() async {
     final lp = _room?.localParticipant;
     if (lp == null) return;
-    try { await lp.setScreenShareEnabled(!lp.isScreenShareEnabled()); } catch (_) {}
+    try {
+      await lp.setScreenShareEnabled(!lp.isScreenShareEnabled());
+    } catch (_) {}
     _rebuildTiles();
   }
 
@@ -344,9 +395,13 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
 
   Future<void> _teardown() async {
     _attempt++;
-    try { _cancelEvents?.call(); } catch (_) {}
+    try {
+      _cancelEvents?.call();
+    } catch (_) {}
     _cancelEvents = null;
-    try { await _room?.disconnect(); } catch (_) {}
+    try {
+      await _room?.disconnect();
+    } catch (_) {}
     _room = null;
   }
 
@@ -355,7 +410,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   Future<void> setCamera(bool enabled) async {
     final lp = _room?.localParticipant;
     if (lp == null) return;
-    try { await lp.setCameraEnabled(enabled); } catch (_) {}
+    try {
+      await lp.setCameraEnabled(enabled);
+    } catch (_) {}
     _rebuildTiles();
   }
 
@@ -378,9 +435,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
         if (devices.length < 2) return;
         final current = room.selectedVideoInputDeviceId;
         final index = devices.indexWhere((d) => d.deviceId == current);
-        await room.setVideoInputDevice(
-          devices[(index + 1) % devices.length],
-        );
+        await room.setVideoInputDevice(devices[(index + 1) % devices.length]);
       }
     } catch (_) {
       // Device refused the flip — keep the current camera.
@@ -413,11 +468,15 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   /// (iOS/Android route audio through the OS, not a picker list).
   Future<void> setSpeakerOutput(bool speaker) async {
     try {
-      await lk.AudioManager.instance
-          .setSpeakerOutputPreferred(speaker, force: speaker);
+      await lk.AudioManager.instance.setSpeakerOutputPreferred(
+        speaker,
+        force: speaker,
+      );
     } catch (_) {}
   }
 }
 
 final liveKitCallProvider =
-    NotifierProvider<LiveKitCallController, LiveKitCallState>(LiveKitCallController.new);
+    NotifierProvider<LiveKitCallController, LiveKitCallState>(
+      LiveKitCallController.new,
+    );

@@ -36,8 +36,10 @@ class CallRoomScreen extends ConsumerStatefulWidget {
 class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
   bool _chatOpen = false;
   final TextEditingController _chatDraft = TextEditingController();
+
   /// The participant grid, captured for an in-call snapshot.
   final GlobalKey _gridKey = GlobalKey();
+
   /// Display name of the remote person who asked for the video switch, if any.
   String? _switchRequestFrom;
   bool _switchPending = false;
@@ -76,11 +78,18 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
           switch (signalType) {
             case 'call_switch_request':
               if (!mounted) return;
-              setState(() => _switchRequestFrom =
-                  '${data['from_display_name'] ?? data['from_username'] ?? 'Someone'}');
-              Ringtone.playLoop('switch-request', 'assets/ringtones/ringback.wav');
-              Future<void>.delayed(const Duration(seconds: 2),
-                  () => Ringtone.stop('switch-request'));
+              setState(
+                () => _switchRequestFrom =
+                    '${data['from_display_name'] ?? data['from_username'] ?? 'Someone'}',
+              );
+              Ringtone.playLoop(
+                'switch-request',
+                'assets/ringtones/ringback.wav',
+              );
+              Future<void>.delayed(
+                const Duration(seconds: 2),
+                () => Ringtone.stop('switch-request'),
+              );
             case 'call_switch_response':
               if (data['accepted'] == true) {
                 ref.read(liveKitCallProvider.notifier).setCamera(true);
@@ -110,9 +119,13 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
 
   void _acceptSwitch() {
     final convoId = ref.read(liveKitCallProvider).conversationId;
-    ref.read(messagingRepositoryProvider).switchCallType(convoId, {'accept': true}).ignore();
+    ref.read(messagingRepositoryProvider).switchCallType(convoId, {
+      'accept': true,
+    }).ignore();
     final socket = ref.read(chatSocketProvider(convoId));
-    socket?.sendCallSignal('call_switch_response', {'accepted': true}, callType: 'audio');
+    socket?.sendCallSignal('call_switch_response', {
+      'accepted': true,
+    }, callType: 'audio');
     ref.read(liveKitCallProvider.notifier).setCamera(true);
     Ringtone.stop('switch-request');
     setState(() => _switchRequestFrom = null);
@@ -120,9 +133,13 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
 
   void _declineSwitch() {
     final convoId = ref.read(liveKitCallProvider).conversationId;
-    ref.read(messagingRepositoryProvider).switchCallType(convoId, {'accept': false}).ignore();
+    ref.read(messagingRepositoryProvider).switchCallType(convoId, {
+      'accept': false,
+    }).ignore();
     final socket = ref.read(chatSocketProvider(convoId));
-    socket?.sendCallSignal('call_switch_response', {'accepted': false}, callType: 'audio');
+    socket?.sendCallSignal('call_switch_response', {
+      'accepted': false,
+    }, callType: 'audio');
     Ringtone.stop('switch-request');
     setState(() => _switchRequestFrom = null);
   }
@@ -176,7 +193,9 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
       Ringtone.stop('ringback');
     }
     final conversations = ref.watch(conversationsProvider).conversations;
-    final convo = conversations.where((c) => c.id == state.conversationId).firstOrNull;
+    final convo = conversations
+        .where((c) => c.id == state.conversationId)
+        .firstOrNull;
     final myUserId = ref.watch(authProvider).user?.id;
     final identity = ConversationIdentity.of(convo, myUserId);
 
@@ -187,7 +206,9 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
           children: [
             const SizedBox(height: 12),
             if (state.phase != LkCallPhase.inCall)
-              Expanded(child: _PreCall(state: state, identity: identity))
+              Expanded(
+                child: _PreCall(state: state, identity: identity),
+              )
             else ...[
               _StatusBar(state: state),
               const SizedBox(height: 8),
@@ -219,7 +240,10 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
                   child: Text(
                     '${state.cameraError} — audio only',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                    style: const TextStyle(
+                      color: Colors.amberAccent,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
             ],
@@ -264,12 +288,20 @@ class _SwitchRequestBanner extends StatelessWidget {
           Expanded(
             child: Text(
               '$fromName wants to switch to video',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 13,
+              ),
             ),
           ),
           TextButton(
             onPressed: onDecline,
-            child: Text('Decline', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            child: Text(
+              'Decline',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
           FilledButton.icon(
             onPressed: onAccept,
@@ -309,14 +341,28 @@ class _PreCall extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Avatar(src: identity.avatarUrl, alt: identity.name, size: AvatarSize.xl),
+          Avatar(
+            src: identity.avatarUrl,
+            alt: identity.name,
+            size: AvatarSize.xl,
+          ),
           const SizedBox(height: 20),
           Text(
             identity.name,
-            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
-          Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14)),
+          Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 14,
+            ),
+          ),
         ],
       ),
     );
@@ -397,10 +443,16 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
     try {
       final username = ref.read(authProvider).profile?.username ?? '';
       final raw = await ProfileRepository(ApiClient().dio).getBuddies(username);
-      final data = raw['data'] as List? ?? raw['results'] as List? ?? const [];
+      dynamic data = raw['data'];
+      if (data is Map && data['data'] != null) data = data['data'];
+      if (data is Map) data = data['results'] ?? data['items'] ?? const [];
+      if (data is! List) data = const [];
       if (!mounted) return;
       setState(() {
-        _buddies = data.cast<Map<String, dynamic>>();
+        _buddies = data
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
         _loading = false;
       });
     } catch (_) {
@@ -412,20 +464,23 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
     if (_adding) return;
     setState(() => _adding = true);
     try {
-      await ref
-          .read(messagingRepositoryProvider)
-          .addCallBuddy(widget.conversationId, {'buddy_user_id': buddyUserId});
+      await ref.read(messagingRepositoryProvider).addCallBuddy(
+        widget.conversationId,
+        {'buddy_user_id': buddyUserId},
+      );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ringing them…')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Ringing them…')));
         Navigator.of(context).pop();
       }
     } catch (_) {
       if (mounted) {
         setState(() => _adding = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not add them — are you still in the call?')),
+          const SnackBar(
+            content: Text('Could not add them — are you still in the call?'),
+          ),
         );
       }
     }
@@ -440,19 +495,31 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Add a buddy to the call',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 17)),
+            Text(
+              'Add a buddy to the call',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
             const SizedBox(height: 12),
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator(color: BuddyColors.green)),
+                child: Center(
+                  child: CircularProgressIndicator(color: BuddyColors.green),
+                ),
               )
             else if (_buddies == null || _buddies!.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text('No buddies yet — add some from Find a Buddy.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                child: Text(
+                  'No buddies yet — add some from Find a Buddy.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               )
             else
               ConstrainedBox(
@@ -462,16 +529,29 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
                   itemCount: _buddies!.length,
                   itemBuilder: (_, i) {
                     final b = _buddies![i];
-                    final name = (b['display_name'] ?? b['username'] ?? '') as String;
-                    final avatar = (b['avatar_url'] ?? '') as String;
-                    final userId = (b['user_id'] ?? b['id'] ?? '') as String;
+                    final name = (b['display_name'] ?? b['username'] ?? '')
+                        .toString();
+                    final avatar = (b['avatar_url'] ?? '').toString();
+                    final userId = (b['user_id'] ?? b['id'] ?? '').toString();
                     return ListTile(
-                      leading: Avatar(src: avatar, alt: name, size: AvatarSize.md),
-                      title: Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
-                      trailing: const Icon(Icons.call_outlined, color: BuddyColors.green, size: 20),
+                      leading: Avatar(
+                        src: avatar,
+                        alt: name,
+                        size: AvatarSize.md,
+                      ),
+                      title: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.call_outlined,
+                        color: BuddyColors.green,
+                        size: 20,
+                      ),
                       onTap: () => _add(userId),
                     );
                   },
@@ -536,7 +616,10 @@ class _Tile extends StatelessWidget {
                     child: SizedBox(
                       width: MediaQuery.of(context).size.width,
                       height: MediaQuery.of(context).size.width * 1.4,
-                      child: VideoTrackRenderer(tile.videoTrack!, fit: VideoViewFit.cover),
+                      child: VideoTrackRenderer(
+                        tile.videoTrack!,
+                        fit: VideoViewFit.cover,
+                      ),
                     ),
                   )
                 : Center(
@@ -548,8 +631,13 @@ class _Tile extends StatelessWidget {
                           backgroundColor: BuddyColors.surfaceRaised,
                           backgroundImage: null,
                           child: Text(
-                            tile.name.isNotEmpty ? tile.name[0].toUpperCase() : '?',
-                            style: const TextStyle(color: Colors.white70, fontSize: 20),
+                            tile.name.isNotEmpty
+                                ? tile.name[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 20,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -570,7 +658,10 @@ class _Tile extends StatelessWidget {
               children: [
                 Flexible(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black54,
                       borderRadius: BorderRadius.circular(999),
@@ -767,13 +858,15 @@ class _ControlButton extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           label,
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
       ],
     );
   }
 }
-
 
 /// Toggles speakerphone vs earpiece while in a call — a long-standing ask on
 /// mobile where default audio routing prefers the earpiece on some devices.
@@ -801,7 +894,9 @@ class _SpeakerButtonState extends State<_SpeakerButton> {
     try {
       await AudioManager.instance.setSpeakerOutputPreferred(next);
       if (mounted) setState(() => _speakerOn = next);
-    } catch (_) { /* device refused the route — keep the old state */ }
+    } catch (_) {
+      /* device refused the route — keep the old state */
+    }
   }
 
   @override
@@ -840,8 +935,9 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
   }
 
   Future<void> _load() async {
-    final outputs =
-        await ref.read(liveKitCallProvider.notifier).audioOutputOptions();
+    final outputs = await ref
+        .read(liveKitCallProvider.notifier)
+        .audioOutputOptions();
     if (!mounted) return;
     setState(() {
       _outputs = outputs;
@@ -850,8 +946,9 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
   }
 
   Future<void> _chooseDevice(MediaDevice device) async {
-    final ok =
-        await ref.read(liveKitCallProvider.notifier).setAudioOutput(device);
+    final ok = await ref
+        .read(liveKitCallProvider.notifier)
+        .setAudioOutput(device);
     if (!mounted) return;
     if (ok) setState(() => _selectedId = device.deviceId);
     Navigator.of(context).pop();
@@ -875,7 +972,11 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.graphic_eq, color: BuddyColors.green, size: 18),
+                const Icon(
+                  Icons.graphic_eq,
+                  color: BuddyColors.green,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -888,7 +989,11 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.close, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
+                  icon: Icon(
+                    Icons.close,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 18,
+                  ),
                 ),
               ],
             ),
@@ -910,7 +1015,10 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
               const Divider(height: 24, color: BuddyColors.border),
               Text(
                 'Devices',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
               ),
               const SizedBox(height: 4),
               ..._outputs.map((device) {
@@ -921,17 +1029,25 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
                   leading: Icon(
                     Icons.headphones,
                     size: 18,
-                    color: selected ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: selected
+                        ? BuddyColors.green
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   title: Text(
                     device.label.isEmpty ? 'Output' : device.label,
                     style: TextStyle(
-                      color: selected ? BuddyColors.green : Theme.of(context).colorScheme.onSurface,
+                      color: selected
+                          ? BuddyColors.green
+                          : Theme.of(context).colorScheme.onSurface,
                       fontSize: 13,
                     ),
                   ),
                   trailing: selected
-                      ? const Icon(Icons.check, size: 16, color: BuddyColors.green)
+                      ? const Icon(
+                          Icons.check,
+                          size: 16,
+                          color: BuddyColors.green,
+                        )
                       : null,
                   onTap: () => _chooseDevice(device),
                 );
@@ -951,22 +1067,26 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
       leading: Icon(
         icon,
         size: 18,
-        color: selected ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
+        color: selected
+            ? BuddyColors.green
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       title: Text(
         label,
         style: TextStyle(
-          color: selected ? BuddyColors.green : Theme.of(context).colorScheme.onSurface,
+          color: selected
+              ? BuddyColors.green
+              : Theme.of(context).colorScheme.onSurface,
           fontSize: 13,
         ),
       ),
-      trailing:
-          selected ? const Icon(Icons.check, size: 16, color: BuddyColors.green) : null,
+      trailing: selected
+          ? const Icon(Icons.check, size: 16, color: BuddyColors.green)
+          : null,
       onTap: () => _chooseRoute(speaker),
     );
   }
 }
-
 
 /// On-screen text overlay shown during the call — the Flutter counterpart of
 /// the web client's RemoteCallEvent panel. Messages carry the sender's
@@ -1001,8 +1121,14 @@ class _CallChatPanel extends StatelessWidget {
             child: Row(
               children: [
                 const Expanded(
-                  child: Text('In-call text',
-                      style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    'In-call text',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
                 InkWell(
                   onTap: onClose,
@@ -1018,8 +1144,10 @@ class _CallChatPanel extends StatelessWidget {
           Expanded(
             child: messages.isEmpty
                 ? const Center(
-                    child: Text('Nothing yet — say hi 👋',
-                        style: TextStyle(color: Colors.white38, fontSize: 12)),
+                    child: Text(
+                      'Nothing yet — say hi 👋',
+                      style: TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
@@ -1030,11 +1158,18 @@ class _CallChatPanel extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: RichText(
                           text: TextSpan(
-                            style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.35),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              height: 1.35,
+                            ),
                             children: [
                               TextSpan(
                                 text: m.isLocal ? 'You' : m.from,
-                                style: const TextStyle(color: BuddyColors.green, fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                  color: BuddyColors.green,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                               TextSpan(text: '  ${m.text}'),
                             ],
@@ -1064,9 +1199,14 @@ class _CallChatPanel extends StatelessWidget {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide(color: BuddyColors.green.withValues(alpha: 0.5)),
+                        borderSide: BorderSide(
+                          color: BuddyColors.green.withValues(alpha: 0.5),
+                        ),
                       ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
                     ),
                     onSubmitted: onSend,
                   ),
@@ -1074,7 +1214,11 @@ class _CallChatPanel extends StatelessWidget {
                 const SizedBox(width: 6),
                 IconButton(
                   onPressed: () => onSend(controller.text),
-                  icon: const Icon(Icons.send_rounded, color: BuddyColors.green, size: 20),
+                  icon: const Icon(
+                    Icons.send_rounded,
+                    color: BuddyColors.green,
+                    size: 20,
+                  ),
                 ),
               ],
             ),
