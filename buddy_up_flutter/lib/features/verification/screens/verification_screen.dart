@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -115,7 +116,8 @@ class VerificationScreen extends ConsumerWidget {
                     title: 'No applications yet',
                   )
                 else
-                  for (final application in rows) _applicationCard(context, application),
+                  for (final application in rows)
+                    _applicationCard(context, application),
               ],
             ),
             const SizedBox(height: 16),
@@ -228,7 +230,8 @@ class VerificationScreen extends ConsumerWidget {
                     title: 'No verification submissions yet',
                   )
                 else
-                  for (final submission in rows) _submissionCard(context, ref, submission),
+                  for (final submission in rows)
+                    _submissionCard(context, ref, submission),
               ],
             ),
             const SizedBox(height: 32),
@@ -253,202 +256,230 @@ class VerificationScreen extends ConsumerWidget {
     var type = 'id';
     var docType = 'id_card';
 
-    final choice = await showModalBottomSheet<
-        ({String type, String docType, String notes, Map<String, dynamic> credential})>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'New verification request',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Identity checks use an ID photo and a selfie. Professional '
-                    'roles need a credential document.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+    final choice =
+        await showModalBottomSheet<
+          ({
+            String type,
+            String docType,
+            String notes,
+            Map<String, dynamic> credential,
+          })
+        >(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          builder: (sheetCtx) => StatefulBuilder(
+            builder: (sheetCtx, setSheetState) {
+              return Padding(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 20,
+                  bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final option in kVerificationTypeChoices)
-                        ChoiceChip(
-                          label: Text(option.label,
-                              style: const TextStyle(fontSize: 11)),
-                          selected: type == option.value,
-                          onSelected: (_) => setSheetState(() {
-                            type = option.value;
-                            docType =
-                                option.value == 'id' ? 'id_card' : 'certification';
-                          }),
-                          selectedColor:
-                              BuddyColors.green.withValues(alpha: 0.2),
+                      const Text(
+                        'New verification request',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (type == 'id') ...[
-                    Text(
-                      'ID document type',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant,
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final option in const [
-                          (value: 'id_card', label: 'National ID'),
-                          (value: 'passport', label: 'Passport'),
-                          (value: 'drivers_license', label: "Driver's licence"),
-                        ])
-                          ChoiceChip(
-                            label: Text(option.label,
-                                style: const TextStyle(fontSize: 11)),
-                            selected: docType == option.value,
-                            onSelected: (_) =>
-                                setSheetState(() => docType = option.value),
-                            selectedColor:
-                                BuddyColors.green.withValues(alpha: 0.2),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Identity checks use an ID photo and a selfie. Professional '
+                        'roles need a credential document.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: Theme.of(
+                            sheetCtx,
+                          ).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final option in kVerificationTypeChoices)
+                            ChoiceChip(
+                              label: Text(
+                                option.label,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              selected: type == option.value,
+                              onSelected: (_) => setSheetState(() {
+                                type = option.value;
+                                docType = option.value == 'id'
+                                    ? 'id_card'
+                                    : 'certification';
+                              }),
+                              selectedColor: BuddyColors.green.withValues(
+                                alpha: 0.2,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (type == 'id') ...[
+                        Text(
+                          'ID document type',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(
+                              sheetCtx,
+                            ).colorScheme.onSurfaceVariant,
                           ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            for (final option in const [
+                              (value: 'id_card', label: 'National ID'),
+                              (value: 'passport', label: 'Passport'),
+                              (
+                                value: 'drivers_license',
+                                label: "Driver's licence",
+                              ),
+                            ])
+                              ChoiceChip(
+                                label: Text(
+                                  option.label,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                selected: docType == option.value,
+                                onSelected: (_) =>
+                                    setSheetState(() => docType = option.value),
+                                selectedColor: BuddyColors.green.withValues(
+                                  alpha: 0.2,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ] else ...[
+                        TextField(
+                          controller: credentialTitle,
+                          decoration: const InputDecoration(
+                            labelText: 'Credential title',
+                            hintText: 'e.g. Certified Personal Trainer',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: credentialIssuer,
+                          decoration: const InputDecoration(
+                            labelText: 'Issuer',
+                            hintText: 'e.g. REPs Kenya, ACSM',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: credentialId,
+                          decoration: const InputDecoration(
+                            labelText: 'Credential / registration ID',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: issuedDate,
+                          decoration: const InputDecoration(
+                            labelText: 'Issued date (YYYY-MM-DD)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: scope,
+                          decoration: const InputDecoration(
+                            labelText: 'Scope of practice',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                        if (type == 'gym') ...[
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: gymHandle,
+                            decoration: const InputDecoration(
+                              labelText: 'Gym handle',
+                              hintText: 'e.g. nairobi-iron',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ],
                       ],
-                    ),
-                  ] else ...[
-                    TextField(
-                      controller: credentialTitle,
-                      decoration: const InputDecoration(
-                        labelText: 'Credential title',
-                        hintText: 'e.g. Certified Personal Trainer',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: credentialIssuer,
-                      decoration: const InputDecoration(
-                        labelText: 'Issuer',
-                        hintText: 'e.g. REPs Kenya, ACSM',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: credentialId,
-                      decoration: const InputDecoration(
-                        labelText: 'Credential / registration ID',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: issuedDate,
-                      decoration: const InputDecoration(
-                        labelText: 'Issued date (YYYY-MM-DD)',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: scope,
-                      decoration: const InputDecoration(
-                        labelText: 'Scope of practice',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    if (type == 'gym') ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       TextField(
-                        controller: gymHandle,
+                        controller: notes,
+                        maxLines: 2,
+                        maxLength: 1000,
                         decoration: const InputDecoration(
-                          labelText: 'Gym handle',
-                          hintText: 'e.g. nairobi-iron',
+                          labelText: 'Notes for the reviewer (optional)',
                           border: OutlineInputBorder(),
                           isDense: true,
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () {
+                            final credential = <String, dynamic>{
+                              if (credentialTitle.text.trim().isNotEmpty)
+                                'credential_title': credentialTitle.text.trim(),
+                              if (credentialIssuer.text.trim().isNotEmpty)
+                                'credential_issuer': credentialIssuer.text
+                                    .trim(),
+                              if (credentialId.text.trim().isNotEmpty)
+                                'credential_id': credentialId.text.trim(),
+                              if (issuedDate.text.trim().isNotEmpty)
+                                'issued_date': issuedDate.text.trim(),
+                              if (scope.text.trim().isNotEmpty)
+                                'scope_of_practice': scope.text.trim(),
+                              if (type == 'gym' &&
+                                  gymHandle.text.trim().isNotEmpty)
+                                'gym_handle': gymHandle.text.trim(),
+                            };
+                            Navigator.pop(sheetCtx, (
+                              type: type,
+                              docType: docType,
+                              notes: notes.text.trim(),
+                              credential: credential,
+                            ));
+                          },
+                          child: Text(
+                            type == 'id'
+                                ? 'Start ID verification'
+                                : 'Choose evidence & submit',
+                          ),
                         ),
                       ),
                     ],
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: notes,
-                    maxLines: 2,
-                    maxLength: 1000,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes for the reviewer (optional)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                      counterText: '',
-                    ),
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        final credential = <String, dynamic>{
-                          if (credentialTitle.text.trim().isNotEmpty)
-                            'credential_title': credentialTitle.text.trim(),
-                          if (credentialIssuer.text.trim().isNotEmpty)
-                            'credential_issuer': credentialIssuer.text.trim(),
-                          if (credentialId.text.trim().isNotEmpty)
-                            'credential_id': credentialId.text.trim(),
-                          if (issuedDate.text.trim().isNotEmpty)
-                            'issued_date': issuedDate.text.trim(),
-                          if (scope.text.trim().isNotEmpty)
-                            'scope_of_practice': scope.text.trim(),
-                          if (type == 'gym' && gymHandle.text.trim().isNotEmpty)
-                            'gym_handle': gymHandle.text.trim(),
-                        };
-                        Navigator.pop(sheetCtx, (
-                          type: type,
-                          docType: docType,
-                          notes: notes.text.trim(),
-                          credential: credential,
-                        ));
-                      },
-                      child: Text(type == 'id'
-                          ? 'Start ID verification'
-                          : 'Choose evidence & submit'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
+                ),
+              );
+            },
+          ),
+        );
 
     notes.dispose();
     credentialTitle.dispose();
@@ -475,9 +506,7 @@ class VerificationScreen extends ConsumerWidget {
     final repo = ref.read(verificationRepositoryProvider);
     final picker = ImagePicker();
     try {
-      final created = await repo.createSubmission({
-        'verification_type': 'id',
-      });
+      final created = await repo.createSubmission({'verification_type': 'id'});
       final data = created is Map ? created['data'] : created;
       final id = data is Map ? '${data['id']}' : '';
       if (id.isEmpty) {
@@ -503,7 +532,9 @@ class VerificationScreen extends ConsumerWidget {
       );
 
       messenger.showSnackBar(
-        const SnackBar(content: Text('Now take a selfie for the liveness check.')),
+        const SnackBar(
+          content: Text('Now take a selfie for the liveness check.'),
+        ),
       );
       var selfie = await picker.pickImage(
         source: ImageSource.camera,
@@ -536,10 +567,9 @@ class VerificationScreen extends ConsumerWidget {
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(apiErrorMessage(
-            e,
-            fallback: 'Could not complete ID verification.',
-          )),
+          content: Text(
+            apiErrorMessage(e, fallback: 'Could not complete ID verification.'),
+          ),
         ),
       );
     }
@@ -548,29 +578,43 @@ class VerificationScreen extends ConsumerWidget {
   Future<void> _submitCredentialRequest(
     BuildContext context,
     WidgetRef ref,
-    ({String type, String docType, String notes, Map<String, dynamic> credential}) choice,
+    ({
+      String type,
+      String docType,
+      String notes,
+      Map<String, dynamic> credential,
+    })
+    choice,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(verificationRepositoryProvider);
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
     );
-    if (picked == null) return;
+    if (picked.isEmpty) return;
+    final file = picked.first;
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 50 * 1024 * 1024) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Verification files must be 50 MB or smaller.'),
+        ),
+      );
+      return;
+    }
     messenger.showSnackBar(
-      const SnackBar(content: Text('Uploading evidence and creating the request…')),
+      const SnackBar(
+        content: Text('Uploading evidence and creating the request…'),
+      ),
     );
     try {
       final uploadRaw = await repo.uploadCredentialFile({
         'document_type': choice.docType,
-        'file': MultipartFile.fromBytes(
-          await File(picked.path).readAsBytes(),
-          filename: picked.name,
-        ),
+        'file': MultipartFile.fromBytes(bytes, filename: file.name),
       });
       final uploadData = uploadRaw is Map ? uploadRaw['data'] : uploadRaw;
-      final documentId =
-          uploadData is Map ? '${uploadData['id'] ?? ''}' : '';
+      final documentId = uploadData is Map ? '${uploadData['id'] ?? ''}' : '';
 
       final created = await repo.createSubmission({
         'verification_type': choice.type,
@@ -592,10 +636,12 @@ class VerificationScreen extends ConsumerWidget {
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(apiErrorMessage(
-            e,
-            fallback: 'Could not create the verification request.',
-          )),
+          content: Text(
+            apiErrorMessage(
+              e,
+              fallback: 'Could not create the verification request.',
+            ),
+          ),
         ),
       );
     }
@@ -607,8 +653,8 @@ class VerificationScreen extends ConsumerWidget {
     final tint = rejected
         ? BuddyColors.red
         : application.isPending
-            ? BuddyColors.gold
-            : BuddyColors.green;
+        ? BuddyColors.gold
+        : BuddyColors.green;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
@@ -678,7 +724,11 @@ class VerificationScreen extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Text(
                     application.reviewerNote,
-                    style: TextStyle(fontSize: 12, color: cs.onSurface, height: 1.4),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurface,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -690,7 +740,11 @@ class VerificationScreen extends ConsumerWidget {
               'This decision came back with no note attached. Ask support — a '
               'rejection without a reason is not something you should have to '
               'guess at.',
-              style: TextStyle(fontSize: 11, color: BuddyColors.red, height: 1.4),
+              style: TextStyle(
+                fontSize: 11,
+                color: BuddyColors.red,
+                height: 1.4,
+              ),
             ),
           ],
           const SizedBox(height: 6),
@@ -706,13 +760,16 @@ class VerificationScreen extends ConsumerWidget {
   }
 
   Widget _submissionCard(
-    BuildContext context, WidgetRef ref, VerificationSubmission submission) {
+    BuildContext context,
+    WidgetRef ref,
+    VerificationSubmission submission,
+  ) {
     final cs = Theme.of(context).colorScheme;
     final tint = submission.isApproved
         ? BuddyColors.green
         : submission.isRejected
-            ? BuddyColors.red
-            : BuddyColors.gold;
+        ? BuddyColors.red
+        : BuddyColors.gold;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
@@ -769,15 +826,20 @@ class VerificationScreen extends ConsumerWidget {
               children: [
                 for (final document in submission.documents)
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: cs.outline.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       '${document.typeLabel} · ${document.status}',
-                      style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
               ],
@@ -804,17 +866,21 @@ class VerificationScreen extends ConsumerWidget {
                 } catch (e) {
                   messenger.showSnackBar(
                     SnackBar(
-                      content: Text(apiErrorMessage(
-                        e,
-                        fallback: 'Could not submit that request.',
-                      )),
+                      content: Text(
+                        apiErrorMessage(
+                          e,
+                          fallback: 'Could not submit that request.',
+                        ),
+                      ),
                     ),
                   );
                 }
               },
               icon: const Icon(Icons.send_outlined, size: 14),
-              label: const Text('Submit for review',
-                  style: TextStyle(fontSize: 12)),
+              label: const Text(
+                'Submit for review',
+                style: TextStyle(fontSize: 12),
+              ),
             ),
           ],
         ],
@@ -827,8 +893,8 @@ class VerificationScreen extends ConsumerWidget {
     final tint = document.status == 'approved'
         ? BuddyColors.green
         : document.status == 'rejected'
-            ? BuddyColors.red
-            : BuddyColors.gold;
+        ? BuddyColors.red
+        : BuddyColors.gold;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
@@ -861,7 +927,10 @@ class VerificationScreen extends ConsumerWidget {
                 if (document.rejectionReason.isNotEmpty)
                   Text(
                     document.rejectionReason,
-                    style: const TextStyle(fontSize: 11, color: BuddyColors.red),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: BuddyColors.red,
+                    ),
                   ),
               ],
             ),
@@ -901,7 +970,10 @@ class VerificationScreen extends ConsumerWidget {
                 children: [
                   for (final option in kEvidenceDocumentTypes)
                     ChoiceChip(
-                      label: Text(option.label, style: const TextStyle(fontSize: 11)),
+                      label: Text(
+                        option.label,
+                        style: const TextStyle(fontSize: 11),
+                      ),
                       selected: type == option.value,
                       onSelected: (_) => setState(() => type = option.value),
                       selectedColor: BuddyColors.green.withValues(alpha: 0.2),
@@ -927,7 +999,10 @@ class VerificationScreen extends ConsumerWidget {
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx, true),
               style: TextButton.styleFrom(foregroundColor: BuddyColors.green),
-              child: const Text('Choose a file', style: TextStyle(fontSize: 12)),
+              child: const Text(
+                'Choose a file',
+                style: TextStyle(fontSize: 12),
+              ),
             ),
           ],
         ),
@@ -935,8 +1010,10 @@ class VerificationScreen extends ConsumerWidget {
     );
     if (picked != true || !context.mounted) return;
 
-    final file = await ImagePicker()
-        .pickImage(source: ImageSource.gallery, imageQuality: 85);
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
     if (file == null) return;
 
     messenger.showSnackBar(
@@ -950,7 +1027,8 @@ class VerificationScreen extends ConsumerWidget {
       );
       if (sign == null) {
         throw const FormatException(
-            'The upload service is unavailable right now. Try again shortly.');
+          'The upload service is unavailable right now. Try again shortly.',
+        );
       }
       // Send the bytes to the verification app itself. The old path uploaded
       // via the signed uploader and then posted `file_url`, which is a
@@ -974,22 +1052,21 @@ class VerificationScreen extends ConsumerWidget {
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(apiErrorMessage(
-            e,
-            fallback: 'Could not register the document.',
-          )),
+          content: Text(
+            apiErrorMessage(e, fallback: 'Could not register the document.'),
+          ),
         ),
       );
     }
   }
 
   static IconData _statusIcon(String status) => switch (status) {
-        'approved' => Icons.check_circle,
-        'rejected' => Icons.cancel,
-        'under_review' => Icons.hourglass_top,
-        'submitted' => Icons.inbox_outlined,
-        _ => Icons.edit_note,
-      };
+    'approved' => Icons.check_circle,
+    'rejected' => Icons.cancel,
+    'under_review' => Icons.hourglass_top,
+    'submitted' => Icons.inbox_outlined,
+    _ => Icons.edit_note,
+  };
 
   static String _shortDateTime(String? iso) {
     if (iso == null || iso.isEmpty) return '—';
@@ -1014,7 +1091,11 @@ class _ErrorCard extends StatelessWidget {
       ),
       child: Text(
         message,
-        style: const TextStyle(fontSize: 12, color: BuddyColors.red, height: 1.4),
+        style: const TextStyle(
+          fontSize: 12,
+          color: BuddyColors.red,
+          height: 1.4,
+        ),
       ),
     );
   }
