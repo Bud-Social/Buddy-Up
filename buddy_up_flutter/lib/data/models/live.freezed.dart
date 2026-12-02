@@ -858,7 +858,7 @@ $LiveKitCredentialsCopyWith<$Res> get livekit {
 /// @nodoc
 mixin _$BuddyLiveHost {
 
- String get userId; String get username; String get displayName; String get avatarUrl;
+@JsonKey(name: 'user_id') String get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;
 /// Create a copy of BuddyLiveHost
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -891,7 +891,7 @@ abstract mixin class $BuddyLiveHostCopyWith<$Res>  {
   factory $BuddyLiveHostCopyWith(BuddyLiveHost value, $Res Function(BuddyLiveHost) _then) = _$BuddyLiveHostCopyWithImpl;
 @useResult
 $Res call({
- String userId, String username, String displayName, String avatarUrl
+@JsonKey(name: 'user_id') String userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl
 });
 
 
@@ -999,7 +999,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String userId,  String username,  String displayName,  String avatarUrl)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BuddyLiveHost() when $default != null:
 return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl);case _:
@@ -1020,7 +1020,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl);c
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String userId,  String username,  String displayName,  String avatarUrl)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl)  $default,) {final _that = this;
 switch (_that) {
 case _BuddyLiveHost():
 return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl);case _:
@@ -1040,7 +1040,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl);c
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String userId,  String username,  String displayName,  String avatarUrl)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl)?  $default,) {final _that = this;
 switch (_that) {
 case _BuddyLiveHost() when $default != null:
 return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl);case _:
@@ -1055,13 +1055,13 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl);c
 @JsonSerializable()
 
 class _BuddyLiveHost implements BuddyLiveHost {
-  const _BuddyLiveHost({required this.userId, required this.username, required this.displayName, required this.avatarUrl});
+  const _BuddyLiveHost({@JsonKey(name: 'user_id') this.userId = '', this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = ''});
   factory _BuddyLiveHost.fromJson(Map<String, dynamic> json) => _$BuddyLiveHostFromJson(json);
 
-@override final  String userId;
-@override final  String username;
-@override final  String displayName;
-@override final  String avatarUrl;
+@override@JsonKey(name: 'user_id') final  String userId;
+@override@JsonKey() final  String username;
+@override@JsonKey(name: 'display_name') final  String displayName;
+@override@JsonKey(name: 'avatar_url') final  String avatarUrl;
 
 /// Create a copy of BuddyLiveHost
 /// with the given fields replaced by the non-null parameter values.
@@ -1096,7 +1096,7 @@ abstract mixin class _$BuddyLiveHostCopyWith<$Res> implements $BuddyLiveHostCopy
   factory _$BuddyLiveHostCopyWith(_BuddyLiveHost value, $Res Function(_BuddyLiveHost) _then) = __$BuddyLiveHostCopyWithImpl;
 @override @useResult
 $Res call({
- String userId, String username, String displayName, String avatarUrl
+@JsonKey(name: 'user_id') String userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl
 });
 
 

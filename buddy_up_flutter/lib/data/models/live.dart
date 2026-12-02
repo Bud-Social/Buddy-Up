@@ -42,10 +42,10 @@ abstract class LiveCredentials with _$LiveCredentials {
 @freezed
 abstract class BuddyLiveHost with _$BuddyLiveHost {
   const factory BuddyLiveHost({
-    required String userId,
-    required String username,
-    required String displayName,
-    required String avatarUrl,
+    @JsonKey(name: 'user_id') @Default('') String userId,
+    @Default('') String username,
+    @JsonKey(name: 'display_name') @Default('') String displayName,
+    @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
   }) = _BuddyLiveHost;
 
   factory BuddyLiveHost.fromJson(Map<String, dynamic> json) =>
@@ -81,7 +81,8 @@ abstract class BuddyLive with _$BuddyLive {
     required String createdAt,
   }) = _BuddyLive;
 
-  factory BuddyLive.fromJson(Map<String, dynamic> json) => _$BuddyLiveFromJson(json);
+  factory BuddyLive.fromJson(Map<String, dynamic> json) =>
+      _$BuddyLiveFromJson(json);
 }
 
 @freezed
@@ -106,7 +107,8 @@ abstract class GiftInfo with _$GiftInfo {
     required int total,
   }) = _GiftInfo;
 
-  factory GiftInfo.fromJson(Map<String, dynamic> json) => _$GiftInfoFromJson(json);
+  factory GiftInfo.fromJson(Map<String, dynamic> json) =>
+      _$GiftInfoFromJson(json);
 }
 
 @freezed

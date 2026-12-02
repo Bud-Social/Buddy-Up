@@ -47,13 +47,15 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   RoutineRepository get _repo => ref.read(routineRepositoryProvider);
 
   static List<Routine> _parse(dynamic raw) {
-    final data = raw is Map ? raw['data'] : raw;
-    final list = data is List ? data : (data is Map ? data['results'] : null);
+    dynamic data = raw is Map ? raw['data'] : raw;
+    if (data is Map && data['data'] != null) data = data['data'];
+    final list = data is List
+        ? data
+        : (data is Map
+              ? (data['results'] ?? data['items'] ?? data['routines'])
+              : null);
     if (list is! List) return const [];
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map(Routine.fromJson)
-        .toList()
+    return list.whereType<Map<String, dynamic>>().map(Routine.fromJson).toList()
       ..sort((a, b) {
         final byOrder = a.sortOrder.compareTo(b.sortOrder);
         if (byOrder != 0) return byOrder;
@@ -67,17 +69,30 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       final raw = await _repo.getRoutines();
       state = RoutinesState(routines: _parse(raw), isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Could not load routines');
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Could not load routines',
+      );
     }
   }
 
   Future<void> loadCheckIns(String routineId) async {
     try {
       final raw = await _repo.getCheckIns(routineId, limit: '50');
-      final value = raw is Map ? raw['data'] : raw;
-      final list = value is List ? value : (value is Map ? value['results'] : null);
+      dynamic value = raw is Map ? raw['data'] : raw;
+      if (value is Map && value['data'] != null) value = value['data'];
+      final list = value is List
+          ? value
+          : (value is Map
+                ? (value['results'] ?? value['items'] ?? value['check_ins'])
+                : null);
       final parsed = list is List
-          ? list.whereType<Map>().map((e) => RoutineCheckIn.fromJson(Map<String, dynamic>.from(e))).toList()
+          ? list
+                .whereType<Map>()
+                .map(
+                  (e) => RoutineCheckIn.fromJson(Map<String, dynamic>.from(e)),
+                )
+                .toList()
           : <RoutineCheckIn>[];
       state = state.copyWith(checkIns: {...state.checkIns, routineId: parsed});
     } catch (_) {
@@ -174,7 +189,9 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         if (mediaUrl != null && mediaUrl.isNotEmpty) 'media_url': mediaUrl,
       });
       final data = raw is Map ? raw['data'] : null;
-      return data is Map ? '${data['post_type'] ?? (asStory ? 'moment' : 'workout_log')}' : null;
+      return data is Map
+          ? '${data['post_type'] ?? (asStory ? 'moment' : 'workout_log')}'
+          : null;
     } catch (e) {
       state = state.copyWith(error: 'Could not share the routine');
       return null;
@@ -182,5 +199,6 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   }
 }
 
-final routinesProvider =
-    NotifierProvider<RoutinesNotifier, RoutinesState>(RoutinesNotifier.new);
+final routinesProvider = NotifierProvider<RoutinesNotifier, RoutinesState>(
+  RoutinesNotifier.new,
+);

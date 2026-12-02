@@ -49,18 +49,18 @@ Map<String, dynamic> _$LiveCredentialsToJson(_LiveCredentials instance) =>
 
 _BuddyLiveHost _$BuddyLiveHostFromJson(Map<String, dynamic> json) =>
     _BuddyLiveHost(
-      userId: json['userId'] as String,
-      username: json['username'] as String,
-      displayName: json['displayName'] as String,
-      avatarUrl: json['avatarUrl'] as String,
+      userId: json['user_id'] as String? ?? '',
+      username: json['username'] as String? ?? '',
+      displayName: json['display_name'] as String? ?? '',
+      avatarUrl: json['avatar_url'] as String? ?? '',
     );
 
 Map<String, dynamic> _$BuddyLiveHostToJson(_BuddyLiveHost instance) =>
     <String, dynamic>{
-      'userId': instance.userId,
+      'user_id': instance.userId,
       'username': instance.username,
-      'displayName': instance.displayName,
-      'avatarUrl': instance.avatarUrl,
+      'display_name': instance.displayName,
+      'avatar_url': instance.avatarUrl,
     };
 
 _BuddyLive _$BuddyLiveFromJson(Map<String, dynamic> json) => _BuddyLive(

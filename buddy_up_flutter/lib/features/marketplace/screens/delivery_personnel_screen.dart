@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/env/env.dart';
 import '../../../data/models/marketplace.dart'
     show DeliveryPersonnel, DeliveryPersonnelApplication;
 import '../../../shared/widgets/input.dart';
@@ -159,6 +160,20 @@ class _DeliveryPersonnelScreenState
         );
         licenceUrl = _documentUrl(raw);
       }
+      if ((idUrl == null || idUrl.isEmpty) &&
+          _idDocumentController.text.trim().isEmpty &&
+          _idFile != null) {
+        throw StateError(
+          'The ID document upload did not return a usable document reference.',
+        );
+      }
+      if ((licenceUrl == null || licenceUrl.isEmpty) &&
+          _licenceController.text.trim().isEmpty &&
+          _licenceFile != null) {
+        throw StateError(
+          'The driving licence upload did not return a usable document reference.',
+        );
+      }
       final raw = await ref
           .read(marketplaceRepositoryProvider)
           .applyAsDeliveryPersonnel({
@@ -189,20 +204,28 @@ class _DeliveryPersonnelScreenState
     if (bytes.length > 50 * 1024 * 1024) {
       throw StateError('Verification files must be 50 MB or smaller.');
     }
-    return ref.read(verificationRepositoryProvider).uploadCredentialFile(
-      {
-        'file': MultipartFile.fromBytes(bytes, filename: file.name),
-        'document_type': type,
-      },
-      sendProgress: (sent, total) {
-        if (mounted && total > 0) setState(() => _uploadProgress = sent / total);
-      },
-    );
+    return ref
+        .read(verificationRepositoryProvider)
+        .uploadCredentialFile(
+          {
+            'file': MultipartFile.fromBytes(bytes, filename: file.name),
+            'document_type': type,
+          },
+          sendProgress: (sent, total) {
+            if (mounted && total > 0)
+              setState(() => _uploadProgress = sent / total);
+          },
+        );
   }
 
   String? _documentUrl(dynamic raw) {
     final data = raw is Map ? raw['data'] : null;
-    return data is Map ? data['file_url'] as String? : null;
+    final value = data is Map ? data['file_url']?.toString() : null;
+    if (value == null || value.isEmpty) return null;
+    // Verification documents deliberately return an audited API path rather
+    // than a public storage URL. The courier application stores a URLField,
+    // so submit the absolute API URL while keeping the file private.
+    return Uri.parse(Env.apiBaseUrl).resolve(value).toString();
   }
 
   Future<void> _pickDocument({required bool licence}) async {
@@ -216,8 +239,10 @@ class _DeliveryPersonnelScreenState
     setState(() {
       if (licence) {
         _licenceFile = file;
+        _licenceController.text = file.name;
       } else {
         _idFile = file;
+        _idDocumentController.text = file.name;
       }
     });
   }
@@ -241,7 +266,11 @@ class _DeliveryPersonnelScreenState
         );
       }
     } finally {
-      if (mounted) setState(() { _submitting = false; _uploadProgress = null; });
+      if (mounted)
+        setState(() {
+          _submitting = false;
+          _uploadProgress = null;
+        });
     }
   }
 

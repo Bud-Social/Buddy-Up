@@ -281,23 +281,41 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
 
   void _onPosition(Position pos) {
     if (!mounted) return;
+    // Do not turn GPS noise into exercise. A fix outside this accuracy is not
+    // useful for a walking route; small movements are device jitter, not a
+    // meaningful step. A speed cap also rejects impossible jumps between
+    // fixes when a phone briefly loses satellite lock.
+    if (pos.accuracy > 25) return;
     setState(() {
       _gpsFix = true;
       _accuracyM = pos.accuracy;
       if (_lastPosition != null) {
-        _distanceM += Geolocator.distanceBetween(
+        final segment = Geolocator.distanceBetween(
           _lastPosition!.latitude,
           _lastPosition!.longitude,
           pos.latitude,
           pos.longitude,
         );
+        final elapsed =
+            pos.timestamp.difference(_lastPosition!.timestamp).inMilliseconds /
+            1000;
+        final speed = elapsed > 0 ? segment / elapsed : 0;
+        if (segment >= 2 && segment <= 100 && (elapsed <= 0 || speed <= 12)) {
+          _distanceM += segment;
+          _route.add([
+            pos.latitude,
+            pos.longitude,
+            pos.timestamp.millisecondsSinceEpoch,
+          ]);
+        }
+      } else {
+        _route.add([
+          pos.latitude,
+          pos.longitude,
+          pos.timestamp.millisecondsSinceEpoch,
+        ]);
       }
       _lastPosition = pos;
-      _route.add([
-        pos.latitude,
-        pos.longitude,
-        pos.timestamp.millisecondsSinceEpoch,
-      ]);
     });
   }
 
@@ -607,12 +625,12 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                       child: FilledButton.icon(
                         onPressed: _saving
                             ? null
-                            : () => _stopAndSave(save: false),
+                            : () => _stopAndSave(save: true),
                         style: FilledButton.styleFrom(
                           backgroundColor: BuddyColors.red,
                         ),
                         icon: const Icon(Icons.stop),
-                        label: const Text('Stop'),
+                        label: const Text('Stop & save'),
                       ),
                     ),
                     const SizedBox(width: 10),
