@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../data/models/routine.dart';
@@ -41,6 +44,8 @@ class RoutinesState {
 }
 
 class RoutinesNotifier extends Notifier<RoutinesState> {
+  static const _pendingKey = 'routines.pending_checkins.v1';
+
   @override
   RoutinesState build() => const RoutinesState();
 
@@ -68,6 +73,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     try {
       final raw = await _repo.getRoutines();
       state = RoutinesState(routines: _parse(raw), isLoading: false);
+      await _flushPendingCheckIns();
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -147,21 +153,94 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   }
 
   Future<RoutineCheckIn?> checkIn(String id, {int? value, String? note}) async {
+    final payload = <String, dynamic>{
+      'value': ?value,
+      if (note != null && note.isNotEmpty) 'note': note,
+    };
     try {
-      final raw = await _repo.checkIn(id, {
-        'value': ?value,
-        if (note != null && note.isNotEmpty) 'note': note,
-      });
-      final data = raw['data'] as Map<String, dynamic>?;
-      final checkIn = data?['check_in'] as Map<String, dynamic>?;
+      final raw = await _repo.checkIn(id, payload);
+      dynamic data = raw is Map ? raw['data'] : null;
+      if (data is Map && data['data'] is Map) data = data['data'];
+      if (data is! Map && raw is Map) data = raw;
+      final checkIn = data is Map && data['check_in'] is Map
+          ? Map<String, dynamic>.from(data['check_in'] as Map)
+          : null;
       await load();
       if (checkIn != null) {
         return RoutineCheckIn.fromJson(checkIn);
       }
       return null;
     } catch (_) {
-      state = state.copyWith(error: 'Check-in failed');
+      await _queueCheckIn(id, payload);
+      _markCompletedToday(id);
+      state = state.copyWith(
+        error: 'Saved offline — it will sync when you reconnect',
+      );
       return null;
+    }
+  }
+
+  void _markCompletedToday(String id) {
+    state = state.copyWith(
+      routines: [
+        for (final routine in state.routines)
+          routine.id == id ? routine.copyWith(completedToday: true) : routine,
+      ],
+    );
+  }
+
+  Future<void> _queueCheckIn(String id, Map<String, dynamic> payload) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_pendingKey);
+    final rows = <Map<String, dynamic>>[];
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          rows.addAll(
+            decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+      } catch (_) {}
+    }
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    rows.removeWhere((row) => row['routine_id'] == id && row['day'] == today);
+    rows.add({'routine_id': id, 'day': today, 'payload': payload});
+    await prefs.setString(_pendingKey, jsonEncode(rows));
+  }
+
+  Future<void> _flushPendingCheckIns() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_pendingKey);
+    if (raw == null || raw.isEmpty) return;
+    List<Map<String, dynamic>> rows;
+    try {
+      final decoded = jsonDecode(raw);
+      rows = decoded is List
+          ? decoded
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : <Map<String, dynamic>>[];
+    } catch (_) {
+      await prefs.remove(_pendingKey);
+      return;
+    }
+    final remaining = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final id = row['routine_id']?.toString();
+      final payload = row['payload'];
+      if (id == null || payload is! Map) continue;
+      try {
+        await _repo.checkIn(id, Map<String, dynamic>.from(payload));
+      } catch (_) {
+        remaining.add(row);
+      }
+    }
+    if (remaining.isEmpty) {
+      await prefs.remove(_pendingKey);
+    } else {
+      await prefs.setString(_pendingKey, jsonEncode(remaining));
     }
   }
 
