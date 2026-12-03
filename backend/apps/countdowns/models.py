@@ -329,6 +329,7 @@ class Routine(TimestampedModel):
         ('app', 'In-app'),
         ('manual', 'Manual / off-app'),
     ]
+    VISIBILITY_CHOICES = [('private', 'Private'), ('public', 'Public')]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -354,6 +355,7 @@ class Routine(TimestampedModel):
     # ``manual`` routines are things the app cannot observe (mobility, cold
     # shower); they are checked in by hand instead of being auto-completed.
     tracking = models.CharField(max_length=10, choices=TRACKING_CHOICES, default='app')
+    visibility = models.CharField(max_length=10, choices=VISIBILITY_CHOICES, default='private')
     sort_order = models.IntegerField(default=0)
     streak = models.PositiveIntegerField(default=0)
     completed_today = models.BooleanField(default=False)

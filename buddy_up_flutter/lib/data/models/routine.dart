@@ -22,9 +22,12 @@ abstract class Routine with _$Routine {
     @Default(<int>[]) List<int> days,
     @JsonKey(name: 'target_day') int? targetDay,
     @JsonKey(name: 'time_of_day') String? timeOfDay,
-    @JsonKey(name: 'reminder_minutes') @Default(<int>[]) List<int> reminderMinutes,
+    @JsonKey(name: 'reminder_minutes')
+    @Default(<int>[])
+    List<int> reminderMinutes,
     @Default('week') String activation,
     @Default('app') String tracking,
+    @Default('private') String visibility,
     @JsonKey(name: 'sort_order') @Default(0) int sortOrder,
     @Default(0) int streak,
     @JsonKey(name: 'completed_today') @Default(false) bool completedToday,

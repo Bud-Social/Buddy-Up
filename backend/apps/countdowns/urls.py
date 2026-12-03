@@ -14,6 +14,7 @@ urlpatterns = [
     path('<uuid:pk>/reset/', views.CountdownResetView.as_view(), name='reset'),
     path('auto-advance/', views.CountdownAutoAdvanceView.as_view(), name='auto_advance'),
     path('routines/', views.RoutineListView.as_view(), name='routines_list'),
+    path('routines/public/', views.PublicRoutineListView.as_view(), name='routines_public'),
     path('routines/reorder/', views.RoutineReorderView.as_view(), name='routines_reorder'),
     path('routines/<uuid:pk>/', views.RoutineDetailView.as_view(), name='routines_detail'),
     path('routines/<uuid:pk>/checkin/', views.RoutineCheckInView.as_view(), name='routine_checkin'),

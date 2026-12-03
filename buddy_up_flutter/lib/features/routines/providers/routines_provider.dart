@@ -16,12 +16,14 @@ final routineRepositoryProvider = Provider<RoutineRepository>((ref) {
 
 class RoutinesState {
   final List<Routine> routines;
+  final List<Routine> publicRoutines;
   final Map<String, List<RoutineCheckIn>> checkIns;
   final bool isLoading;
   final String? error;
 
   const RoutinesState({
     this.routines = const [],
+    this.publicRoutines = const [],
     this.checkIns = const {},
     this.isLoading = false,
     this.error,
@@ -29,6 +31,7 @@ class RoutinesState {
 
   RoutinesState copyWith({
     List<Routine>? routines,
+    List<Routine>? publicRoutines,
     Map<String, List<RoutineCheckIn>>? checkIns,
     bool? isLoading,
     String? error,
@@ -36,6 +39,7 @@ class RoutinesState {
   }) {
     return RoutinesState(
       routines: routines ?? this.routines,
+      publicRoutines: publicRoutines ?? this.publicRoutines,
       checkIns: checkIns ?? this.checkIns,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
@@ -72,13 +76,26 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final raw = await _repo.getRoutines();
-      state = RoutinesState(routines: _parse(raw), isLoading: false);
+      state = state.copyWith(
+        routines: _parse(raw),
+        isLoading: false,
+        clearError: true,
+      );
       await _flushPendingCheckIns();
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
         error: 'Could not load routines',
       );
+    }
+  }
+
+  Future<void> loadPublic() async {
+    try {
+      final raw = await _repo.getPublicRoutines();
+      state = state.copyWith(publicRoutines: _parse(raw));
+    } catch (_) {
+      state = state.copyWith(error: 'Could not load public routines');
     }
   }
 
@@ -119,6 +136,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     required List<int> reminderMinutes,
     required String activation,
     required String tracking,
+    String visibility = 'private',
   }) async {
     final payload = <String, dynamic>{
       'type': type,
@@ -129,6 +147,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       'reminder_minutes': reminderMinutes,
       'activation': activation,
       'tracking': tracking,
+      'visibility': visibility,
       'custom_name': ?customName,
       'target_day': ?targetDay,
       'time_of_day': ?timeOfDay,

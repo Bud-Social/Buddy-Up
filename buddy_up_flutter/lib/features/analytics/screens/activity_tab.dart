@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
+import '../utils/activity_share_card.dart';
 import '../widgets/analytics_widgets.dart';
 import '../widgets/activity_route_map.dart';
 import '../widgets/activity_queue_banner.dart';
@@ -561,18 +563,32 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
     String label,
     BuildContext anchor,
   ) async {
-    await shareAnalyticsItem(
-      context: context,
-      sharePositionOrigin: shareOriginFor(anchor),
-      title: '$label on BuddyUp',
-      text: buildShareText(
-        ShareFacts(
-          label: label,
-          durationMinutes: (a.durationSeconds / 60).round(),
-          distanceKm: a.distanceKm,
-          calories: a.caloriesBurned,
+    try {
+      final card = await ActivityShareCardRenderer().render(a, label);
+      final link = '$buddyUpWebOrigin/app/analytics?activity=${a.id}';
+      await SharePlus.instance.share(
+        ShareParams(
+          subject: '$label on BuddyUp Fit',
+          text:
+              '${buildShareText(ShareFacts(label: label, durationMinutes: (a.durationSeconds / 60).round(), distanceKm: a.distanceKm, calories: a.caloriesBurned))}\n$link',
+          files: [XFile(card.path)],
+          sharePositionOrigin: shareOriginFor(anchor),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      await shareAnalyticsItem(
+        context: context,
+        sharePositionOrigin: shareOriginFor(anchor),
+        title: '$label on BuddyUp Fit',
+        text: buildShareText(
+          ShareFacts(
+            label: label,
+            durationMinutes: (a.durationSeconds / 60).round(),
+            distanceKm: a.distanceKm,
+            calories: a.caloriesBurned,
+          ),
+        ),
+      );
+    }
   }
 }

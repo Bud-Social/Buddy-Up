@@ -43,6 +43,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   List<int> _reminders = const [15];
   String _activation = 'week';
   String _tracking = 'app';
+  String _visibility = 'private';
   int? _targetDay;
 
   bool get _isEditing => widget.routineId != null;
@@ -65,7 +66,10 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 
   void _prefill() {
-    final routine = ref.read(routinesProvider).routines.firstWhere(
+    final routine = ref
+        .read(routinesProvider)
+        .routines
+        .firstWhere(
           (r) => r.id == widget.routineId,
           orElse: () => throw StateError('Routine not in list'),
         );
@@ -78,6 +82,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _reminders = List<int>.from(routine.reminderMinutes);
     _activation = routine.activation;
     _tracking = routine.tracking;
+    _visibility = routine.visibility;
     _targetDay = routine.targetDay;
     _timeController.text = routine.timeOfDay?.substring(0, 5) ?? '';
   }
@@ -98,7 +103,9 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final customName = _customNameController.text.trim();
     final name = _nameController.text.trim();
 
-    final ok = await ref.read(routinesProvider.notifier).createOrUpdate(
+    final ok = await ref
+        .read(routinesProvider.notifier)
+        .createOrUpdate(
           existingId: widget.routineId,
           type: _type,
           customName: _type == 'other' ? customName : '',
@@ -113,6 +120,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           reminderMinutes: _reminders,
           activation: _activation,
           tracking: _tracking,
+          visibility: _visibility,
         );
     if (ok && mounted) {
       context.pop();
@@ -126,7 +134,8 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final canSave = _daysSelected.isNotEmpty &&
+    final canSave =
+        _daysSelected.isNotEmpty &&
         (_type == 'other'
             ? _customNameController.text.trim().isNotEmpty
             : true);
@@ -158,6 +167,29 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           const Text(
             'What kind of session is this?',
             style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Who can discover this routine?',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(
+                value: 'private',
+                label: Text('Private'),
+                icon: Icon(Icons.lock_outline),
+              ),
+              ButtonSegment(
+                value: 'public',
+                label: Text('Public'),
+                icon: Icon(Icons.public),
+              ),
+            ],
+            selected: {_visibility},
+            onSelectionChanged: (value) =>
+                setState(() => _visibility = value.first),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -230,9 +262,11 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                     padding: EdgeInsets.only(right: i == 6 ? 0 : 6),
                     child: GestureDetector(
                       onTap: () => setState(() {
-                        _daysSelected = _daysSelected.contains(i)
-                            ? _daysSelected.where((d) => d != i).toList()
-                            : [..._daysSelected, i]..sort();
+                        _daysSelected =
+                            _daysSelected.contains(i)
+                                  ? _daysSelected.where((d) => d != i).toList()
+                                  : [..._daysSelected, i]
+                              ..sort();
                       }),
                       child: Container(
                         height: 44,
@@ -295,12 +329,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                 labelText: 'Day of the month',
               ),
               items: [
-                const DropdownMenuItem(value: null, child: Text('Every holiday')),
+                const DropdownMenuItem(
+                  value: null,
+                  child: Text('Every holiday'),
+                ),
                 for (var d = 1; d <= 31; d++)
-                  DropdownMenuItem(
-                    value: d,
-                    child: Text('Day $d'),
-                  ),
+                  DropdownMenuItem(value: d, child: Text('Day $d')),
               ],
               onChanged: (v) => setState(() => _targetDay = v),
             ),

@@ -39,6 +39,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     Future.microtask(() async {
       final notifier = ref.read(routinesProvider.notifier);
       await notifier.load();
+      await notifier.loadPublic();
       for (final routine in ref.read(routinesProvider).routines) {
         await notifier.loadCheckIns(routine.id);
       }
@@ -74,56 +75,81 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       body: state.isLoading && state.routines.isEmpty
           ? const PageLoader()
           : state.error != null && state.routines.isEmpty
-              ? ErrorView(
-                  message: state.error!,
-                  onRetry: () =>
-                      ref.read(routinesProvider.notifier).load(),
-                )
-              : state.routines.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.repeat_rounded,
-                      title: 'No routines yet',
-                      subtitle: 'Create your first routine — even “10 push-ups '
-                          'every morning” counts.',
-                    )
-                      : _reorderMode
-                      ? _buildReorderList(state.routines)
-                      : RefreshIndicator(
-                      onRefresh: () =>
-                          ref.read(routinesProvider.notifier).load(),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                        children: [
-                          _SummaryBar(routines: state.routines),
-                          const SizedBox(height: 12),
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(value: 'active', label: Text('Active'), icon: Icon(Icons.play_circle_outline)),
-                              ButtonSegment(value: 'past', label: Text('Past'), icon: Icon(Icons.history)),
-                              ButtonSegment(value: 'notes', label: Text('Logs & notes'), icon: Icon(Icons.notes_outlined)),
-                            ],
-                            selected: {_view},
-                            onSelectionChanged: (value) => setState(() => _view = value.first),
-                          ),
-                          const SizedBox(height: 12),
-                          if (_view == 'notes')
-                            _RoutineLogs(state: state)
-                          else ...[
-                          const _QuickAdd(),
-                          for (final routine in state.routines.where((r) => _view == 'active' ? r.isActive : !r.isActive))
-                            _RoutineCard(
-                              routine: routine,
-                              onEdit: () => context.push(
-                                '/routines/${routine.id}/edit',
-                              ),
-                              onDelete: () => _confirmDelete(routine.id),
-                              onHighlights: () => _showHighlights(routine),
-                              onShare: () => _showShare(routine),
-                            ),
-                          ],
-                        ],
+          ? ErrorView(
+              message: state.error!,
+              onRetry: () => ref.read(routinesProvider.notifier).load(),
+            )
+          : state.routines.isEmpty
+          ? const EmptyState(
+              icon: Icons.repeat_rounded,
+              title: 'No routines yet',
+              subtitle:
+                  'Create your first routine — even “10 push-ups '
+                  'every morning” counts.',
+            )
+          : _reorderMode
+          ? _buildReorderList(state.routines)
+          : RefreshIndicator(
+              onRefresh: () => ref.read(routinesProvider.notifier).load(),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                children: [
+                  _SummaryBar(routines: state.routines),
+                  const SizedBox(height: 12),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 'active',
+                        label: Text('Active'),
+                        icon: Icon(Icons.play_circle_outline),
                       ),
-                    ),
+                      ButtonSegment(
+                        value: 'past',
+                        label: Text('Past'),
+                        icon: Icon(Icons.history),
+                      ),
+                      ButtonSegment(
+                        value: 'notes',
+                        label: Text('Logs & notes'),
+                        icon: Icon(Icons.notes_outlined),
+                      ),
+                      ButtonSegment(
+                        value: 'public',
+                        label: Text('Public'),
+                        icon: Icon(Icons.public_outlined),
+                      ),
+                    ],
+                    selected: {_view},
+                    onSelectionChanged: (value) async {
+                      final selected = value.first;
+                      setState(() => _view = selected);
+                      if (selected == 'public') {
+                        await ref.read(routinesProvider.notifier).loadPublic();
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (_view == 'notes')
+                    _RoutineLogs(state: state)
+                  else if (_view == 'public')
+                    _PublicRoutineList(routines: state.publicRoutines)
+                  else ...[
+                    const _QuickAdd(),
+                    for (final routine in state.routines.where(
+                      (r) => _view == 'active' ? r.isActive : !r.isActive,
+                    ))
+                      _RoutineCard(
+                        routine: routine,
+                        onEdit: () =>
+                            context.push('/routines/${routine.id}/edit'),
+                        onDelete: () => _confirmDelete(routine.id),
+                        onHighlights: () => _showHighlights(routine),
+                        onShare: () => _showShare(routine),
+                      ),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 
@@ -163,9 +189,8 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                     Expanded(
                       child: _RoutineCard(
                         routine: routine,
-                        onEdit: () => context.push(
-                          '/routines/${routine.id}/edit',
-                        ),
+                        onEdit: () =>
+                            context.push('/routines/${routine.id}/edit'),
                         onDelete: () => _confirmDelete(routine.id),
                         onHighlights: () => _showHighlights(routine),
                         onShare: () => _showShare(routine),
@@ -230,8 +255,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             final data = raw is Map ? raw['data'] : raw;
             final list = (data is List ? data : const [])
                 .whereType<Map>()
-                .map((e) =>
-                    RoutineHighlight.fromJson(Map<String, dynamic>.from(e)))
+                .map(
+                  (e) =>
+                      RoutineHighlight.fromJson(Map<String, dynamic>.from(e)),
+                )
                 .toList();
             if (ctx.mounted) setSheetState(() => highlights = list);
           }
@@ -255,9 +282,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                 path = picked?.path;
                 filename = picked?.name ?? '';
               } else {
-                final result = await FilePicker.pickFiles(
-                  type: FileType.audio,
-                );
+                final result = await FilePicker.pickFiles(type: FileType.audio);
                 path = result.firstOrNull?.path;
                 filename = result.firstOrNull?.name ?? '';
               }
@@ -265,7 +290,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                 setSheetState(() => busy = false);
                 return;
               }
-              await ref.read(routineRepositoryProvider).uploadHighlight(
+              await ref
+                  .read(routineRepositoryProvider)
+                  .uploadHighlight(
                     routine.id,
                     await MultipartFile.fromFile(path, filename: filename),
                     kind,
@@ -277,7 +304,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             } catch (_) {
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Could not upload that highlight.')),
+                  const SnackBar(
+                    content: Text('Could not upload that highlight.'),
+                  ),
                 );
               }
             } finally {
@@ -295,7 +324,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             } catch (_) {
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Could not remove that highlight.')),
+                  const SnackBar(
+                    content: Text('Could not remove that highlight.'),
+                  ),
                 );
               }
             }
@@ -342,10 +373,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                             _ => 'Voice',
                           }),
                           selected: kind == option,
-                          selectedColor:
-                              BuddyColors.green.withValues(alpha: 0.2),
-                          onSelected: (_) =>
-                              setSheetState(() => kind = option),
+                          selectedColor: BuddyColors.green.withValues(
+                            alpha: 0.2,
+                          ),
+                          onSelected: (_) => setSheetState(() => kind = option),
                         ),
                     ],
                   ),
@@ -357,9 +388,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                             child: Text(
                               'No $kind highlights yet.',
                               style: TextStyle(
-                                color: Theme.of(ctx)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                color: Theme.of(
+                                  ctx,
+                                ).colorScheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
@@ -404,23 +435,23 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                                       child: Text(
                                         highlight.caption.isNotEmpty
                                             ? highlight.caption
-                                            : highlight.fileUrl
-                                                .split('/')
-                                                .last,
+                                            : highlight.fileUrl.split('/').last,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: Theme.of(ctx)
-                                              .colorScheme
-                                              .onSurface,
+                                          color: Theme.of(
+                                            ctx,
+                                          ).colorScheme.onSurface,
                                           fontSize: 12,
                                         ),
                                       ),
                                     ),
                                     IconButton(
                                       tooltip: 'Remove highlight',
-                                      icon: const Icon(Icons.delete_outline,
-                                          size: 18),
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        size: 18,
+                                      ),
                                       onPressed: () => remove(highlight),
                                     ),
                                   ],
@@ -438,8 +469,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.add_photo_alternate_outlined,
-                            size: 18),
+                        : const Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 18,
+                          ),
                     label: Text(busy ? 'Uploading…' : 'Add a $kind highlight'),
                   ),
                 ],
@@ -461,7 +494,8 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     var busy = false;
     String? message;
     final bodyController = TextEditingController(
-      text: '${routine.displayName} — ${routine.streak} day streak '
+      text:
+          '${routine.displayName} — ${routine.streak} day streak '
           '(${routine.target} ${routine.unit}).',
     );
 
@@ -479,7 +513,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               busy = true;
               message = null;
             });
-            final result = await ref.read(routinesProvider.notifier).shareRoutine(
+            final result = await ref
+                .read(routinesProvider.notifier)
+                .shareRoutine(
                   routine.id,
                   asStory: asStory,
                   overlayPosition: overlay,
@@ -494,7 +530,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               busy = false;
               message = result == null
                   ? (ref.read(routinesProvider).error ??
-                      'Could not share the routine.')
+                        'Could not share the routine.')
                   : 'Shared as ${result == 'moment' ? 'a story' : 'a post'} ($result).';
             });
           }
@@ -503,14 +539,20 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             setSheetState(() => busy = true);
             try {
               final file = await RoutineShareCardRenderer().render(routine);
-              await SharePlus.instance.share(ShareParams(
-                files: [XFile(file.path)],
-                text: 'My ${routine.displayName} routine on BuddyUp Fit',
-                subject: 'BuddyUp Fit routine',
-              ));
-              if (ctx.mounted) setSheetState(() => message = 'Routine card ready to share.');
+              await SharePlus.instance.share(
+                ShareParams(
+                  files: [XFile(file.path)],
+                  text: 'My ${routine.displayName} routine on BuddyUp Fit',
+                  subject: 'BuddyUp Fit routine',
+                ),
+              );
+              if (ctx.mounted)
+                setSheetState(() => message = 'Routine card ready to share.');
             } catch (_) {
-              if (ctx.mounted) setSheetState(() => message = 'Could not build the routine card.');
+              if (ctx.mounted)
+                setSheetState(
+                  () => message = 'Could not build the routine card.',
+                );
             } finally {
               if (ctx.mounted) setSheetState(() => busy = false);
             }
@@ -520,9 +562,13 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             setSheetState(() => busy = true);
             try {
               final file = await RoutineShareCardRenderer().render(routine);
-              if (ctx.mounted) setSheetState(() => message = 'Card saved: ${file.path}');
+              if (ctx.mounted)
+                setSheetState(() => message = 'Card saved: ${file.path}');
             } catch (_) {
-              if (ctx.mounted) setSheetState(() => message = 'Could not save the routine card.');
+              if (ctx.mounted)
+                setSheetState(
+                  () => message = 'Could not save the routine card.',
+                );
             } finally {
               if (ctx.mounted) setSheetState(() => busy = false);
             }
@@ -594,14 +640,25 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         border: OutlineInputBorder(),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'public', child: Text('Public')),
-                        DropdownMenuItem(value: 'buddies', child: Text('Buddies')),
                         DropdownMenuItem(
-                            value: 'gym_members', child: Text('Gym members')),
-                        DropdownMenuItem(value: 'private', child: Text('Private')),
+                          value: 'public',
+                          child: Text('Public'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'buddies',
+                          child: Text('Buddies'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'gym_members',
+                          child: Text('Gym members'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'private',
+                          child: Text('Private'),
+                        ),
                       ],
-                      onChanged: (value) => setSheetState(
-                          () => visibility = value ?? 'public'),
+                      onChanged: (value) =>
+                          setSheetState(() => visibility = value ?? 'public'),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -708,13 +765,69 @@ class _QuickAdd extends ConsumerStatefulWidget {
 
 class _QuickAddState extends ConsumerState<_QuickAdd> {
   static const _types = <_QuickAddType>[
-    _QuickAddType(key: 'walk', label: 'Walking', hint: '5,000 steps', icon: Icons.directions_walk, color: Color(0xFF00C896), target: 5000, unit: 'steps'),
-    _QuickAddType(key: 'run', label: 'Running', hint: '5 km', icon: Icons.directions_run, color: Color(0xFFFF4757), target: 5, unit: 'km'),
-    _QuickAddType(key: 'cycle', label: 'Cycling', hint: '10 km', icon: Icons.directions_bike, color: BuddyColors.electric, target: 10, unit: 'km'),
-    _QuickAddType(key: 'hike', label: 'Hiking', hint: '5 km', icon: Icons.terrain, color: Color(0xFFFF6B35), target: 5, unit: 'km'),
-    _QuickAddType(key: 'workout', label: 'Workout', hint: '30 min', icon: Icons.fitness_center, color: BuddyColors.gold, target: 30, unit: 'min'),
-    _QuickAddType(key: 'gym', label: 'Gym', hint: '4 sessions', icon: Icons.warehouse_outlined, color: Color(0xFF3B82F6), target: 4, unit: 'sessions'),
-    _QuickAddType(key: 'other', label: 'Other', hint: 'Custom', icon: Icons.repeat_rounded, color: BuddyColors.textSecondary, target: 10, unit: 'min'),
+    _QuickAddType(
+      key: 'walk',
+      label: 'Walking',
+      hint: '5,000 steps',
+      icon: Icons.directions_walk,
+      color: Color(0xFF00C896),
+      target: 5000,
+      unit: 'steps',
+    ),
+    _QuickAddType(
+      key: 'run',
+      label: 'Running',
+      hint: '5 km',
+      icon: Icons.directions_run,
+      color: Color(0xFFFF4757),
+      target: 5,
+      unit: 'km',
+    ),
+    _QuickAddType(
+      key: 'cycle',
+      label: 'Cycling',
+      hint: '10 km',
+      icon: Icons.directions_bike,
+      color: BuddyColors.electric,
+      target: 10,
+      unit: 'km',
+    ),
+    _QuickAddType(
+      key: 'hike',
+      label: 'Hiking',
+      hint: '5 km',
+      icon: Icons.terrain,
+      color: Color(0xFFFF6B35),
+      target: 5,
+      unit: 'km',
+    ),
+    _QuickAddType(
+      key: 'workout',
+      label: 'Workout',
+      hint: '30 min',
+      icon: Icons.fitness_center,
+      color: BuddyColors.gold,
+      target: 30,
+      unit: 'min',
+    ),
+    _QuickAddType(
+      key: 'gym',
+      label: 'Gym',
+      hint: '4 sessions',
+      icon: Icons.warehouse_outlined,
+      color: Color(0xFF3B82F6),
+      target: 4,
+      unit: 'sessions',
+    ),
+    _QuickAddType(
+      key: 'other',
+      label: 'Other',
+      hint: 'Custom',
+      icon: Icons.repeat_rounded,
+      color: BuddyColors.textSecondary,
+      target: 10,
+      unit: 'min',
+    ),
   ];
 
   @override
@@ -812,16 +925,16 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
       final created = await ref
           .read(routinesProvider.notifier)
           .createOrUpdate(
-        type: 'other',
-        customName: trimmed,
-        name: trimmed,
-        target: t.target,
-        unit: t.unit,
-        days: const [],
-        reminderMinutes: const [],
-        activation: 'week',
-        tracking: 'app',
-      );
+            type: 'other',
+            customName: trimmed,
+            name: trimmed,
+            target: t.target,
+            unit: t.unit,
+            days: const [],
+            reminderMinutes: const [],
+            activation: 'week',
+            tracking: 'app',
+          );
       if (context.mounted && !created) {
         // createOrUpdate surfaces the error state on the notifier.
       }
@@ -831,19 +944,24 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
     final created = await ref
         .read(routinesProvider.notifier)
         .createOrUpdate(
-      type: t.key,
-      name: t.label,
-      target: t.target,
-      unit: t.unit,
-      days: const [],
-      reminderMinutes: const [],
-      activation: 'week',
-      tracking: 'app',
-    );
+          type: t.key,
+          name: t.label,
+          target: t.target,
+          unit: t.unit,
+          days: const [],
+          reminderMinutes: const [],
+          activation: 'week',
+          tracking: 'app',
+        );
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(created ? 'Routine created — started one for you.' : 'Could not create that routine.')),
+          content: Text(
+            created
+                ? 'Routine created — started one for you.'
+                : 'Could not create that routine.',
+          ),
+        ),
       );
     }
   }
@@ -883,7 +1001,11 @@ class _QuickAddTile extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               label,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: cs.onSurface),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurface,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -905,10 +1027,7 @@ class _SummaryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = routines.length;
-    final totalStreak = routines.fold<int>(
-      0,
-      (prev, r) => prev + r.streak,
-    );
+    final totalStreak = routines.fold<int>(0, (prev, r) => prev + r.streak);
     final doneToday = routines.where((r) => r.completedToday).length;
 
     return Container(
@@ -923,17 +1042,11 @@ class _SummaryBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(
-            child: _stat('Active routines', '$active', Colors.white),
-          ),
+          Expanded(child: _stat('Active routines', '$active', Colors.white)),
           Container(width: 1, height: 36, color: Colors.white54),
-          Expanded(
-            child: _stat('Total streak', '$totalStreak', Colors.white),
-          ),
+          Expanded(child: _stat('Total streak', '$totalStreak', Colors.white)),
           Container(width: 1, height: 36, color: Colors.white54),
-          Expanded(
-            child: _stat('Done today', '$doneToday', Colors.white),
-          ),
+          Expanded(child: _stat('Done today', '$doneToday', Colors.white)),
         ],
       ),
     );
@@ -975,7 +1088,8 @@ class _RoutineLogs extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = <({Routine routine, RoutineCheckIn log})>[];
     for (final routine in state.routines) {
-      for (final log in state.checkIns[routine.id] ?? const <RoutineCheckIn>[]) {
+      for (final log
+          in state.checkIns[routine.id] ?? const <RoutineCheckIn>[]) {
         rows.add((routine: routine, log: log));
       }
     }
@@ -1009,10 +1123,57 @@ class _RoutineLogs extends StatelessWidget {
               title: Text(row.routine.displayName),
               subtitle: Text(
                 [
-                  if (row.log.value != null) '${row.log.value} ${row.routine.unit}',
+                  if (row.log.value != null)
+                    '${row.log.value} ${row.routine.unit}',
                   if (row.log.note.isNotEmpty) row.log.note,
                   row.log.occurredAt,
                 ].join(' · '),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PublicRoutineList extends StatelessWidget {
+  final List<Routine> routines;
+
+  const _PublicRoutineList({required this.routines});
+
+  @override
+  Widget build(BuildContext context) {
+    if (routines.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 48),
+        child: EmptyState(
+          icon: Icons.public_outlined,
+          title: 'No public routines yet',
+          subtitle: 'Public routines from the community will appear here.',
+        ),
+      );
+    }
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        for (final routine in routines)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: BuddyColors.green.withValues(alpha: 0.15),
+                child: Icon(Icons.public, color: BuddyColors.green),
+              ),
+              title: Text(routine.displayName),
+              subtitle: Text(
+                '${routine.typeLabel} • ${routine.target} ${routine.unit}\n'
+                '${routine.days.length} days per week',
+              ),
+              isThreeLine: true,
+              trailing: Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+                color: cs.onSurfaceVariant,
               ),
             ),
           ),
@@ -1083,8 +1244,11 @@ class _RoutineCard extends ConsumerWidget {
                 left: Radius.circular(16),
               ),
             ),
-            child: Icon(_iconFor(routine.type as String? ?? 'other'),
-                color: BuddyColors.green, size: 26),
+            child: Icon(
+              _iconFor(routine.type as String? ?? 'other'),
+              color: BuddyColors.green,
+              size: 26,
+            ),
           ),
           Expanded(
             child: InkWell(
@@ -1102,8 +1266,8 @@ class _RoutineCard extends ConsumerWidget {
                             routine.displayName.isNotEmpty
                                 ? routine.displayName
                                 : (routine.name.isNotEmpty
-                                    ? routine.name
-                                    : 'Other'),
+                                      ? routine.name
+                                      : 'Other'),
                             style: TextStyle(
                               color: cs.onSurface,
                               fontWeight: FontWeight.w600,
@@ -1115,7 +1279,9 @@ class _RoutineCard extends ConsumerWidget {
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 1),
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
                             decoration: BoxDecoration(
                               color: BuddyColors.green.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(6),
@@ -1135,8 +1301,11 @@ class _RoutineCard extends ConsumerWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const Icon(Icons.local_fire_department_outlined,
-                            size: 13, color: BuddyColors.gold),
+                        const Icon(
+                          Icons.local_fire_department_outlined,
+                          size: 13,
+                          color: BuddyColors.gold,
+                        ),
                         const SizedBox(width: 3),
                         Text(
                           '${routine.streak} streak',
@@ -1178,8 +1347,7 @@ class _RoutineCard extends ConsumerWidget {
                                   fontWeight: FontWeight.w600,
                                   color: days.contains(i)
                                       ? BuddyColors.green
-                                      : cs.onSurface
-                                          .withValues(alpha: 0.4),
+                                      : cs.onSurface.withValues(alpha: 0.4),
                                 ),
                               ),
                             ),
@@ -1203,8 +1371,12 @@ class _RoutineCard extends ConsumerWidget {
                   style: FilledButton.styleFrom(
                     backgroundColor: BuddyColors.green,
                     foregroundColor: Theme.of(context).colorScheme.surface,
-                    disabledBackgroundColor: BuddyColors.green.withValues(alpha: 0.25),
-                    disabledForegroundColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.6),
+                    disabledBackgroundColor: BuddyColors.green.withValues(
+                      alpha: 0.25,
+                    ),
+                    disabledForegroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surface.withValues(alpha: 0.6),
                     minimumSize: const Size(88, 40),
                   ),
                   icon: Icon(
@@ -1231,35 +1403,43 @@ class _RoutineCard extends ConsumerWidget {
                   itemBuilder: (_) => const [
                     PopupMenuItem(
                       value: 'edit',
-                      child: Row(children: [
-                        Icon(Icons.edit_outlined, size: 16),
-                        SizedBox(width: 8),
-                        Text('Edit'),
-                      ]),
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit_outlined, size: 16),
+                          SizedBox(width: 8),
+                          Text('Edit'),
+                        ],
+                      ),
                     ),
                     PopupMenuItem(
                       value: 'highlights',
-                      child: Row(children: [
-                        Icon(Icons.photo_library_outlined, size: 16),
-                        SizedBox(width: 8),
-                        Text('Highlights'),
-                      ]),
+                      child: Row(
+                        children: [
+                          Icon(Icons.photo_library_outlined, size: 16),
+                          SizedBox(width: 8),
+                          Text('Highlights'),
+                        ],
+                      ),
                     ),
                     PopupMenuItem(
                       value: 'share',
-                      child: Row(children: [
-                        Icon(Icons.share_outlined, size: 16),
-                        SizedBox(width: 8),
-                        Text('Share'),
-                      ]),
+                      child: Row(
+                        children: [
+                          Icon(Icons.share_outlined, size: 16),
+                          SizedBox(width: 8),
+                          Text('Share'),
+                        ],
+                      ),
                     ),
                     PopupMenuItem(
                       value: 'delete',
-                      child: Row(children: [
-                        Icon(Icons.delete_outline, size: 16),
-                        SizedBox(width: 8),
-                        Text('Delete'),
-                      ]),
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete_outline, size: 16),
+                          SizedBox(width: 8),
+                          Text('Delete'),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -1276,7 +1456,9 @@ class _RoutineCard extends ConsumerWidget {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(created == null ? 'Check-in failed' : 'Checked in — nice work!'),
+          content: Text(
+            created == null ? 'Check-in failed' : 'Checked in — nice work!',
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );

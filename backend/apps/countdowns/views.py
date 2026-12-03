@@ -332,6 +332,20 @@ class RoutineListView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
+class PublicRoutineListView(views.APIView):
+    """Discover routines explicitly shared by their owners."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        qs = Routine.objects.filter(is_active=True, visibility='public').select_related('user')[:100]
+        return Response({
+            'success': True,
+            'data': RoutineSerializer(qs, many=True).data,
+            'message': 'Public routines.', 'errors': None,
+            'pagination': {'count': qs.count()},
+        })
+
+
 class RoutineDetailView(views.APIView):
     """Retrieve, update, or delete a single routine."""
     permission_classes = [permissions.IsAuthenticated]

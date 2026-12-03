@@ -15,6 +15,9 @@ abstract class RoutineRepository {
   @GET('/countdowns/routines/')
   Future<dynamic> getRoutines();
 
+  @GET('/countdowns/routines/public/')
+  Future<dynamic> getPublicRoutines();
+
   @POST('/countdowns/routines/')
   Future<dynamic> createRoutine(@Body() Map<String, dynamic> data);
 
