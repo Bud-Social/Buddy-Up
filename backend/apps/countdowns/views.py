@@ -314,7 +314,10 @@ class RoutineListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        qs = Routine.objects.filter(user=request.user.profile, is_active=True)
+        # Return the complete routine workspace.  The client separates active
+        # and past routines; filtering here made the Past tab silently empty
+        # and caused clients to treat a valid response as "no routines".
+        qs = Routine.objects.filter(user=request.user.profile)
         return Response({
             'success': True,
             'data': RoutineSerializer(qs, many=True).data,

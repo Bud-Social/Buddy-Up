@@ -79,22 +79,17 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               message: state.error!,
               onRetry: () => ref.read(routinesProvider.notifier).load(),
             )
-          : state.routines.isEmpty
-          ? const EmptyState(
-              icon: Icons.repeat_rounded,
-              title: 'No routines yet',
-              subtitle:
-                  'Create your first routine — even “10 push-ups '
-                  'every morning” counts.',
-            )
-          : _reorderMode
+          : _reorderMode && state.routines.isNotEmpty
           ? _buildReorderList(state.routines)
           : RefreshIndicator(
               onRefresh: () => ref.read(routinesProvider.notifier).load(),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                 children: [
-                  _SummaryBar(routines: state.routines),
+                  if (state.routines.isNotEmpty)
+                    _SummaryBar(routines: state.routines)
+                  else
+                    const _RoutineEmptyHeader(),
                   const SizedBox(height: 12),
                   SegmentedButton<String>(
                     segments: const [
@@ -145,6 +140,25 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         onDelete: () => _confirmDelete(routine.id),
                         onHighlights: () => _showHighlights(routine),
                         onShare: () => _showShare(routine),
+                      ),
+                    if (state.routines
+                        .where(
+                          (r) => _view == 'active' ? r.isActive : !r.isActive,
+                        )
+                        .isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 28),
+                        child: EmptyState(
+                          icon: _view == 'active'
+                              ? Icons.play_circle_outline
+                              : Icons.history,
+                          title: _view == 'active'
+                              ? 'No active routines'
+                              : 'No past routines',
+                          subtitle: _view == 'active'
+                              ? 'Create a routine above to start tracking it.'
+                              : 'Completed or archived routines will appear here.',
+                        ),
                       ),
                   ],
                 ],
@@ -733,6 +747,23 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       ),
     );
     bodyController.dispose();
+  }
+}
+
+class _RoutineEmptyHeader extends StatelessWidget {
+  const _RoutineEmptyHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 4),
+      child: EmptyState(
+        icon: Icons.repeat_rounded,
+        title: 'No routines yet',
+        subtitle:
+            'Create your first routine — even “10 push-ups every morning” counts.',
+      ),
+    );
   }
 }
 

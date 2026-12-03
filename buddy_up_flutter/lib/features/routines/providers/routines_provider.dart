@@ -56,15 +56,22 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   RoutineRepository get _repo => ref.read(routineRepositoryProvider);
 
   static List<Routine> _parse(dynamic raw) {
-    dynamic data = raw is Map ? raw['data'] : raw;
+    dynamic data = raw;
+    if (data is Map && data['data'] != null) data = data['data'];
     if (data is Map && data['data'] != null) data = data['data'];
     final list = data is List
         ? data
         : (data is Map
-              ? (data['results'] ?? data['items'] ?? data['routines'])
+              ? (data['results'] ??
+                    data['items'] ??
+                    data['routines'] ??
+                    data['records'])
               : null);
     if (list is! List) return const [];
-    return list.whereType<Map<String, dynamic>>().map(Routine.fromJson).toList()
+    return list
+        .whereType<Map>()
+        .map((item) => Routine.fromJson(Map<String, dynamic>.from(item)))
+        .toList()
       ..sort((a, b) {
         final byOrder = a.sortOrder.compareTo(b.sortOrder);
         if (byOrder != 0) return byOrder;
