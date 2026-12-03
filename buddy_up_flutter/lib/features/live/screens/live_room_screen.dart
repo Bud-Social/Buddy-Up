@@ -55,6 +55,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
   // Whether the local user asked to co-host and is waiting on the host.
   bool _hasRequestedToSpeak = false;
+  bool _showAudienceNote = true;
   // Pending speaker requests (host only) — refreshed on WS cohost events.
   int _speakerRequestCount = 0;
 
@@ -226,7 +227,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         ),
         content: Text(
           'The host invited you to co-host this live.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
@@ -383,6 +386,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                                 live.host.userId ==
                                     ref.read(authProvider).user?.id)
                               _scheduledBanner(live),
+                            if (_showAudienceNote &&
+                                live.audienceNote.trim().isNotEmpty)
+                              _audienceNoteBanner(live),
                             _buildOverlay(live),
                             _buildGiftTotals(),
                             _buildCoHostStrip(),
@@ -467,6 +473,55 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     );
   }
 
+  Widget _audienceNoteBanner(BuddyLive live) {
+    return Positioned(
+      top: live.status == 'scheduled' ? 142 : 72,
+      left: 16,
+      right: 16,
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: BuddyColors.black.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: BuddyColors.green.withValues(alpha: 0.65),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                LucideIcons.messageCircle,
+                size: 18,
+                color: BuddyColors.green,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  live.audienceNote,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Dismiss prompt',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _showAudienceNote = false),
+                icon: const Icon(Icons.close, size: 17, color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildVideoView(BuddyLive live) {
     if (_isUsingLiveKit && _liveKitRoom != null) {
       return Stack(
@@ -507,7 +562,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             const SizedBox(height: 8),
             Text(
               '@${live.host.displayName}',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
@@ -681,7 +738,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     label,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   subtitle: Text(
                     hint,
@@ -836,7 +895,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Follow host',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () async {
                     Navigator.of(ctx).pop();
@@ -857,7 +918,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Report host',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -871,7 +934,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Not interested',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () async {
                     Navigator.of(ctx).pop();
@@ -892,7 +957,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Never recommend this host',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () async {
                     Navigator.of(ctx).pop();
@@ -914,7 +981,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Feedback summary',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -928,7 +997,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Ask audience to rate',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -945,7 +1016,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   title: Text(
                     'Create a poll',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -1021,7 +1094,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         ),
         content: Text(
           'The recording is always kept by moderation. Choose what goes public.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
@@ -1198,10 +1273,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   TextField(
                     controller: comment,
                     maxLines: 2,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'What did you think? (optional)',
-                      hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      hintStyle: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
@@ -1363,7 +1442,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               const SizedBox(height: 10),
               TextField(
                 controller: question,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
                 decoration: const InputDecoration(hintText: 'Question'),
               ),
               for (var i = 0; i < optionControllers.length; i++)
@@ -1386,7 +1467,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         IconButton(
                           icon: Icon(
                             Icons.remove_circle_outline,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                           onPressed: () => setSheetState(
                             () => optionControllers.removeAt(i),
@@ -1411,7 +1494,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                 children: [
                   Text(
                     'Lasts',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   DropdownButton<int>(
