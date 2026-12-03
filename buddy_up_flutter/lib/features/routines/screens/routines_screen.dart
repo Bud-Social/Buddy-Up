@@ -961,7 +961,9 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
             name: trimmed,
             target: t.target,
             unit: t.unit,
-            days: const [],
+            // Quick-add routines are immediately usable every day. Users can
+            // narrow the schedule later from Edit routine.
+            days: List<int>.generate(7, (index) => index),
             reminderMinutes: const [],
             activation: 'week',
             tracking: 'app',
@@ -979,7 +981,9 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
           name: t.label,
           target: t.target,
           unit: t.unit,
-          days: const [],
+          // Quick-add routines are immediately usable every day. Users can
+          // narrow the schedule later from Edit routine.
+          days: List<int>.generate(7, (index) => index),
           reminderMinutes: const [],
           activation: 'week',
           tracking: 'app',
