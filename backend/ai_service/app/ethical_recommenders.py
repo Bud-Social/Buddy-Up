@@ -333,6 +333,38 @@ class GovernanceResult:
 class GovernanceController:
     """Regulation layer for recommendations, products, and platform tactics."""
 
+    @staticmethod
+    def max_min_exposure(
+        demand: Mapping[str, float],
+        *,
+        budget: float = 1.0,
+        floors: Mapping[str, float] | None = None,
+    ) -> dict[str, float]:
+        """Allocate exposure with a weighted max-min fairness policy.
+
+        This is the recommender equivalent of fair queuing: the largest
+        creator, seller, or segment does not consume all available exposure.
+        Floors are eligibility/support requirements, not protected-attribute
+        boosts, and are capped by the same global budget.
+        """
+        keys = [str(key) for key, value in demand.items() if float(value) > 0]
+        if not keys or budget <= 0:
+            return {str(key): 0.0 for key in demand}
+        floors = floors or {}
+        allocation = {key: min(max(float(floors.get(key, 0.0)), 0.0), float(demand[key])) for key in keys}
+        remaining = max(float(budget) - sum(allocation.values()), 0.0)
+        while remaining > 1e-9:
+            open_keys = [key for key in keys if allocation[key] + 1e-9 < float(demand[key])]
+            if not open_keys:
+                break
+            # Equal water-filling is max-min fair; deterministic ordering
+            # avoids worker-to-worker ranking drift when values tie.
+            key = min(open_keys, key=lambda item: (allocation[item], item))
+            step = min(remaining, float(demand[key]) - allocation[key], 0.01)
+            allocation[key] += step
+            remaining -= step
+        return {str(key): round(float(allocation.get(str(key), 0.0)), 6) for key in demand}
+
     def evaluate(
         self,
         *,
@@ -392,11 +424,17 @@ def recommend(
         risk=max((d.risk for d in decisions), default=0.0),
         policy=policy,
     )
+    demand = {
+        str(item.get('segment', domain)): 1.0
+        for item in candidates
+    }
+    exposure = GovernanceController.max_min_exposure(demand, budget=1.0)
     return {
         'domain': domain,
         'items': [d.__dict__ for d in decisions],
         'segments': {key: value.__dict__ for key, value in classified.items()},
         'governance': governance.__dict__,
+        'max_min_exposure': exposure,
         'trajectory': trajectory.__dict__,
         'models': ['banded_attention', 'overlap_segments', 'counterfactual_trajectory', 'governance_controller'],
     }

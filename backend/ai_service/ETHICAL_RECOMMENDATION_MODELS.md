@@ -86,3 +86,30 @@ For production promotion, evaluate each model on a time-based holdout with
 calibration, subgroup error checks where legally appropriate, exposure caps,
 complaint rate, opt-out rate, seller/creator concentration, and adverse-event
 signals. Do not promote a model because CTR alone improved.
+
+## Audio-derived design principles
+
+The two supplied recordings reinforce five implementation rules:
+
+1. **Find the real bottleneck.** Improving clicks, one creator, or one product
+   while starving diversity, safety, or smaller participants is not progress.
+   The controller therefore exposes `max_min_exposure`, a deterministic
+   water-filling allocation that prevents the largest demand from taking the
+   whole exposure budget.
+2. **Optimize ecosystem health, not the next pixel.** Immediate clicks are a
+   surface signal. The trajectory model compares proposed sequences with a
+   neutral baseline and tracks fatigue, diversity, trust, and autonomy.
+3. **Question defaults safely.** Exploration is bounded by uncertainty,
+   exposure caps, and a rollback path. Novelty is tested in small holdout
+   slices; it is not injected indiscriminately into every user feed.
+4. **Use targeted universalism.** The universal goal is a useful, safe,
+   diverse experience. Targeted support may repair measurable access or
+   exposure gaps, but it must not create permanent ranked classes or use
+   protected traits as hidden features.
+5. **Preserve power from and power to.** People can understand, mute, reset,
+   or opt out of recommendations. Creators, sellers, gyms, and communities
+   receive explanations and appeal paths rather than being silently starved by
+   an opaque score.
+
+These are design inputs, not instructions to manipulate users or to reproduce
+the hierarchies criticized in the recordings.
