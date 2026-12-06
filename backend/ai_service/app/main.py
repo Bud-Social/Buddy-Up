@@ -10,7 +10,7 @@ from .monitoring import LatencyMiddleware
 from .routers import (
     banded, health, food, moderation, policy, embeddings, meal_plans, workout, onboarding,
     health_insights, form_analyzer, feed, metrics, models,
-    video_caption, summarize, tts, body, transcribe,
+    video_caption, summarize, tts, body, transcribe, recommendations,
 )
 
 logger = logging.getLogger(__name__)
@@ -80,6 +80,7 @@ app.include_router(onboarding.router, prefix='/api/v1/onboarding', tags=['onboar
 app.include_router(health_insights.router, prefix='/api/v1/health-insights', tags=['health-insights'], dependencies=[Depends(require_api_key)])
 app.include_router(form_analyzer.router, prefix='/api/v1/form-analyzer', tags=['form-analyzer'], dependencies=[Depends(require_api_key)])
 app.include_router(feed.router, prefix='/api/v1/feed', tags=['feed'], dependencies=[Depends(require_api_key)])
+app.include_router(recommendations.router, prefix='/api/v1/recommendations', tags=['recommendations'], dependencies=[Depends(require_api_key)])
 app.include_router(models.router, prefix='/api/v1/models', tags=['models'], dependencies=[Depends(require_api_key)])
 app.include_router(metrics.router, prefix='/api/v1', tags=['metrics'])
 app.include_router(video_caption.router, prefix='/api/v1/workout', tags=['workout'], dependencies=[Depends(require_api_key)])
