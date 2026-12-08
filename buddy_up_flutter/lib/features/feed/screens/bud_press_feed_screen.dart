@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../core/analytics/analytics_service.dart';
@@ -295,7 +296,7 @@ class _PostMetaState extends ConsumerState<_PostMeta> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.visibility_outlined,
+                      LucideIcons.eye,
                       color: Colors.white70,
                       size: 13,
                     ),
@@ -385,16 +386,14 @@ class _ActionRail extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _RailButton(
-          icon: post.userReaction != null
-              ? Icons.favorite
-              : Icons.favorite_border,
+          icon: LucideIcons.heart,
           color: post.userReaction != null ? BuddyColors.red : Colors.white,
           label: _count(likes),
           onTap: onLike,
         ),
         const SizedBox(height: 18),
         _RailButton(
-          icon: Icons.chat_bubble_outline,
+          icon: LucideIcons.messageCircle,
           color: Colors.white,
           label: _count(post.commentCount),
           onTap: onComment,
@@ -404,7 +403,7 @@ class _ActionRail extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             _RailButton(
-              icon: Icons.repeat,
+              icon: LucideIcons.repeat2,
               color: post.isRepostedByMe ? BuddyColors.green : Colors.white,
               label: _count(post.repostCount),
               onTap: onRepost,
@@ -443,21 +442,21 @@ class _ActionRail extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         _RailButton(
-          icon: post.isSaved ? Icons.bookmark : Icons.bookmark_border,
-          color: post.isSaved ? BuddyColors.gold : Colors.white,
+          icon: LucideIcons.bookmark,
+          color: post.isSaved ? BuddyColors.green : Colors.white,
           label: _count(post.saveCount),
           onTap: onSave,
         ),
         const SizedBox(height: 18),
         _RailButton(
-          icon: Icons.share_outlined,
+          icon: LucideIcons.share2,
           color: Colors.white,
           label: _count(post.shareCount),
           onTap: onShare,
         ),
         const SizedBox(height: 18),
         _RailButton(
-          icon: Icons.visibility_outlined,
+          icon: LucideIcons.eye,
           color: Colors.white,
           label: _count(post.viewCount),
         ),
@@ -484,7 +483,7 @@ class _RailButton extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: color, size: 28),
+        Icon(icon, color: color, size: 26),
         if (label != null) ...[
           const SizedBox(height: 2),
           Text(
@@ -984,7 +983,7 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
           ),
         if (!_playing)
           const Center(
-            child: Icon(Icons.play_arrow, color: Colors.white70, size: 72),
+            child: Icon(LucideIcons.play, color: Colors.white70, size: 72),
           ),
         // Right rail.
         Positioned(
@@ -1007,7 +1006,7 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
           child: IconButton(
             style: IconButton.styleFrom(backgroundColor: Colors.black38),
             icon: Icon(
-              widget.muted ? Icons.volume_off : Icons.volume_up,
+              widget.muted ? LucideIcons.volumeX : LucideIcons.volume2,
               color: Colors.white,
             ),
             tooltip: widget.muted ? 'Unmute' : 'Mute',

@@ -45,15 +45,18 @@ fun hasSigningConfig(): Boolean =
 
 android {
     namespace = "com.buddyup.buddy_up_flutter"
-    // Pinned floor: older Flutter SDK caches default to android-31, which fails
-    // AAR metadata checks against androidx dependencies requiring 34+.
+    // Pinned floor: flutter_local_notifications 23 + androidx.core 1.19
+    // require compileSdk 37 (and AGP 9.1). Older Flutter SDK caches default
+    // lower, which fails AAR metadata checks.
     val flutterSdk = flutter.compileSdkVersion as? Int ?: 0
-    compileSdk = if (flutterSdk > 36) flutterSdk else 36
+    compileSdk = if (flutterSdk > 37) flutterSdk else 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications requires core library desugaring.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -102,6 +105,10 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
 kotlin {

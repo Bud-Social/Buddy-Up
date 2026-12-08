@@ -29,6 +29,7 @@ import { useRecordPostView } from '@/components/features/feed/useRecordPostView'
 import { toEmoji } from '@/utils/emojiUtils';
 import { feedApi, profilesApi } from '@/api';
 import { mediaPagesFromPost, postIsPhotoMode, firstVideoPage } from '@/lib/mediaPages';
+import { replacePostsById, mergePostsById } from '@/lib/feedMerge';
 import type { Post } from '@/types';
 
 interface VideoFeedProps {
@@ -384,8 +385,8 @@ export function VideoFeed({ variant = 'fyp' }: VideoFeedProps) {
       hasMoreRef.current = !!res.pagination?.next;
       setPosts((prev) => {
         if (reset) return list;
-        const seen = new Set(prev.map((p) => p.id));
-        return [...prev, ...list.filter((p) => !seen.has(p.id))];
+        // Replace overlapping rows with fresh payloads, append the rest.
+        return mergePostsById(prev, list);
       });
       setFetchError('');
     } catch {
@@ -419,6 +420,19 @@ export function VideoFeed({ variant = 'fyp' }: VideoFeedProps) {
       .finally(() => { if (!cancelled) setIsLoading(false); });
     return () => { cancelled = true; };
   }, [variant, reloadKey]);
+
+  // Silent poll: replace existing posts with fresh payloads (live metrics)
+  // without disturbing scroll position or inserting new videos mid-watch.
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const res = await feedApi.getVideoFeed(variant, undefined);
+        const all = res.data || [];
+        if (all.length > 0) setPosts((prev) => replacePostsById(prev, all));
+      } catch {}
+    }, 45_000);
+    return () => clearInterval(interval);
+  }, [variant]);
 
   // Play only the active post's video.
   useEffect(() => {

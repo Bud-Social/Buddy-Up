@@ -19,6 +19,7 @@ class Post(TimestampedModel, SoftDeleteModel):
     ]
     VISIBILITY_CHOICES = [
         ('public', 'Public'),
+        ('followers', 'Followers'),
         ('buddies', 'Buddies Only'),
         ('gym_members', 'Gym Members'),
         ('private', 'Private'),
@@ -59,6 +60,35 @@ class Post(TimestampedModel, SoftDeleteModel):
     mentioned_profiles = models.ManyToManyField('profiles.Profile', blank=True, related_name='mention_posts')
     ai_analysis = models.JSONField(default=dict, blank=True)
     client_request_id = models.CharField(max_length=128, null=True, blank=True)
+    # Live source links, copied from the share Draft at publish time. When
+    # set, ``workout_log_data`` is a snapshot: the serializer merges fresh
+    # values from the source over it, so a shared countdown/routine card
+    # keeps moving after the post is published. ``SET_NULL`` keeps the post
+    # (and its snapshot) alive if the source is deleted.
+    source_activity = models.ForeignKey(
+        'analytics.ActivityRecord', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='feed_posts',
+    )
+    source_workout = models.ForeignKey(
+        'analytics.WorkoutLog', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='feed_posts',
+    )
+    source_countdown = models.ForeignKey(
+        'countdowns.UserCountdown', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='feed_posts',
+    )
+    source_routine = models.ForeignKey(
+        'countdowns.Routine', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='feed_posts',
+    )
+    source_live = models.ForeignKey(
+        'lives.BuddyLive', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='feed_posts',
+    )
+    source_kind = models.CharField(
+        max_length=20, blank=True,
+        help_text='"activity", "workout", "countdown", "routine" or "live" — which source this post previews.',
+    )
 
     class Meta:
         db_table = 'feed_post'
@@ -158,6 +188,8 @@ class Comment(TimestampedModel):
         ('gif', 'GIF'),
         ('sticker', 'Sticker'),
         ('video', 'Video'),
+        ('voice', 'Voice'),
+        ('audio', 'Audio'),
     ]
 
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='comments')
@@ -311,9 +343,13 @@ class Draft(TimestampedModel):
         'lives.BuddyLive', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='share_drafts',
     )
+    source_routine = models.ForeignKey(
+        'countdowns.Routine', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='share_drafts',
+    )
     source_kind = models.CharField(
-        max_length=10, blank=True,
-        help_text='"activity", "workout", "countdown" or "live" — which source this draft previews.',
+        max_length=20, blank=True,
+        help_text='"activity", "workout", "countdown", "routine" or "live" — which source this draft previews.',
     )
 
     class Meta:

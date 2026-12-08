@@ -240,7 +240,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _profileRepo = ProfileRepository(ApiClient().dio);
     _load();
   }
@@ -655,6 +655,9 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
                 tabs: [
                   Tab(text: 'Posts (${_posts.length})'),
                   Tab(text: 'Reposts (${_reposts.length})'),
+                  const Tab(text: 'Activities'),
+                  const Tab(text: 'Countdowns'),
+                  const Tab(text: 'Routines'),
                   const Tab(text: 'Interests & Info'),
                 ],
               ),
@@ -666,6 +669,9 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
           children: [
             _buildPostsTab(_posts),
             _buildPostsTab(_reposts, isReposts: true),
+            _buildSharedContentTab('activity'),
+            _buildSharedContentTab('countdown'),
+            _buildSharedContentTab('routine'),
             _buildInterestsTab(p),
           ],
         ),
@@ -1290,6 +1296,86 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         post: posts[i],
         // Optional on PostCard and the handler ends in `?.call()` -- without
         // this the comment button on someone else's profile is a dead control.
+        onComment: (id) {
+          if (id.isNotEmpty) context.push('/feed/$id');
+        },
+        onProfileTap: (username) {
+          if (username != null) context.push('/profile/$username');
+        },
+      ),
+    );
+  }
+
+  // ── Shared activity / countdown / routine tabs ───────────────────────────
+  // Same classifier as the own-profile tabs in profile_screen: the backend
+  // already enforces visibility on the posts response, so this only sorts
+  // what this profile is allowed to show into the three content buckets.
+
+  Widget _buildSharedContentTab(String kind) {
+    final matches = _posts.where((post) {
+      final data = post.workoutLogData ?? const <String, dynamic>{};
+      final source = '${data['source_kind'] ?? data['source'] ?? ''}'
+          .toLowerCase();
+      final postType = post.postType.toLowerCase();
+      return switch (kind) {
+        'activity' =>
+          data.isNotEmpty &&
+              (source.contains('activity') ||
+                  source.contains('gps') ||
+                  data.containsKey('distance_meters') ||
+                  data.containsKey('route')),
+        'countdown' =>
+          postType.contains('countdown') || source.contains('countdown'),
+        _ => postType.contains('routine') || source.contains('routine'),
+      };
+    }).toList();
+    if (_postsLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: BuddyColors.green),
+      );
+    }
+    if (matches.isEmpty) {
+      final label = switch (kind) {
+        'activity' => 'Activities',
+        'countdown' => 'Countdowns',
+        _ => 'Routines',
+      };
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              kind == 'activity'
+                  ? LucideIcons.activity
+                  : kind == 'countdown'
+                  ? LucideIcons.timer
+                  : LucideIcons.repeat2,
+              size: 48,
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant.withValues(alpha: 0.25),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No shared $label yet',
+              style: TextStyle(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: matches.length,
+      separatorBuilder: (_, _) =>
+          const Divider(color: BuddyColors.border, height: 1),
+      itemBuilder: (_, i) => PostCard(
+        post: matches[i],
         onComment: (id) {
           if (id.isNotEmpty) context.push('/feed/$id');
         },

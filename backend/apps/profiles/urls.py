@@ -43,4 +43,5 @@ urlpatterns = [
     path('<str:username>/followers/', views.FollowersListView.as_view(), name='followers'),
     path('<str:username>/following/', views.FollowingListView.as_view(), name='following'),
     path('<str:username>/posts/', views.UserPostsView.as_view(), name='user_posts'),
+    path('<str:username>/shared/', views.UserSharedContentView.as_view(), name='user_shared'),
 ]

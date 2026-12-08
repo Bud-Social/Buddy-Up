@@ -305,7 +305,7 @@ as int,
 /// @nodoc
 mixin _$UserCountdown {
 
- String get id; String? get templateId; CountdownTemplate? get templateDetail; String get customReason; String get countdownType; String get unit; int get currentCount; int get targetCount; String get startDate; String? get lastCheckinAt; String? get lastAutoAdvanceAt; String? get autoAdvanceSignal; bool get isActive; String? get completedAt; int get daysSinceStart; String get displayReason; String get displayIcon; String get createdAt; String get updatedAt;
+ String get id; String? get templateId; CountdownTemplate? get templateDetail; String get customReason; String get countdownType; String get unit; int get currentCount; int get targetCount; String get startDate; String? get lastCheckinAt; String? get lastAutoAdvanceAt; String? get autoAdvanceSignal; bool get isActive; String? get completedAt; int get daysSinceStart; String get displayReason; String get displayIcon; String get createdAt; String get updatedAt; String get visibility; String get direction; int get highestCount; int get checkinCount; int get resetsCount;
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -318,16 +318,16 @@ $UserCountdownCopyWith<UserCountdown> get copyWith => _$UserCountdownCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.highestCount, highestCount) || other.highestCount == highestCount)&&(identical(other.checkinCount, checkinCount) || other.checkinCount == checkinCount)&&(identical(other.resetsCount, resetsCount) || other.resetsCount == resetsCount));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt]);
+int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt,visibility,direction,highestCount,checkinCount,resetsCount]);
 
 @override
 String toString() {
-  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt, visibility: $visibility, direction: $direction, highestCount: $highestCount, checkinCount: $checkinCount, resetsCount: $resetsCount)';
 }
 
 
@@ -338,7 +338,7 @@ abstract mixin class $UserCountdownCopyWith<$Res>  {
   factory $UserCountdownCopyWith(UserCountdown value, $Res Function(UserCountdown) _then) = _$UserCountdownCopyWithImpl;
 @useResult
 $Res call({
- String id, String? templateId, CountdownTemplate? templateDetail, String customReason, String countdownType, String unit, int currentCount, int targetCount, String startDate, String? lastCheckinAt, String? lastAutoAdvanceAt, String? autoAdvanceSignal, bool isActive, String? completedAt, int daysSinceStart, String displayReason, String displayIcon, String createdAt, String updatedAt
+ String id, String? templateId, CountdownTemplate? templateDetail, String customReason, String countdownType, String unit, int currentCount, int targetCount, String startDate, String? lastCheckinAt, String? lastAutoAdvanceAt, String? autoAdvanceSignal, bool isActive, String? completedAt, int daysSinceStart, String displayReason, String displayIcon, String createdAt, String updatedAt, String visibility, String direction, int highestCount, int checkinCount, int resetsCount
 });
 
 
@@ -355,7 +355,7 @@ class _$UserCountdownCopyWithImpl<$Res>
 
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,Object? visibility = null,Object? direction = null,Object? highestCount = null,Object? checkinCount = null,Object? resetsCount = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,templateId: freezed == templateId ? _self.templateId : templateId // ignore: cast_nullable_to_non_nullable
@@ -376,7 +376,12 @@ as int,displayReason: null == displayReason ? _self.displayReason : displayReaso
 as String,displayIcon: null == displayIcon ? _self.displayIcon : displayIcon // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String,direction: null == direction ? _self.direction : direction // ignore: cast_nullable_to_non_nullable
+as String,highestCount: null == highestCount ? _self.highestCount : highestCount // ignore: cast_nullable_to_non_nullable
+as int,checkinCount: null == checkinCount ? _self.checkinCount : checkinCount // ignore: cast_nullable_to_non_nullable
+as int,resetsCount: null == resetsCount ? _self.resetsCount : resetsCount // ignore: cast_nullable_to_non_nullable
+as int,
   ));
 }
 /// Create a copy of UserCountdown
@@ -473,10 +478,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt,  String visibility,  String direction,  int highestCount,  int checkinCount,  int resetsCount)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _UserCountdown() when $default != null:
-return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount);case _:
   return orElse();
 
 }
@@ -494,10 +499,10 @@ return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReaso
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt,  String visibility,  String direction,  int highestCount,  int checkinCount,  int resetsCount)  $default,) {final _that = this;
 switch (_that) {
 case _UserCountdown():
-return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -514,10 +519,10 @@ return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReaso
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt,  String visibility,  String direction,  int highestCount,  int checkinCount,  int resetsCount)?  $default,) {final _that = this;
 switch (_that) {
 case _UserCountdown() when $default != null:
-return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount);case _:
   return null;
 
 }
@@ -529,7 +534,7 @@ return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReaso
 @JsonSerializable()
 
 class _UserCountdown implements UserCountdown {
-  const _UserCountdown({this.id = '', this.templateId = null, this.templateDetail = null, this.customReason = '', this.countdownType = 'manual', this.unit = 'days', this.currentCount = 0, this.targetCount = 0, this.startDate = '', this.lastCheckinAt = null, this.lastAutoAdvanceAt = null, this.autoAdvanceSignal = null, this.isActive = true, this.completedAt = null, this.daysSinceStart = 0, this.displayReason = '', this.displayIcon = '📅', this.createdAt = '', this.updatedAt = ''});
+  const _UserCountdown({this.id = '', this.templateId = null, this.templateDetail = null, this.customReason = '', this.countdownType = 'manual', this.unit = 'days', this.currentCount = 0, this.targetCount = 0, this.startDate = '', this.lastCheckinAt = null, this.lastAutoAdvanceAt = null, this.autoAdvanceSignal = null, this.isActive = true, this.completedAt = null, this.daysSinceStart = 0, this.displayReason = '', this.displayIcon = '📅', this.createdAt = '', this.updatedAt = '', this.visibility = 'private', this.direction = 'forward', this.highestCount = 0, this.checkinCount = 0, this.resetsCount = 0});
   factory _UserCountdown.fromJson(Map<String, dynamic> json) => _$UserCountdownFromJson(json);
 
 @override@JsonKey() final  String id;
@@ -551,6 +556,11 @@ class _UserCountdown implements UserCountdown {
 @override@JsonKey() final  String displayIcon;
 @override@JsonKey() final  String createdAt;
 @override@JsonKey() final  String updatedAt;
+@override@JsonKey() final  String visibility;
+@override@JsonKey() final  String direction;
+@override@JsonKey() final  int highestCount;
+@override@JsonKey() final  int checkinCount;
+@override@JsonKey() final  int resetsCount;
 
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
@@ -565,16 +575,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.highestCount, highestCount) || other.highestCount == highestCount)&&(identical(other.checkinCount, checkinCount) || other.checkinCount == checkinCount)&&(identical(other.resetsCount, resetsCount) || other.resetsCount == resetsCount));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt]);
+int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt,visibility,direction,highestCount,checkinCount,resetsCount]);
 
 @override
 String toString() {
-  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt, visibility: $visibility, direction: $direction, highestCount: $highestCount, checkinCount: $checkinCount, resetsCount: $resetsCount)';
 }
 
 
@@ -585,7 +595,7 @@ abstract mixin class _$UserCountdownCopyWith<$Res> implements $UserCountdownCopy
   factory _$UserCountdownCopyWith(_UserCountdown value, $Res Function(_UserCountdown) _then) = __$UserCountdownCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String? templateId, CountdownTemplate? templateDetail, String customReason, String countdownType, String unit, int currentCount, int targetCount, String startDate, String? lastCheckinAt, String? lastAutoAdvanceAt, String? autoAdvanceSignal, bool isActive, String? completedAt, int daysSinceStart, String displayReason, String displayIcon, String createdAt, String updatedAt
+ String id, String? templateId, CountdownTemplate? templateDetail, String customReason, String countdownType, String unit, int currentCount, int targetCount, String startDate, String? lastCheckinAt, String? lastAutoAdvanceAt, String? autoAdvanceSignal, bool isActive, String? completedAt, int daysSinceStart, String displayReason, String displayIcon, String createdAt, String updatedAt, String visibility, String direction, int highestCount, int checkinCount, int resetsCount
 });
 
 
@@ -602,7 +612,7 @@ class __$UserCountdownCopyWithImpl<$Res>
 
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,Object? visibility = null,Object? direction = null,Object? highestCount = null,Object? checkinCount = null,Object? resetsCount = null,}) {
   return _then(_UserCountdown(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,templateId: freezed == templateId ? _self.templateId : templateId // ignore: cast_nullable_to_non_nullable
@@ -623,7 +633,12 @@ as int,displayReason: null == displayReason ? _self.displayReason : displayReaso
 as String,displayIcon: null == displayIcon ? _self.displayIcon : displayIcon // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String,direction: null == direction ? _self.direction : direction // ignore: cast_nullable_to_non_nullable
+as String,highestCount: null == highestCount ? _self.highestCount : highestCount // ignore: cast_nullable_to_non_nullable
+as int,checkinCount: null == checkinCount ? _self.checkinCount : checkinCount // ignore: cast_nullable_to_non_nullable
+as int,resetsCount: null == resetsCount ? _self.resetsCount : resetsCount // ignore: cast_nullable_to_non_nullable
+as int,
   ));
 }
 
@@ -646,7 +661,7 @@ $CountdownTemplateCopyWith<$Res>? get templateDetail {
 /// @nodoc
 mixin _$CreateUserCountdown {
 
- String? get templateId; String? get customReason; String get countdownType; String get unit; int get targetCount; String? get startDate;
+ String? get templateId; String? get customReason; String get countdownType; String get unit; int get targetCount; String? get startDate; String? get visibility; String? get direction;
 /// Create a copy of CreateUserCountdown
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -659,16 +674,16 @@ $CreateUserCountdownCopyWith<CreateUserCountdown> get copyWith => _$CreateUserCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateUserCountdown&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateUserCountdown&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,templateId,customReason,countdownType,unit,targetCount,startDate);
+int get hashCode => Object.hash(runtimeType,templateId,customReason,countdownType,unit,targetCount,startDate,visibility,direction);
 
 @override
 String toString() {
-  return 'CreateUserCountdown(templateId: $templateId, customReason: $customReason, countdownType: $countdownType, unit: $unit, targetCount: $targetCount, startDate: $startDate)';
+  return 'CreateUserCountdown(templateId: $templateId, customReason: $customReason, countdownType: $countdownType, unit: $unit, targetCount: $targetCount, startDate: $startDate, visibility: $visibility, direction: $direction)';
 }
 
 
@@ -679,7 +694,7 @@ abstract mixin class $CreateUserCountdownCopyWith<$Res>  {
   factory $CreateUserCountdownCopyWith(CreateUserCountdown value, $Res Function(CreateUserCountdown) _then) = _$CreateUserCountdownCopyWithImpl;
 @useResult
 $Res call({
- String? templateId, String? customReason, String countdownType, String unit, int targetCount, String? startDate
+ String? templateId, String? customReason, String countdownType, String unit, int targetCount, String? startDate, String? visibility, String? direction
 });
 
 
@@ -696,7 +711,7 @@ class _$CreateUserCountdownCopyWithImpl<$Res>
 
 /// Create a copy of CreateUserCountdown
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? templateId = freezed,Object? customReason = freezed,Object? countdownType = null,Object? unit = null,Object? targetCount = null,Object? startDate = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? templateId = freezed,Object? customReason = freezed,Object? countdownType = null,Object? unit = null,Object? targetCount = null,Object? startDate = freezed,Object? visibility = freezed,Object? direction = freezed,}) {
   return _then(_self.copyWith(
 templateId: freezed == templateId ? _self.templateId : templateId // ignore: cast_nullable_to_non_nullable
 as String?,customReason: freezed == customReason ? _self.customReason : customReason // ignore: cast_nullable_to_non_nullable
@@ -704,6 +719,8 @@ as String?,countdownType: null == countdownType ? _self.countdownType : countdow
 as String,unit: null == unit ? _self.unit : unit // ignore: cast_nullable_to_non_nullable
 as String,targetCount: null == targetCount ? _self.targetCount : targetCount // ignore: cast_nullable_to_non_nullable
 as int,startDate: freezed == startDate ? _self.startDate : startDate // ignore: cast_nullable_to_non_nullable
+as String?,visibility: freezed == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String?,direction: freezed == direction ? _self.direction : direction // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -789,10 +806,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? templateId,  String? customReason,  String countdownType,  String unit,  int targetCount,  String? startDate)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? templateId,  String? customReason,  String countdownType,  String unit,  int targetCount,  String? startDate,  String? visibility,  String? direction)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CreateUserCountdown() when $default != null:
-return $default(_that.templateId,_that.customReason,_that.countdownType,_that.unit,_that.targetCount,_that.startDate);case _:
+return $default(_that.templateId,_that.customReason,_that.countdownType,_that.unit,_that.targetCount,_that.startDate,_that.visibility,_that.direction);case _:
   return orElse();
 
 }
@@ -810,10 +827,10 @@ return $default(_that.templateId,_that.customReason,_that.countdownType,_that.un
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? templateId,  String? customReason,  String countdownType,  String unit,  int targetCount,  String? startDate)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? templateId,  String? customReason,  String countdownType,  String unit,  int targetCount,  String? startDate,  String? visibility,  String? direction)  $default,) {final _that = this;
 switch (_that) {
 case _CreateUserCountdown():
-return $default(_that.templateId,_that.customReason,_that.countdownType,_that.unit,_that.targetCount,_that.startDate);case _:
+return $default(_that.templateId,_that.customReason,_that.countdownType,_that.unit,_that.targetCount,_that.startDate,_that.visibility,_that.direction);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -830,10 +847,10 @@ return $default(_that.templateId,_that.customReason,_that.countdownType,_that.un
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? templateId,  String? customReason,  String countdownType,  String unit,  int targetCount,  String? startDate)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? templateId,  String? customReason,  String countdownType,  String unit,  int targetCount,  String? startDate,  String? visibility,  String? direction)?  $default,) {final _that = this;
 switch (_that) {
 case _CreateUserCountdown() when $default != null:
-return $default(_that.templateId,_that.customReason,_that.countdownType,_that.unit,_that.targetCount,_that.startDate);case _:
+return $default(_that.templateId,_that.customReason,_that.countdownType,_that.unit,_that.targetCount,_that.startDate,_that.visibility,_that.direction);case _:
   return null;
 
 }
@@ -845,7 +862,7 @@ return $default(_that.templateId,_that.customReason,_that.countdownType,_that.un
 @JsonSerializable()
 
 class _CreateUserCountdown implements CreateUserCountdown {
-  const _CreateUserCountdown({this.templateId = null, this.customReason = null, this.countdownType = 'manual', this.unit = 'days', this.targetCount = 0, this.startDate = null});
+  const _CreateUserCountdown({this.templateId = null, this.customReason = null, this.countdownType = 'manual', this.unit = 'days', this.targetCount = 0, this.startDate = null, this.visibility = null, this.direction = null});
   factory _CreateUserCountdown.fromJson(Map<String, dynamic> json) => _$CreateUserCountdownFromJson(json);
 
 @override@JsonKey() final  String? templateId;
@@ -854,6 +871,8 @@ class _CreateUserCountdown implements CreateUserCountdown {
 @override@JsonKey() final  String unit;
 @override@JsonKey() final  int targetCount;
 @override@JsonKey() final  String? startDate;
+@override@JsonKey() final  String? visibility;
+@override@JsonKey() final  String? direction;
 
 /// Create a copy of CreateUserCountdown
 /// with the given fields replaced by the non-null parameter values.
@@ -868,16 +887,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateUserCountdown&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateUserCountdown&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,templateId,customReason,countdownType,unit,targetCount,startDate);
+int get hashCode => Object.hash(runtimeType,templateId,customReason,countdownType,unit,targetCount,startDate,visibility,direction);
 
 @override
 String toString() {
-  return 'CreateUserCountdown(templateId: $templateId, customReason: $customReason, countdownType: $countdownType, unit: $unit, targetCount: $targetCount, startDate: $startDate)';
+  return 'CreateUserCountdown(templateId: $templateId, customReason: $customReason, countdownType: $countdownType, unit: $unit, targetCount: $targetCount, startDate: $startDate, visibility: $visibility, direction: $direction)';
 }
 
 
@@ -888,7 +907,7 @@ abstract mixin class _$CreateUserCountdownCopyWith<$Res> implements $CreateUserC
   factory _$CreateUserCountdownCopyWith(_CreateUserCountdown value, $Res Function(_CreateUserCountdown) _then) = __$CreateUserCountdownCopyWithImpl;
 @override @useResult
 $Res call({
- String? templateId, String? customReason, String countdownType, String unit, int targetCount, String? startDate
+ String? templateId, String? customReason, String countdownType, String unit, int targetCount, String? startDate, String? visibility, String? direction
 });
 
 
@@ -905,7 +924,7 @@ class __$CreateUserCountdownCopyWithImpl<$Res>
 
 /// Create a copy of CreateUserCountdown
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? templateId = freezed,Object? customReason = freezed,Object? countdownType = null,Object? unit = null,Object? targetCount = null,Object? startDate = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? templateId = freezed,Object? customReason = freezed,Object? countdownType = null,Object? unit = null,Object? targetCount = null,Object? startDate = freezed,Object? visibility = freezed,Object? direction = freezed,}) {
   return _then(_CreateUserCountdown(
 templateId: freezed == templateId ? _self.templateId : templateId // ignore: cast_nullable_to_non_nullable
 as String?,customReason: freezed == customReason ? _self.customReason : customReason // ignore: cast_nullable_to_non_nullable
@@ -913,6 +932,8 @@ as String?,countdownType: null == countdownType ? _self.countdownType : countdow
 as String,unit: null == unit ? _self.unit : unit // ignore: cast_nullable_to_non_nullable
 as String,targetCount: null == targetCount ? _self.targetCount : targetCount // ignore: cast_nullable_to_non_nullable
 as int,startDate: freezed == startDate ? _self.startDate : startDate // ignore: cast_nullable_to_non_nullable
+as String?,visibility: freezed == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String?,direction: freezed == direction ? _self.direction : direction // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }

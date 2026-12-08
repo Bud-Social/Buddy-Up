@@ -202,6 +202,25 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
     }
   }
 
+  /// Append a note to a countdown's event stream
+  /// (`POST /countdowns/{id}/events/ {note}`). The backend endpoint is
+  /// landing in parallel — callers must guard errors and surface the
+  /// server message. Returns true on success.
+  Future<bool> addNote(String id, String note) async {
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      await ref.read(countdownApiClientProvider).dio.post(
+        '/countdowns/$id/events/',
+        data: {'note': trimmed},
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+      return false;
+    }
+  }
+
   void clearError() => state = state.copyWith(clearError: true);
 }
 

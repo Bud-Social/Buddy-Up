@@ -924,7 +924,7 @@ class JoinGymView(views.APIView):
                     fee_key = f'join_fee_{at}'
                     gym_wallet[fee_key] = gym_wallet.get(fee_key, 0) + qty
                     capacity.credit_gym_wallet(gym, at, int(qty or 0), kind='join_fee',
-                                             reference_id=f'member:{request.user.profile.id}')
+                                             reference_id=f'member:{request.user.profile.pk}')
                 Gym.objects.filter(id=gym.id).update(wallet_balance=gym_wallet)
             GymMembership.objects.create(
                 gym=gym,
@@ -1154,7 +1154,7 @@ class GymMembershipCheckoutView(views.APIView):
             fee_key = f'monthly_fee_{at}'
             gym_wallet[fee_key] = gym_wallet.get(fee_key, 0) + qty
             capacity.credit_gym_wallet(gym, at, int(qty or 0), kind='subscription_fee',
-                                         reference_id=f'member:{request.user.profile.id}')
+                                         reference_id=f'member:{request.user.profile.pk}')
         Gym.objects.filter(id=gym.id).update(wallet_balance=gym_wallet)
 
         if discount and savings_artifacts:
@@ -2394,7 +2394,7 @@ class GymOnlineCoachRespondView(views.APIView):
         gym = get_object_or_404(Gym, handle__iexact=gym_slug)
         row = get_object_or_404(GymOnlineCoach, id=coach_id, gym=gym)
         profile = request.user.profile
-        if row.coach_id != profile.id:
+        if row.coach_id != profile.pk:
             return Response({'success': False, 'data': None,
                              'message': 'Only the invited coach can respond.'},
                             status=status.HTTP_403_FORBIDDEN)

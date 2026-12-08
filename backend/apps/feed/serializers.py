@@ -91,6 +91,8 @@ def optimize_post_queryset(queryset, request):
     ctx = _viewer_context(request)
     queryset = queryset.select_related(
         'author', 'gym_tag', 'gym', 'poll',
+        'source_activity', 'source_workout', 'source_countdown',
+        'source_routine', 'source_live',
     ).prefetch_related(
         'media__sound',
         Prefetch(
@@ -314,6 +316,14 @@ class PostSerializer(serializers.ModelSerializer):
     gym_data = serializers.SerializerMethodField()
     reposters = serializers.SerializerMethodField()
     media = PostMediaSerializer(many=True, read_only=True)
+    # ``workout_log_data`` is refreshed live from the linked source when the
+    # post has one (see get_workout_log_data); the raw snapshot is never
+    # mutated. source_kind/source_id/is_live say which source, if any, a
+    # client can expect those fresh values to keep coming from.
+    workout_log_data = serializers.SerializerMethodField()
+    source_kind = serializers.SerializerMethodField()
+    source_id = serializers.SerializerMethodField()
+    is_live = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -322,6 +332,7 @@ class PostSerializer(serializers.ModelSerializer):
         'gym_id', 'gym_data',
         'visibility',
         'location_label', 'location_lat', 'location_lng', 'workout_log_data',
+        'source_kind', 'source_id', 'is_live',
         'media_urls', 'media', 'tags', 'view_count', 'share_count', 'moderation_status',
         'content_rating', 'comments_disabled',
         'author_data', 'reaction_counts', 'user_reaction',
@@ -465,6 +476,124 @@ class PostSerializer(serializers.ModelSerializer):
             'tier': gym.tier,
         }
 
+    # -- Live source refresh -------------------------------------------------
+    # A post published from a share draft carries a snapshot in
+    # ``workout_log_data`` plus FK links to the thing it was shared from.
+    # The snapshot is what the card showed on day one; the links are what
+    # let it keep moving. Fresh values win over snapshot keys with the same
+    # name, and every other snapshot key is kept, so older clients reading
+    # e.g. ``count``/``countdown_reason`` keep working.
+
+    _SOURCE_KIND_FKS = [
+        ('countdown', 'source_countdown_id'),
+        ('routine', 'source_routine_id'),
+        ('activity', 'source_activity_id'),
+        ('workout', 'source_workout_id'),
+        ('live', 'source_live_id'),
+    ]
+
+    def _snapshot(self, obj):
+        data = getattr(obj, 'workout_log_data', None)
+        return dict(data) if isinstance(data, dict) else {}
+
+    def _source_fk_id(self, obj, kind):
+        field = dict(self._SOURCE_KIND_FKS).get(kind)
+        return getattr(obj, field, None) if field else None
+
+    def get_source_kind(self, obj):
+        kind = (getattr(obj, 'source_kind', '') or '').strip()
+        if kind:
+            return kind
+        for candidate, field in self._SOURCE_KIND_FKS:
+            if getattr(obj, field, None):
+                return candidate
+        return self._snapshot(obj).get('source_kind', '') or ''
+
+    def get_source_id(self, obj):
+        kind = (getattr(obj, 'source_kind', '') or '').strip()
+        source_id = self._source_fk_id(obj, kind) if kind else None
+        if source_id:
+            return str(source_id)
+        for _candidate, field in self._SOURCE_KIND_FKS:
+            source_id = getattr(obj, field, None)
+            if source_id:
+                return str(source_id)
+        snapshot = self._snapshot(obj)
+        for key in ('source_id', 'countdown_id', 'routine_id', 'id'):
+            if snapshot.get(key):
+                return str(snapshot[key])
+        return None
+
+    def get_is_live(self, obj):
+        return any(
+            getattr(obj, field, None) for _kind, field in self._SOURCE_KIND_FKS
+        )
+
+    def get_workout_log_data(self, obj):
+        snapshot = self._snapshot(obj)
+        if obj.source_countdown_id:
+            try:
+                countdown = obj.source_countdown
+            except Exception:  # noqa: BLE001 — a broken link must not break the feed
+                countdown = None
+            if countdown is not None:
+                snapshot.update({
+                    'current_count': countdown.current_count,
+                    'target_count': countdown.target_count,
+                    'streak': countdown.current_count,
+                    'elapsed_units': countdown.elapsed_units,
+                    'days_since_start': countdown.days_since_start,
+                    'unit': countdown.unit,
+                    'display_reason': countdown.display_reason,
+                    'checkin_count': countdown.events.filter(
+                        event_type__in=('checkin', 'auto_advance'),
+                    ).count(),
+                    'resets_count': countdown.events.filter(event_type='reset').count(),
+                    'highest_count': getattr(
+                        countdown, 'highest_count', None,
+                    ) if getattr(countdown, 'highest_count', None) is not None else countdown.current_count,
+                })
+        elif obj.source_routine_id:
+            try:
+                routine = obj.source_routine
+            except Exception:  # noqa: BLE001
+                routine = None
+            if routine is not None:
+                snapshot.update({
+                    'streak': routine.streak,
+                    'target': routine.target,
+                    'unit': routine.unit,
+                    'type': routine.type,
+                    'checkin_count': routine.check_ins.count(),
+                })
+        elif obj.source_activity_id:
+            try:
+                from apps.analytics.views import _activity_metrics
+                snapshot.update(_activity_metrics(obj.source_activity, source='share_draft'))
+            except Exception:  # noqa: BLE001 — snapshot alone is still useful
+                pass
+        elif obj.source_workout_id:
+            try:
+                workout = obj.source_workout
+                snapshot.update({
+                    'source': 'share_draft',
+                    'source_kind': 'workout',
+                    'workout_type': workout.workout_type,
+                    'exercise': workout.exercise,
+                    'sets': workout.sets,
+                    'reps': workout.reps,
+                    'weight_kg': workout.weight_kg,
+                    'duration_minutes': workout.duration_minutes,
+                    'calories': workout.calories_burned,
+                })
+            except Exception:  # noqa: BLE001
+                pass
+        if self.get_is_live(obj):
+            snapshot['source_kind'] = self.get_source_kind(obj) or snapshot.get('source_kind', '')
+            snapshot['source_id'] = self.get_source_id(obj)
+            snapshot['is_live'] = True
+        return snapshot or None
+
     def get_reposters(self, obj):
         """Reposter ribbon, derived from PostRepost log rows on this post.
 
@@ -521,7 +650,9 @@ class PostSerializer(serializers.ModelSerializer):
 
 class CommentCreateSerializer(serializers.Serializer):
     body = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
-    media_type = serializers.ChoiceField(choices=['text', 'image', 'gif', 'sticker', 'video'], default='text')
+    media_type = serializers.ChoiceField(
+        choices=['text', 'image', 'gif', 'sticker', 'video', 'voice', 'audio'], default='text',
+    )
     media_url = serializers.URLField(required=False, allow_blank=True, default='')
     sticker_pack = serializers.CharField(max_length=50, required=False, allow_blank=True, default='')
     parent_id = serializers.CharField(required=False, allow_null=True)
@@ -535,7 +666,7 @@ class CommentCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 'body': 'Text comments cannot be empty.'
             })
-        if media_type in ('image', 'gif', 'video') and not media_url:
+        if media_type in ('image', 'gif', 'video', 'voice', 'audio') and not media_url:
             raise serializers.ValidationError({
                 'media_url': f'{media_type} comments require a media URL.'
             })

@@ -1,5 +1,6 @@
 import logging
 import json
+import os
 import requests
 from celery import shared_task
 from django.conf import settings
@@ -15,12 +16,103 @@ logger = logging.getLogger(__name__)
 # Utility: send push to a single device token
 # ---------------------------------------------------------------------------
 
+def _fcm_service_account_info():
+    """Service-account dict from FIREBASE_SERVICE_ACCOUNT_JSON / file, or None."""
+    raw = (
+        os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON')
+        or getattr(settings, 'FIREBASE_SERVICE_ACCOUNT_JSON', '')
+        or ''
+    ).strip()
+    if raw:
+        try:
+            info = json.loads(raw)
+            return info if isinstance(info, dict) else None
+        except (TypeError, ValueError):
+            logger.warning('FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON; ignoring.')
+            return None
+    path = getattr(settings, 'FCM_SERVICE_ACCOUNT_FILE', '')
+    if path and os.path.exists(path):
+        try:
+            with open(path, encoding='utf-8') as handle:
+                return json.load(handle)
+        except (OSError, TypeError, ValueError):
+            logger.warning('Could not read FCM service account file %s', path)
+    return None
+
+
+def _fcm_v1_access_token(info):
+    """OAuth2 access token for FCM v1, cached in Django cache (~50 min)."""
+    from django.core.cache import cache
+
+    cached = cache.get('fcm_v1_access_token')
+    if cached:
+        return cached
+    from google.auth.transport.requests import Request
+    from google.oauth2.service_account import Credentials
+
+    credentials = Credentials.from_service_account_info(
+        info,
+        scopes=['https://www.googleapis.com/auth/firebase.messaging'],
+    )
+    credentials.refresh(Request())
+    token = credentials.token
+    if token:
+        cache.set('fcm_v1_access_token', token, timeout=3000)
+    return token
+
+
+def _send_fcm_v1(token, title, body, data):
+    """Send via FCM HTTP v1. Returns True when dispatched, False when v1 is
+    not configured (no service account) or the send failed (caller may fall
+    back to the legacy server-key path). Never raises."""
+    info = _fcm_service_account_info()
+    if not info:
+        return False
+    project_id = (
+        getattr(settings, 'FCM_PROJECT_ID', '')
+        or info.get('project_id', '')
+    )
+    if not project_id:
+        logger.warning('FCM v1: no project id (set FCM_PROJECT_ID or service account project_id).')
+        return False
+    try:
+        access_token = _fcm_v1_access_token(info)
+        if not access_token:
+            return False
+        # FCM data values must be strings.
+        string_data = {str(k): str(v) for k, v in (data or {}).items()}
+        resp = requests.post(
+            f'https://fcm.googleapis.com/v1/projects/{project_id}/messages:send',
+            headers={
+                'Authorization': f'Bearer {access_token}',
+                'Content-Type': 'application/json',
+            },
+            json={
+                'message': {
+                    'token': token,
+                    'notification': {'title': title, 'body': body},
+                    'data': string_data,
+                },
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('FCM v1 push failed for token %s: %s', token[:20], exc)
+        return False
+
+
 def _send_push_to_device(platform: str, token: str, title: str, body: str, data: dict = None):
     """Dispatch push notification to a single device token (FCM / Web Push)."""
     data = data or {}
 
     if platform == 'fcm':
-        # Use FCM HTTP v1 API via a simple REST call
+        # FCM HTTP v1 (service-account OAuth) is the supported path; the
+        # legacy server-key endpoint is kept as a fallback for deployments
+        # that still provision FCM_SERVER_KEY.
+        if _send_fcm_v1(token, title, body, data):
+            return
         fcm_key = getattr(settings, 'FCM_SERVER_KEY', '')
         if not fcm_key:
             return

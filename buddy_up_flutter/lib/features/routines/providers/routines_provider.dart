@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_error.dart';
 import '../../../data/models/routine.dart';
 import '../../../data/repositories/routine_repository.dart';
+import '../services/routines_reminder_service.dart';
 
 final routineApiClientProvider = Provider<ApiClient>((_) => ApiClient());
 
@@ -110,17 +112,30 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         ]) {
           json[key] = int.tryParse('${json[key] ?? 0}') ?? 0;
         }
-        for (final key in const [
-          'is_active',
-          'completed_today',
-          'auto_generated',
-        ]) {
+        // Per-key defaults: a missing/null is_active must default TRUE (a
+        // routine the server didn't flag inactive is active); the other two
+        // default false. '1'/'yes' (and 'true') count as true, anything else
+        // — including an absent key — falls back to the key's default.
+        const boolDefaults = <String, bool>{
+          'is_active': true,
+          'completed_today': false,
+          'auto_generated': false,
+        };
+        for (final entry in boolDefaults.entries) {
+          final key = entry.key;
+          final fallback = entry.value;
           final value = json[key];
           json[key] = value is bool
               ? value
               : value is num
               ? value != 0
-              : value.toString().toLowerCase() == 'true';
+              : value == null
+              ? fallback
+              : const {
+                  'true',
+                  '1',
+                  'yes',
+                }.contains(value.toString().trim().toLowerCase());
         }
         parsed.add(Routine.fromJson(json));
       } catch (_) {
@@ -150,6 +165,9 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         state.routines.map((routine) => loadCheckIns(routine.id)),
       );
       await _flushPendingCheckIns();
+      // (Re)schedule on-device reminders from the freshest routine list.
+      // Best-effort inside the service — never breaks loading.
+      await RoutinesReminderService.scheduleForRoutines(state.routines);
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -362,8 +380,25 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
           ? '${data['post_type'] ?? (asStory ? 'moment' : 'workout_log')}'
           : null;
     } catch (e) {
-      state = state.copyWith(error: 'Could not share the routine');
+      // Keep the server's own wording (e.g. a rejected visibility) instead
+      // of flattening it — the share sheet shows provider [error] verbatim.
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not share the routine.'),
+      );
       return null;
+    }
+  }
+
+  /// Join a public / partner-seeking routine. On success the workspace is
+  /// reloaded so the routine appears in the main list (as a partner routine).
+  Future<bool> joinRoutine(String routineId) async {
+    try {
+      await _repo.joinRoutine(routineId);
+      await load();
+      return true;
+    } catch (_) {
+      state = state.copyWith(error: 'Could not join that routine');
+      return false;
     }
   }
 

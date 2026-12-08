@@ -1,13 +1,28 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:record/record.dart';
 import '../../../core/theme/app_theme.dart';
 
 class VoiceNoteRecorder extends StatefulWidget {
   final void Function(int durationMs)? onSend;
   final void Function()? onCancel;
 
-  const VoiceNoteRecorder({super.key, this.onSend, this.onCancel});
+  /// Real-recording mode: when provided, the recorder captures microphone
+  /// audio to a temp .m4a file and calls this with (filePath, durationMs)
+  /// on send. When null, legacy behaviour applies (duration-only onSend,
+  /// used by chat) and no audio is captured.
+  final Future<void> Function(String filePath, int durationMs)? onRecorded;
+
+  const VoiceNoteRecorder({
+    super.key,
+    this.onSend,
+    this.onCancel,
+    this.onRecorded,
+  });
 
   @override
   State<VoiceNoteRecorder> createState() => _VoiceNoteRecorderState();
@@ -17,6 +32,11 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
     with TickerProviderStateMixin {
   int _durationMs = 0;
   Timer? _timer;
+  AudioRecorder? _recorder;
+  String? _recordedPath;
+  bool _recording = false;
+  bool _finishing = false;
+  String? _recordError;
   late AnimationController _pulseController;
   final List<double> _amplitudes = [];
   Timer? _amplitudeTimer;
@@ -35,6 +55,72 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
         if (_amplitudes.length > 30) _amplitudes.removeAt(0);
       });
     });
+    if (widget.onRecorded != null) {
+      _startRealRecording();
+    }
+  }
+
+  Future<void> _startRealRecording() async {
+    try {
+      final permission = await Permission.microphone.request();
+      if (!permission.isGranted) {
+        if (mounted) {
+          setState(() => _recordError = 'Microphone permission denied');
+        }
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final path =
+          '${dir.path}/voice_note_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final recorder = AudioRecorder();
+      await recorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc),
+        path: path,
+      );
+      _recorder = recorder;
+      _recordedPath = path;
+      if (mounted) setState(() => _recording = true);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _recordError = 'Could not start recording');
+      }
+    }
+  }
+
+  Future<void> _handleSend() async {
+    if (_finishing) return;
+    _finishing = true;
+    final onRecorded = widget.onRecorded;
+    if (onRecorded == null) {
+      widget.onSend?.call(_durationMs);
+      return;
+    }
+    try {
+      final stopped = await _recorder?.stop();
+      final path = stopped ?? _recordedPath;
+      await _recorder?.dispose();
+      _recorder = null;
+      if (path == null || !await File(path).exists()) {
+        widget.onCancel?.call();
+        return;
+      }
+      await onRecorded(path, _durationMs);
+    } catch (_) {
+      widget.onCancel?.call();
+    }
+  }
+
+  Future<void> _handleCancel() async {
+    try {
+      await _recorder?.cancel();
+      await _recorder?.dispose();
+      _recorder = null;
+      final path = _recordedPath;
+      if (path != null && await File(path).exists()) {
+        await File(path).delete();
+      }
+    } catch (_) {}
+    widget.onCancel?.call();
   }
 
   @override
@@ -42,6 +128,12 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
     _timer?.cancel();
     _amplitudeTimer?.cancel();
     _pulseController.dispose();
+    final recorder = _recorder;
+    _recorder = null;
+    if (recorder != null) {
+      recorder.cancel().catchError((_) {});
+      recorder.dispose().catchError((_) {});
+    }
     super.dispose();
   }
 
@@ -64,7 +156,7 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
           children: [
             IconButton(
               icon: const Icon(Icons.close, color: BuddyColors.red),
-              onPressed: widget.onCancel,
+              onPressed: _finishing ? null : _handleCancel,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             ),
@@ -93,13 +185,23 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: SizedBox(
-                height: 32,
-                child: CustomPaint(
-                  painter: _WaveformPainter(amplitudes: _amplitudes),
-                  size: const Size(double.infinity, 32),
-                ),
-              ),
+              child: _recordError != null
+                  ? Text(
+                      _recordError!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: BuddyColors.red,
+                        fontSize: 12,
+                      ),
+                    )
+                  : SizedBox(
+                      height: 32,
+                      child: CustomPaint(
+                        painter: _WaveformPainter(amplitudes: _amplitudes),
+                        size: const Size(double.infinity, 32),
+                      ),
+                    ),
             ),
             const SizedBox(width: 8),
             IconButton(
@@ -111,7 +213,11 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
                 ),
                 child: const Icon(Icons.stop, color: BuddyColors.black, size: 16),
               ),
-              onPressed: () => widget.onSend?.call(_durationMs),
+              onPressed:
+                  _finishing ||
+                      (widget.onRecorded != null && !_recording)
+                  ? null
+                  : _handleSend,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             ),

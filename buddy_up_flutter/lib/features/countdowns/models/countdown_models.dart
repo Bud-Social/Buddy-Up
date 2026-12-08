@@ -46,6 +46,13 @@ abstract class UserCountdown with _$UserCountdown {
     @Default('📅') String displayIcon,
     @Default('') String createdAt,
     @Default('') String updatedAt,
+    // Backend serializer additions (defensive: older payloads omit them and
+    // the generated parser falls back to these defaults).
+    @Default('private') String visibility,
+    @Default('forward') String direction,
+    @Default(0) int highestCount,
+    @Default(0) int checkinCount,
+    @Default(0) int resetsCount,
   }) = _UserCountdown;
 
   factory UserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -54,14 +61,20 @@ abstract class UserCountdown with _$UserCountdown {
 
 /// Computed properties on UserCountdown.
 extension UserCountdownExtensions on UserCountdown {
-  /// Human-readable progress percentage (0-100).
+  /// Human-readable progress percentage (0-100) towards [targetCount].
+  /// Returns 0 when there is no target — callers must not present that as a
+  /// real percentage; show a neutral "no target" state instead.
   double get progressPercent {
     if (targetCount > 0) {
       return (currentCount / targetCount).clamp(0.0, 1.0) * 100;
     }
-    final days = daysSinceStart > 0 ? daysSinceStart : 1;
-    return (currentCount / days).clamp(0.0, 1.0) * 100;
+    return 0;
   }
+
+  /// Real advances recorded by the server. Falls back to days tracked only
+  /// when the backend hasn't sent `checkin_count` yet (older payloads carry
+  /// no such field, so generated parsing yields 0 like a missing field).
+  int get effectiveCheckinCount => checkinCount > 0 ? checkinCount : daysSinceStart;
 
   /// Whether the countdown has reached its target (or is complete).
   bool get isCompleted => completedAt != null;
@@ -77,6 +90,8 @@ abstract class CreateUserCountdown with _$CreateUserCountdown {
     @Default('days') String unit,
     @Default(0) int targetCount,
     @Default(null) String? startDate,
+    @Default(null) String? visibility,
+    @Default(null) String? direction,
   }) = _CreateUserCountdown;
 
   factory CreateUserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -99,6 +114,12 @@ extension CreateUserCountdownRequest on CreateUserCountdown {
     }
     if (startDate != null && startDate!.isNotEmpty) {
       map['start_date'] = startDate;
+    }
+    if (visibility != null && visibility!.isNotEmpty) {
+      map['visibility'] = visibility;
+    }
+    if (direction != null && direction!.isNotEmpty) {
+      map['direction'] = direction;
     }
     return map;
   }

@@ -137,6 +137,17 @@ services:
       - SENTRY_DSN=${SENTRY_DSN:-}
       - CLAMD_HOST=${CLAMD_HOST:-clamav:3310}
       - UPLOAD_REQUIRE_AV_SCAN=${UPLOAD_REQUIRE_AV_SCAN:-false}
+      # GIF search (Tenor preferred, Giphy platform keys accepted) + push
+      - TENOR_API_KEY=${TENOR_API_KEY:-}
+      - GIPHY_API_KEY=${GIPHY_API_KEY:-}
+      - GIPHY_API_KEY_ANDROID=${GIPHY_API_KEY_ANDROID:-}
+      - GIPHY_API_KEY_IOS=${GIPHY_API_KEY_IOS:-}
+      - FIREBASE_SERVICE_ACCOUNT_JSON=${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      - FCM_PROJECT_ID=${FCM_PROJECT_ID:-}
+      - FCM_SERVER_KEY=${FCM_SERVER_KEY:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_CLAIM_EMAIL=${VAPID_CLAIM_EMAIL:-admin@buddyup.app}
     volumes:
       - ./backend:/app
       - backend_static:/app/staticfiles
@@ -195,6 +206,12 @@ services:
       - DATABASE_URL=postgresql://buddyup:${DB_PASSWORD:-devpassword}@db:5432/buddyup_dev
       - REDIS_URL=redis://redis:6379/0
       - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-prod}
+      - FIREBASE_SERVICE_ACCOUNT_JSON=${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      - FCM_PROJECT_ID=${FCM_PROJECT_ID:-}
+      - FCM_SERVER_KEY=${FCM_SERVER_KEY:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_CLAIM_EMAIL=${VAPID_CLAIM_EMAIL:-admin@buddyup.app}
       # Email credentials (Zoho SMTP only)
       - EMAIL_HOST=${EMAIL_HOST:-smtp.zoho.com}
       - EMAIL_PORT=${EMAIL_PORT:-587}

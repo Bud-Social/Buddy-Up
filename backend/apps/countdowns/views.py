@@ -26,6 +26,21 @@ import os
 import uuid
 
 
+def _accepted_partner(routine, profile):
+    return RoutinePartner.objects.filter(
+        routine=routine, partner=profile, status='accepted',
+    ).first()
+
+
+def _routine_accessible(pk, profile):
+    """Owner, accepted accountability partner, or a public/seeking routine."""
+    routine = get_object_or_404(Routine, id=pk)
+    partner = _accepted_partner(routine, profile)
+    if routine.user_id == profile.pk or partner or routine.visibility == 'public':
+        return routine, partner
+    return None, None
+
+
 def _format_remaining(delta: timedelta) -> str:
     """"23h 12m" — how long until the next check-in opens."""
     total = max(0, int(delta.total_seconds()))
@@ -160,6 +175,23 @@ class CountdownEventListView(views.APIView):
             'message': 'Events.', 'errors': None, 'pagination': {'count': qs.count()},
         })
 
+    def post(self, request, pk):
+        """Add a free-text note/highlight to the stream (does not move the counter)."""
+        countdown = get_object_or_404(UserCountdown, id=pk, user=request.user.profile)
+        note = (request.data.get('note') or '').strip()[:200]
+        if not note:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'A note is required.', 'errors': {'note': ['This field may not be blank.']},
+                'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        event = countdown._write_event('note', note=note)
+        return Response({
+            'success': True,
+            'data': CountdownEventSerializer(event).data,
+            'message': 'Note added.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
+
 
 class CountdownCheckInView(views.APIView):
     """Manual check-in: advance a manual countdown by one unit.
@@ -195,7 +227,7 @@ class CountdownCheckInView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_409_CONFLICT)
 
-        obj.advance(amount=1)
+        obj.advance(amount=1, note=(request.data.get('note') or '').strip()[:200])
         return Response({
             'success': True,
             'data': UserCountdownSerializer(obj).data,
@@ -209,7 +241,7 @@ class CountdownResetView(views.APIView):
 
     def post(self, request, pk):
         obj = get_object_or_404(UserCountdown, id=pk, user=request.user.profile)
-        obj.reset()
+        obj.reset(note=(request.data.get('note') or '').strip()[:200])
         return Response({
             'success': True,
             'data': UserCountdownSerializer(obj).data,
@@ -318,10 +350,16 @@ class RoutineListView(views.APIView):
         # Return the complete routine workspace.  The client separates active
         # and past routines; filtering here made the Past tab silently empty
         # and caused clients to treat a valid response as "no routines".
-        qs = Routine.objects.filter(user=request.user.profile)
+        # Own routines plus routines joined as an accepted accountability
+        # partner (is_owner=False in the payload), so a joined routine shows
+        # up in the same workspace with its shared log.
+        qs = Routine.objects.filter(
+            Q(user=request.user.profile)
+            | Q(partners__partner=request.user.profile, partners__status='accepted'),
+        ).distinct()
         return Response({
             'success': True,
-            'data': RoutineSerializer(qs, many=True).data,
+            'data': RoutineSerializer(qs, many=True, context={'request': request}).data,
             'message': 'Routines.', 'errors': None, 'pagination': {'count': qs.count()},
         })
 
@@ -341,7 +379,13 @@ class PublicRoutineListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        qs = Routine.objects.filter(is_active=True, visibility='public').select_related('user')[:100]
+        # Public routines, plus any routine whose owner is explicitly seeking
+        # an accountability partner — those are joinable even when not public.
+        qs = Routine.objects.filter(is_active=True).filter(
+            Q(visibility='public') | Q(seeking_partner=True),
+        ).exclude(user=request.user.profile).exclude(
+            partners__partner=request.user.profile, partners__status='accepted',
+        ).select_related('user')[:100]
         return Response({
             'success': True,
             'data': RoutineSerializer(qs, many=True).data,
@@ -358,10 +402,14 @@ class RoutineDetailView(views.APIView):
         return get_object_or_404(Routine, id=pk, user=self.request.user.profile)
 
     def get(self, request, pk):
-        obj = self.get_object(pk)
+        obj, partner = _routine_accessible(pk, request.user.profile)
+        if obj is None:
+            return Response({'success': False, 'data': None, 'message': 'Not allowed.', 'errors': None, 'pagination': None}, status=status.HTTP_403_FORBIDDEN)
+        data = RoutineSerializer(obj, context={'request': request, 'include_highlights': True}).data
+        data['my_partner_status'] = 'accepted' if partner else ('owner' if obj.user_id == request.user.profile.pk else None)
         return Response({
             'success': True,
-            'data': RoutineSerializer(obj, context={'request': request, 'include_highlights': True}).data,
+            'data': data,
             'message': 'OK', 'errors': None, 'pagination': None,
         })
 
@@ -418,7 +466,14 @@ class RoutineCheckInView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
-        routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        routine, partner = _routine_accessible(pk, request.user.profile)
+        if routine is None or (routine.user_id != request.user.profile.pk and not partner):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Only the owner or an accepted accountability partner can log this routine.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        is_owner = routine.user_id == request.user.profile.pk
         value = request.data.get('value')
         if value is not None:
             try:
@@ -438,21 +493,35 @@ class RoutineCheckInView(views.APIView):
 
         checkin = RoutineCheckIn.objects.create(
             routine=routine,
+            logged_by=None if is_owner else request.user.profile,
             value=value,
             note=(request.data.get('note') or '').strip()[:300],
             source='manual' if routine.tracking == 'manual' else 'app',
             occurred_at=occurred_at,
         )
-        Routine.objects.filter(pk=routine.pk).update(
-            streak=F('streak') + 1,
-            completed_today=True,
-            last_checkin_at=occurred_at,
-        )
-        routine.refresh_from_db()
+        # A partner logging their own session is visible in the shared log but
+        # must not move the owner's streak/completion.
+        if is_owner:
+            Routine.objects.filter(pk=routine.pk).update(
+                streak=F('streak') + 1,
+                completed_today=True,
+                last_checkin_at=occurred_at,
+            )
+            routine.refresh_from_db()
         from apps.notifications.tasks import create_notification
+        if not is_owner:
+            create_notification.delay(
+                str(routine.user.user_id), 'accountability_ping',
+                f'{routine.display_name} partner check-in',
+                f'{request.user.profile.display_name or request.user.profile.username} logged a session.',
+                {'routine_id': str(routine.id), 'event': 'partner_checkin', 'value': value},
+                f'routine:{routine.id}:partner-checkin:{checkin.id}',
+            )
         for partner in RoutinePartner.objects.filter(
             routine=routine, status='accepted',
         ).select_related('partner'):
+            if partner.partner_id == request.user.profile.pk:
+                continue
             create_notification.delay(
                 str(partner.partner.user_id), 'accountability_ping',
                 f'{routine.display_name} check-in',
@@ -477,14 +546,14 @@ class RoutinePartnerView(views.APIView):
     def get(self, request, pk):
         routine = get_object_or_404(Routine, id=pk)
         viewer = request.user.profile
-        if routine.user_id != viewer.id and not RoutinePartner.objects.filter(
+        if routine.user_id != viewer.pk and not RoutinePartner.objects.filter(
             routine=routine, partner=viewer, status='accepted',
         ).exists():
             return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
         rows = RoutinePartner.objects.filter(routine=routine).select_related('partner')
         return Response({'success': True, 'data': [
             {
-                'id': str(row.id), 'profile_id': str(row.partner.id),
+                'id': str(row.id), 'profile_id': str(row.partner.pk),
                 'username': row.partner.username,
                 'display_name': row.partner.display_name,
                 'avatar_url': row.partner.avatar_url or '',
@@ -506,7 +575,7 @@ class RoutinePartnerView(views.APIView):
             Q(from_user=partner, to_user=routine.user),
             status='confirmed',
         ).exists()
-        if partner.id == routine.user_id or not confirmed:
+        if partner.pk == routine.user_id or not confirmed:
             return Response({'detail': 'Only a confirmed buddy can be invited.'}, status=status.HTTP_400_BAD_REQUEST)
         row, created = RoutinePartner.objects.get_or_create(routine=routine, partner=partner)
         if not created and row.status == 'accepted':
@@ -520,7 +589,7 @@ class RoutinePartnerView(views.APIView):
             'Routine accountability invite',
             f'{request.user.profile.display_name or request.user.profile.username} invited you to {routine.display_name}.',
             {'routine_id': str(routine.id), 'event': 'invite'},
-            f'routine:{routine.id}:invite:{partner.id}',
+            f'routine:{routine.id}:invite:{partner.pk}',
         )
         return Response({'success': True, 'data': {'id': str(row.id), 'status': row.status}, 'message': 'Invite sent.'}, status=status.HTTP_201_CREATED)
 
@@ -539,7 +608,9 @@ class RoutineCheckInListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        routine, partner = _routine_accessible(pk, request.user.profile)
+        if routine is None or (routine.user_id != request.user.profile.pk and not partner):
+            return Response({'success': False, 'data': None, 'message': 'Not allowed.', 'errors': None, 'pagination': None}, status=status.HTTP_403_FORBIDDEN)
         rows = routine.check_ins.all()[:50]
         return Response({
             'success': True, 'data': RoutineCheckInSerializer(rows, many=True).data,
@@ -553,7 +624,9 @@ class RoutineHighlightListView(views.APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def get(self, request, pk):
-        routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        routine, partner = _routine_accessible(pk, request.user.profile)
+        if routine is None or (routine.user_id != request.user.profile.pk and not partner):
+            return Response({'success': False, 'data': None, 'message': 'Not allowed.', 'errors': None, 'pagination': None}, status=status.HTTP_403_FORBIDDEN)
         kind = request.query_params.get('kind')
         qs = routine.highlights.all()
         if kind in ('photo', 'voice', 'video'):
@@ -637,6 +710,43 @@ class RoutineHighlightDetailView(views.APIView):
         })
 
 
+class RoutineJoinView(views.APIView):
+    """Join a public / partner-seeking routine as an accountability partner.
+
+    Direct join (accepted immediately) is the point of seeking_partner: the
+    owner uploaded/shared the routine explicitly looking for a buddy. Private
+    routines still go through the invite flow in RoutinePartnerView.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        routine = get_object_or_404(Routine, id=pk)
+        viewer = request.user.profile
+        if routine.user_id == viewer.pk:
+            return Response({'success': False, 'data': None, 'message': 'You own this routine.', 'errors': None, 'pagination': None}, status=status.HTTP_400_BAD_REQUEST)
+        if routine.visibility != 'public' and not routine.seeking_partner:
+            return Response({'success': False, 'data': None, 'message': 'This routine is not open for joining.', 'errors': None, 'pagination': None}, status=status.HTTP_403_FORBIDDEN)
+        row, created = RoutinePartner.objects.get_or_create(routine=routine, partner=viewer)
+        if row.status == 'accepted' and not created:
+            return Response({'success': True, 'data': {'status': 'accepted', 'already_joined': True}, 'message': 'Already joined.', 'errors': None, 'pagination': None})
+        row.status = 'accepted'
+        row.joined_at = timezone.now()
+        row.save(update_fields=['status', 'joined_at', 'updated_at'])
+        from apps.notifications.tasks import create_notification
+        create_notification.delay(
+            str(routine.user.user_id), 'accountability_ping',
+            'New accountability partner',
+            f'{viewer.display_name or viewer.username} joined {routine.display_name}.',
+            {'routine_id': str(routine.id), 'event': 'partner_joined'},
+            f'routine:{routine.id}:joined:{viewer.pk}',
+        )
+        return Response({
+            'success': True,
+            'data': {'status': 'accepted', 'partner_id': str(row.id)},
+            'message': 'Joined as accountability partner.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
+
+
 class RoutineShareView(views.APIView):
     """Share a routine as a feed post or a moment (story).
 
@@ -650,13 +760,46 @@ class RoutineShareView(views.APIView):
         from apps.feed.models import Post
 
         routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        profile = request.user.profile
+
+        # Sharing to a gym feed is a tag, and only members may tag it
+        # (same rule PublishDraftView enforces). Validate destinations
+        # before creating the post so a rejection leaves nothing behind.
+        gym_tag_id = None
+        gym_id = str(request.data.get('gym_id') or '').strip()
+        if gym_id:
+            from apps.gyms.models import GymMembership
+
+            if not GymMembership.objects.filter(gym_id=gym_id, member=profile).exists():
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Join the gym before sharing to its feed.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_403_FORBIDDEN)
+            gym_tag_id = gym_id
+
+        community = None
+        community_slug = str(request.data.get('community_slug') or '').strip()
+        if community_slug:
+            from apps.communities.services import resolve_community_for_post
+
+            community, error_status, error_message = resolve_community_for_post(
+                community_slug, profile,
+            )
+            if community is None:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': error_message,
+                    'errors': None, 'pagination': None,
+                }, status=error_status)
+
         as_story = bool(request.data.get('as_story'))
         overlay = (request.data.get('overlay_position') or 'middle').strip().lower()
         if overlay not in ('top', 'middle', 'bottom'):
             overlay = 'middle'
         media_url = (request.data.get('media_url') or '').strip()
         visibility = request.data.get('visibility', 'public')
-        if visibility not in ('public', 'buddies', 'gym_members', 'private'):
+        if visibility not in ('public', 'followers', 'buddies', 'gym_members', 'private'):
             visibility = 'public'
 
         body = (request.data.get('body') or '').strip() or (
@@ -675,19 +818,35 @@ class RoutineShareView(views.APIView):
             'source': 'routine_share',
         }
         post = Post.objects.create(
-            author=request.user.profile,
+            author=profile,
             post_type='moment' if as_story else 'workout_log',
             body=body,
             visibility=visibility,
             media_urls=[media_url] if media_url else [],
             workout_log_data=metrics,
+            gym_tag_id=gym_tag_id,
         )
+        # Live link: keep the source FK so feed reads re-resolve streak/target
+        # instead of freezing the publish-time snapshot forever.
+        if hasattr(post, 'source_routine'):
+            post.source_routine = routine
+            post.source_kind = 'routine'
+            post.save(update_fields=['source_routine', 'source_kind', 'updated_at'])
+        if community is not None:
+            from apps.communities.services import attach_post_to_community
+
+            attach_post_to_community(community, post, profile)
+        data = {
+            'post_id': str(post.id),
+            'post_type': post.post_type,
+            'overlay_position': overlay,
+        }
+        if gym_id:
+            data['gym_id'] = gym_id
+        if community_slug:
+            data['community_slug'] = community_slug
         return Response({
             'success': True,
-            'data': {
-                'post_id': str(post.id),
-                'post_type': post.post_type,
-                'overlay_position': overlay,
-            },
+            'data': data,
             'message': 'Shared.', 'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)

@@ -69,6 +69,18 @@ class UserCountdown(TimestampedModel):
         ('hours', 'Hours'),
     ]
 
+    VISIBILITY_CHOICES = [
+        ('public', 'Public'),
+        ('followers', 'Followers'),
+        ('buddies', 'Buddies'),
+        ('private', 'Private'),
+    ]
+
+    DIRECTION_CHOICES = [
+        ('forward', 'Counting up'),
+        ('backward', 'Counting down'),
+    ]
+
     #: How long a unit lasts. A manual countdown can only be checked in once
     #: per unit, so an hourly one unlocks every hour and a daily one every
     #: 24 hours.
@@ -94,6 +106,17 @@ class UserCountdown(TimestampedModel):
     unit = models.CharField(max_length=20, choices=UNIT_CHOICES, default='days')
     current_count = models.PositiveIntegerField(default=0, help_text='Current streak / days counter')
     target_count = models.PositiveIntegerField(default=0, help_text='Goal target (0 = no fixed target)')
+    highest_count = models.PositiveIntegerField(
+        default=0, help_text='Highest counter value ever reached (survives resets)',
+    )
+    visibility = models.CharField(
+        max_length=12, choices=VISIBILITY_CHOICES, default='private',
+        help_text='Who can see this countdown on the owner profile / shared tabs',
+    )
+    direction = models.CharField(
+        max_length=10, choices=DIRECTION_CHOICES, default='forward',
+        help_text='forward = counting up from 0, backward = counting down to a target',
+    )
     start_date = models.DateField(default=default_start_date, help_text='Day counting began')
     last_checkin_at = models.DateTimeField(null=True, blank=True, help_text='Last manual check-in')
     last_auto_advance_at = models.DateTimeField(
@@ -217,6 +240,7 @@ class UserCountdown(TimestampedModel):
         """Advance the countdown by ``amount`` (manual or automatic)."""
         now = timezone.now()
         self.current_count = (self.current_count or 0) + amount
+        self.highest_count = max(self.highest_count or 0, self.current_count)
         if signal:
             self.auto_advance_signal = signal
             self.last_auto_advance_at = now
@@ -228,7 +252,7 @@ class UserCountdown(TimestampedModel):
         if reached_target:
             self.completed_at = now
         self.save(update_fields=[
-            'current_count', 'last_checkin_at', 'last_auto_advance_at',
+            'current_count', 'highest_count', 'last_checkin_at', 'last_auto_advance_at',
             'auto_advance_signal', 'completed_at', 'updated_at',
         ])
         self._write_event('auto_advance' if signal else 'checkin', now=now, note=note)
@@ -272,6 +296,7 @@ class CountdownEvent(TimestampedModel):
         ('auto_advance', 'Advanced automatically'),
         ('complete', 'Completed'),
         ('edit', 'Edited'),
+        ('note', 'Note'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -329,7 +354,12 @@ class Routine(TimestampedModel):
         ('app', 'In-app'),
         ('manual', 'Manual / off-app'),
     ]
-    VISIBILITY_CHOICES = [('private', 'Private'), ('public', 'Public')]
+    VISIBILITY_CHOICES = [
+        ('private', 'Private'),
+        ('followers', 'Followers'),
+        ('buddies', 'Buddies'),
+        ('public', 'Public'),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -365,6 +395,11 @@ class Routine(TimestampedModel):
     streak = models.PositiveIntegerField(default=0)
     completed_today = models.BooleanField(default=False)
     last_checkin_at = models.DateTimeField(null=True, blank=True)
+    last_reminded_at = models.DateTimeField(null=True, blank=True)
+    seeking_partner = models.BooleanField(
+        default=False,
+        help_text='Owner is looking for an accountability partner; routine appears in public partner discovery and can be joined directly.',
+    )
     is_active = models.BooleanField(default=True)
     # Set when the routine came from a repeated activity pattern rather than
     # the user building it. The UI badges it and the user can remove it.
@@ -399,6 +434,12 @@ class RoutineCheckIn(TimestampedModel):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     routine = models.ForeignKey(Routine, on_delete=models.CASCADE, related_name='check_ins')
+    #: Who logged it. Null = the routine owner. An accepted accountability
+    #: partner logging their own session must not move the owner's streak.
+    logged_by = models.ForeignKey(
+        'profiles.Profile', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='routine_checkins_logged',
+    )
     value = models.PositiveIntegerField(null=True, blank=True)
     note = models.CharField(max_length=300, blank=True)
     source = models.CharField(max_length=15, default='app')
@@ -418,6 +459,10 @@ class RoutineCheckIn(TimestampedModel):
 class RoutinePartner(TimestampedModel):
     """A confirmed buddy attached to a routine for shared accountability."""
 
+    # Explicit UUID pk like every sibling model here. Without it the model
+    # falls back to DEFAULT_AUTO_FIELD (BigAuto) while migration 0011 created
+    # a UUID column — a mismatch Postgres rejects and SQLite silently hid.
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     STATUS_CHOICES = [('pending', 'Pending'), ('accepted', 'Accepted'), ('declined', 'Declined')]
     routine = models.ForeignKey(Routine, on_delete=models.CASCADE, related_name='partners')
     partner = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='accountability_routines')
@@ -433,6 +478,7 @@ class RoutinePartner(TimestampedModel):
 
 
 class RoutineHighlight(TimestampedModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     """A photo, voice note or video attached to a routine.
 
     Highlights are the material the routine's share sheet uses, and they are

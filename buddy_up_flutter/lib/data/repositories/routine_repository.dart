@@ -89,4 +89,9 @@ abstract class RoutineRepository {
     @Path('id') String id,
     @Body() Map<String, dynamic> body,
   );
+
+  /// Join a public / partner-seeking routine as an accepted accountability
+  /// partner (direct join; the owner is notified server-side).
+  @POST('/countdowns/routines/{id}/join/')
+  Future<dynamic> joinRoutine(@Path('id') String id);
 }

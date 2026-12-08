@@ -467,6 +467,7 @@ class ActivityShareView(views.APIView):
                 author=profile, post_type='workout_log',
                 body=body,
                 workout_log_data=_activity_metrics(obj),
+                source_activity=obj, source_kind='activity',
             )
         elif kind == 'workout':
             from .models import WorkoutLog
@@ -490,6 +491,7 @@ class ActivityShareView(views.APIView):
                     'calories': getattr(obj, 'calories_burned', None),
                     'source': 'workout_share',
                 },
+                source_workout=obj, source_kind='workout',
             )
         else:
             return Response({'success': False, 'data': None,
@@ -497,7 +499,7 @@ class ActivityShareView(views.APIView):
                              'errors': None, 'pagination': None},
                             status=status.HTTP_400_BAD_REQUEST)
         visibility = request.data.get('visibility', 'public')
-        if visibility in ('public', 'buddies', 'gym_members', 'private'):
+        if visibility in ('public', 'followers', 'buddies', 'gym_members', 'private'):
             post.visibility = visibility
             post.save(update_fields=['visibility'])
         return Response({'success': True, 'data': {'post_id': str(post.id)},
@@ -529,7 +531,7 @@ class AnalyticsReportShareView(views.APIView):
             )
 
         requested_visibility = request.data.get('visibility', 'public')
-        if requested_visibility not in ('public', 'buddies', 'gym_members', 'private'):
+        if requested_visibility not in ('public', 'followers', 'buddies', 'gym_members', 'private'):
             requested_visibility = 'public'
 
         post = Post.objects.create(
@@ -566,9 +568,9 @@ class PrepareShareView(views.APIView):
         kind = request.data.get('kind')
         obj_id = request.data.get('obj_id')
 
-        if kind not in ('activity', 'workout', 'countdown', 'live') or not obj_id:
+        if kind not in ('activity', 'workout', 'countdown', 'live', 'routine') or not obj_id:
             return Response({'success': False, 'data': None,
-                             'message': 'kind (activity|workout|countdown|live) and obj_id are required.',
+                             'message': 'kind (activity|workout|countdown|live|routine) and obj_id are required.',
                              'errors': None, 'pagination': None},
                             status=status.HTTP_400_BAD_REQUEST)
 
@@ -576,6 +578,8 @@ class PrepareShareView(views.APIView):
             draft, obj = self._prepare_live(request, profile, obj_id)
         elif kind == 'countdown':
             draft, obj = self._prepare_countdown(request, profile, obj_id)
+        elif kind == 'routine':
+            draft, obj = self._prepare_routine(request, profile, obj_id)
         else:
             draft, obj = self._prepare_activity_or_workout(profile, kind, obj_id)
             # A caption the share sheet wrote wins over the generated one.
@@ -696,12 +700,38 @@ class PrepareShareView(views.APIView):
         draft.tags = ['countdown', obj.countdown_type]
         return draft, obj
 
+    def _prepare_routine(self, request, profile, obj_id):
+        """A routine shares as a workout_log post, carrying its streak."""
+        from apps.countdowns.models import Routine
+        from apps.feed.models import Draft
+
+        obj = get_object_or_404(Routine, id=obj_id, user=profile)
+        visibility = request.data.get('visibility', 'public')
+        if visibility not in ('public', 'followers', 'buddies', 'gym_members', 'private'):
+            visibility = 'public'
+        draft = Draft(
+            author=profile,
+            post_type='workout_log',
+            visibility=visibility,
+            source_kind='routine',
+        )
+        draft.source_routine = obj
+        body = (request.data.get('body') or '').strip()
+        draft.body = body or (
+            f'{obj.display_name} — {obj.streak} day streak '
+            f'({obj.target} {obj.unit}).'
+        )
+        draft.tags = ['routine', obj.type]
+        return draft, obj
+
 
 class PublishDraftView(views.APIView):
     """Publish a prepared share draft as a feed Post.
 
     The user has already edited the draft (caption, media, visibility).
-    This converts it into a real Post and clears the source link.
+    This converts it into a real Post, copying the draft's source links
+    onto the post so its metrics card stays live; the draft keeps its own
+    links too.
     """
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = (JSONParser, MultiPartParser, FormParser)
@@ -760,7 +790,25 @@ class PublishDraftView(views.APIView):
                 }, status=status.HTTP_403_FORBIDDEN)
             gym_tag_id = gym_id
 
-        if visibility not in ('public', 'buddies', 'gym_members', 'private'):
+        # Sharing into a community is a CommunityPost link, and only
+        # members may post there. Resolve it BEFORE creating the Post so
+        # a bad slug (404) or a non-member (403) leaves nothing behind.
+        community = None
+        community_slug = str(request.data.get('community_slug') or '').strip()
+        if community_slug:
+            from apps.communities.services import resolve_community_for_post
+
+            community, error_status, error_message = resolve_community_for_post(
+                community_slug, profile,
+            )
+            if community is None:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': error_message,
+                    'errors': None, 'pagination': None,
+                }, status=error_status)
+
+        if visibility not in ('public', 'followers', 'buddies', 'gym_members', 'private'):
             visibility = 'public'
 
         post = Post.objects.create(
@@ -775,26 +823,32 @@ class PublishDraftView(views.APIView):
             location_label=draft.location_label or '',
             location_lat=draft.location_lat,
             location_lng=draft.location_lng,
+            # Copy the draft's source links onto the post: the snapshot in
+            # workout_log_data is day-one numbers, and the serializer
+            # refreshes them live from these FKs from now on.
+            source_activity=draft.source_activity,
+            source_workout=draft.source_workout,
+            source_countdown=draft.source_countdown,
+            source_routine=getattr(draft, 'source_routine', None),
+            source_live=draft.source_live,
+            source_kind=draft.source_kind or '',
         )
 
-        # Clear the draft's source link so it isn't re-published.
-        draft.source_activity = None
-        draft.source_workout = None
-        draft.source_countdown = None
-        draft.source_live = None
-        draft.source_kind = ''
-        draft.save(update_fields=[
-            'source_activity', 'source_workout', 'source_countdown',
-            'source_live', 'source_kind', 'updated_at',
-        ])
+        if community is not None:
+            from apps.communities.services import attach_post_to_community
 
+            attach_post_to_community(community, post, profile)
+
+        data = {
+            'post_id': str(post.id),
+            'draft_id': str(draft.id),
+            'media_urls': media_urls,
+        }
+        if community_slug:
+            data['community_slug'] = community_slug
         return Response({
             'success': True,
-            'data': {
-                'post_id': str(post.id),
-                'draft_id': str(draft.id),
-                'media_urls': media_urls,
-            },
+            'data': data,
             'message': 'Published to feed.', 'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
 
@@ -845,6 +899,20 @@ def _source_metrics(draft):
             'count': obj.current_count,
             'target_count': obj.target_count,
             'elapsed_units': obj.elapsed_units,
+        }
+    if draft.source_kind == 'routine' and getattr(draft, 'source_routine', None):
+        obj = draft.source_routine
+        return {
+            'source': 'share_draft',
+            'source_kind': 'routine',
+            'routine_id': str(obj.id),
+            'routine_name': obj.display_name,
+            'type': obj.type,
+            'streak': obj.streak,
+            'target': obj.target,
+            'unit': obj.unit,
+            'activation': obj.activation,
+            'checkin_count': obj.check_ins.count(),
         }
     if draft.source_kind:
         return {'source': 'share_draft', 'source_kind': draft.source_kind}

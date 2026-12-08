@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import type { ApiResponse, Profile, Post } from '@/types';
 import type { BuddyLive } from '@/types/live';
+import type { Routine, UserCountdown } from '@/types/countdowns';
 import type { Community } from './messaging';
 
 export interface DiscoverTrending {
@@ -144,6 +145,27 @@ export interface ProfileRecommendation {
   match_score: number | null;
   explanation: { code: string; text: string };
 }
+
+/** Kinds the visitor shared-content endpoint can return. */
+export type SharedContentKind = 'countdowns' | 'routines' | 'activities';
+
+/** Row shape for `kind=activities` (linked from a post the viewer may see). */
+export interface SharedActivity {
+  id: string;
+  activity_type: string;
+  source: string | null;
+  started_at: string | null;
+  duration_seconds: number | null;
+  distance_meters: number | null;
+  avg_pace: number | null;
+  calories_burned: number | null;
+  steps: number | null;
+  notes: string | null;
+}
+
+/** The row type returned for a given shared-content kind. */
+export type SharedContentRow<K extends SharedContentKind> =
+  K extends 'countdowns' ? UserCountdown : K extends 'routines' ? Routine : SharedActivity;
 
 export const profilesApi = {
   getProfile: (username: string) =>
@@ -300,6 +322,21 @@ export const profilesApi = {
 
   getProfilePosts: (username: string) =>
     apiClient.get<ApiResponse<Post[]>>(`/profiles/${username}/posts/`).then((r) => r.data),
+
+  /**
+   * Visitor shared content (Activities / Countdowns / Routines tabs).
+   * Visibility is enforced by the backend per row — render what comes back
+   * as-is, including the owner's own rows on their own profile. Returns the
+   * full envelope (like getProfilePosts) so callers can spot the
+   * 'This profile is private.' message sent with `data: []` for private
+   * profiles seen by non-buddies.
+   */
+  getSharedContent: <K extends SharedContentKind>(username: string, kind: K) =>
+    apiClient
+      .get<ApiResponse<SharedContentRow<K>[]>>(`/profiles/${username}/shared/`, {
+        params: { kind },
+      })
+      .then((r) => r.data),
 
   uploadAvatar: (file: File) => {
     const formData = new FormData();

@@ -922,7 +922,7 @@ function paintChrome(
   ctx.textBaseline = 'bottom';
   ctx.fillText('Shared from BuddyUp Fit', 48, CARD_HEIGHT - 42);
   ctx.textAlign = 'right';
-  ctx.fillText('buddyup.fit', CARD_WIDTH - 48, CARD_HEIGHT - 42);
+  ctx.fillText('www.buddyupfit.com', CARD_WIDTH - 48, CARD_HEIGHT - 42);
 
   // Green accent line along the top edge.
   const accent = ctx.createLinearGradient(0, 0, CARD_WIDTH, 0);

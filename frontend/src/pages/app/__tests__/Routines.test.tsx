@@ -17,6 +17,10 @@ vi.mock('@/api/countdowns', async (importOriginal) => ({
     uploadRoutineHighlight: vi.fn(),
     deleteRoutineHighlight: vi.fn(),
     shareRoutine: vi.fn(),
+    getRoutinePartners: vi.fn(),
+    inviteRoutinePartner: vi.fn(),
+    updateRoutinePartner: vi.fn(),
+    listRoutineCheckIns: vi.fn(),
   },
 }));
 
@@ -53,6 +57,8 @@ describe('Routines', () => {
     vi.clearAllMocks();
     api.listRoutines.mockResolvedValue([baseRoutine]);
     api.listRoutineHighlights.mockResolvedValue([]);
+    api.getRoutinePartners.mockResolvedValue([]);
+    api.listRoutineCheckIns.mockResolvedValue([]);
   });
 
   it('offers gym and other as first-class routine types', async () => {

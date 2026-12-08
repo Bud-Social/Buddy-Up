@@ -410,7 +410,9 @@ GoRouter buildRouter(WidgetRef ref) {
           GoRoute(path: '/feed', builder: (_, _) => const FeedScreen()),
           GoRoute(
             path: '/create',
-            builder: (_, _) => const PostComposerScreen(),
+            builder: (_, state) => PostComposerScreen(
+              initialDraftId: state.uri.queryParameters['draft'],
+            ),
           ),
           GoRoute(
             path: '/videos',
@@ -803,7 +805,9 @@ GoRouter buildRouter(WidgetRef ref) {
           GoRoute(path: '/routines', builder: (_, _) => const RoutinesScreen()),
           GoRoute(
             path: '/routines/create',
-            builder: (_, _) => const RoutineEditorScreen(),
+            builder: (_, state) => RoutineEditorScreen(
+              initialType: state.uri.queryParameters['type'],
+            ),
           ),
           GoRoute(
             path: '/routines/:routineId/edit',

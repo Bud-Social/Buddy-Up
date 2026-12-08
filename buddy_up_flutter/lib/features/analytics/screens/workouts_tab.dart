@@ -7,6 +7,7 @@ import '../../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
+import '../utils/share_draft_sheet.dart';
 import '../utils/workout_types.dart';
 import '../widgets/analytics_widgets.dart';
 
@@ -209,26 +210,49 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
     }
   }
 
+  /// In-app share sheet (countdown pattern): preview the metrics, pick a
+  /// visibility/caption, prepare a server draft (`kind: 'workout'`, obj_id
+  /// from `_WorkoutRow.id` — the workouts endpoint's `id`) and finish it in
+  /// the composer. Rows built from the summary recent list carry no id to
+  /// prepare from, so they keep the previous OS text share directly; it is
+  /// also the sheet's secondary action when a prepare fails.
   Future<void> _share(
     _WorkoutRow r,
     BuildContext anchor,
     WorkoutTypeSpecs specs,
   ) async {
     final label = specs.specFor(r.workoutType).label;
-    await shareAnalyticsItem(
-      context: context,
-      sharePositionOrigin: shareOriginFor(anchor),
-      title: '$label on BuddyUp',
-      text: buildShareText(
-        ShareFacts(
-          label: label,
-          category: r.category,
-          durationMinutes: r.durationMinutes,
-          distanceKm: r.distanceKm,
-          calories: r.calories,
-          detail: r.exercise.isEmpty ? null : r.exercise,
-        ),
+    final text = buildShareText(
+      ShareFacts(
+        label: label,
+        category: r.category,
+        durationMinutes: r.durationMinutes,
+        distanceKm: r.distanceKm,
+        calories: r.calories,
+        detail: r.exercise.isEmpty ? null : r.exercise,
       ),
+    );
+    Future<void> shareExternally() => shareAnalyticsItem(
+          context: context,
+          sharePositionOrigin: shareOriginFor(anchor),
+          title: '$label on BuddyUp',
+          text: text,
+        );
+    if (r.id.isEmpty) {
+      await shareExternally();
+      return;
+    }
+    await showShareDraftSheet(
+      context: context,
+      repository: ref.read(analyticsRepositoryProvider),
+      kind: 'workout',
+      objId: r.id,
+      title: 'Share workout',
+      preview: text,
+      initialBody: text,
+      captionHint: 'Say something about this workout…',
+      secondaryLabel: 'Share externally',
+      onSecondary: shareExternally,
     );
   }
 

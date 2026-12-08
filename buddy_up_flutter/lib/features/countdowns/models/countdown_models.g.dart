@@ -59,6 +59,11 @@ _UserCountdown _$UserCountdownFromJson(Map<String, dynamic> json) =>
       displayIcon: json['displayIcon'] as String? ?? '📅',
       createdAt: json['createdAt'] as String? ?? '',
       updatedAt: json['updatedAt'] as String? ?? '',
+      visibility: json['visibility'] as String? ?? 'private',
+      direction: json['direction'] as String? ?? 'forward',
+      highestCount: (json['highestCount'] as num?)?.toInt() ?? 0,
+      checkinCount: (json['checkinCount'] as num?)?.toInt() ?? 0,
+      resetsCount: (json['resetsCount'] as num?)?.toInt() ?? 0,
     );
 
 Map<String, dynamic> _$UserCountdownToJson(_UserCountdown instance) =>
@@ -82,6 +87,11 @@ Map<String, dynamic> _$UserCountdownToJson(_UserCountdown instance) =>
       'displayIcon': instance.displayIcon,
       'createdAt': instance.createdAt,
       'updatedAt': instance.updatedAt,
+      'visibility': instance.visibility,
+      'direction': instance.direction,
+      'highestCount': instance.highestCount,
+      'checkinCount': instance.checkinCount,
+      'resetsCount': instance.resetsCount,
     };
 
 _CreateUserCountdown _$CreateUserCountdownFromJson(Map<String, dynamic> json) =>
@@ -92,6 +102,8 @@ _CreateUserCountdown _$CreateUserCountdownFromJson(Map<String, dynamic> json) =>
       unit: json['unit'] as String? ?? 'days',
       targetCount: (json['targetCount'] as num?)?.toInt() ?? 0,
       startDate: json['startDate'] as String? ?? null,
+      visibility: json['visibility'] as String? ?? null,
+      direction: json['direction'] as String? ?? null,
     );
 
 Map<String, dynamic> _$CreateUserCountdownToJson(
@@ -103,6 +115,8 @@ Map<String, dynamic> _$CreateUserCountdownToJson(
   'unit': instance.unit,
   'targetCount': instance.targetCount,
   'startDate': instance.startDate,
+  'visibility': instance.visibility,
+  'direction': instance.direction,
 };
 
 _UpdateUserCountdown _$UpdateUserCountdownFromJson(Map<String, dynamic> json) =>

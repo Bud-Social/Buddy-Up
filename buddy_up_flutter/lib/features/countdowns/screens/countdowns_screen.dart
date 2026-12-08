@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../shared/navigation/main_header.dart';
@@ -50,11 +51,10 @@ class _CountdownMetric extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          style: TextStyle(
+          style: GoogleFonts.syne(
             color: color,
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            fontFamily: 'Syne',
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
@@ -124,240 +124,255 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
   }
 
   /// Show the "new countdown" bottom sheet.
-  void _showCreateSheet() {
+  Future<void> _showCreateSheet() async {
     _customReasonController.clear();
     _targetCount = 0;
     setState(() => _creatingTemplateId = null);
+    final targetController = TextEditingController();
 
-    showModalBottomSheet(
+    await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Consumer(
-        builder: (_, _, _) {
-          final templates = ref.watch(countdownsProvider).templates;
-          final isLoading = ref.watch(countdownsProvider).isLoading;
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 20,
-              bottom: MediaQuery.of(ctx).viewPadding.bottom + 20,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'New Countdown',
-                  style: TextStyle(
-                    color: Theme.of(ctx).colorScheme.onSurface,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+      // Chip selection must rebuild the SHEET subtree, not the page — a
+      // page-level setState never reaches the overlay route, which left the
+      // selected template visually unselected.
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => Consumer(
+          builder: (_, _, _) {
+            final templates = ref.watch(countdownsProvider).templates;
+            final isLoading = ref.watch(countdownsProvider).isLoading;
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 20,
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'New Countdown',
+                    style: TextStyle(
+                      color: Theme.of(ctx).colorScheme.onSurface,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Choose a reason',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 14,
+                  const SizedBox(height: 16),
+                  Text(
+                    'Choose a reason',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 14,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final t in templates)
-                      ChoiceChip(
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(t.icon, style: const TextStyle(fontSize: 18)),
-                            const SizedBox(width: 6),
-                            Text(t.title),
-                          ],
-                        ),
-                        selected: _creatingTemplateId == t.id,
-                        onSelected: (_) =>
-                            setState(() => _creatingTemplateId = t.id),
-                        backgroundColor: Theme.of(ctx).colorScheme.surface,
-                        selectedColor: _colorFor(t).withValues(alpha: 0.2),
-                        labelStyle: TextStyle(
-                          color: _creatingTemplateId == t.id
-                              ? _colorFor(t)
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in templates)
+                        ChoiceChip(
+                          label: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                t.icon,
+                                style: const TextStyle(fontSize: 18),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(t.title),
+                            ],
+                          ),
+                          selected: _creatingTemplateId == t.id,
+                          onSelected: (_) =>
+                              setSheetState(() => _creatingTemplateId = t.id),
+                          backgroundColor: Theme.of(ctx).colorScheme.surface,
+                          selectedColor: _colorFor(t).withValues(alpha: 0.2),
+                          labelStyle: TextStyle(
                             color: _creatingTemplateId == t.id
                                 ? _colorFor(t)
-                                : Theme.of(ctx).colorScheme.outlineVariant,
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: _creatingTemplateId == t.id
+                                  ? _colorFor(t)
+                                  : Theme.of(ctx).colorScheme.outlineVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (_creatingTemplateId != null &&
+                      templates.any(
+                        (t) =>
+                            t.id == _creatingTemplateId && t.code == 'custom',
+                      ))
+                    _customField(),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Target (optional)',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 14,
                           ),
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (_creatingTemplateId != null &&
-                    templates.any(
-                      (t) => t.id == _creatingTemplateId && t.code == 'custom',
-                    ))
-                  _customField(),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Target (optional)',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 14,
+                      SizedBox(
+                        width: 100,
+                        child: TextField(
+                          controller: targetController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: '0 = no target',
+                            hintStyle: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant
+                                  .withValues(alpha: 0.5),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Theme.of(ctx).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Theme.of(ctx).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Theme.of(ctx).colorScheme.primary,
+                              ),
+                            ),
+                            fillColor: Theme.of(
+                              ctx,
+                            ).colorScheme.surfaceContainerHighest,
+                            filled: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                          ),
+                          style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.onSurface,
+                          ),
+                          onChanged: (v) {
+                            _targetCount = int.tryParse(v) ?? 0;
+                          },
                         ),
                       ),
-                    ),
-                    SizedBox(
-                      width: 100,
-                      child: TextField(
-                        controller: TextEditingController(
-                          text: _targetCount > 0 ? _targetCount.toString() : '',
-                        ),
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          hintText: '0 = no target',
-                          hintStyle: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant
-                                .withValues(alpha: 0.5),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: isLoading
+                              ? null
+                              : () => Navigator.pop(ctx),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            side: BorderSide(
                               color: Theme.of(ctx).colorScheme.outlineVariant,
                             ),
+                            minimumSize: const Size(double.infinity, 44),
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(
-                              color: Theme.of(ctx).colorScheme.outlineVariant,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(
-                              color: Theme.of(ctx).colorScheme.primary,
-                            ),
-                          ),
-                          fillColor: Theme.of(
-                            ctx,
-                          ).colorScheme.surfaceContainerHighest,
-                          filled: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
+                          child: const Text('Cancel'),
                         ),
-                        style: TextStyle(
-                          color: Theme.of(ctx).colorScheme.onSurface,
-                        ),
-                        onChanged: (v) {
-                          _targetCount = int.tryParse(v) ?? 0;
-                        },
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: isLoading ? null : () => Navigator.pop(ctx),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Theme.of(
-                            context,
-                          ).colorScheme.onSurfaceVariant,
-                          side: BorderSide(
-                            color: Theme.of(ctx).colorScheme.outlineVariant,
-                          ),
-                          minimumSize: const Size(double.infinity, 44),
-                        ),
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _creatingTemplateId == null || isLoading
-                            ? null
-                            : () async {
-                                final t = templates.firstWhere(
-                                  (x) => x.id == _creatingTemplateId,
-                                  orElse: () => templates.first,
-                                );
-                                final custom = t.code == 'custom'
-                                    ? _customReasonController.text.trim()
-                                    : null;
-                                if (t.code == 'custom' && custom!.isEmpty) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Please enter a custom reason',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                      backgroundColor: Colors.red,
-                                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _creatingTemplateId == null || isLoading
+                              ? null
+                              : () async {
+                                  final t = templates.firstWhere(
+                                    (x) => x.id == _creatingTemplateId,
+                                    orElse: () => templates.first,
                                   );
-                                  return;
-                                }
-                                Navigator.pop(ctx);
-                                await ref
-                                    .read(countdownsProvider.notifier)
-                                    .create(
-                                      templateId: _creatingTemplateId!,
-                                      customReason: custom,
-                                      targetCount: _targetCount,
+                                  final custom = t.code == 'custom'
+                                      ? _customReasonController.text.trim()
+                                      : null;
+                                  if (t.code == 'custom' && custom!.isEmpty) {
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Please enter a custom reason',
+                                          style: TextStyle(color: Colors.white),
+                                        ),
+                                        backgroundColor: Colors.red,
+                                      ),
                                     );
-                                _customReasonController.clear();
-                                _targetCount = 0;
-                                setState(() => _creatingTemplateId = null);
-                              },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.primary,
-                          foregroundColor: Theme.of(
-                            context,
-                          ).colorScheme.onPrimary,
-                          minimumSize: const Size(double.infinity, 44),
+                                    return;
+                                  }
+                                  Navigator.pop(ctx);
+                                  await ref
+                                      .read(countdownsProvider.notifier)
+                                      .create(
+                                        templateId: _creatingTemplateId!,
+                                        customReason: custom,
+                                        targetCount: _targetCount,
+                                      );
+                                  _customReasonController.clear();
+                                  _targetCount = 0;
+                                  setState(() => _creatingTemplateId = null);
+                                },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.primary,
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onPrimary,
+                            minimumSize: const Size(double.infinity, 44),
+                          ),
+                          child: isLoading
+                              ? const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Create'),
                         ),
-                        child: isLoading
-                            ? const SizedBox(
-                                height: 18,
-                                width: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text('Create'),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          );
-        },
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
+    targetController.dispose();
   }
 
   Widget _customField() {
@@ -600,34 +615,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        c.displayReason,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (c.templateDetail != null &&
-                          c.templateDetail!.description.isNotEmpty)
-                        Text(
-                          c.templateDetail!.description,
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
-                ),
+                const Spacer(),
                 if (isCompleted)
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -649,6 +637,52 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            // Hero count — the number is the card. Title sits underneath it.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '${c.currentCount}',
+                  style: GoogleFonts.syne(
+                    color: color,
+                    fontSize: 40,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  c.direction == 'backward' ? '${c.unit} to go' : c.unit,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              c.displayReason,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (c.templateDetail != null &&
+                c.templateDetail!.description.isNotEmpty)
+              Text(
+                c.templateDetail!.description,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -660,9 +694,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 children: [
                   Expanded(
                     child: _CountdownMetric(
-                      label: 'Current streak',
+                      label: 'Streak',
                       value: '${c.currentCount}',
-                      detail: c.unit,
+                      detail: 'current ${c.unit}',
                       color: cs.primary,
                     ),
                   ),
@@ -670,65 +704,84 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   Expanded(
                     child: _CountdownMetric(
                       label: 'Check-ins',
-                      value: '${c.daysSinceStart}',
-                      detail: 'days tracked',
+                      value: '${c.effectiveCheckinCount}',
+                      detail: 'real advances',
                       color: cs.onSurface,
                     ),
                   ),
-                  if (c.targetCount > 0) ...[
-                    _metricDivider(cs),
-                    Expanded(
-                      child: _CountdownMetric(
-                        label: 'Target',
-                        value: '${c.targetCount}',
-                        detail: '${c.progressPercent.toStringAsFixed(0)}%',
-                        color: cs.tertiary,
-                      ),
+                  _metricDivider(cs),
+                  Expanded(
+                    child: _CountdownMetric(
+                      label: 'Resets',
+                      value: '${c.resetsCount}',
+                      detail: 'restarts',
+                      color: cs.onSurface,
                     ),
-                  ],
+                  ),
+                  _metricDivider(cs),
+                  Expanded(
+                    child: _CountdownMetric(
+                      label: 'Highest',
+                      value: '${c.highestCount}',
+                      detail: 'best ${c.unit}',
+                      color: cs.tertiary,
+                    ),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            // Progress bar
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress / 100,
-                minHeight: 6,
-                backgroundColor: cs.outlineVariant,
-                valueColor: AlwaysStoppedAnimation(color),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${c.currentCount} ${c.unit}${c.currentCount != 1 ? 's' : ''}',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+            if (c.targetCount > 0) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress / 100,
+                  minHeight: 6,
+                  backgroundColor: cs.outlineVariant,
+                  valueColor: AlwaysStoppedAnimation(color),
                 ),
-                if (c.targetCount > 0)
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
                   Text(
-                    'of ${c.targetCount}',
+                    '${c.currentCount} ${c.unit}${c.currentCount != 1 ? 's' : ''}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    'of ${c.targetCount} · ${progress.toStringAsFixed(0)}%',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 13,
                     ),
                   ),
-                Text(
-                  'Day ${c.daysSinceStart}',
+                ],
+              ),
+            ] else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'No target set',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 13,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
+              ),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -816,6 +869,20 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   ),
                 ),
                 const Spacer(),
+                TextButton.icon(
+                  onPressed: ref.watch(countdownsProvider).isLoading
+                      ? null
+                      : () => _delete(c),
+                  icon: const Icon(Icons.delete_outline, size: 14),
+                  label: const Text('Delete'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.red,
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
                 if (isCompleted || c.countdownType == 'manual')
                   TextButton.icon(
                     onPressed: ref.watch(countdownsProvider).isLoading
@@ -833,7 +900,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   ),
               ],
             ),
-            if (_historyId == c.id) _historyPanel(),
+            if (_historyId == c.id) _historyPanel(c),
             const SizedBox(height: 8),
             Text(
               'Started ${_formatDate(c.startDate)}',
@@ -865,6 +932,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       _history = const [];
       _historyLoading = true;
     });
+    await _loadHistory(c);
+  }
+
+  Future<void> _loadHistory(UserCountdown c) async {
     try {
       final raw = await ref
           .read(countdownRepositoryProvider)
@@ -893,10 +964,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     'auto_advance' => 'Advanced automatically',
     'complete' => 'Completed',
     'edit' => 'Edited',
+    'note' => 'Note',
     _ => type,
   };
 
-  Widget _historyPanel() {
+  Widget _historyPanel(UserCountdown c) {
     final cs = Theme.of(context).colorScheme;
     if (_historyLoading) {
       return Padding(
@@ -943,52 +1015,201 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'History',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _historyLoading ? null : () => _addNote(c),
+                icon: const Icon(Icons.note_add_outlined, size: 14),
+                label: const Text('Add note'),
+                style: TextButton.styleFrom(
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
           for (final event in _history)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      _eventLabel(event.eventType),
-                      style: TextStyle(
-                        color: event.eventType == 'reset'
-                            ? Colors.red
-                            : event.eventType == 'complete'
-                            ? cs.primary
-                            : Theme.of(context).colorScheme.onSurface,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _eventLabel(event.eventType),
+                          style: TextStyle(
+                            color: event.eventType == 'reset'
+                                ? Colors.red
+                                : event.eventType == 'complete'
+                                ? cs.primary
+                                : Theme.of(context).colorScheme.onSurface,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${event.countAfter} ${event.unit}',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        event.occurredAt == null
+                            ? ''
+                            : DateFormat(
+                                'MMM d, HH:mm',
+                              ).format(event.occurredAt!.toLocal()),
+                        style: TextStyle(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (event.note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        event.note,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontStyle: FontStyle.italic,
+                        ),
                       ),
                     ),
-                  ),
-                  Text(
-                    '${event.countAfter} ${event.unit}',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    event.occurredAt == null
-                        ? ''
-                        : DateFormat(
-                            'MMM d, HH:mm',
-                          ).format(event.occurredAt!.toLocal()),
-                    style: TextStyle(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                      fontSize: 11,
-                    ),
-                  ),
                 ],
               ),
             ),
         ],
       ),
     );
+  }
+
+  /// Add a free-text note to this countdown's event stream. The backend
+  /// endpoint is landing in parallel, so failures surface the server error
+  /// (via the provider state) instead of pretending the note saved.
+  Future<void> _addNote(UserCountdown c) async {
+    final controller = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        title: const Text('Add a note'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          maxLength: 280,
+          decoration: const InputDecoration(
+            hintText: 'How is it going?',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Save note'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (note == null || note.isEmpty || !mounted) return;
+    final ok = await ref.read(countdownsProvider.notifier).addNote(c.id, note);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _historyLoading = true);
+      await _loadHistory(c);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Note added to history.')));
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ref.read(countdownsProvider).error ??
+                'Could not add that note — notes may not be available yet.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  /// Delete a countdown after confirmation.
+  Future<void> _delete(UserCountdown c) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: const Text('Delete countdown?'),
+        content: Text(
+          '“${c.displayReason}” and its history will be permanently removed.',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final ok = await ref.read(countdownsProvider.notifier).delete(c.id);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ref.read(countdownsProvider).error ??
+                'Could not delete that countdown.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } else if (_historyId == c.id) {
+      setState(() {
+        _historyId = null;
+        _history = const [];
+      });
+    }
   }
 
   /// Start a fresh run from a completed countdown — the web "Recreate" action.
@@ -1026,7 +1247,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       target > 0
           ? '${c.currentCount} / $target ${c.unit}'
           : '${c.currentCount} ${c.unit}',
-      'Progress: ${pct.toStringAsFixed(0)}%',
+      if (target > 0) 'Progress: ${pct.toStringAsFixed(0)}%',
       '#BuddyUp #Countdown #Streak',
     ].join('\n');
     setState(() {});
@@ -1065,7 +1286,12 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
               Wrap(
                 spacing: 8,
                 children: [
-                  for (final v in const ['public', 'buddies', 'private'])
+                  for (final v in const [
+                    'public',
+                    'followers',
+                    'buddies',
+                    'private',
+                  ])
                     OutlinedButton(
                       onPressed: _shareBusy
                           ? null
@@ -1083,6 +1309,8 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       child: Text(
                         v == 'public'
                             ? 'Public'
+                            : v == 'followers'
+                            ? 'Followers'
                             : v == 'buddies'
                             ? 'Buddies'
                             : 'Private',
@@ -1107,7 +1335,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                     : () async {
                         setState(() => _shareBusy = true);
                         try {
-                          await ref
+                          final prepared = await ref
                               .read(analyticsRepositoryProvider)
                               .sharePrepare({
                                 'kind': 'countdown',
@@ -1117,10 +1345,24 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                               });
                           if (!mounted) return;
                           Navigator.of(context).pop<void>();
-                          ref
-                              .read(composerExpandRequestProvider.notifier)
-                              .bump();
-                          context.go('/feed');
+                          // Open the composer on this exact draft (caption,
+                          // visibility and destination are finished there)
+                          // instead of landing on the feed and hunting for
+                          // the latest server draft.
+                          final data = prepared is Map
+                              ? prepared['data']
+                              : null;
+                          final draftId = data is Map
+                              ? data['draft_id']?.toString()
+                              : null;
+                          if (draftId != null && draftId.isNotEmpty) {
+                            context.go('/create?draft=$draftId');
+                          } else {
+                            ref
+                                .read(composerExpandRequestProvider.notifier)
+                                .bump();
+                            context.go('/feed');
+                          }
                         } catch (_) {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -1205,6 +1447,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     _customReasonController.text = c.customReason;
     _targetCount = c.targetCount;
     setState(() => _creatingTemplateId = c.templateId);
+    final targetController = TextEditingController(
+      text: c.targetCount > 0 ? c.targetCount.toString() : '',
+    );
 
     await showModalBottomSheet(
       context: context,
@@ -1218,7 +1463,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           left: 16,
           right: 16,
           top: 20,
-          bottom: MediaQuery.of(ctx).viewPadding.bottom + 20,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1283,9 +1528,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 SizedBox(
                   width: 100,
                   child: TextField(
-                    controller: TextEditingController(
-                      text: c.targetCount > 0 ? c.targetCount.toString() : '',
-                    ),
+                    controller: targetController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       hintText: '0 = no target',
@@ -1389,5 +1632,6 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         ),
       ),
     );
+    targetController.dispose();
   }
 }

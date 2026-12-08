@@ -1906,6 +1906,115 @@ class UserPostsView(views.APIView):
         })
 
 
+class UserSharedContentView(views.APIView):
+    """GET /profiles/<username>/shared/?kind=countdowns|routines|activities
+
+    Visitor-facing tabs behind profile Activities / Countdowns / Routines.
+    Visibility is enforced here, per object, not left to the client:
+    owner sees all own; public is visible to anyone (profile privacy still
+    gates private accounts); followers requires a FollowRelationship;
+    buddies requires a confirmed BuddyRelationship; private is owner-only.
+    Activities have no visibility field of their own, so only activities
+    linked from a post the viewer may see are returned.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, username):
+        from django.db.models import Q as _Q
+
+        from apps.profiles.models import BuddyRelationship, FollowRelationship
+
+        profile = get_object_or_404(Profile, username=username)
+        viewer = request.user.profile
+        is_owner = viewer.user_id == profile.user_id
+
+        def _is_buddy():
+            return BuddyRelationship.objects.filter(
+                (_Q(from_user_id=viewer.user_id) & _Q(to_user_id=profile.user_id))
+                | (_Q(from_user_id=profile.user_id) & _Q(to_user_id=viewer.user_id)),
+                status='confirmed',
+            ).exists()
+
+        def _is_follower():
+            return FollowRelationship.objects.filter(
+                follower=viewer, followee=profile,
+            ).exists()
+
+        if profile.privacy_level == 'private' and not is_owner and not _is_buddy():
+            return Response({
+                'success': True, 'data': [],
+                'message': 'This profile is private.',
+                'errors': None, 'pagination': None,
+            })
+
+        def _allowed(visibility):
+            if is_owner:
+                return True
+            if visibility == 'public':
+                return True
+            if visibility == 'followers':
+                return _is_follower() or _is_buddy()
+            if visibility == 'buddies':
+                return _is_buddy()
+            return False
+
+        kind = request.query_params.get('kind', 'countdowns')
+        if kind == 'countdowns':
+            from apps.countdowns.models import UserCountdown
+            from apps.countdowns.serializers import UserCountdownSerializer
+
+            qs = UserCountdown.objects.filter(user=profile, is_active=True)
+            rows = [c for c in qs if _allowed(c.visibility)]
+            data = UserCountdownSerializer(rows, many=True).data
+        elif kind == 'routines':
+            from apps.countdowns.models import Routine
+            from apps.countdowns.serializers import RoutineSerializer
+
+            qs = Routine.objects.filter(user=profile, is_active=True)
+            rows = [r for r in qs if _allowed(r.visibility)]
+            data = RoutineSerializer(rows, many=True).data
+        elif kind == 'activities':
+            from apps.feed.models import Post
+            from apps.feed.views import _audience_q
+
+            if hasattr(Post, 'source_activity'):
+                activity_ids = (
+                    Post.objects.filter(author=profile, is_deleted=False)
+                    .filter(_audience_q(viewer))
+                    .exclude(source_activity__isnull=True)
+                    .values_list('source_activity_id', flat=True)
+                )
+            else:
+                activity_ids = []
+            from apps.analytics.models import ActivityRecord
+
+            qs = ActivityRecord.objects.filter(user=profile, id__in=list(activity_ids)[:50])
+            data = [{
+                'id': str(a.id),
+                'activity_type': a.activity_type,
+                'source': a.source,
+                'started_at': a.started_at.isoformat() if a.started_at else None,
+                'duration_seconds': a.duration_seconds,
+                'distance_meters': a.distance_meters,
+                'avg_pace': a.avg_pace,
+                'calories_burned': a.calories_burned,
+                'steps': a.steps,
+                'notes': a.notes,
+            } for a in qs]
+        else:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'kind must be countdowns, routines or activities.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({
+            'success': True, 'data': data,
+            'message': 'OK', 'errors': None,
+            'pagination': {'count': len(data)},
+        })
+
+
 class PresenceStatusView(views.APIView):
     """
     POST /api/profiles/presence/

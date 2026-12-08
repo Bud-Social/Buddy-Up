@@ -55,6 +55,10 @@ dependencies:
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
   gallery_media_picker: ^0.3.0
+  emoji_picker_flutter: ^4.5.4
+  flutter_local_notifications: ^23.0.4
+  record: ^7.2.0
+  timezone: ^0.11.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

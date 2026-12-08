@@ -19,6 +19,19 @@ export interface Sound {
 
 export type SoundOrdering = 'trending' | 'recent';
 
+/** One GIF result from GET /feed/comments/gif-search/. */
+export interface GifSearchResult {
+  preview_url: string;
+  gif_url: string;
+  title?: string;
+}
+
+/** Envelope-unwrapped GIF search payload (configured may be false). */
+export interface GifSearchResponse {
+  configured: boolean;
+  results: GifSearchResult[];
+}
+
 /** Cloudinary-style signed upload parameters from POST /uploads/sign/. */
 export interface SignUploadData {
   cloud_name: string;
@@ -82,14 +95,57 @@ export const feedApi = {
   comment: (postId: string, payload: { body: string; parent_id?: string; media_type?: string; media_url?: string; sticker_pack?: string }) =>
     apiClient.post<ApiResponse<Comment>>(`/feed/${postId}/comments/`, payload).then((r) => r.data),
 
+  /**
+   * Upload comment media — image, GIF, video or audio (voice notes).
+   * The caller records the returned URL with the matching media_type
+   * ('voice' for audio) on the comment itself.
+   */
   uploadCommentMedia: (file: File) => {
     const form = new FormData();
     form.append('file', file);
     return apiClient
-      .post<ApiResponse<{ url: string }>>('/feed/comments/media/', form, {
+      .post<ApiResponse<{ url: string; media_type?: string }>>('/feed/comments/media/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
-      .then((r) => r.data.data);
+      .then((r) => ((r.data as ApiResponse<{ url: string; media_type?: string }>)?.data ?? r.data) as { url: string; media_type?: string });
+  },
+
+  /**
+   * Search GIFs for a comment. Defensive unwrap: the contract is
+   * {configured, results:[{preview_url,gif_url,title}]}, whether it
+   * arrives at the top level or inside the standard success envelope.
+   */
+  gifSearch: (q: string): Promise<GifSearchResponse> =>
+    apiClient
+      .get<any>('/feed/comments/gif-search/', { params: { q } })
+      .then((r) => {
+        const payload = r.data?.data ?? r.data ?? {};
+        const results = Array.isArray(payload.results) ? payload.results : [];
+        return {
+          configured: payload.configured ?? results.length > 0,
+          results,
+        } as GifSearchResponse;
+      }),
+
+  /**
+   * Convert a short video into a sticker comment asset.
+   * Returns {media_url, media_type:'sticker'}; rejects with 503 when the
+   * converter is unavailable so callers can show its message.
+   */
+  stickerFromVideo: (file: File): Promise<{ media_url: string; media_type: string }> => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiClient
+      .post<any>('/feed/comments/sticker-from-video/', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => {
+        const payload = r.data?.data ?? r.data ?? {};
+        return {
+          media_url: payload.media_url ?? payload.url ?? '',
+          media_type: payload.media_type ?? 'sticker',
+        };
+      });
   },
 
   deleteComment: (postId: string, commentId: string) =>

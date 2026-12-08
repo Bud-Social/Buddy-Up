@@ -1,5 +1,7 @@
 export type CountdownUnit = 'days' | 'hours';
 export type CountdownType = 'manual' | 'automatic';
+export type CountdownVisibility = 'public' | 'followers' | 'buddies' | 'private';
+export type CountdownDirection = 'forward' | 'backward';
 
 export interface CountdownTemplate {
   id: string;
@@ -46,6 +48,16 @@ export interface UserCountdown {
   next_checkin_at: string | null;
   /** When the countdown was last reset. */
   last_reset_at: string | null;
+  /** Audience scope (backend may omit while it lands — treat as private). */
+  visibility?: CountdownVisibility;
+  /** Count up (forward) or down toward a target (backward). */
+  direction?: CountdownDirection;
+  /** Highest count reached across all runs, when the backend reports it. */
+  highest_count?: number;
+  /** Real manual/automatic check-ins recorded, when reported. */
+  checkin_count?: number;
+  /** Number of resets, when reported. */
+  resets_count?: number;
 }
 
 /** One entry in a countdown's stream. */
@@ -77,6 +89,8 @@ export interface CreateUserCountdown {
   unit?: CountdownUnit;
   target_count?: number;
   start_date?: string;
+  visibility?: CountdownVisibility;
+  direction?: CountdownDirection;
   /** Required for automatic countdowns — what advances them. */
   auto_advance_signal?: string;
 }
@@ -87,6 +101,8 @@ export interface UpdateUserCountdown {
   unit?: CountdownUnit;
   target_count?: number;
   start_date?: string;
+  visibility?: CountdownVisibility;
+  direction?: CountdownDirection;
   is_active?: boolean;
   auto_advance_signal?: string;
 }
@@ -117,6 +133,20 @@ export interface RoutineCheckIn {
   created_at: string;
 }
 
+export type RoutineReminderMode = 'ping' | 'alarm';
+export type RoutineVisibility = 'public' | 'followers' | 'buddies' | 'private';
+
+/** A confirmed buddy attached to a routine for shared accountability. */
+export interface RoutinePartner {
+  id: string;
+  profile_id?: string;
+  username?: string;
+  display_name?: string;
+  avatar_url?: string;
+  status: 'pending' | 'accepted' | 'declined' | string;
+  notify_on_miss?: boolean;
+}
+
 export interface Routine {
   id: string;
   type: RoutineType;
@@ -130,6 +160,13 @@ export interface Routine {
   target_day: number | null;
   time_of_day: string | null;
   reminder_minutes: number[];
+  reminder_mode?: RoutineReminderMode;
+  visibility?: RoutineVisibility;
+  seeking_partner?: boolean;
+  /** False for routines joined as a partner (log/read only in the UI). */
+  is_owner?: boolean;
+  /** Present only when the backend includes partners on the routine row. */
+  partners?: RoutinePartner[];
   activation: RoutineActivation;
   tracking: RoutineTracking;
   sort_order: number;
@@ -155,6 +192,8 @@ export interface CreateRoutine {
   target_day?: number | null;
   time_of_day?: string | null;
   reminder_minutes?: number[];
+  reminder_mode?: RoutineReminderMode;
+  visibility?: RoutineVisibility;
   activation?: RoutineActivation;
   tracking?: RoutineTracking;
   sort_order?: number;

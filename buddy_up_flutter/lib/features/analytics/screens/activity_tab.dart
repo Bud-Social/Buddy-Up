@@ -9,6 +9,7 @@ import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
 import '../utils/activity_share_card.dart';
+import '../utils/share_draft_sheet.dart';
 import '../widgets/analytics_widgets.dart';
 import '../widgets/activity_route_map.dart';
 import '../widgets/activity_queue_banner.dart';
@@ -557,37 +558,69 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
     );
   }
 
-  /// OS share sheet, falling back to copying the link — never throws.
+  /// In-app share sheet (countdown pattern): preview the metrics, pick a
+  /// visibility/caption, prepare a server draft and finish it in the
+  /// composer. The previous OS card share is kept as the sheet's secondary
+  /// "Save/Share image" action — and used directly when this row has no
+  /// server id to prepare a draft from (summary rows can carry `id == ''`).
   Future<void> _share(
     ActivityRecent a,
     String label,
     BuildContext anchor,
   ) async {
+    final preview = buildShareText(
+      ShareFacts(
+        label: label,
+        durationMinutes: (a.durationSeconds / 60).round(),
+        distanceKm: a.distanceKm,
+        calories: a.caloriesBurned,
+      ),
+    );
+    if (a.id.isEmpty) {
+      await _shareExternally(a, label, anchor, preview);
+      return;
+    }
+    await showShareDraftSheet(
+      context: context,
+      repository: ref.read(analyticsRepositoryProvider),
+      kind: 'activity',
+      objId: a.id,
+      title: 'Share activity',
+      preview: preview,
+      initialBody: preview,
+      captionHint: 'Say something about this activity…',
+      secondaryLabel: 'Save/Share image',
+      onSecondary: () => _shareExternally(a, label, anchor, preview),
+    );
+  }
+
+  /// Previous OS share sheet (card image, falling back to copying the
+  /// link) — never throws. Secondary action in [_share]'s sheet.
+  Future<void> _shareExternally(
+    ActivityRecent a,
+    String label,
+    BuildContext anchor,
+    String preview,
+  ) async {
     try {
       final card = await ActivityShareCardRenderer().render(a, label);
+      if (!mounted || !anchor.mounted) return;
       final link = '$buddyUpWebOrigin/app/analytics?activity=${a.id}';
       await SharePlus.instance.share(
         ShareParams(
           subject: '$label on BuddyUp Fit',
-          text:
-              '${buildShareText(ShareFacts(label: label, durationMinutes: (a.durationSeconds / 60).round(), distanceKm: a.distanceKm, calories: a.caloriesBurned))}\n$link',
+          text: '$preview\n$link',
           files: [XFile(card.path)],
           sharePositionOrigin: shareOriginFor(anchor),
         ),
       );
     } catch (_) {
+      if (!mounted || !anchor.mounted) return;
       await shareAnalyticsItem(
         context: context,
         sharePositionOrigin: shareOriginFor(anchor),
         title: '$label on BuddyUp Fit',
-        text: buildShareText(
-          ShareFacts(
-            label: label,
-            durationMinutes: (a.durationSeconds / 60).round(),
-            distanceKm: a.distanceKm,
-            calories: a.caloriesBurned,
-          ),
-        ),
+        text: preview,
       );
     }
   }

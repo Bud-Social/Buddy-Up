@@ -37,26 +37,37 @@ class UserCountdownSerializer(serializers.ModelSerializer):
     run_started_at = serializers.ReadOnlyField()
     run_elapsed_seconds = serializers.ReadOnlyField()
     next_checkin_at = serializers.SerializerMethodField()
+    checkin_count = serializers.SerializerMethodField()
+    resets_count = serializers.SerializerMethodField()
 
     class Meta:
         model = UserCountdown
         fields = [
             'id', 'template', 'template_detail', 'custom_reason', 'countdown_type',
-            'unit', 'current_count', 'target_count', 'start_date',
+            'unit', 'current_count', 'target_count', 'highest_count',
+            'visibility', 'direction', 'start_date',
             'last_checkin_at', 'last_auto_advance_at', 'auto_advance_signal',
             'is_active', 'completed_at', 'days_since_start', 'display_reason',
             'display_icon', 'created_at', 'updated_at',
-            # Streak window + when the next check-in opens.
+            # Streak window + when the next check-in opens. checkin_count is
+            # the real number of advances (manual + automatic) — NOT elapsed
+            # days; resets_count is the number of reset events in the stream.
             'elapsed_units', 'run_started_at', 'run_elapsed_seconds',
-            'next_checkin_at', 'last_reset_at',
+            'next_checkin_at', 'last_reset_at', 'checkin_count', 'resets_count',
         ]
         read_only_fields = [
-            'id', 'current_count', 'last_checkin_at', 'last_auto_advance_at',
+            'id', 'current_count', 'highest_count', 'last_checkin_at', 'last_auto_advance_at',
             'completed_at', 'days_since_start',
             'display_reason', 'display_icon', 'created_at', 'updated_at',
             'elapsed_units', 'run_started_at', 'run_elapsed_seconds',
-            'next_checkin_at', 'last_reset_at',
+            'next_checkin_at', 'last_reset_at', 'checkin_count', 'resets_count',
         ]
+
+    def get_checkin_count(self, obj):
+        return obj.events.filter(event_type__in=('checkin', 'auto_advance')).count()
+
+    def get_resets_count(self, obj):
+        return obj.events.filter(event_type='reset').count()
 
     def get_next_checkin_at(self, obj):
         """When the next manual check-in unlocks (null when it is open)."""
@@ -104,6 +115,7 @@ class RoutineSerializer(serializers.ModelSerializer):
     type_label = serializers.SerializerMethodField()
     highlights = serializers.SerializerMethodField()
     checkin_count = serializers.SerializerMethodField()
+    is_owner = serializers.SerializerMethodField()
 
     name = serializers.CharField(required=False, allow_blank=True, max_length=120)
 
@@ -113,13 +125,27 @@ class RoutineSerializer(serializers.ModelSerializer):
             'id', 'type', 'type_label', 'custom_name', 'display_name', 'name',
             'target', 'unit', 'days', 'target_day', 'time_of_day',
             'reminder_minutes', 'reminder_mode', 'activation', 'tracking', 'visibility', 'sort_order',
-            'streak', 'completed_today', 'last_checkin_at', 'is_active',
+            'streak', 'completed_today', 'last_checkin_at', 'is_active', 'seeking_partner',
             'auto_generated', 'checkin_count', 'highlights', 'created_at', 'updated_at',
+            'is_owner',
         ]
         read_only_fields = [
             'id', 'streak', 'completed_today', 'last_checkin_at',
             'auto_generated', 'checkin_count', 'highlights', 'created_at', 'updated_at',
+            'is_owner',
         ]
+
+    def get_is_owner(self, obj):
+        # Partner-joined routines appear in the list too; clients hide
+        # edit/delete for them. No request in context = owner-shaped payload
+        # (legacy call sites serialize the owner's own workspace).
+        request = self.context.get('request')
+        if request is None or not getattr(request, 'user', None) or not request.user.is_authenticated:
+            return True
+        try:
+            return obj.user_id == request.user.profile.pk
+        except Exception:
+            return True
 
     def get_type_label(self, obj):
         return dict(Routine.ROUTINE_TYPES).get(obj.type, obj.type)
@@ -195,10 +221,12 @@ class RoutineSerializer(serializers.ModelSerializer):
 
 
 class RoutineCheckInSerializer(serializers.ModelSerializer):
+    logged_by_username = serializers.CharField(source='logged_by.username', read_only=True, default=None)
+
     class Meta:
         model = RoutineCheckIn
-        fields = ['id', 'routine', 'value', 'note', 'source', 'occurred_at', 'created_at']
-        read_only_fields = ['id', 'routine', 'created_at']
+        fields = ['id', 'routine', 'logged_by', 'logged_by_username', 'value', 'note', 'source', 'occurred_at', 'created_at']
+        read_only_fields = ['id', 'routine', 'logged_by', 'created_at']
 
 
 class RoutineHighlightSerializer(serializers.ModelSerializer):

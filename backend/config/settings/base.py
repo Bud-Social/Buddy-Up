@@ -629,6 +629,9 @@ else:
 FCM_SERVER_KEY = os.environ.get('FCM_SERVER_KEY', '')
 FCM_PROJECT_ID = os.environ.get('FCM_PROJECT_ID', '')
 FCM_SERVICE_ACCOUNT_FILE = os.environ.get('FCM_SERVICE_ACCOUNT_FILE', '')
+# Full service-account JSON as a string (e.g. in a container env var).
+# Takes precedence over the file path in the FCM HTTP v1 sender.
+FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '')
 
 # ---------------------------------------------------------------------------
 # Web Push (VAPID)

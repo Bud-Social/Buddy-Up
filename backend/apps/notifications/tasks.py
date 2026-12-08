@@ -1,7 +1,10 @@
+import logging
 from celery import shared_task
 from django.utils import timezone
 from datetime import timedelta
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 PRIORITY_BY_TYPE = {
     'new_device_login': 'critical', 'payment_received': 'high',
@@ -25,7 +28,7 @@ def _quiet_hours(prefs):
 
 
 @shared_task
-def create_notification(recipient_id: str, notification_type: str, title: str, body: str = '', metadata: dict = None, dedupe_key: str = '', expires_at=None):
+def create_notification(recipient_id: str, notification_type: str, title: str, body: str = '', metadata: dict = None, dedupe_key: str = '', expires_at=None, skip_device_push: bool = False):
     from apps.profiles.models import Profile
     from .models import Notification, NotificationPreference
     try:
@@ -90,6 +93,31 @@ def create_notification(recipient_id: str, notification_type: str, title: str, b
     except Exception:  # noqa: BLE001
         notification.delivery_status = 'failed'
         notification.save(update_fields=['delivery_status', 'updated_at'])
+
+    # Real device push (FCM / Web Push), gated by the same should_push
+    # decision as the websocket send above — push_enabled, the per-type
+    # opt-out and quiet hours have all already been applied. Best-effort
+    # and independent of the WS outcome: a dead channel layer must not
+    # silence a device push, and a dead push server must never break
+    # notification creation. Callers that dispatch to devices themselves
+    # (marketplace order fan-out, moderation) pass skip_device_push so
+    # their recipients are not pushed twice.
+    if not skip_device_push:
+        try:
+            from apps.marketplace.tasks import _push_notification_to_profile
+
+            _push_notification_to_profile(
+                profile, title, body,
+                {
+                    **(metadata or {}),
+                    'type': notification_type,
+                    'notification_id': str(notification.id),
+                },
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                'device push failed for notification %s', notification.id, exc_info=True,
+            )
     return str(notification.id)
 
 

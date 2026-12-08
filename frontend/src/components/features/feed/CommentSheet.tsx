@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { X, Send, Heart, Flag, MoreHorizontal, UserPlus, MessageCircle, Smile, Image as ImageIcon, Video as VideoIcon, Link2 } from 'lucide-react';
+import { X, Send, Heart, Flag, MoreHorizontal, UserPlus, MessageCircle, Smile, Image as ImageIcon, Video as VideoIcon, Link2, Mic, Square } from 'lucide-react';
+import EmojiPicker, { Theme, EmojiStyle } from 'emoji-picker-react';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 import { VerifiedGymBadge } from '@/components/gym/VerifiedGymBadge';
@@ -10,7 +11,34 @@ import { gymFeedApi } from '@/api/gyms';
 import { profilesApi } from '@/api/profiles';
 import { track } from '@/lib/analytics';
 import { isProfanityFilterEnabled, maskProfanity } from '@/lib/profanity';
+import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
+import { CustomAudioPlayer } from '@/components/chat/CustomAudioPlayer';
+import { useAuthStore } from '@/store/authStore';
+import type { GifSearchResult } from '@/api/feed';
 import type { Comment } from '@/types';
+
+type CommentMediaState = {
+  type: 'image' | 'video' | 'gif' | 'sticker' | 'voice';
+  url: string;
+  stickerPack?: string;
+};
+
+const commentErrorMessage = (err: any, fallback: string) =>
+  err?.response?.data?.message || err?.response?.data?.detail || err?.message || fallback;
+
+function payloadForMedia(media: CommentMediaState | null | undefined) {
+  if (!media) return {};
+  return {
+    media_type: media.type,
+    media_url:
+      media.type === 'sticker'
+        ? media.stickerPack === 'video'
+          ? media.url
+          : ''
+        : media.url,
+    sticker_pack: media.type === 'sticker' ? media.stickerPack ?? 'emoji' : '',
+  };
+}
 
 interface CommentSheetProps {
   postId: string;
@@ -34,13 +62,29 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
   const [moreOptionsOpen, setMoreOptionsOpen] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState('');
-  const [replyMedia, setReplyMedia] = useState<{ type: 'image' | 'video' | 'gif' | 'sticker'; url: string } | null>(null);
+  const [replyMedia, setReplyMedia] = useState<CommentMediaState | null>(null);
+  const [topMedia, setTopMedia] = useState<CommentMediaState | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadingTopMedia, setUploadingTopMedia] = useState(false);
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [emojiPickerTarget, setEmojiPickerTarget] = useState<'top' | 'reply' | null>(null);
+  const [gifPanelTarget, setGifPanelTarget] = useState<'top' | 'reply' | null>(null);
+  const [gifQuery, setGifQuery] = useState('');
+  const [gifResults, setGifResults] = useState<GifSearchResult[]>([]);
+  const [gifConfigured, setGifConfigured] = useState<boolean | null>(null);
+  const [gifLoading, setGifLoading] = useState(false);
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const replyFileRef = useRef<HTMLInputElement>(null);
   const replyFileType = useRef<'image' | 'video' | 'gif'>('image');
+  const topFileRef = useRef<HTMLInputElement>(null);
+  const topFileType = useRef<'image' | 'video' | 'gif'>('image');
+  const stickerVideoRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const profile = useAuthStore((s) => s.profile);
+  const currentUser = useAuthStore((s) => s.user);
+  const topVoice = useVoiceRecorder();
+  const replyVoice = useVoiceRecorder();
 
   const fetchComments = useCallback(() => {
     if (gymSlug && communityId) {
@@ -50,19 +94,19 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         const list = (rows ?? []) as unknown as Comment[];
         setComments(list);
         setLikedComments(new Set(list.filter((c) => c.user_reaction).map((c) => c.id)));
-      }).catch(() => {});
+      }).catch(() => setCommentError('Could not load comments.'));
     } else if (communityId) {
       messagingApi.getPostComments(communityId, postId).then((res) => {
         const rows = res as unknown as Comment[];
         setComments(rows);
         setLikedComments(new Set(rows.filter((c) => c.user_reaction).map((c) => c.id)));
-      }).catch(() => {});
+      }).catch(() => setCommentError('Could not load comments.'));
     } else {
       feedApi.getComments(postId).then((res) => {
         const rows = res.data || [];
         setComments(rows);
         setLikedComments(new Set(rows.filter((c) => c.user_reaction).map((c) => c.id)));
-      }).catch(() => {});
+      }).catch(() => setCommentError('Could not load comments.'));
     }
   }, [communityId, gymSlug, postId]);
 
@@ -81,72 +125,144 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     };
   }, [isOpen]);
 
-  const handleSubmit = async () => {
-    if (!body.trim()) return;
+  const makeOptimisticComment = (
+    text: string,
+    parentId: string | null,
+    media: CommentMediaState | null,
+    tempId: string,
+  ): Comment => {
+    const payload = payloadForMedia(media);
+    return {
+      id: tempId,
+      post_id: postId,
+      author_data: {
+        user_id: profile?.user_id ?? currentUser?.id ?? '',
+        username: profile?.username ?? '',
+        display_name: profile?.display_name ?? 'You',
+        avatar_url: profile?.avatar_url ?? '',
+      },
+      author_id: profile?.user_id ?? currentUser?.id ?? '',
+      body: text || (media?.type === 'sticker' && !media.stickerPack ? media.url : ''),
+      parent_id: parentId,
+      is_anonymous: false,
+      reply_count: 0,
+      reaction_counts: {},
+      user_reaction: null,
+      created_at: new Date().toISOString(),
+      media_type: (payload as { media_type?: string }).media_type,
+      media_url: (payload as { media_url?: string }).media_url ?? null,
+      sticker_pack: (payload as { sticker_pack?: string }).sticker_pack ?? null,
+    };
+  };
+
+  const handleSubmit = async (override?: { body?: string; media?: CommentMediaState | null }) => {
+    const text = override?.body ?? body.trim();
+    const media: CommentMediaState | null = override && 'media' in override ? override.media ?? null : topMedia;
+    if (!text && !media) return;
+    if (uploadingTopMedia && !override) return;
     setIsLoading(true);
+    setCommentError(null);
+    const tempId = `temp-${Date.now()}`;
+    const optimistic = makeOptimisticComment(text, null, media, tempId);
+    setComments((prev) => [optimistic, ...prev]);
+    setBody('');
+    setTopMedia(null);
     try {
       let newComment: Comment | null = null;
+      const payload = payloadForMedia(media);
       if (gymSlug && communityId) {
         // Gym identity on a community post — the row is recorded as the gym.
-        newComment = (await gymFeedApi.commentCommunityPost(gymSlug, communityId, postId, body.trim())) as unknown as Comment;
+        newComment = await gymFeedApi.commentCommunityPost(gymSlug, communityId, postId, text).then((c) => c as unknown as Comment);
       } else if (communityId) {
-        const res = await messagingApi.addPostComment(communityId, postId, body.trim());
+        const res = await messagingApi.addPostComment(communityId, postId, text, undefined, media ? payload : undefined);
         // messagingApi already unwraps the envelope; map it to the comment shape.
         newComment = res as unknown as Comment;
       } else if (gymSlug) {
         // Gym identity — the row is recorded as the gym (with the acting
         // staff member kept as the audit trail).
-        newComment = (await gymFeedApi.comment(gymSlug, { post_id: postId, body: body.trim() })) as unknown as Comment;
+        newComment = await gymFeedApi.comment(gymSlug, { post_id: postId, body: text }).then((c) => c as unknown as Comment);
       } else {
-        newComment = (await feedApi.comment(postId, { body: body.trim() })) as unknown as Comment;
+        const res = await feedApi.comment(
+          postId,
+          media ? { body: text, ...payload } : { body: text },
+        );
+        newComment = ((res as unknown as { data?: Comment })?.data ?? (res as unknown as Comment)) as Comment;
       }
-      if (newComment) {
-        setComments((prev) => [newComment, ...prev]);
+      if (newComment && (newComment as Comment).id) {
+        const saved = newComment as Comment;
+        setComments((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
       }
-      setBody('');
+      setGifPanelTarget(null);
       track('feed.comment_submit', { surface: 'feed', object_type: 'post', object_id: postId });
-    } catch {} finally { setIsLoading(false); }
+    } catch (err: any) {
+      setComments((prev) => prev.filter((c) => c.id !== tempId));
+      setBody(text);
+      setTopMedia(media);
+      setCommentError(commentErrorMessage(err, 'Could not post your comment. Your text is still here — try again.'));
+    } finally { setIsLoading(false); }
   };
 
-  const handleReplySubmit = async (commentId: string) => {
-    if ((!replyBody.trim() && !replyMedia) || uploadingMedia) return;
-    const media = replyMedia
-      ? {
-          media_type: replyMedia.type,
-          media_url: replyMedia.type === 'sticker' ? '' : replyMedia.url,
-          sticker_pack: replyMedia.type === 'sticker' ? 'emoji' : '',
-        }
-      : undefined;
-    const text = replyBody.trim() || (replyMedia?.type === 'sticker' ? replyMedia.url : '');
+  const handleReplySubmit = async (
+    commentId: string,
+    override?: { body?: string; media?: CommentMediaState | null },
+  ) => {
+    const media: CommentMediaState | null =
+      override && 'media' in override ? override.media ?? null : replyMedia;
+    const userText = override?.body ?? replyBody.trim();
+    const text = userText || (media?.type === 'sticker' && !media.stickerPack ? media.url : '');
+    if ((!userText && !media) || (uploadingMedia && !override)) return;
+    const payload = payloadForMedia(media);
+    const mediaArg = media ? payload : undefined;
+    const tempId = `temp-${Date.now()}`;
+    const optimistic = makeOptimisticComment(text, commentId, media, tempId);
+    const showsInline = Boolean(communityId);
+    setCommentError(null);
+    setComments((prev) => {
+      const updated = prev.map((c) => (c.id === commentId ? { ...c, reply_count: (c.reply_count || 0) + 1 } : c));
+      // The community endpoint returns replies inline, so show the new
+      // reply immediately. Feed comments only list top-level rows — there
+      // the optimistic change is the parent reply count.
+      return showsInline ? [optimistic, ...updated] : updated;
+    });
+    setReplyBody('');
+    setReplyMedia(null);
+    setReplyingTo(null);
+    setGifPanelTarget(null);
     try {
       let newComment: Comment | null = null;
       if (gymSlug && communityId) {
         // Gym identity on a community post — replies are text-only.
-        newComment = (await gymFeedApi.commentCommunityPost(gymSlug, communityId, postId, text, commentId)) as unknown as Comment;
+        newComment = await gymFeedApi.commentCommunityPost(gymSlug, communityId, postId, text, commentId).then((c) => c as unknown as Comment);
       } else if (communityId) {
-        const res = await messagingApi.addPostComment(communityId, postId, text, commentId, media);
+        const res = await messagingApi.addPostComment(communityId, postId, text, commentId, mediaArg);
         newComment = res as unknown as Comment;
       } else if (gymSlug) {
-        newComment = (await gymFeedApi.comment(gymSlug, { post_id: postId, body: text, parent_id: commentId })) as unknown as Comment;
+        newComment = await gymFeedApi.comment(gymSlug, { post_id: postId, body: text, parent_id: commentId }).then((c) => c as unknown as Comment);
       } else {
-        newComment = (await feedApi.comment(postId, {
+        const res = await feedApi.comment(postId, {
           body: text,
           parent_id: commentId,
-          ...media,
-        })) as unknown as Comment;
-      }
-      if (newComment) {
-        setComments((prev) => {
-          const updated = prev.map((c) => c.id === commentId ? { ...c, reply_count: (c.reply_count || 0) + 1 } : c);
-          // The community endpoint returns replies inline, so show the new
-          // reply immediately. Feed comments only list top-level rows.
-          return communityId ? [newComment as Comment, ...updated] : updated;
+          ...mediaArg,
         });
+        newComment = ((res as unknown as { data?: Comment })?.data ?? (res as unknown as Comment)) as Comment;
       }
-      setReplyBody('');
-      setReplyMedia(null);
-      setReplyingTo(null);
-    } catch {}
+      if (newComment && (newComment as Comment).id && showsInline) {
+        const saved = newComment as Comment;
+        setComments((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
+      }
+    } catch (err: any) {
+      // Roll back the optimistic reply/count and restore the draft.
+      setComments((prev) => {
+        const withoutTemp = showsInline ? prev.filter((c) => c.id !== tempId) : prev;
+        return withoutTemp.map((c) =>
+          c.id === commentId ? { ...c, reply_count: Math.max(0, (c.reply_count || 1) - 1) } : c,
+        );
+      });
+      setReplyBody(userText);
+      setReplyMedia(media);
+      setReplyingTo(commentId);
+      setCommentError(commentErrorMessage(err, 'Could not post your reply. Your text is still here — try again.'));
+    }
   };
 
   const openReplyFilePicker = (type: 'image' | 'video' | 'gif') => {
@@ -159,10 +275,140 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     e.target.value = '';
     if (!file) return;
     setUploadingMedia(true);
+    setCommentError(null);
     try {
       const res = await feedApi.uploadCommentMedia(file);
       setReplyMedia({ type: replyFileType.current, url: res.url });
-    } catch {} finally {
+    } catch (err: any) {
+      setCommentError(commentErrorMessage(err, 'Could not upload that file.'));
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const openTopFilePicker = (type: 'image' | 'video' | 'gif') => {
+    topFileType.current = type;
+    topFileRef.current?.click();
+  };
+
+  const handleTopFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingTopMedia(true);
+    setCommentError(null);
+    try {
+      const res = await feedApi.uploadCommentMedia(file);
+      setTopMedia({ type: topFileType.current, url: res.url });
+    } catch (err: any) {
+      setCommentError(commentErrorMessage(err, 'Could not upload that file.'));
+    } finally {
+      setUploadingTopMedia(false);
+    }
+  };
+
+  // ── Voice notes ────────────────────────────────────────────────────────
+  const attachVoiceNote = async (target: 'top' | 'reply') => {
+    const voice = target === 'top' ? topVoice : replyVoice;
+    if (!voice.audioBlob) return;
+    const setUploading = target === 'top' ? setUploadingTopMedia : setUploadingMedia;
+    setUploading(true);
+    setCommentError(null);
+    try {
+      const file = new File([voice.audioBlob], `voice-${Date.now()}.webm`, {
+        type: voice.audioBlob.type || 'audio/webm',
+      });
+      const res = await feedApi.uploadCommentMedia(file);
+      const media: CommentMediaState = { type: 'voice', url: res.url };
+      if (target === 'top') setTopMedia(media);
+      else setReplyMedia(media);
+      voice.reset();
+    } catch (err: any) {
+      setCommentError(commentErrorMessage(err, 'Could not upload your voice note.'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const toggleVoiceRecording = async (target: 'top' | 'reply') => {
+    const voice = target === 'top' ? topVoice : replyVoice;
+    setCommentError(null);
+    if (voice.state === 'recording') {
+      voice.stop();
+      return;
+    }
+    if (voice.state === 'done') {
+      await attachVoiceNote(target);
+      return;
+    }
+    await voice.start();
+  };
+
+  // ── GIF search ─────────────────────────────────────────────────────────
+  const toggleGifPanel = (target: 'top' | 'reply') => {
+    setEmojiPickerTarget(null);
+    const opening = gifPanelTarget !== target;
+    setGifPanelTarget((prev) => (prev === target ? null : target));
+    setGifResults([]);
+    setGifConfigured(null);
+    setCommentError(null);
+    if (opening) {
+      // Probe configuration up front (empty query returns the flag).
+      void feedApi.gifSearch('')
+        .then((res) => setGifConfigured(res.configured))
+        .catch(() => setGifConfigured(false));
+    }
+  };
+
+  const searchGifs = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setGifLoading(true);
+    setCommentError(null);
+    try {
+      const res = await feedApi.gifSearch(gifQuery.trim());
+      setGifConfigured(res.configured);
+      setGifResults(res.configured ? res.results || [] : []);
+    } catch (err: any) {
+      setGifConfigured(false);
+      setGifResults([]);
+      setCommentError(commentErrorMessage(err, 'GIF search failed — you can upload a GIF instead.'));
+    } finally {
+      setGifLoading(false);
+    }
+  };
+
+  const postGif = async (gif: GifSearchResult) => {
+    const media: CommentMediaState = { type: 'gif', url: gif.gif_url };
+    if (gifPanelTarget === 'reply' && replyingTo) {
+      await handleReplySubmit(replyingTo, { media });
+    } else {
+      await handleSubmit({ media });
+    }
+  };
+
+  // ── Sticker from video (reply media bar) ───────────────────────────────
+  const handleStickerVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const parentId = replyingTo;
+    if (!parentId) return;
+    setUploadingMedia(true);
+    setCommentError(null);
+    try {
+      const res = await feedApi.stickerFromVideo(file);
+      if (!res.media_url) throw new Error('No sticker media was returned.');
+      await handleReplySubmit(parentId, {
+        media: { type: 'sticker', url: res.media_url, stickerPack: 'video' },
+      });
+    } catch (err: any) {
+      const status = err?.response?.status;
+      setCommentError(
+        status === 503
+          ? 'Video stickers are unavailable right now. Try uploading a video instead.'
+          : commentErrorMessage(err, 'Could not turn that video into a sticker.'),
+      );
+    } finally {
       setUploadingMedia(false);
     }
   };
@@ -239,6 +485,123 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     } catch {}
   };
 
+  const renderEmojiPicker = (target: 'top' | 'reply') => (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => { setGifPanelTarget(null); setEmojiPickerTarget((prev) => (prev === target ? null : target)); }}
+        className="w-7 h-7 rounded-lg bg-buddy-surface hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green flex items-center justify-center transition-colors"
+        title="Insert emoji"
+        aria-label="Insert emoji"
+      >
+        😊
+      </button>
+      {emojiPickerTarget === target && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setEmojiPickerTarget(null)} />
+          <div className="absolute bottom-full left-0 mb-2 z-40 shadow-2xl">
+            <EmojiPicker
+              theme={Theme.DARK}
+              emojiStyle={EmojiStyle.APPLE}
+              onEmojiClick={(emojiData) => {
+                if (target === 'top') setBody((t) => t + emojiData.emoji);
+                else setReplyBody((t) => t + emojiData.emoji);
+              }}
+              lazyLoadEmojis
+              height={300}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  const renderVoiceControls = (target: 'top' | 'reply') => {
+    const voice = target === 'top' ? topVoice : replyVoice;
+    const uploading = target === 'top' ? uploadingTopMedia : uploadingMedia;
+    return (
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => void toggleVoiceRecording(target)}
+          disabled={uploading}
+          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+            voice.state === 'recording'
+              ? 'bg-buddy-red/15 text-buddy-red animate-pulse'
+              : 'bg-buddy-surface hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green'
+          }`}
+          title={voice.state === 'recording' ? 'Stop recording' : voice.state === 'done' ? 'Use voice note' : 'Record a voice note'}
+          aria-label={voice.state === 'recording' ? 'Stop recording voice note' : 'Record a voice note'}
+        >
+          {voice.state === 'recording' ? <Square size={13} /> : <Mic size={14} />}
+        </button>
+        {voice.state === 'recording' && (
+          <span className="text-[11px] text-buddy-red font-medium">Recording…</span>
+        )}
+        {voice.state === 'done' && voice.audioUrl && (
+          <>
+            <audio src={voice.audioUrl} controls className="h-7 w-36" />
+            <button
+              type="button"
+              onClick={() => void attachVoiceNote(target)}
+              disabled={uploading}
+              className="text-[11px] font-semibold text-buddy-green hover:underline disabled:opacity-50"
+            >
+              {uploading ? 'Uploading…' : 'Use voice note'}
+            </button>
+            <button
+              type="button"
+              onClick={() => voice.reset()}
+              className="text-[11px] text-buddy-text-secondary hover:text-buddy-red"
+            >
+              Discard
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const renderGifPanel = (target: 'top' | 'reply') => {
+    if (gifPanelTarget !== target) return null;
+    return (
+      <div className="mt-2 p-2 bg-buddy-surface rounded-lg border border-buddy-border space-y-2">
+        <form onSubmit={searchGifs} className="flex gap-2">
+          <input
+            value={gifQuery}
+            onChange={(e) => setGifQuery(e.target.value)}
+            placeholder="Search GIFs…"
+            className="flex-1 min-w-0 bg-buddy-surface-raised rounded-lg px-3 py-2 text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/50 focus:outline-none focus:ring-1 focus:ring-buddy-green/40"
+          />
+          <Button size="sm" type="submit" disabled={gifLoading || !gifQuery.trim()}>
+            {gifLoading ? 'Searching…' : 'Search GIFs'}
+          </Button>
+        </form>
+        {gifConfigured === false ? (
+          <p className="text-[11px] text-buddy-text-secondary">
+            GIF search not configured — upload a GIF
+          </p>
+        ) : gifResults.length > 0 ? (
+          <div className="grid grid-cols-3 gap-1.5">
+            {gifResults.map((gif) => (
+              <button
+                key={gif.gif_url}
+                type="button"
+                onClick={() => void postGif(gif)}
+                title={gif.title || 'Post this GIF'}
+                className="rounded-lg overflow-hidden hover:ring-2 hover:ring-buddy-green transition-all"
+              >
+                <img src={gif.preview_url} alt={gif.title || 'GIF'} className="w-full h-20 object-cover" loading="lazy" />
+              </button>
+            ))}
+          </div>
+        ) : gifConfigured ? (
+          <p className="text-[11px] text-buddy-text-secondary">No GIFs found for “{gifQuery}”.</p>
+        ) : null}
+      </div>
+    );
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -299,10 +662,18 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                   >
                     <RichText text={isProfanityFilterEnabled() ? maskProfanity(c.body) : c.body} />
                   </p>
+                  {c.media_url && c.media_type === 'voice' && (
+                    <div className="mt-2 max-w-xs">
+                      <CustomAudioPlayer
+                        src={c.media_url}
+                        isMine={Boolean(profile?.user_id && c.author_id === profile.user_id)}
+                      />
+                    </div>
+                  )}
                   {c.media_url && c.media_type === 'video' && (
                     <video src={c.media_url} controls className="mt-2 max-h-60 w-full rounded-lg bg-black" />
                   )}
-                  {c.media_url && c.media_type !== 'video' && (
+                  {c.media_url && c.media_type !== 'video' && c.media_type !== 'voice' && (
                     <img
                       src={c.media_url}
                       alt={c.media_type === 'gif' ? 'GIF' : c.media_type === 'sticker' ? 'Sticker' : 'Comment attachment'}
@@ -383,6 +754,17 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                             className="hidden"
                             onChange={handleReplyFile}
                           />
+                          <input
+                            ref={stickerVideoRef}
+                            type="file"
+                            accept="video/*"
+                            className="hidden"
+                            onChange={handleStickerVideoFile}
+                            aria-label="Video sticker"
+                          />
+                          {renderEmojiPicker('reply')}
+                          {!gymSlug && renderVoiceControls('reply')}
+                          {!gymSlug && renderGifPanel('reply')}
                           {/* Media attachment bar — gym replies are text-only */}
                           {!gymSlug && (
                           <div className="flex items-center gap-1">
@@ -414,6 +796,22 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                             >
                               <Link2 size={14} />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleGifPanel('reply')}
+                              className="h-6 px-1.5 rounded-lg bg-buddy-surface hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green flex items-center justify-center transition-colors"
+                              title="Search GIFs"
+                            >
+                              <span className="text-[9px] font-bold leading-none">GIF</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => stickerVideoRef.current?.click()}
+                              className="h-6 px-1.5 rounded-lg bg-buddy-surface hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green flex items-center justify-center transition-colors"
+                              title="Turn a video into a sticker"
+                            >
+                              <span className="text-[10px] font-medium leading-none">Video sticker</span>
+                            </button>
                             {uploadingMedia && (
                               <span className="text-[11px] text-buddy-text-secondary">Uploading…</span>
                             )}
@@ -438,7 +836,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                           Reply
                         </Button>
                         <button
-                          onClick={() => { setReplyingTo(null); setReplyMedia(null); setStickerPickerOpen(false); }}
+                          onClick={() => { setReplyingTo(null); setReplyMedia(null); setStickerPickerOpen(false); setGifPanelTarget(null); setEmojiPickerTarget(null); replyVoice.reset(); }}
                           className="p-1 text-buddy-text-secondary hover:text-buddy-text-primary"
                         >
                           <X size={14} />
@@ -465,20 +863,79 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
           )}
         </div>
 
-        <div className="p-4 border-t border-buddy-surface-raised bg-buddy-surface">
-          <div className="flex gap-3 items-center">
+        {commentError && (
+          <div role="alert" className="px-4 py-2 bg-buddy-red/10 border-t border-buddy-red/20 text-buddy-red text-xs">
+            {commentError}
+          </div>
+        )}
+        <div className="p-4 border-t border-buddy-surface-raised bg-buddy-surface space-y-2">
+          <input
+            ref={topFileRef}
+            type="file"
+            className="hidden"
+            onChange={handleTopFile}
+          />
+          <div className="flex gap-2 items-start">
+            {renderEmojiPicker('top')}
             <input
               type="text"
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="Add a comment…"
-              className="flex-1 bg-buddy-surface-raised rounded-xl px-4 py-3 text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/50 focus:outline-none focus:ring-1 focus:ring-buddy-green/40"
+              className="flex-1 min-w-0 bg-buddy-surface-raised rounded-xl px-4 py-3 text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/50 focus:outline-none focus:ring-1 focus:ring-buddy-green/40"
               onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
             />
-            <Button size="sm" onClick={handleSubmit} isLoading={isLoading} disabled={!body.trim()}>
+            <Button size="sm" onClick={() => void handleSubmit()} isLoading={isLoading} disabled={(!body.trim() && !topMedia) || uploadingTopMedia}>
               <Send size={14} />
             </Button>
           </div>
+          {!gymSlug && (
+            <div className="flex items-center gap-2 flex-wrap pl-1">
+              {renderVoiceControls('top')}
+              <button
+                type="button"
+                onClick={() => toggleGifPanel('top')}
+                className="h-7 px-2 rounded-lg bg-buddy-surface-raised hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green flex items-center justify-center transition-colors"
+                title="Search GIFs"
+              >
+                <span className="text-[10px] font-bold leading-none">GIF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openTopFilePicker('image')}
+                className="w-7 h-7 rounded-lg bg-buddy-surface-raised hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green flex items-center justify-center transition-colors"
+                title="Add image"
+              >
+                <ImageIcon size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => openTopFilePicker('gif')}
+                className="w-7 h-7 rounded-lg bg-buddy-surface-raised hover:bg-buddy-green/10 text-buddy-text-secondary hover:text-buddy-green flex items-center justify-center transition-colors"
+                title="Upload a GIF"
+              >
+                <Link2 size={14} />
+              </button>
+              {uploadingTopMedia && (
+                <span className="text-[11px] text-buddy-text-secondary">Uploading…</span>
+              )}
+            </div>
+          )}
+          {renderGifPanel('top')}
+          {topMedia && (
+            <div className="flex items-center gap-2 px-2 py-1 bg-buddy-green/5 rounded-lg border border-buddy-green/20">
+              <span className="text-xs text-buddy-green">
+                {topMedia.type === 'sticker' ? `Sticker ${topMedia.url}` : `${topMedia.type} attached`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setTopMedia(null)}
+                className="text-xs text-buddy-text-secondary hover:text-buddy-red"
+              >
+                Remove
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

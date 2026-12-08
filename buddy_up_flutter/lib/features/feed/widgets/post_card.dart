@@ -210,7 +210,7 @@ class _PostCardState extends ConsumerState<PostCard> {
     final notifier = ref.read(feedProvider.notifier);
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -230,7 +230,7 @@ class _PostCardState extends ConsumerState<PostCard> {
   void _openReportSheet(Post post) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -354,9 +354,9 @@ class _PostCardState extends ConsumerState<PostCard> {
                 scale: _showLikeBurst ? 1 : 0.45,
                 duration: const Duration(milliseconds: 420),
                 curve: Curves.elasticOut,
-                child: const Icon(
+                child: Icon(
                   Icons.favorite,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onSurface,
                   size: 86,
                 ),
               ),
@@ -419,8 +419,8 @@ class _PostCardState extends ConsumerState<PostCard> {
                 ),
                 Text(
                   '@${_displayAuthor.username}',
-                  style: const TextStyle(
-                    color: BuddyColors.textSecondary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
@@ -430,8 +430,8 @@ class _PostCardState extends ConsumerState<PostCard> {
         ),
         Text(
           _formatTime(_displayCreatedAt),
-          style: const TextStyle(
-            color: BuddyColors.textSecondary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 11,
           ),
         ),
@@ -439,17 +439,17 @@ class _PostCardState extends ConsumerState<PostCard> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               LucideIcons.eye,
               size: 14,
-              color: BuddyColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 3),
             Text(
               _formatCount(_viewCount),
               key: const ValueKey('post-header-view-count'),
-              style: const TextStyle(
-                color: BuddyColors.textSecondary,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
               ),
@@ -473,9 +473,9 @@ class _PostCardState extends ConsumerState<PostCard> {
             tooltip: 'Post options',
             padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            icon: const Icon(
+            icon: Icon(
               LucideIcons.ellipsis,
-              color: BuddyColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               size: 20,
             ),
           ),
@@ -488,8 +488,8 @@ class _PostCardState extends ConsumerState<PostCard> {
     final mask = ref.watch(profanityFilterProvider);
     return Text(
       mask ? maskProfanity(_displayBody) : _displayBody,
-      style: const TextStyle(
-        color: BuddyColors.textPrimary,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurface,
         fontSize: 15,
         height: 1.4,
       ),
@@ -503,7 +503,7 @@ class _PostCardState extends ConsumerState<PostCard> {
         : toReactionEmoji(_userReaction!);
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -546,7 +546,7 @@ class _PostCardState extends ConsumerState<PostCard> {
                         decoration: BoxDecoration(
                           color: current == emoji
                               ? BuddyColors.green.withValues(alpha: 0.15)
-                              : BuddyColors.surfaceRaised,
+                              : Theme.of(ctx).colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: current == emoji
@@ -796,14 +796,14 @@ class _PostMenuSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Center(
+            Center(
               child: SizedBox(
                 width: 40,
                 height: 4,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: BuddyColors.textSecondary,
-                    borderRadius: BorderRadius.all(Radius.circular(2)),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    borderRadius: const BorderRadius.all(Radius.circular(2)),
                   ),
                 ),
               ),
@@ -914,15 +914,19 @@ class _PostMenuSheet extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
         title: Text(
           'Block @$username?',
-          style: const TextStyle(color: BuddyColors.textPrimary),
+          style: TextStyle(
+            color: Theme.of(dialogContext).colorScheme.onSurface,
+          ),
         ),
-        content: const Text(
+        content: Text(
           'They won\'t be able to find your profile or contact you. '
           'Their posts will be removed from your feed.',
-          style: TextStyle(color: BuddyColors.textSecondary),
+          style: TextStyle(
+            color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+          ),
         ),
         actions: [
           TextButton(
@@ -1021,14 +1025,14 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Center(
+            Center(
               child: SizedBox(
                 width: 40,
                 height: 4,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: BuddyColors.textSecondary,
-                    borderRadius: BorderRadius.all(Radius.circular(2)),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    borderRadius: const BorderRadius.all(Radius.circular(2)),
                   ),
                 ),
               ),
@@ -1036,16 +1040,19 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
             const SizedBox(height: 12),
             Text(
               'Report @$username\'s post',
-              style: const TextStyle(
-                color: BuddyColors.textPrimary,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 16,
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Why are you reporting this?',
-              style: TextStyle(color: BuddyColors.textSecondary, fontSize: 13),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 8),
             Flexible(
@@ -1064,8 +1071,8 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                           value: reason,
                           title: Text(
                             _reportReasonLabels[reason] ?? reason,
-                            style: const TextStyle(
-                              color: BuddyColors.textPrimary,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 14,
                             ),
                           ),
@@ -1084,12 +1091,18 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               enabled: !_submitting,
               maxLines: 2,
               maxLength: 1000,
-              style: const TextStyle(color: BuddyColors.textPrimary),
-              decoration: const InputDecoration(
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+              decoration: InputDecoration(
                 hintText: 'Add details (optional)',
-                hintStyle: TextStyle(color: BuddyColors.textSecondary),
+                hintStyle: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: BuddyColors.border),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderSide: BorderSide(color: BuddyColors.green),
@@ -1141,7 +1154,9 @@ class _MenuRow extends StatelessWidget {
       title: Text(
         label,
         style: TextStyle(
-          color: destructive ? BuddyColors.red : BuddyColors.textPrimary,
+          color: destructive
+              ? BuddyColors.red
+              : Theme.of(context).colorScheme.onSurface,
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
@@ -1150,8 +1165,8 @@ class _MenuRow extends StatelessWidget {
           ? null
           : Text(
               subtitle!,
-              style: const TextStyle(
-                color: BuddyColors.textSecondary,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 12,
               ),
             ),
@@ -1251,8 +1266,12 @@ class _WorkoutRoutePreview extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: CustomPaint(
         painter: _RoutePainter(route, Theme.of(context).colorScheme.primary),
-        child: const Center(
-          child: Icon(Icons.route, color: Colors.white54, size: 22),
+        child: Center(
+          child: Icon(
+            Icons.route,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            size: 22,
+          ),
         ),
       ),
     );

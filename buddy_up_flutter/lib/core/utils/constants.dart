@@ -37,6 +37,7 @@ const List<String> liveCategories = [
 
 const List<String> visibilityOptions = [
   'public',
+  'followers',
   'buddies',
   'gym_members',
   'private',

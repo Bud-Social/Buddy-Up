@@ -52,6 +52,16 @@ abstract class FeedRepository {
     @Part(name: 'media_type') String mediaType,
   );
 
+  /// Make a sticker from a video clip (backend cuts [startMs]..+3000ms).
+  /// Returns the uploaded sticker media payload ({url, ...}).
+  @POST('/feed/comments/sticker-from-video/')
+  @MultiPart()
+  Future<dynamic> stickerFromVideo(
+    @Part(name: 'file') File file,
+    @Part(name: 'start_ms') String startMs,
+    @Part(name: 'duration_ms') String durationMs,
+  );
+
   @DELETE('/feed/{id}/comments/{cid}/')
   Future<void> deleteComment(
     @Path('id') String postId,

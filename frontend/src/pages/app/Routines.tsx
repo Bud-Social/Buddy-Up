@@ -10,8 +10,12 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { countdownsApi } from '@/api/countdowns';
+import { profilesApi } from '@/api/profiles';
+import { useAuthStore } from '@/store/authStore';
+import type { Profile } from '@/types';
 import type {
   Routine, CreateRoutine, RoutineType, HighlightKind, RoutineHighlight,
+  RoutinePartner, RoutineCheckIn,
 } from '@/types/countdowns';
 
 const ROUTINE_TYPES: { key: RoutineType; label: string; icon: typeof Dumbbell; color: string; bg: string; hint: string }[] = [
@@ -70,28 +74,174 @@ export default function Routines() {
   const [shareBusy, setShareBusy] = useState(false);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
 
+  // Accountability partners (share/studio tab) + per-routine card tally
+  const [partnersByRoutine, setPartnersByRoutine] = useState<Record<string, RoutinePartner[]>>({});
+  const [partnerQuery, setPartnerQuery] = useState('');
+  const [partnerResults, setPartnerResults] = useState<Profile[]>([]);
+  const [partnerSearching, setPartnerSearching] = useState(false);
+  const [partnerBusy, setPartnerBusy] = useState<string | null>(null);
+  const [partnerError, setPartnerError] = useState<string | null>(null);
+  const [partnerMessage, setPartnerMessage] = useState<string | null>(null);
+  const currentProfile = useAuthStore((s) => s.profile);
+
+  // Check-in logs (expandable per routine)
+  const [logsExpandedId, setLogsExpandedId] = useState<string | null>(null);
+  const [routineLogs, setRoutineLogs] = useState<RoutineCheckIn[]>([]);
+  const [logsLoadingId, setLogsLoadingId] = useState<string | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+
+  // Public / partner-seeking discovery + join
+  const [publicRoutines, setPublicRoutines] = useState<Routine[]>([]);
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+  const [discoveryMessage, setDiscoveryMessage] = useState<string | null>(null);
+
   // Check-in modal for manual routines
   const [checkInRoutine, setCheckInRoutine] = useState<Routine | null>(null);
   const [checkInNote, setCheckInNote] = useState('');
   const [checkInValue, setCheckInValue] = useState('');
   const [checkInBusy, setCheckInBusy] = useState(false);
 
+  const loadPartners = useCallback(async (routineId: string): Promise<RoutinePartner[]> => {
+    if (typeof countdownsApi.getRoutinePartners !== 'function') return [];
+    try {
+      const partners = await countdownsApi.getRoutinePartners(routineId);
+      const list = Array.isArray(partners) ? partners : [];
+      setPartnersByRoutine((prev) => ({ ...prev, [routineId]: list }));
+      setRoutines((prev) => prev.map((r) => (r.id === routineId ? { ...r, partners: list } : r)));
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
   const fetchRoutines = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await countdownsApi.listRoutines();
-      setRoutines(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setRoutines(list);
+      // Best-effort partner tally for the cards; failures just hide it.
+      list.forEach((routine) => { void loadPartners(routine.id); });
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to load routines');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadPartners]);
 
   useEffect(() => {
     fetchRoutines();
+    if (typeof countdownsApi.listPublicRoutines === 'function') {
+      countdownsApi
+        .listPublicRoutines()
+        .then((list) => setPublicRoutines(Array.isArray(list) ? list : []))
+        .catch(() => setPublicRoutines([]));
+    }
   }, [fetchRoutines]);
+
+  const joinPublicRoutine = async (routine: Routine) => {
+    setJoiningId(routine.id);
+    setDiscoveryMessage(null);
+    try {
+      await countdownsApi.joinRoutine(routine.id);
+      setPublicRoutines((prev) => prev.filter((r) => r.id !== routine.id));
+      setDiscoveryMessage(
+        `Joined ${(routine as { display_name?: string }).display_name || routine.name || 'routine'} — you will get check-in pings.`,
+      );
+      await fetchRoutines();
+    } catch (err: any) {
+      setDiscoveryMessage(err?.response?.data?.message || 'Could not join that routine. Try again.');
+    } finally {
+      setJoiningId(null);
+    }
+  };
+
+  // Buddy search for partner invites (same profiles search the app uses).
+  useEffect(() => {
+    if (!editing) return;
+    const q = partnerQuery.trim();
+    if (q.length < 2) {
+      setPartnerResults([]);
+      setPartnerSearching(false);
+      return;
+    }
+    setPartnerSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await profilesApi.searchProfiles({ q, limit: 6 });
+        setPartnerResults(res.data || []);
+      } catch {
+        setPartnerResults([]);
+      } finally {
+        setPartnerSearching(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [partnerQuery, editing]);
+
+  const invitePartner = async (username: string) => {
+    if (!editing || !username) return;
+    setPartnerBusy(username);
+    setPartnerError(null);
+    setPartnerMessage(null);
+    try {
+      await countdownsApi.inviteRoutinePartner(editing.id, { username });
+      setPartnerMessage(`Invited @${username} to this routine.`);
+      setPartnerQuery('');
+      setPartnerResults([]);
+      await loadPartners(editing.id);
+    } catch (err: any) {
+      setPartnerError(
+        err?.response?.data?.message
+          || err?.response?.data?.detail
+          || 'Could not invite that buddy. Only a confirmed buddy can be invited.',
+      );
+    } finally {
+      setPartnerBusy(null);
+    }
+  };
+
+  const respondToPartnerInvite = async (status: 'accepted' | 'declined') => {
+    if (!editing) return;
+    setPartnerBusy('respond');
+    setPartnerError(null);
+    setPartnerMessage(null);
+    try {
+      await countdownsApi.updateRoutinePartner(editing.id, { status });
+      setPartnerMessage(status === 'accepted' ? 'You joined this routine.' : 'Invite declined.');
+      await loadPartners(editing.id);
+    } catch (err: any) {
+      setPartnerError(
+        err?.response?.data?.message || err?.response?.data?.detail || 'Could not update that invite.',
+      );
+    } finally {
+      setPartnerBusy(null);
+    }
+  };
+
+  const toggleLogs = async (routine: Routine) => {
+    if (logsExpandedId === routine.id) {
+      setLogsExpandedId(null);
+      setRoutineLogs([]);
+      setLogsError(null);
+      return;
+    }
+    setLogsExpandedId(routine.id);
+    setLogsLoadingId(routine.id);
+    setLogsError(null);
+    setRoutineLogs([]);
+    try {
+      const logs = await countdownsApi.listRoutineCheckIns(routine.id);
+      setRoutineLogs(Array.isArray(logs) ? logs : []);
+    } catch (err: any) {
+      setLogsError(
+        err?.response?.data?.message || err?.response?.data?.detail || 'Could not load check-in logs.',
+      );
+    } finally {
+      setLogsLoadingId(null);
+    }
+  };
 
   // ── Create ────────────────────────────────────────────────────────────
   const addRoutine = async (typeKey: RoutineType, customName?: string) => {
@@ -113,6 +263,8 @@ export default function Routines() {
         : typeKey === 'run' || typeKey === 'cycle' || typeKey === 'hike' ? 'km'
         : typeKey === 'gym' ? 'sessions' : 'min',
       days: [],
+      reminder_mode: 'ping',
+      visibility: 'private',
     };
     try {
       const created = await countdownsApi.createRoutine(payload);
@@ -134,6 +286,10 @@ export default function Routines() {
   const openStudio = async (routine: Routine, tab: typeof studioTab = 'edit') => {
     setStudioError(null);
     setShareMessage(null);
+    setPartnerQuery('');
+    setPartnerResults([]);
+    setPartnerError(null);
+    setPartnerMessage(null);
     setEditing(routine);
     setStudioTab(tab);
     setShareBody(`${routine.display_name} — ${routine.streak} day streak.`);
@@ -147,9 +303,12 @@ export default function Routines() {
       target_day: routine.target_day,
       time_of_day: routine.time_of_day ? routine.time_of_day.slice(0, 5) : null,
       reminder_minutes: [...routine.reminder_minutes],
+      reminder_mode: routine.reminder_mode || 'ping',
+      visibility: routine.visibility || 'private',
       activation: routine.activation,
       tracking: routine.tracking,
     });
+    void loadPartners(routine.id);
     try {
       const items = await countdownsApi.listRoutineHighlights(routine.id);
       setHighlights(items);
@@ -377,6 +536,54 @@ export default function Routines() {
         )}
       </Card>
 
+      {/* Discovery: public / partner-seeking routines with Join */}
+      <Card className="p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold">Find an accountability routine</h3>
+          <span className="text-xs text-buddy-text-secondary">Public routines and buddies seeking a partner</span>
+        </div>
+        {discoveryMessage && (
+          <div className="rounded-lg bg-buddy-green/10 p-3 border border-buddy-green/20 text-sm" role="status">
+            {discoveryMessage}
+          </div>
+        )}
+        {publicRoutines.length === 0 ? (
+          <p className="text-sm text-buddy-text-secondary">
+            No public routines yet. Routines you join as an accountability partner will appear under Your Routines.
+          </p>
+        ) : (
+          <ol className="space-y-2">
+            {publicRoutines.map((routine) => (
+              <li
+                key={routine.id}
+                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-buddy-surface-raised bg-buddy-surface"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-sm truncate">
+                    {(routine as { display_name?: string }).display_name || routine.name || routine.type}
+                    {routine.seeking_partner && (
+                      <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-buddy-green/15 text-buddy-green">
+                        Seeking partner
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-buddy-text-secondary">
+                    {routine.type} • {routine.target} {routine.unit} • {routine.days?.length ?? 0} days per week
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => void joinPublicRoutine(routine)}
+                  disabled={joiningId === routine.id}
+                >
+                  {joiningId === routine.id ? 'Joining…' : 'Join'}
+                </Button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+
       {/* List */}
       <Card className="p-5 space-y-4">
         <h3 className="font-semibold">Your Routines</h3>
@@ -432,6 +639,27 @@ export default function Routines() {
                         {routine.time_of_day ? ` · ${routine.time_of_day.slice(0, 5)}` : ''}
                         {routine.reminder_minutes.length > 0 && ` · reminder ${routine.reminder_minutes.join('/')}m`}
                       </p>
+                      {(() => {
+                        const partners = routine.partners || partnersByRoutine[routine.id] || [];
+                        if (partners.length === 0) return null;
+                        return (
+                          <p className="text-xs text-buddy-text-secondary mt-1 flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium">Partners:</span>
+                            {partners.map((partner) => (
+                              <span
+                                key={partner.id || partner.username}
+                                className="inline-flex items-center gap-1 rounded-full bg-buddy-surface-raised px-2 py-0.5"
+                              >
+                                {partner.avatar_url && (
+                                  <img src={partner.avatar_url} alt="" className="w-4 h-4 rounded-full object-cover" />
+                                )}
+                                @{partner.username || partner.display_name}
+                                <span className="capitalize text-buddy-text-secondary/70">({partner.status})</span>
+                              </span>
+                            ))}
+                          </p>
+                        );
+                      })()}
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
@@ -451,6 +679,8 @@ export default function Routines() {
                       <button
                         type="button"
                         aria-label={`Edit ${routine.display_name}`}
+                        disabled={routine.is_owner === false}
+                        title={routine.is_owner === false ? 'Partner routine — log only' : undefined}
                         onClick={() => openStudio(routine, 'edit')}
                         className="p-2 rounded-lg text-buddy-text-secondary hover:bg-buddy-surface-raised"
                       >
@@ -459,6 +689,8 @@ export default function Routines() {
                       <button
                         type="button"
                         aria-label={`Share ${routine.display_name}`}
+                        disabled={routine.is_owner === false}
+                        title={routine.is_owner === false ? 'Partner routine — log only' : undefined}
                         onClick={() => openStudio(routine, 'share')}
                         className="p-2 rounded-lg text-buddy-text-secondary hover:bg-buddy-surface-raised"
                       >
@@ -467,6 +699,8 @@ export default function Routines() {
                       <button
                         type="button"
                         aria-label={`Delete ${routine.display_name}`}
+                        disabled={routine.is_owner === false}
+                        title={routine.is_owner === false ? 'Partner routine — log only' : undefined}
                         onClick={() => deleteRoutine(routine.id)}
                         className="p-2 rounded-lg text-buddy-text-secondary hover:text-buddy-red"
                       >
@@ -508,6 +742,45 @@ export default function Routines() {
                       <span>Completed today</span>
                     </div>
                   )}
+
+                  {/* Check-in logs */}
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => void toggleLogs(routine)}
+                      aria-expanded={logsExpandedId === routine.id}
+                      className="inline-flex items-center gap-1.5 text-xs text-buddy-text-secondary hover:text-buddy-green transition-colors"
+                    >
+                      <ChevronDown size={13} className={logsExpandedId === routine.id ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                      {logsExpandedId === routine.id ? 'Hide logs' : 'Logs'}
+                    </button>
+                    {logsExpandedId === routine.id && (
+                      <div className="mt-2 rounded-lg border border-buddy-surface-raised bg-buddy-surface p-3">
+                        {logsLoadingId === routine.id ? (
+                          <p className="text-xs text-buddy-text-secondary">Loading logs…</p>
+                        ) : logsError ? (
+                          <p className="text-xs text-buddy-red" role="alert">{logsError}</p>
+                        ) : routineLogs.length === 0 ? (
+                          <p className="text-xs text-buddy-text-secondary">No check-ins logged yet.</p>
+                        ) : (
+                          <ol className="space-y-1.5">
+                            {routineLogs.map((log) => (
+                              <li key={log.id} className="flex items-start gap-2 text-xs">
+                                <span className="text-buddy-text-primary whitespace-nowrap">
+                                  {new Date(log.occurred_at).toLocaleString()}
+                                </span>
+                                <span className="capitalize text-buddy-text-secondary">{log.source}</span>
+                                {log.value != null && (
+                                  <span className="text-buddy-text-secondary">{log.value} {routine.unit}</span>
+                                )}
+                                {log.note && <span className="text-buddy-text-secondary/80">{log.note}</span>}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -698,6 +971,33 @@ export default function Routines() {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-buddy-text-secondary mb-1.5">Reminder mode</label>
+                    <select
+                      value={draft.reminder_mode || 'ping'}
+                      onChange={(e) => setDraft({ ...draft, reminder_mode: e.target.value as CreateRoutine['reminder_mode'] })}
+                      className="w-full bg-buddy-surface border border-transparent rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-buddy-green/30"
+                    >
+                      <option value="ping">Ping</option>
+                      <option value="alarm">Alarm</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-buddy-text-secondary mb-1.5">Visibility</label>
+                    <select
+                      value={draft.visibility || 'private'}
+                      onChange={(e) => setDraft({ ...draft, visibility: e.target.value as CreateRoutine['visibility'] })}
+                      className="w-full bg-buddy-surface border border-transparent rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-buddy-green/30"
+                    >
+                      <option value="public">Public</option>
+                      <option value="followers">Followers</option>
+                      <option value="buddies">Buddies</option>
+                      <option value="private">Private</option>
+                    </select>
+                  </div>
+                </div>
+
                 <Button className="w-full" onClick={saveDraft}>Save changes</Button>
               </div>
             )}
@@ -832,6 +1132,97 @@ export default function Routines() {
                     <ImageIcon size={12} /> Using {highlights[0].kind} highlight as media ({highlights.length} saved)
                   </p>
                 )}
+
+                {/* Accountability partners */}
+                <div className="space-y-2 border-t border-buddy-surface pt-3">
+                  <p className="text-sm font-medium text-buddy-text-secondary">Accountability partners</p>
+                  <p className="text-xs text-buddy-text-secondary/70">
+                    Invite a confirmed buddy — they can accept or decline, and get pinged on your check-ins.
+                  </p>
+                  {(() => {
+                    const partners = partnersByRoutine[editing.id] || editing.partners || [];
+                    if (partners.length === 0) {
+                      return <p className="text-xs text-buddy-text-secondary">No partners yet.</p>;
+                    }
+                    return (
+                      <ul className="space-y-1.5">
+                        {partners.map((partner) => {
+                          const isMe = Boolean(
+                            currentProfile?.username && partner.username === currentProfile.username,
+                          );
+                          return (
+                            <li key={partner.id || partner.username} className="flex items-center gap-2 text-sm">
+                              {partner.avatar_url && (
+                                <img src={partner.avatar_url} alt="" className="w-6 h-6 rounded-full object-cover" />
+                              )}
+                              <span className="font-medium">{partner.display_name || partner.username}</span>
+                              <span className="text-xs text-buddy-text-secondary">@{partner.username}</span>
+                              <Badge variant="silver" label={partner.status} />
+                              {isMe && partner.status === 'pending' && (
+                                <span className="ml-auto flex gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={partnerBusy === 'respond'}
+                                    onClick={() => void respondToPartnerInvite('accepted')}
+                                    className="px-2 py-1 rounded-lg bg-buddy-green text-buddy-black text-xs font-semibold disabled:opacity-50"
+                                  >
+                                    Accept
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={partnerBusy === 'respond'}
+                                    onClick={() => void respondToPartnerInvite('declined')}
+                                    className="px-2 py-1 rounded-lg bg-buddy-surface-raised text-buddy-text-secondary text-xs font-semibold disabled:opacity-50"
+                                  >
+                                    Decline
+                                  </button>
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    );
+                  })()}
+                  <Input
+                    value={partnerQuery}
+                    onChange={(e) => setPartnerQuery(e.target.value)}
+                    placeholder="Search buddies by name or username"
+                    aria-label="Search buddies to invite"
+                  />
+                  {partnerSearching && (
+                    <p className="text-xs text-buddy-text-secondary">Searching…</p>
+                  )}
+                  {partnerResults.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {partnerResults.map((candidate) => {
+                        const existing = (partnersByRoutine[editing.id] || editing.partners || [])
+                          .some((p) => p.username === candidate.username);
+                        return (
+                          <li key={candidate.username} className="flex items-center gap-2 text-sm">
+                            {candidate.avatar_url && (
+                              <img src={candidate.avatar_url} alt="" className="w-6 h-6 rounded-full object-cover" />
+                            )}
+                            <span className="font-medium">{candidate.display_name}</span>
+                            <span className="text-xs text-buddy-text-secondary">@{candidate.username}</span>
+                            <button
+                              type="button"
+                              disabled={existing || partnerBusy === candidate.username}
+                              onClick={() => void invitePartner(candidate.username)}
+                              className="ml-auto px-2 py-1 rounded-lg bg-buddy-green text-buddy-black text-xs font-semibold disabled:opacity-50"
+                            >
+                              {existing ? 'Partner' : partnerBusy === candidate.username ? 'Inviting…' : 'Invite'}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {partnerError && (
+                    <p className="text-xs text-buddy-red" role="alert">{partnerError}</p>
+                  )}
+                  {partnerMessage && <p className="text-xs text-buddy-green">{partnerMessage}</p>}
+                </div>
 
                 {shareMessage && <p className="text-xs text-buddy-green">{shareMessage}</p>}
                 <Button className="w-full" onClick={share} isLoading={shareBusy}>

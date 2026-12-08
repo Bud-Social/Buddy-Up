@@ -211,11 +211,12 @@ Ordered by id so the fan-out is deterministic, and the buyer is never
 def _notify_sellers_of_new_order(order):
     """Fan a `new_purchase` notification out to everyone selling in this order.
 
-    ``create_notification`` only writes the in-app row and pushes it over the
-    websocket channel layer — it never touches a device token, which is what
-    ``_push_notification_to_profile`` does. Every seller notification therefore
-    invokes BOTH; without the second call a seller with the app closed sees
-    nothing at all, which is the whole point of the fan-out.
+    ``create_notification`` writes the in-app row and pushes it over the
+    websocket channel layer. Device tokens are dispatched explicitly below
+    via ``_push_notification_to_profile`` (with ``skip_device_push=True`` on
+    the central call, so sellers are not pushed twice); without it a seller
+    with the app closed sees nothing at all, which is the whole point of
+    the fan-out.
     """
     from apps.notifications.tasks import create_notification
     from .tasks import _push_notification_to_profile
@@ -240,6 +241,7 @@ def _notify_sellers_of_new_order(order):
             # One row per (order, seller): a retried checkout must not bury a
             # seller under duplicates of the same sale.
             dedupe_key=f'order:{order.id}:new_purchase:{profile.pk}',
+            skip_device_push=True,
         )
         _push_notification_to_profile(profile, title, body, metadata)
 
@@ -296,6 +298,7 @@ def _notify_order_status_change(order, new_status):
         create_notification.delay(
             str(profile.user_id), 'order_status_changed', title, body, metadata,
             dedupe_key=f'order:{order.id}:status:{new_status}:{profile.pk}',
+            skip_device_push=True,
         )
         # Device push is a separate transport from the in-app row; both run.
         _push_notification_to_profile(profile, title, body, metadata)
@@ -1124,8 +1127,8 @@ def _notify_station_owners(gym=None, shop=None, title='', body='', metadata=None
     """Tell whoever operates the entity that it just applied to be a station.
 
     Same fan-out shape as the shop-cert review notification (views.py above):
-    create the in-app row AND push to the owner's devices, because
-    ``create_notification`` alone never reaches a device token.
+    create the in-app row AND push to the owner's devices explicitly below
+    (``skip_device_push=True`` on the central call prevents a second push).
     """
     from apps.notifications.tasks import create_notification
     from .tasks import _push_notification_to_profile
@@ -1146,7 +1149,10 @@ def _notify_station_owners(gym=None, shop=None, title='', body='', metadata=None
         return
     profiles = {p.user_id: p for p in Profile.objects.filter(user_id__in=recipient_ids)}
     for user_id, profile in profiles.items():
-        create_notification.delay(str(user_id), 'verification_update', title, body, metadata or {})
+        create_notification.delay(
+            str(user_id), 'verification_update', title, body, metadata or {},
+            skip_device_push=True,
+        )
         _push_notification_to_profile(profile, title, body, metadata or {})
 
 
@@ -3546,7 +3552,7 @@ class CheckoutCartView(views.APIView):
         # Idempotency guard: replaying the same checkout key is a no-op.
         idempotency_key = str(request.data.get('idempotency_key') or '')[:128]
         if idempotency_key:
-            cache_key = f'checkout_idem:{request.user.profile.id}:{idempotency_key}'
+            cache_key = f'checkout_idem:{request.user.profile.pk}:{idempotency_key}'
             if not cache.add(cache_key, '1', timeout=300):
                 return Response({'success': False, 'message': 'Checkout already in progress for this request.'},
                                 status=status.HTTP_409_CONFLICT)

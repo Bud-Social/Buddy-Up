@@ -12,7 +12,11 @@ import '../providers/routines_provider.dart';
 class RoutineEditorScreen extends ConsumerStatefulWidget {
   final String? routineId;
 
-  const RoutineEditorScreen({super.key, this.routineId});
+  /// Prefill type for the create route (`/routines/create?type=walk`),
+  /// set by the Routines quick-add picker. Ignored when editing.
+  final String? initialType;
+
+  const RoutineEditorScreen({super.key, this.routineId, this.initialType});
 
   @override
   ConsumerState<RoutineEditorScreen> createState() =>
@@ -48,6 +52,19 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   int? _targetDay;
 
   bool get _isEditing => widget.routineId != null;
+  bool _prefilled = false;
+
+  /// Sensible target/unit per type for a fresh routine (mirrors the
+  /// quick-add picker defaults in routines_screen).
+  static const _typeDefaults = <String, (int, String)>{
+    'walk': (5000, 'steps'),
+    'run': (5, 'km'),
+    'cycle': (10, 'km'),
+    'hike': (5, 'km'),
+    'workout': (30, 'min'),
+    'gym': (4, 'sessions'),
+    'other': (10, 'min'),
+  };
 
   @override
   void initState() {
@@ -57,13 +74,58 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _targetController = TextEditingController(text: '30');
     _unitController = TextEditingController(text: 'min');
     _timeController = TextEditingController();
+    // canSave depends on the custom-name text (required for 'other');
+    // without a listener the Save button never enables while typing.
+    _customNameController.addListener(_onCustomNameChanged);
+
+    final initial = widget.initialType;
+    if (!_isEditing &&
+        initial != null &&
+        _types.any((t) => t.$1 == initial)) {
+      _type = initial;
+      final defaults = _typeDefaults[initial];
+      if (defaults != null) {
+        _targetController.text = '${defaults.$1}';
+        _unitController.text = defaults.$2;
+      }
+      _daysSelected = List<int>.generate(7, (i) => i);
+      _reminders = const [];
+    }
 
     if (_isEditing && ref.read(routinesProvider).routines.isEmpty) {
       Future.microtask(() => ref.read(routinesProvider.notifier).load());
     }
     if (_isEditing && ref.read(routinesProvider).routines.isNotEmpty) {
-      _prefill();
+      _tryPrefill();
     }
+  }
+
+  void _onCustomNameChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant RoutineEditorScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.routineId != widget.routineId) {
+      _prefilled = false;
+      _tryPrefill();
+    }
+  }
+
+  /// Prefill from the loaded routine list. Safe to call repeatedly: it
+  /// no-ops until the routine is in the list (e.g. after the async load
+  /// kicked off in initState lands on a revisit).
+  void _tryPrefill() {
+    if (_prefilled || !_isEditing) return;
+    final exists = ref
+        .read(routinesProvider)
+        .routines
+        .any((r) => r.id == widget.routineId);
+    if (!exists) return;
+    _prefill();
+    _prefilled = true;
+    if (mounted) setState(() {});
   }
 
   void _prefill() {
@@ -91,6 +153,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
 
   @override
   void dispose() {
+    _customNameController.removeListener(_onCustomNameChanged);
     _nameController.dispose();
     _customNameController.dispose();
     _targetController.dispose();
@@ -136,6 +199,13 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isEditing && !_prefilled) {
+      ref.listen(routinesProvider, (_, next) {
+        if (next.routines.any((r) => r.id == widget.routineId)) {
+          _tryPrefill();
+        }
+      });
+    }
     final cs = Theme.of(context).colorScheme;
     final canSave =
         _daysSelected.isNotEmpty &&

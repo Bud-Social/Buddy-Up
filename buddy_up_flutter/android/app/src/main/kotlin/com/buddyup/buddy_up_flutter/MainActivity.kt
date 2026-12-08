@@ -1,6 +1,9 @@
 package com.buddyup.buddy_up_flutter
 
+import android.app.AlarmManager
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -14,6 +17,7 @@ class MainActivity : FlutterActivity() {
   companion object {
     private const val CHANNEL = "com.buddyup.fit/screen_guard"
     private const val AUDIO_CHANNEL = "com.buddyup.fit/audio"
+    private const val EXACT_ALARM_CHANNEL = "com.buddyup.fit/exact_alarm"
   }
   private val players = mutableMapOf<String, MediaPlayer>()
 
@@ -54,6 +58,28 @@ class MainActivity : FlutterActivity() {
           "stop" -> {
             stopAudio(call.argument<String>("key") ?: "ring")
             result.success(null)
+          }
+          else -> result.notImplemented()
+        }
+      }
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EXACT_ALARM_CHANNEL)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "openExactAlarmSettings" -> {
+            val opened = try {
+              val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:$packageName")
+              }
+              startActivity(intent)
+              true
+            } catch (_: Exception) {
+              false
+            }
+            result.success(opened)
+          }
+          "canScheduleExactAlarms" -> {
+            val alarmManager = getSystemService(ALARM_SERVICE) as? AlarmManager
+            result.success(alarmManager?.canScheduleExactAlarms() ?: true)
           }
           else -> result.notImplemented()
         }

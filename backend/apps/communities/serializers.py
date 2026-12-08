@@ -26,7 +26,7 @@ class CommunitySerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if not (request and request.user.is_authenticated):
             return False
-        return obj.members.filter(id=request.user.profile.id).exists()
+        return obj.members.filter(pk=request.user.profile.pk).exists()
 
     def get_cover_url(self, obj):
         request = self.context.get('request')

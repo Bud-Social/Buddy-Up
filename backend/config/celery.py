@@ -29,6 +29,14 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.profiles.tasks.send_streak_reminder',
         'schedule': crontab(hour='18', minute='0'),
     },
+    'dispatch-routine-reminders': {
+        'task': 'apps.countdowns.tasks.dispatch_routine_reminders',
+        'schedule': crontab(minute='*/5'),
+    },
+    'dispatch-missed-routine-alerts': {
+        'task': 'apps.countdowns.tasks.dispatch_missed_routine_alerts',
+        'schedule': crontab(minute='5'),
+    },
     'clear-expired-sessions': {
         'task': 'apps.sessions.tasks.clear_expired_sessions',
         'schedule': crontab(minute='0'),

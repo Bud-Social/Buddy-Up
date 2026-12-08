@@ -18,7 +18,10 @@ import {
   Dumbbell,
   Sparkles,
   Lock,
+  Activity,
+  Timer,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -32,10 +35,70 @@ import { livesApi } from '@/api/lives';
 import ReplayPlayer from '@/components/live/ReplayPlayer';
 import type { Profile, Post } from '@/types';
 import type { BuddyLive } from '@/types/live';
+import type { Routine, UserCountdown } from '@/types/countdowns';
+import type { SharedActivity, SharedContentKind } from '@/api/profiles';
+import {
+  formatSharedActivity,
+  formatSharedCountdown,
+  formatSharedRoutine,
+} from '@/lib/sharedContent';
 import { PostCard } from '@/components/features/feed/PostCard';
 import { CommentSheet } from '@/components/features/feed/CommentSheet';
 
-type ProfileTab = 'posts' | 'reposts' | 'interests' | 'lives';
+type ProfileTab =
+  | 'posts'
+  | 'reposts'
+  | 'activities'
+  | 'countdowns'
+  | 'routines'
+  | 'interests'
+  | 'lives';
+
+/** Loading placeholder shared by the lazy shared-content tabs. */
+function SharedSectionLoading() {
+  return (
+    <div className="flex items-center justify-center py-20">
+      <Loader size={24} className="animate-spin text-buddy-text-secondary" />
+    </div>
+  );
+}
+
+/**
+ * Empty state for a shared-content tab. Wording stays neutral — the backend
+ * decides what a viewer may see, so an empty tab is just "nothing shared"
+ * from this viewer's side, never a claim about private rows.
+ */
+function SharedEmptyState({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <div className="text-center py-20">
+      <Icon size={40} className="mx-auto text-buddy-text-secondary/30 mb-3" />
+      <p className="text-buddy-text-secondary">Nothing shared yet</p>
+    </div>
+  );
+}
+
+/** Mirrors the private-profile notice used for locked accounts. */
+function SharedPrivateState({ noun }: { noun: string }) {
+  return (
+    <div className="flex items-center justify-center py-10">
+      <div className="flex items-center gap-2 rounded-2xl border border-buddy-green/30 bg-buddy-green/5 px-5 py-3">
+        <Lock size={18} className="text-buddy-green shrink-0" />
+        <div className="text-left">
+          <p className="text-sm font-semibold text-buddy-text-primary">This profile is private</p>
+          <p className="text-xs text-buddy-text-secondary">Only buddies can see shared {noun}.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SharedErrorState({ noun }: { noun: string }) {
+  return (
+    <div className="text-center py-20">
+      <p className="text-buddy-text-secondary">Failed to load shared {noun}</p>
+    </div>
+  );
+}
 
 export default function UserProfile() {
   const { username } = useParams();
@@ -59,6 +122,33 @@ export default function UserProfile() {
   const [allPosts, setAllPosts] = useState<Post[]>([]);
   const [postsLoading, setPostsLoading] = useState(false);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
+
+  // Shared-content tabs (Activities / Countdowns / Routines), fetched lazily
+  // per section. Rows come back already visibility-filtered by the backend,
+  // so they are rendered as-is — never filtered client-side.
+  const [sharedCountdowns, setSharedCountdowns] = useState<UserCountdown[]>([]);
+  const [sharedRoutines, setSharedRoutines] = useState<Routine[]>([]);
+  const [sharedActivities, setSharedActivities] = useState<SharedActivity[]>([]);
+  const [sharedLoading, setSharedLoading] = useState<Record<SharedContentKind, boolean>>({
+    activities: false,
+    countdowns: false,
+    routines: false,
+  });
+  const [sharedLoaded, setSharedLoaded] = useState<Record<SharedContentKind, boolean>>({
+    activities: false,
+    countdowns: false,
+    routines: false,
+  });
+  const [sharedPrivate, setSharedPrivate] = useState<Record<SharedContentKind, boolean>>({
+    activities: false,
+    countdowns: false,
+    routines: false,
+  });
+  const [sharedErrors, setSharedErrors] = useState<Record<SharedContentKind, boolean>>({
+    activities: false,
+    countdowns: false,
+    routines: false,
+  });
 
   /** Back returns to the swipe origin when present. */
   const handleBack = () => {
@@ -176,6 +266,59 @@ export default function UserProfile() {
     }
   };
 
+  // A different username reuses this component — drop the previous
+  // member's shared rows so the tabs refetch for the new profile.
+  useEffect(() => {
+    setSharedCountdowns([]);
+    setSharedRoutines([]);
+    setSharedActivities([]);
+    setSharedLoading({ activities: false, countdowns: false, routines: false });
+    setSharedLoaded({ activities: false, countdowns: false, routines: false });
+    setSharedPrivate({ activities: false, countdowns: false, routines: false });
+    setSharedErrors({ activities: false, countdowns: false, routines: false });
+  }, [username]);
+
+  const fetchSharedContent = useCallback(
+    async (kind: SharedContentKind) => {
+      // The route username must match the loaded profile — this component is
+      // reused across usernames, and a stale profile must not refill the
+      // reset tabs with the previous member's rows.
+      if (!profile?.username || profile.username !== username || isLockedProfile) return;
+      setSharedLoading((prev) => ({ ...prev, [kind]: true }));
+      setSharedErrors((prev) => ({ ...prev, [kind]: false }));
+      try {
+        const isPrivateMessage = (message?: string) => message === 'This profile is private.';
+        if (kind === 'countdowns') {
+          const res = await profilesApi.getSharedContent<'countdowns'>(profile.username, kind);
+          setSharedPrivate((prev) => ({ ...prev, [kind]: isPrivateMessage(res?.message) }));
+          setSharedCountdowns(isPrivateMessage(res?.message) ? [] : res.data || []);
+        } else if (kind === 'routines') {
+          const res = await profilesApi.getSharedContent<'routines'>(profile.username, kind);
+          setSharedPrivate((prev) => ({ ...prev, [kind]: isPrivateMessage(res?.message) }));
+          setSharedRoutines(isPrivateMessage(res?.message) ? [] : res.data || []);
+        } else {
+          const res = await profilesApi.getSharedContent<'activities'>(profile.username, kind);
+          setSharedPrivate((prev) => ({ ...prev, [kind]: isPrivateMessage(res?.message) }));
+          setSharedActivities(isPrivateMessage(res?.message) ? [] : res.data || []);
+        }
+        setSharedLoaded((prev) => ({ ...prev, [kind]: true }));
+      } catch {
+        toast(
+          'error',
+          kind === 'countdowns'
+            ? 'Failed to load countdowns'
+            : kind === 'routines'
+              ? 'Failed to load routines'
+              : 'Failed to load activities',
+        );
+        setSharedErrors((prev) => ({ ...prev, [kind]: true }));
+      } finally {
+        setSharedLoading((prev) => ({ ...prev, [kind]: false }));
+      }
+    },
+    [profile?.username, username, isLockedProfile, toast],
+  );
+
   useEffect(() => {
     if (!profile?.username || isLockedProfile) return;
     messagingApi.getStories()
@@ -191,7 +334,15 @@ export default function UserProfile() {
     if ((activeTab === 'posts' || activeTab === 'reposts' || activeTab === 'interests') && profile?.username) {
       if (!allPosts.length) fetchPosts();
     }
-  }, [activeTab, profile?.username]);
+    if (
+      (activeTab === 'activities' || activeTab === 'countdowns' || activeTab === 'routines') &&
+      profile?.username &&
+      profile.username === username &&
+      !sharedLoaded[activeTab]
+    ) {
+      fetchSharedContent(activeTab);
+    }
+  }, [activeTab, profile?.username, allPosts.length, sharedLoaded, fetchSharedContent]);
 
   // Derived filtered posts & reposts
   const regularPosts = useMemo(
@@ -511,11 +662,23 @@ export default function UserProfile() {
       <BuddySearchCard username={profile.username} />
 
       {/* Tabs */}
-      <div className="flex border-b border-buddy-surface mb-4">
+      <div className="flex border-b border-buddy-surface mb-4 overflow-x-auto">
         {(
           [
             { id: 'posts', label: `Posts (${regularPosts.length})` },
             { id: 'reposts', label: `Reposts (${reposts.length})` },
+            {
+              id: 'activities',
+              label: sharedLoaded.activities ? `Activities (${sharedActivities.length})` : 'Activities',
+            },
+            {
+              id: 'countdowns',
+              label: sharedLoaded.countdowns ? `Countdowns (${sharedCountdowns.length})` : 'Countdowns',
+            },
+            {
+              id: 'routines',
+              label: sharedLoaded.routines ? `Routines (${sharedRoutines.length})` : 'Routines',
+            },
             { id: 'interests', label: 'Interests & Info' },
             { id: 'lives', label: `Lives (${lives.length})` },
           ] as { id: ProfileTab; label: string }[]
@@ -523,7 +686,7 @@ export default function UserProfile() {
           <button
             key={id}
             onClick={() => setActiveTab(id)}
-            className={`flex-1 pb-3 text-sm font-medium transition-colors ${
+            className={`flex-1 shrink-0 whitespace-nowrap px-3 pb-3 text-sm font-medium transition-colors ${
               activeTab === id
                 ? 'text-buddy-green border-b-2 border-buddy-green font-semibold'
                 : 'text-buddy-text-secondary hover:text-buddy-text-primary'
@@ -567,6 +730,121 @@ export default function UserProfile() {
             {reposts.map((post) => (
               <PostCard key={post.id} post={post} onComment={setCommentPostId} />
             ))}
+          </div>
+        )
+      ) : activeTab === 'activities' ? (
+        sharedLoading.activities ? (
+          <SharedSectionLoading />
+        ) : sharedPrivate.activities ? (
+          <SharedPrivateState noun="activities" />
+        ) : sharedErrors.activities ? (
+          <SharedErrorState noun="activities" />
+        ) : sharedActivities.length === 0 ? (
+          <SharedEmptyState icon={Activity} />
+        ) : (
+          <div className="space-y-3">
+            {sharedActivities.map((activity) => {
+              const view = formatSharedActivity(activity);
+              return (
+                <Card key={activity.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-heading font-semibold text-sm truncate">
+                      {view.title}
+                    </h3>
+                    {view.dateLabel && (
+                      <span className="text-xs text-buddy-text-secondary shrink-0">
+                        {view.dateLabel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 mt-2 text-xs text-buddy-text-secondary">
+                    {view.distanceLabel && <span>{view.distanceLabel}</span>}
+                    {view.durationLabel && (
+                      <span className="flex items-center gap-1">
+                        <Clock size={12} /> {view.durationLabel}
+                      </span>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : activeTab === 'countdowns' ? (
+        sharedLoading.countdowns ? (
+          <SharedSectionLoading />
+        ) : sharedPrivate.countdowns ? (
+          <SharedPrivateState noun="countdowns" />
+        ) : sharedErrors.countdowns ? (
+          <SharedErrorState noun="countdowns" />
+        ) : sharedCountdowns.length === 0 ? (
+          <SharedEmptyState icon={Timer} />
+        ) : (
+          <div className="space-y-3">
+            {sharedCountdowns.map((countdown) => {
+              const view = formatSharedCountdown(countdown);
+              return (
+                <Card key={countdown.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-heading font-semibold text-sm truncate">
+                      {view.icon && <span className="mr-1.5">{view.icon}</span>}
+                      {view.title}
+                    </h3>
+                    <span className="font-mono font-bold text-sm text-buddy-green shrink-0">
+                      {view.progressLabel}
+                    </span>
+                  </div>
+                  {view.progressPct != null && (
+                    <div className="w-full bg-buddy-surface-raised rounded-full h-2 overflow-hidden mt-3">
+                      <div
+                        className="h-full bg-buddy-green transition-all duration-500"
+                        style={{ width: `${view.progressPct}%` }}
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-3 mt-2 text-xs text-buddy-text-secondary">
+                    {view.streakLabel && <span>🔥 {view.streakLabel}</span>}
+                    {view.highestLabel && <span>{view.highestLabel}</span>}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : activeTab === 'routines' ? (
+        sharedLoading.routines ? (
+          <SharedSectionLoading />
+        ) : sharedPrivate.routines ? (
+          <SharedPrivateState noun="routines" />
+        ) : sharedErrors.routines ? (
+          <SharedErrorState noun="routines" />
+        ) : sharedRoutines.length === 0 ? (
+          <SharedEmptyState icon={Repeat} />
+        ) : (
+          <div className="space-y-3">
+            {sharedRoutines.map((routine) => {
+              const view = formatSharedRoutine(routine);
+              return (
+                <Card key={routine.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-heading font-semibold text-sm truncate">
+                      {view.title}
+                    </h3>
+                    {view.typeLabel && (
+                      <span className="text-xs px-2.5 py-1 rounded-full bg-buddy-surface-raised text-buddy-text-secondary shrink-0">
+                        {view.typeLabel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-buddy-text-secondary">
+                    {view.targetLabel && <span>{view.targetLabel}</span>}
+                    {view.streakLabel && <span>🔥 {view.streakLabel}</span>}
+                    {view.daysLabel && <span>{view.daysLabel}</span>}
+                    {view.seekingPartner && <span>Seeking partner</span>}
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )
       ) : activeTab === 'interests' ? (

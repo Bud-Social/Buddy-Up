@@ -62,7 +62,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 11, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _tabController.addListener(_onTabChanged);
     _profileRepo = ProfileRepository(ApiClient().dio);
     _liveRepo = LiveRepository(ApiClient().dio);
@@ -206,6 +206,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     // Watched here so the tab label carries a live count rather than a count
     // that is only right on first build.
     final savedAsync = ref.watch(savedPostsProvider);
+    final moreSections = _moreSections(p);
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: NestedScrollView(
@@ -236,12 +237,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   Tab(text: 'Saved (${savedAsync.value?.length ?? 0})'),
                   Tab(text: 'Lives (${_lives.length})'),
                   Tab(text: 'Gyms (${_gyms.length})'),
-                  const Tab(text: 'Activities'),
-                  const Tab(text: 'Countdowns'),
-                  const Tab(text: 'Routines'),
-                  const Tab(text: 'Achievements'),
-                  const Tab(text: 'Interests'),
-                  const Tab(text: 'Shortcuts'),
+                  const Tab(text: 'More'),
                 ],
               ),
             ),
@@ -255,12 +251,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             _buildSavedTab(),
             _buildLivesTab(),
             _buildGymsTab(),
-            _buildSharedContentTab('activity'),
-            _buildSharedContentTab('countdown'),
-            _buildSharedContentTab('routine'),
-            const AchievementsTab(),
-            _buildInterestsTab(p),
-            _buildQuickLinks(),
+            _buildMoreTab(moreSections),
           ],
         ),
       ),
@@ -721,8 +712,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     );
   }
 
-  Widget _buildSharedContentTab(String kind) {
-    final matches = _posts.where((post) {
+  /// Posts matching a shared-content [kind] (`activity` / `countdown` /
+  /// `routine`). Extracted from [_buildSharedContentTab] so the More list
+  /// can show the same count the pushed page will list, without duplicating
+  /// the matching logic.
+  List<Post> _sharedContentPosts(String kind) {
+    return _posts.where((post) {
       final data = post.workoutLogData ?? const <String, dynamic>{};
       final source = '${data['source_kind'] ?? data['source'] ?? ''}'
           .toLowerCase();
@@ -739,6 +734,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         _ => postType.contains('routine') || source.contains('routine'),
       };
     }).toList();
+  }
+
+  Widget _buildSharedContentTab(String kind) {
+    final matches = _sharedContentPosts(kind);
     final title = switch (kind) {
       'activity' => 'Activities',
       'countdown' => 'Countdowns',
@@ -1169,6 +1168,94 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     );
   }
 
+  // ── More Tab ──────────────────────────────────────────────────────────────
+
+  /// Secondary sections behind the More tab. Each entry reuses the exact
+  /// builder that used to back its own tab; [_openMoreSection] hosts that
+  /// builder on a pushed page instead of a TabBarView child.
+  List<_MoreSection> _moreSections(Profile p) {
+    String sharedSubtitle(String kind, String singular, String plural) {
+      if (_postsLoading) return 'Shared posts from this profile';
+      final count = _sharedContentPosts(kind).length;
+      return '$count ${count == 1 ? singular : plural}';
+    }
+
+    return [
+      _MoreSection(
+        title: 'Activities',
+        icon: LucideIcons.activity,
+        subtitle: sharedSubtitle('activity', 'activity', 'activities'),
+        builder: (_) => _buildSharedContentTab('activity'),
+      ),
+      _MoreSection(
+        title: 'Countdowns',
+        icon: LucideIcons.timer,
+        subtitle: sharedSubtitle('countdown', 'countdown', 'countdowns'),
+        builder: (_) => _buildSharedContentTab('countdown'),
+      ),
+      _MoreSection(
+        title: 'Routines',
+        icon: LucideIcons.repeat2,
+        subtitle: sharedSubtitle('routine', 'routine', 'routines'),
+        builder: (_) => _buildSharedContentTab('routine'),
+      ),
+      _MoreSection(
+        title: 'Achievements',
+        icon: LucideIcons.trophy,
+        // No count is held in this screen (it lives inside AchievementsTab),
+        // so use a descriptor rather than inventing a number.
+        subtitle: 'Earned and locked achievements',
+        builder: (_) => const AchievementsTab(),
+      ),
+      _MoreSection(
+        title: 'Interests',
+        icon: LucideIcons.tag,
+        subtitle: 'Workout topics, gyms and profile preferences',
+        builder: (_) => _buildInterestsTab(p),
+      ),
+      _MoreSection(
+        title: 'Shortcuts',
+        icon: LucideIcons.link,
+        subtitle: 'Shop, wallet, stats and community links',
+        builder: (_) => _buildQuickLinks(),
+      ),
+    ];
+  }
+
+  Widget _buildMoreTab(List<_MoreSection> sections) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(20),
+      itemCount: sections.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (_, i) {
+        final section = sections[i];
+        // ConstrainedBox guarantees the >=56dp tap target; _linkTile's
+        // title + subtitle already renders taller than that.
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: _linkTile(
+            section.icon,
+            section.title,
+            section.subtitle,
+            () => _openMoreSection(section),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openMoreSection(_MoreSection section) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (pageContext) => Scaffold(
+          backgroundColor: Theme.of(pageContext).colorScheme.surface,
+          appBar: AppBar(title: Text(section.title)),
+          body: section.builder(pageContext),
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickLinks() {
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1253,6 +1340,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       ),
     );
   }
+}
+
+/// One entry in the profile More tab: a label, an icon, a count/descriptor
+/// subtitle, and the builder for its full page (the former tab content).
+class _MoreSection {
+  const _MoreSection({
+    required this.title,
+    required this.icon,
+    required this.subtitle,
+    required this.builder,
+  });
+
+  final String title;
+  final IconData icon;
+  final String subtitle;
+  final WidgetBuilder builder;
 }
 
 class _ProfileStickyTabBar extends SliverPersistentHeaderDelegate {

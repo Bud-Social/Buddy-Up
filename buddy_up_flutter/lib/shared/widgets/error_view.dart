@@ -6,11 +6,7 @@ class ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
 
-  const ErrorView({
-    super.key,
-    required this.message,
-    this.onRetry,
-  });
+  const ErrorView({super.key, required this.message, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -25,8 +21,8 @@ class ErrorView extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: BuddyColors.textSecondary,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 14,
               ),
             ),
@@ -36,7 +32,7 @@ class ErrorView extends StatelessWidget {
                 label: 'Retry',
                 onPressed: onRetry,
                 size: BuddyButtonSize.sm,
-                variant: BuddyButtonVariant.outline,
+                variant: BuddyButtonVariant.primary,
               ),
             ],
           ],

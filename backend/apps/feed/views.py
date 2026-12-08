@@ -1,7 +1,12 @@
 import os
 import json
 import logging
+import shutil
+import subprocess
+import tempfile
 import uuid
+
+import requests
 
 from django.conf import settings
 from django.core.cache import cache
@@ -652,6 +657,7 @@ def _audience_q(user_profile):
 
     public            — everyone
     author's own      — always
+    followers         — users following the author (or the author)
     buddies           — confirmed buddies (or the author)
     gym_members       — anyone sharing an active gym membership with the author
                         (or, for gym-tagged posts, members of that gym)
@@ -659,6 +665,7 @@ def _audience_q(user_profile):
     from apps.gyms.models import GymMembership
 
     buddy_ids = _viewer_buddy_ids(user_profile)
+    followed_ids = set(user_profile.following.values_list('followee_id', flat=True))
     my_gym_ids = set(
         GymMembership.objects.filter(member=user_profile, subscription_active=True)
         .values_list('gym_id', flat=True)
@@ -673,6 +680,10 @@ def _audience_q(user_profile):
         (
             db_models.Q(visibility='public')
             | db_models.Q(author=user_profile)
+            | (
+                db_models.Q(visibility='followers')
+                & (db_models.Q(author_id__in=followed_ids) | db_models.Q(author=user_profile))
+            )
             | (
                 db_models.Q(visibility='buddies')
                 & (db_models.Q(author_id__in=buddy_ids) | db_models.Q(author=user_profile))
@@ -715,6 +726,8 @@ def _can_view_post(post, user_profile) -> bool:
         return False
     if post.visibility == 'private':
         return False
+    if post.visibility == 'followers':
+        return user_profile.following.filter(followee_id=post.author_id).exists()
     if post.visibility == 'buddies':
         return BuddyRelationship.objects.filter(
             (db_models.Q(from_user=user_profile) | db_models.Q(to_user=user_profile)),
@@ -1534,9 +1547,15 @@ class CommentsView(views.APIView):
 
 
 class CommentMediaUploadView(views.APIView):
-    """Upload media (image/GIF/sticker) for comment replies."""
+    """Upload media (image/GIF/sticker/video/voice) for comment replies."""
 
     permission_classes = [permissions.IsAuthenticated]
+
+    # Audio notes arrive as 'voice'; video replies as 'video'. webm is
+    # allowed for both — it is classified as video here, since a webm voice
+    # note still plays through the video element clients already handle.
+    AUDIO_EXTS = {'.m4a', '.mp3', '.wav', '.ogg', '.aac'}
+    VIDEO_EXTS = {'.mp4', '.mov', '.webm'}
 
     def post(self, request):
         file = request.FILES.get('file')
@@ -1547,12 +1566,23 @@ class CommentMediaUploadView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        image_exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
         safe, reason, payload = inspect_upload(
-            file, {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+            file, image_exts | self.AUDIO_EXTS | self.VIDEO_EXTS,
         )
         if not safe:
             return Response({'success': False, 'data': None, 'message': reason,
                              'errors': {'file': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
+        ext = os.path.splitext(file.name)[1].lower()
+        if ext in self.AUDIO_EXTS:
+            media_type = 'voice'
+        elif ext in self.VIDEO_EXTS:
+            media_type = 'video'
+        elif ext == '.gif':
+            media_type = 'gif'
+        else:
+            media_type = 'image'
 
         # Upload to Cloudinary
         import cloudinary.uploader
@@ -1564,7 +1594,7 @@ class CommentMediaUploadView(views.APIView):
             )
             return Response({
                 'success': True,
-                'data': {'url': result['secure_url']},
+                'data': {'url': result['secure_url'], 'media_type': media_type},
                 'message': 'Media uploaded.',
                 'errors': None, 'pagination': None,
             })
@@ -1574,6 +1604,227 @@ class CommentMediaUploadView(views.APIView):
                 'message': f'Upload failed: {e}',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StickerFromVideoView(views.APIView):
+    """POST /feed/comments/sticker-from-video/ — clip a short animated sticker.
+
+    Accepts a multipart video file plus optional ``start_seconds`` /
+    ``duration_seconds`` (capped at 4s), extracts an animated WebP (GIF as
+    fallback) with ffmpeg, stores it through the same default-storage
+    helper as post media uploads, and returns its URL as a sticker.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = (MultiPartParser, FormParser)
+
+    MAX_BYTES = 25 * 1024 * 1024
+    VIDEO_EXTS = {'.mp4', '.mov', '.webm'}
+
+    def post(self, request):
+        file = request.FILES.get('file') or request.FILES.get('video')
+        if not file:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'No video file provided.',
+                'errors': {'file': ['No video file provided.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if getattr(file, 'size', 0) and file.size > self.MAX_BYTES:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'File is larger than 25 MB.',
+                'errors': {'file': ['File is larger than 25 MB.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        ffmpeg = shutil.which('ffmpeg')
+        if not ffmpeg:
+            return Response({
+                'success': False, 'data': None, 'code': 'ffmpeg_unavailable',
+                'message': 'Video sticker extraction is unavailable on this server.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        safe, reason, payload = inspect_upload(
+            file, self.VIDEO_EXTS, max_bytes=self.MAX_BYTES,
+        )
+        if not safe:
+            return Response({'success': False, 'data': None, 'message': reason,
+                             'errors': {'file': [reason]}, 'upload_flag': 'unsafe_file', 'pagination': None}, status=400)
+
+        try:
+            start = max(0.0, float(request.data.get('start_seconds') or 0))
+            duration = float(request.data.get('duration_seconds') or 3)
+        except (TypeError, ValueError):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'start_seconds and duration_seconds must be numbers.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        duration = min(max(duration, 0.1), 4.0)
+
+        ext = os.path.splitext(file.name)[1].lower() or '.mp4'
+        extracted, out_ext = self._extract(ffmpeg, payload, ext, start, duration)
+        if not extracted:
+            return Response({
+                'success': False, 'data': None, 'code': 'sticker_extract_failed',
+                'message': 'Could not extract a sticker from that video.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        filename = f'comments/stickers/{uuid.uuid4().hex}{out_ext}'
+        try:
+            saved_name = default_storage.save(filename, ContentFile(extracted))
+            media_url = default_storage.url(saved_name)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception('Sticker storage failed: %s', exc)
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Could not store the sticker.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        data = {'media_url': media_url, 'media_type': 'sticker', 'sticker_pack': 'video'}
+        return Response({
+            'success': True, 'data': data, **data,
+            'message': 'Sticker created.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
+
+    def _extract(self, ffmpeg, payload, ext, start, duration):
+        """Return (bytes, ext) — animated WebP preferred, GIF fallback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, f'input{ext}')
+            with open(src, 'wb') as fh:
+                fh.write(payload)
+            vf = 'fps=12,scale=480:-2:flags=lanczos'
+            attempts = [
+                (['-c:v', 'libwebp_anim', '-loop', '0'], '.webp'),
+                ([], '.gif'),
+            ]
+            for codec_args, out_ext in attempts:
+                out = os.path.join(tmp, f'sticker{out_ext}')
+                command = [
+                    ffmpeg, '-y', '-hide_banner', '-loglevel', 'error',
+                    '-ss', f'{start:.3f}', '-i', src,
+                    '-t', f'{duration:.3f}', '-vf', vf,
+                    *codec_args, out,
+                ]
+                try:
+                    result = subprocess.run(
+                        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        timeout=60, check=False,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning('sticker ffmpeg failed: %s', exc)
+                    continue
+                if result.returncode == 0 and os.path.isfile(out) and os.path.getsize(out) > 0:
+                    with open(out, 'rb') as fh:
+                        return fh.read(), out_ext
+        return None, None
+
+
+class GifSearchView(views.APIView):
+    """GET /feed/comments/gif-search/?q=&limit= — proxied GIF search.
+
+    Reads ``TENOR_API_KEY`` (preferred) or a Giphy key from the
+    environment — ``GIPHY_API_KEY``, or the platform dashboard keys
+    ``GIPHY_API_KEY_ANDROID`` / ``GIPHY_API_KEY_IOS`` (either works with
+    the Giphy REST API). With none configured the picker simply has
+    nothing to show: 200 with ``configured: false`` rather than an error,
+    so the client can hide the GIF tab instead of surfacing a failure.
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        query = (request.query_params.get('q') or '').strip()
+        try:
+            limit = int(request.query_params.get('limit') or 20)
+        except (TypeError, ValueError):
+            limit = 20
+        limit = max(1, min(limit, 50))
+
+        tenor_key = os.environ.get('TENOR_API_KEY') or ''
+        giphy_key = '' if tenor_key else (
+            os.environ.get('GIPHY_API_KEY')
+            or os.environ.get('GIPHY_API_KEY_ANDROID')
+            or os.environ.get('GIPHY_API_KEY_IOS')
+            or ''
+        )
+        configured = bool(tenor_key or giphy_key)
+        if not configured or not query:
+            return Response({
+                'success': True,
+                'data': {'results': [], 'configured': configured},
+                'results': [], 'configured': configured,
+                'message': 'OK', 'errors': None, 'pagination': None,
+            })
+
+        try:
+            if tenor_key:
+                results = self._search_tenor(tenor_key, query, limit)
+            else:
+                results = self._search_giphy(giphy_key, query, limit)
+        except requests.RequestException as exc:
+            logger.warning('gif search failed: %s', exc)
+            return Response({
+                'success': False, 'data': None, 'code': 'gif_search_failed',
+                'results': [], 'configured': True,
+                'message': 'GIF search is unavailable.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({
+            'success': True,
+            'data': {'results': results, 'configured': True},
+            'results': results, 'configured': True,
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
+
+    def _search_tenor(self, api_key, query, limit):
+        resp = requests.get(
+            'https://tenor.googleapis.com/v2/search',
+            params={
+                'q': query, 'key': api_key, 'limit': limit,
+                'media_filter': 'gif,tinygif',
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        results = []
+        for item in (resp.json().get('results') or [])[:limit]:
+            formats = item.get('media_formats') or {}
+            gif_url = (formats.get('gif') or {}).get('url', '')
+            preview_url = (
+                (formats.get('tinygif') or formats.get('nanogif') or formats.get('gif') or {}).get('url', '')
+            )
+            results.append({
+                'id': str(item.get('id') or ''),
+                'preview_url': preview_url,
+                'gif_url': gif_url,
+                'title': item.get('content_description') or item.get('title') or '',
+            })
+        return results
+
+    def _search_giphy(self, api_key, query, limit):
+        resp = requests.get(
+            'https://api.giphy.com/v1/gifs/search',
+            params={'api_key': api_key, 'q': query, 'limit': limit, 'rating': 'pg-13'},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        results = []
+        for item in (resp.json().get('data') or [])[:limit]:
+            images = item.get('images') or {}
+            gif_url = (images.get('fixed_height') or images.get('original') or {}).get('url', '')
+            preview_url = (
+                (images.get('fixed_height_small') or images.get('fixed_height') or {}).get('url', '')
+            )
+            results.append({
+                'id': str(item.get('id') or ''),
+                'preview_url': preview_url,
+                'gif_url': gif_url,
+                'title': item.get('title') or '',
+            })
+        return results
 
 
 class CommentDetailView(views.APIView):
@@ -2376,6 +2627,18 @@ def _draft_payload(draft):
             'target_count': obj.target_count,
             'elapsed_units': obj.elapsed_units,
             'countdown_type': obj.countdown_type,
+        }
+    elif draft.source_kind == 'routine' and draft.source_routine:
+        obj = draft.source_routine
+        payload['source'] = {
+            'kind': 'routine',
+            'id': str(obj.id),
+            'title': obj.display_name,
+            'type': obj.type,
+            'streak': obj.streak,
+            'target': obj.target,
+            'unit': obj.unit,
+            'checkin_count': obj.check_ins.count(),
         }
     elif draft.source_kind == 'activity' and draft.source_activity:
         obj = draft.source_activity

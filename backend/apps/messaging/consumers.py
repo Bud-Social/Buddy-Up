@@ -194,6 +194,15 @@ class UserConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
     async def event_notification(self, event):
         await self.send_json(event['data'])
 
+    async def post_updated(self, event):
+        # Live-linked feed cards (feed/services.broadcast_source_updated):
+        # the author's clients re-fetch these post ids instead of keeping
+        # the publish-time snapshot.
+        await self.send_json({
+            'type': 'post.updated',
+            'post_ids': event.get('post_ids', []),
+        })
+
     async def event_message(self, event):
         await self.send_json(event['data'])
 

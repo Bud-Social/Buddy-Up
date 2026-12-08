@@ -82,6 +82,7 @@ class Notification(TimestampedModel):
         ('moderation_ban', 'Account Banned'),
         ('moderation_action_reversed', 'Moderation Action Reversed'),
         ('commendation_received', 'Commendation Received'),
+        ('source_updated', 'Source Updated'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
@@ -155,6 +156,7 @@ class NotificationPreference(TimestampedModel):
     moderation_ban_push = models.BooleanField(default=True)
     moderation_action_reversed_push = models.BooleanField(default=True)
     commendation_received_push = models.BooleanField(default=True)
+    source_updated_push = models.BooleanField(default=True)
 
     class Meta:
         db_table = 'notifications_preference'

@@ -71,7 +71,7 @@ export default function CountdownsPage() {
 
   // Share composer state
   const [shareOpen, setShareOpen] = useState(false);
-  const [shareVisibility, setShareVisibility] = useState<'public' | 'buddies' | 'private'>('public');
+  const [shareVisibility, setShareVisibility] = useState<'public' | 'followers' | 'buddies' | 'private'>('public');
   const [shareCaption, setShareCaption] = useState('');
   const [shareLoading, setShareLoading] = useState(false);
   const [shareCountdown, setShareCountdown] = useState<UserCountdown | null>(null);
@@ -109,6 +109,8 @@ export default function CountdownsPage() {
       countdown_type: countdownType,
       unit,
       target_count: targetCount > 0 ? targetCount : undefined,
+      visibility,
+      direction,
       ...(countdownType === 'automatic' ? { auto_advance_signal: autoSignal } : {}),
     };
     await createCountdown(payload);
@@ -185,6 +187,8 @@ export default function CountdownsPage() {
       countdown_type: c.countdown_type,
       unit: c.unit,
       target_count: c.target_count,
+      visibility: c.visibility,
+      direction: c.direction,
       ...(c.countdown_type === 'automatic' && c.auto_advance_signal
         ? { auto_advance_signal: c.auto_advance_signal }
         : {}),
@@ -406,6 +410,15 @@ Progress: ${Math.round(pct)}%
                         <span className="text-buddy-text-secondary/70"> ({head.value} checked in)</span>
                       )}
                     </span>
+                    {typeof c.checkin_count === 'number' && (
+                      <span>Check-ins: {c.checkin_count}</span>
+                    )}
+                    {typeof c.highest_count === 'number' && (
+                      <span>Highest: {c.highest_count} {c.unit}</span>
+                    )}
+                    {typeof c.resets_count === 'number' && (
+                      <span>Resets: {c.resets_count}</span>
+                    )}
                   </div>
 
                   {/* The stream — every check-in, advance and reset. */}
@@ -721,6 +734,7 @@ Progress: ${Math.round(pct)}%
                     <label className="text-sm font-medium text-buddy-text-secondary">Direction</label>
                     <div className="grid grid-cols-2 gap-2">
                       <button
+                        type="button"
                         onClick={() => setDirection('forward')}
                         className={`px-3 py-2 rounded-lg text-sm transition-colors ${
                           direction === 'forward'
@@ -731,6 +745,7 @@ Progress: ${Math.round(pct)}%
                         Count up
                       </button>
                       <button
+                        type="button"
                         onClick={() => setDirection('backward')}
                         className={`px-3 py-2 rounded-lg text-sm transition-colors ${
                           direction === 'backward'
@@ -768,6 +783,7 @@ Progress: ${Math.round(pct)}%
                       {VISIBILITY_OPTIONS.map((v) => (
                         <button
                           key={v.value}
+                          type="button"
                           onClick={() => setVisibility(v.value)}
                           className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-colors ${
                             visibility === v.value
@@ -891,9 +907,10 @@ Progress: ${Math.round(pct)}%
 
               <div className="space-y-2">
                 <label className="text-sm font-medium text-buddy-text-secondary">Who can see it?</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {([
                     { value: 'public' as const, label: 'Public' },
+                    { value: 'followers' as const, label: 'Followers' },
                     { value: 'buddies' as const, label: 'Buddies' },
                     { value: 'private' as const, label: 'Only me' },
                   ]).map((opt) => (

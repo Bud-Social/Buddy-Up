@@ -143,6 +143,28 @@ class FeedNotifier extends Notifier<FeedState> {
     );
   }
 
+  /// Replace visible posts with fresher server copies, matched by id and
+  /// kept at their current positions. Used by the silent feed poll so live
+  /// metrics (reactions, views, comments) move without disturbing scroll
+  /// position or reordering what the user is reading. Unknown ids are
+  /// ignored — fresh posts still arrive via the "N new posts" pill.
+  void replacePostsById(List<Post> incoming) {
+    if (incoming.isEmpty || state.posts.isEmpty) return;
+    final byId = {for (final p in incoming) p.id: p};
+    var changed = false;
+    final next = <Post>[];
+    for (final p in state.posts) {
+      final replacement = byId[p.id];
+      if (replacement != null && !identical(replacement, p)) {
+        changed = true;
+        next.add(replacement);
+      } else {
+        next.add(p);
+      }
+    }
+    if (changed) state = state.copyWith(posts: next);
+  }
+
   /// Insert fresh posts at the top of the feed (deduplicated), used by the
   /// "N new posts" pill so reading position is never disturbed automatically.
   void prependPosts(List<Post> incoming) {

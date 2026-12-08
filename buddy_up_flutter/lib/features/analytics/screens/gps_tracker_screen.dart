@@ -4,11 +4,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/navigation/main_header.dart';
 import '../providers/analytics_provider.dart';
+import '../utils/analytics_share.dart';
+import '../utils/share_draft_sheet.dart';
 import '../services/activity_checkpoint_service.dart';
 import '../widgets/activity_route_map.dart';
 
@@ -48,7 +51,31 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
   String _activityType = 'run';
 
   int _elapsedS = 0;
+
+  /// Moving time: wall-clock seconds minus time spent detected at rest.
+  /// Pace / calories / saved duration are computed from this, not _elapsedS.
+  int _movingElapsedS = 0;
   double _distanceM = 0;
+
+  // At-rest detection: segment speed below the per-type minimum for >=3
+  // consecutive fixes freezes moving time (phone left on a table, waiting at
+  // lights). Distance gates below are unchanged.
+  int _stillFixCount = 0;
+  bool _atRest = false;
+  int _restEpisodeS = 0;
+
+  // Rolling median of the last 5 segment speeds -> live pace + type hint.
+  final List<double> _speedWindow = [];
+  String? _candidateType;
+  DateTime? _candidateSince;
+  String? _suggestedType;
+
+  double? get _liveMedianSpeed {
+    if (_speedWindow.isEmpty) return null;
+    final sorted = [..._speedWindow]..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
   final List<List<dynamic>> _route = [];
   Position? _lastPosition;
   String? _error;
@@ -141,6 +168,14 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     setState(() {
       _error = null;
       _elapsedS = checkpoint.elapsedS;
+      _movingElapsedS = checkpoint.elapsedS;
+      _stillFixCount = 0;
+      _atRest = false;
+      _restEpisodeS = 0;
+      _speedWindow.clear();
+      _candidateType = null;
+      _candidateSince = null;
+      _suggestedType = null;
       _distanceM = checkpoint.distanceM;
       _route
         ..clear()
@@ -156,6 +191,14 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     setState(() {
       _error = null;
       _elapsedS = 0;
+      _movingElapsedS = 0;
+      _stillFixCount = 0;
+      _atRest = false;
+      _restEpisodeS = 0;
+      _speedWindow.clear();
+      _candidateType = null;
+      _candidateSince = null;
+      _suggestedType = null;
       _distanceM = 0;
       _route.clear();
       _lastPosition = null;
@@ -203,7 +246,15 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
 
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _elapsedS += 1);
+      if (!mounted) return;
+      setState(() {
+        _elapsedS += 1;
+        if (_atRest) {
+          _restEpisodeS += 1;
+        } else {
+          _movingElapsedS += 1;
+        }
+      });
     });
 
     // Checkpoint the live session every 10s so an OS kill cannot lose it.
@@ -309,6 +360,23 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
           'cycle' => 1.0,
           _ => 0.35,
         };
+        // Moving-time bookkeeping (independent of the distance gates below):
+        // below the per-type minimum for >=3 consecutive fixes = at rest.
+        if (elapsed > 0 && segment <= 100) {
+          _speedWindow.add(speed.toDouble());
+          if (_speedWindow.length > 5) _speedWindow.removeAt(0);
+          if (speed < minimumSpeed) {
+            _stillFixCount += 1;
+            if (_stillFixCount >= 3) _atRest = true;
+          } else {
+            _stillFixCount = 0;
+            if (_atRest) {
+              _atRest = false;
+              _restEpisodeS = 0;
+            }
+          }
+          _updateTypeSuggestion(pos.timestamp);
+        }
         if (segment >= 2 &&
             segment <= 100 &&
             elapsed > 0 &&
@@ -332,6 +400,37 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     });
   }
 
+  /// Suggest Walk/Run from the rolling-median speed band, sustained for
+  /// 10s. Display-only: the locked activity type never auto-switches.
+  void _updateTypeSuggestion(DateTime now) {
+    final median = _liveMedianSpeed;
+    final String? band = median == null
+        ? null
+        : median < 2.2
+        ? 'walk'
+        : median >= 2.8
+        ? 'run'
+        : null; // 2.2–2.8 m/s hysteresis band: keep the previous hint.
+    if (band == null) {
+      _candidateType = null;
+      _candidateSince = null;
+      return;
+    }
+    if (band != _candidateType) {
+      _candidateType = band;
+      _candidateSince = now;
+      return;
+    }
+    final since = _candidateSince;
+    if (since != null && now.difference(since) >= const Duration(seconds: 10)) {
+      _suggestedType = band;
+    }
+  }
+
+  /// Duration that pace/calories are honestly computed from.
+  int get _effectiveDurationS =>
+      _movingElapsedS > 0 ? _movingElapsedS : _elapsedS;
+
   Future<void> _stopAndSave({required bool save}) async {
     // Flush the final state before tearing the trackers down.
     _saveCheckpoint();
@@ -349,16 +448,17 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     setState(() => _saving = true);
     try {
       final distanceKm = _distanceM / 1000.0;
+      final durationS = _effectiveDurationS;
       final created = await ref.read(analyticsLogProvider.notifier).logActivity(
         {
           'activity_type': _activityType,
           'source': 'gps',
-          'duration_seconds': _elapsedS,
+          'duration_seconds': durationS,
           'distance_meters': _distanceM,
-          'avg_pace': distanceKm > 0 ? _elapsedS / distanceKm : null,
-          'avg_speed_kmh': _elapsedS > 0
+          'avg_pace': distanceKm > 0 ? durationS / distanceKm : null,
+          'avg_speed_kmh': durationS > 0
               ? double.parse(
-                  (distanceKm / (_elapsedS / 3600)).toStringAsFixed(1),
+                  (distanceKm / (durationS / 3600)).toStringAsFixed(1),
                 )
               : null,
           'calories_burned': _estimateCalories(),
@@ -379,6 +479,35 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
       await _checkpoints.clear(_ownerId);
       ref.read(analyticsSummaryProvider.notifier).refresh();
       if (mounted) {
+        // Capture what the snackbar action needs before the pop below:
+        // after this screen is gone its context/ref are unusable, but the
+        // repository and router instances stay valid. The action therefore
+        // can't present the share-draft *sheet* (a sheet needs a live
+        // context on the screen underneath), so the one-tap Share prepares
+        // the same kind of draft the activity tab's sheet does (public,
+        // metrics caption) and opens the composer on it for the
+        // destination pick — falling back to the previous direct
+        // shareActivity publish when prepare fails.
+        final repository = ref.read(analyticsRepositoryProvider);
+        final router = GoRouter.of(context);
+        final typeLabel = _types
+            .firstWhere(
+              (t) => t.key == _activityType,
+              orElse: () => (
+                key: _activityType,
+                label: _activityType,
+                icon: Icons.directions_run,
+              ),
+            )
+            .label;
+        final shareBody = buildShareText(
+          ShareFacts(
+            label: typeLabel,
+            durationMinutes: (durationS / 60).round(),
+            distanceKm: distanceKm,
+            calories: _estimateCalories(),
+          ),
+        );
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -391,10 +520,31 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                     label: 'Share',
                     onPressed: () async {
                       try {
-                        await ref
-                            .read(analyticsRepositoryProvider)
-                            .shareActivity('activity', activityId, {});
-                      } catch (_) {}
+                        final draftId = await prepareShareDraft(
+                          repository,
+                          kind: 'activity',
+                          objId: activityId,
+                          visibility: 'public',
+                          body: shareBody,
+                        );
+                        if (draftId != null && draftId.isNotEmpty) {
+                          router.go('/create?draft=$draftId');
+                          return;
+                        }
+                        await repository.shareActivity(
+                          'activity',
+                          activityId,
+                          {},
+                        );
+                      } catch (_) {
+                        try {
+                          await repository.shareActivity(
+                            'activity',
+                            activityId,
+                            {},
+                          );
+                        } catch (_) {}
+                      }
                     },
                   )
                 : null,
@@ -413,21 +563,46 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     const metPerType = {'walk': 3.5, 'run': 9.8, 'hike': 6.0, 'cycle': 7.5};
     final met = metPerType[_activityType] ?? 6.0;
     // 70 kg reference adult: kcal = MET * hours * kg.
-    return met * (_elapsedS / 3600.0) * 70;
+    return met * (_effectiveDurationS / 3600.0) * 70;
   }
 
   String get _paceText {
-    if (_distanceM < 10 || _elapsedS == 0) return "--'--\"";
-    final secPerKm = _elapsedS / (_distanceM / 1000);
+    // Live pace from the rolling median of recent segment speeds — responds
+    // within a few fixes instead of averaging the whole (rest-inclusive) run.
+    final median = _liveMedianSpeed;
+    if (median != null && median > 0.35) {
+      final secPerKm = 1000 / median;
+      final m = (secPerKm / 60).floor();
+      final s = (secPerKm % 60).round().toString().padLeft(2, '0');
+      return "$m'$s\"";
+    }
+    final durationS = _effectiveDurationS;
+    if (_distanceM < 10 || durationS == 0) return "--'--\"";
+    final secPerKm = durationS / (_distanceM / 1000);
     final m = (secPerKm / 60).floor();
     final s = (secPerKm % 60).round().toString().padLeft(2, '0');
     return "$m'$s\"";
   }
 
+  /// Average speed over moving time (the 'Avg speed' stat).
   String get _speedText {
-    if (_elapsedS == 0) return '0.0';
-    final kmh = (_distanceM / 1000) / (_elapsedS / 3600);
+    final durationS = _effectiveDurationS;
+    if (durationS == 0) return '0.0';
+    final kmh = (_distanceM / 1000) / (durationS / 3600);
     return kmh.toStringAsFixed(1);
+  }
+
+  /// Live speed from the rolling median (the headline Pace/Speed stat).
+  String get _liveSpeedText {
+    final median = _liveMedianSpeed;
+    if (median != null && median > 0) return (median * 3.6).toStringAsFixed(1);
+    return _speedText;
+  }
+
+  static String _mmss(int totalSeconds) {
+    final m = totalSeconds ~/ 60;
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   int get _steps {
@@ -540,6 +715,57 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+              if (_tracking && _atRest)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: BuddyColors.gold.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Paused at rest ${_mmss(_restEpisodeS)}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: BuddyColors.gold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_tracking &&
+                  _suggestedType != null &&
+                  _suggestedType != _activityType)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: BuddyColors.green.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Looks like a ${_suggestedType == 'run' ? 'Run' : 'Walk'} — '
+                        'suggested from your pace',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: BuddyColors.green,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 20),
               Row(
                 children: [
@@ -549,7 +775,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                   ),
                   _stat(
                     isCycle ? 'Speed' : 'Pace',
-                    isCycle ? '${_speedText}km/h' : _paceText,
+                    isCycle ? '${_liveSpeedText}km/h' : _paceText,
                   ),
                   _stat('Points', '${_route.length}'),
                 ],

@@ -57,6 +57,10 @@ def dispatch_notification(user_id, notification_type, title, body, metadata):
     talks to FCM / Web Push, so without it a ban issued at 2am is invisible until
     the user opens the app and is bounced by the login guard.
 
+    ``skip_device_push=True`` keeps that split exact now that
+    ``create_notification`` also pushes to devices for its other callers:
+    this path dispatches below, so the central push would double-send.
+
     Failures are logged, never raised: a notification is not the decision. The
     decision is already durably recorded, and losing it to a push-server outage
     would be a far worse outcome than a silent notification.
@@ -67,7 +71,10 @@ def dispatch_notification(user_id, notification_type, title, body, metadata):
     metadata = dict(metadata or {})
 
     try:
-        create_notification.delay(str(user_id), notification_type, title, body, metadata)
+        create_notification.delay(
+            str(user_id), notification_type, title, body, metadata,
+            skip_device_push=True,
+        )
     except Exception:  # noqa: BLE001
         logger.exception('Could not create the %s notification for user %s',
                          notification_type, user_id)

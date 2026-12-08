@@ -62,6 +62,26 @@ class SharedPostDraftTests(TestCase):
             countdown_type='manual', unit='days', current_count=12, target_count=30,
         )
 
+    def _routine(self, **kwargs):
+        from apps.countdowns.models import Routine
+
+        defaults = {
+            'user': self.profile, 'type': 'gym', 'name': 'Gym',
+            'target': 4, 'unit': 'sessions', 'streak': 7,
+        }
+        defaults.update(kwargs)
+        return Routine.objects.create(**defaults)
+
+    def _community(self, creator=None, member=True, slug='runners-club'):
+        from apps.communities.models import Community
+
+        community = Community.objects.create(
+            name='Runners Club', slug=slug, creator=creator or self.profile,
+        )
+        if member:
+            community.members.add(self.profile)
+        return community
+
     def test_a_countdown_prepares_a_countdown_post(self):
         countdown = self._countdown()
         resp = self.client.post('/api/v1/analytics/share/prepare/', {
@@ -239,6 +259,139 @@ class SharedPostDraftTests(TestCase):
         from apps.feed.models import Post
         post = Post.objects.get(id=allowed.data['data']['post_id'])
         self.assertEqual(post.gym_tag_id, gym.id)
+
+    def test_a_routine_prepares_a_workout_log_draft_with_defaults(self):
+        routine = self._routine()
+        resp = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(routine.id),
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        data = resp.data['data']
+        self.assertEqual(data['source_kind'], 'routine')
+        self.assertEqual(data['post_type'], 'workout_log')
+        self.assertEqual(data['visibility'], 'public')
+        self.assertEqual(data['body'], 'Gym — 7 day streak (4 sessions).')
+        self.assertEqual(data['tags'], ['routine', 'gym'])
+
+        from apps.feed.models import Draft
+        draft = Draft.objects.get(id=data['draft_id'])
+        self.assertEqual(draft.source_routine, routine)
+
+    def test_a_routine_prepare_keeps_a_valid_visibility_and_caption(self):
+        routine = self._routine()
+        resp = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(routine.id),
+            'visibility': 'buddies',
+            'body': 'My own caption.',
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        self.assertEqual(resp.data['data']['visibility'], 'buddies')
+        self.assertEqual(resp.data['data']['body'], 'My own caption.')
+
+    def test_a_routine_prepare_rejects_an_invalid_visibility_to_public(self):
+        routine = self._routine()
+        resp = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(routine.id),
+            'visibility': 'everyone',
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        self.assertEqual(resp.data['data']['visibility'], 'public')
+
+    def test_a_routine_prepare_is_owner_scoped(self):
+        other = User.objects.create_user(email='other-routine@example.com', password='TestPass123!')
+        other_profile = Profile.objects.create(
+            user=other, username='otherroutine', display_name='Other Routine',
+        )
+        routine = self._routine(user=other_profile)
+        resp = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(routine.id),
+        }, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_publishing_a_routine_draft_carries_its_metrics(self):
+        routine = self._routine()
+        prepared = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(routine.id),
+        }, format='json')
+        publish = self.client.post(
+            f"/api/v1/analytics/share/draft/{prepared.data['data']['draft_id']}/publish/",
+            {'body': 'Seven in a row.'}, format='json',
+        )
+        self.assertEqual(publish.status_code, status.HTTP_201_CREATED, publish.data)
+
+        from apps.feed.models import Post
+        post = Post.objects.get(id=publish.data['data']['post_id'])
+        self.assertEqual(post.source_routine, routine)
+        self.assertEqual(post.source_kind, 'routine')
+        self.assertEqual(post.workout_log_data['streak'], 7)
+        self.assertEqual(post.workout_log_data['routine_name'], 'Gym')
+
+    def test_publishing_into_a_community_requires_membership(self):
+        from apps.communities.models import CommunityPost
+
+        community = self._community()
+        prepared = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(self._routine().id),
+        }, format='json')
+        publish = self.client.post(
+            f"/api/v1/analytics/share/draft/{prepared.data['data']['draft_id']}/publish/",
+            {'body': 'Community share.', 'community_slug': community.slug},
+            format='json',
+        )
+        self.assertEqual(publish.status_code, status.HTTP_201_CREATED, publish.data)
+        self.assertEqual(publish.data['data']['community_slug'], community.slug)
+
+        from apps.feed.models import Post
+        post = Post.objects.get(id=publish.data['data']['post_id'])
+        link = CommunityPost.objects.get(community=community, post=post)
+        self.assertEqual(link.added_by, self.profile)
+        community.refresh_from_db()
+        self.assertEqual(community.post_count, 1)
+
+    def test_publishing_into_a_community_rejects_a_non_member_without_posting(self):
+        other = User.objects.create_user(email='comm-owner@example.com', password='TestPass123!')
+        other_profile = Profile.objects.create(
+            user=other, username='commowner', display_name='Comm Owner',
+        )
+        community = self._community(creator=other_profile, member=False)
+        prepared = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(self._routine().id),
+        }, format='json')
+
+        from apps.feed.models import Post
+        posts_before = Post.objects.count()
+        denied = self.client.post(
+            f"/api/v1/analytics/share/draft/{prepared.data['data']['draft_id']}/publish/",
+            {'body': 'Nope.', 'community_slug': community.slug},
+            format='json',
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(denied.data['success'])
+        self.assertEqual(Post.objects.count(), posts_before)
+
+    def test_publishing_into_a_missing_community_404s_without_posting(self):
+        prepared = self.client.post('/api/v1/analytics/share/prepare/', {
+            'kind': 'routine',
+            'obj_id': str(self._routine().id),
+        }, format='json')
+
+        from apps.feed.models import Post
+        posts_before = Post.objects.count()
+        denied = self.client.post(
+            f"/api/v1/analytics/share/draft/{prepared.data['data']['draft_id']}/publish/",
+            {'body': 'Nope.', 'community_slug': 'no-such-community'},
+            format='json',
+        )
+        self.assertEqual(denied.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(denied.data['success'])
+        self.assertEqual(Post.objects.count(), posts_before)
 
 
 class ActivityAnalyticsDetailTests(TestCase):

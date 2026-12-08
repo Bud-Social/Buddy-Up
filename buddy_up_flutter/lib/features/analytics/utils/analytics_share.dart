@@ -13,6 +13,9 @@ const String analyticsSharePath = '/app/analytics';
 
 const String buddyUpWebOrigin = 'https://www.buddyupfit.com';
 
+/// Canonical display host printed on every share/download card.
+const String buddyUpSiteHost = 'www.buddyupfit.com';
+
 String analyticsShareUrl({String origin = buddyUpWebOrigin}) =>
     '$origin$analyticsSharePath';
 

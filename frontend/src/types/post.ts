@@ -1,5 +1,5 @@
 export type PostType = 'text' | 'photo' | 'short_video' | 'long_video' | 'workout_log' | 'countdown' | 'moment' | 'poll';
-export type Visibility = 'public' | 'buddies' | 'gym_members' | 'private';
+export type Visibility = 'public' | 'followers' | 'buddies' | 'gym_members' | 'private';
 export type ReactionType = 'pump' | 'fire' | 'respect' | 'grind' | 'lets_go' | 'haha' | 'too_hard';
 
 export interface PollOption {
@@ -177,6 +177,10 @@ export interface Post {
     tier: 'regular' | 'midlevel' | 'executive';
   } | null;
   visibility: string;
+  /** Source object this post was shared from (e.g. a live workout log). */
+  source_kind?: string | null;
+  source_id?: string | null;
+  is_live?: boolean;
   moderation_status: string;
   /**
    * Present when this post is taken down. Carries no content -- only that it

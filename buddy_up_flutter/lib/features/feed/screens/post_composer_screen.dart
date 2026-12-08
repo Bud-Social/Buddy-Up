@@ -18,7 +18,9 @@ import '../../../core/upload/cloudinary_uploader.dart';
 import '../../../core/utils/constants.dart';
 import '../../../shared/widgets/emoji_picker_sheet.dart';
 import '../../../data/models/post.dart';
+import '../../../data/models/gym.dart';
 import '../../../features/analytics/providers/analytics_provider.dart';
+import '../../gym/providers/gym_provider.dart';
 import '../../community/providers/community_provider.dart';
 import '../providers/feed_provider.dart';
 import 'location_picker_screen.dart';
@@ -50,6 +52,11 @@ class PostComposerScreen extends ConsumerStatefulWidget {
   final String? gymName;
   final VoidCallback? onPostCreated;
 
+  /// A prepared share draft (countdown/activity/routine) to open directly:
+  /// restored without the generic "restore latest draft?" prompt and
+  /// published through the share-publish endpoint with a destination choice.
+  final String? initialDraftId;
+
   const PostComposerScreen({
     super.key,
     this.communityId,
@@ -57,6 +64,7 @@ class PostComposerScreen extends ConsumerStatefulWidget {
     this.gymId,
     this.gymName,
     this.onPostCreated,
+    this.initialDraftId,
   });
 
   @override
@@ -77,6 +85,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
   String _postType = 'text';
   String _visibility = 'public';
   String? _gymTag;
+  String? _gymTagName;
+  String? _communitySlug;
+  String? _communityName;
 
   // Location (label + coordinates are all submitted together).
   String _locationLabel = '';
@@ -126,40 +137,54 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       final raw = await repo.getDrafts();
       final drafts = (raw['data'] as List? ?? []);
       if (drafts.isEmpty) return;
-      final latest = Draft.fromJson(drafts.first as Map<String, dynamic>);
+      final allDrafts = drafts
+          .map((e) => Draft.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final requestedId = widget.initialDraftId;
+      final latest = requestedId != null
+          ? allDrafts.firstWhere(
+              (d) => d.id == requestedId,
+              orElse: () => allDrafts.first,
+            )
+          : allDrafts.first;
+      final isRequestedDraft = requestedId != null && latest.id == requestedId;
       if (!mounted) return;
       final hasContent =
           (latest.body.trim()).isNotEmpty ||
           latest.pollQuestion.trim().isNotEmpty ||
           latest.locationLabel.trim().isNotEmpty ||
           latest.mediaUrls.isNotEmpty;
-      if (!hasContent) return;
-      final restore = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: BuddyColors.surface,
-          title: const Text('Restore draft?'),
-          content: Text(
-            'You have an unfinished ${latest.postType == 'poll' ? 'poll' : latest.postType} post'
-            '${latest.body.isNotEmpty ? ': "${latest.body.characters.take(60)}"' : '.'}',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Discard'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: BuddyColors.green,
-                foregroundColor: Theme.of(context).colorScheme.surface,
+      if (!hasContent && !isRequestedDraft) return;
+      final restore = isRequestedDraft
+          ? true
+          : await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                backgroundColor: BuddyColors.surface,
+                title: const Text('Restore draft?'),
+                content: Text(
+                  'You have an unfinished ${latest.postType == 'poll' ? 'poll' : latest.postType} post'
+                  '${latest.body.isNotEmpty ? ': "${latest.body.characters.take(60)}"' : '.'}',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Discard'),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: BuddyColors.green,
+                      foregroundColor: Theme.of(context).colorScheme.surface,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Restore'),
+                  ),
+                ],
               ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Restore'),
-            ),
-          ],
-        ),
-      );
+            );
       if (restore != true || !mounted) {
         if (latest.id != null) await repo.deleteDraft(latest.id!);
         return;
@@ -534,6 +559,160 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     );
   }
 
+  // ── Destination (share drafts only) ──────────────────────────────────────
+
+  Future<void> _pickDestination() async {
+    var gyms = <Gym>[];
+    try {
+      final raw = await ref.read(gymRepositoryProvider).getGyms(my: true);
+      final list = (raw is Map ? raw['data'] : raw) as List? ?? const [];
+      gyms = list
+          .whereType<Map>()
+          .map((e) => Gym.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      gyms = [];
+    }
+    // Feed communities (slug-addressed hubs the publish endpoint attaches
+    // to), restricted to ones the user belongs to.
+    final communities = <({String slug, String name})>[];
+    try {
+      final response = await ref
+          .read(apiClientProvider2)
+          .dio
+          .get('/communities/');
+      final raw = response.data;
+      final list = (raw is Map ? raw['data'] : raw) as List? ?? const [];
+      for (final entry in list) {
+        if (entry is! Map) continue;
+        final isMember = entry['is_member'] == true;
+        final slug = '${entry['slug'] ?? ''}';
+        final name = '${entry['name'] ?? ''}';
+        if (isMember && slug.isNotEmpty) {
+          communities.add((slug: slug, name: name.isEmpty ? slug : name));
+        }
+      }
+    } catch (_) {
+      // Communities are optional destinations; gyms/feed still work.
+    }
+    if (!mounted) return;
+    final cs = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: BuddyColors.surface,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(LucideIcons.home, color: BuddyColors.green),
+            title: Text('My feed', style: TextStyle(color: cs.onSurface)),
+            subtitle: Text(
+              'Post to your normal audience',
+              style: TextStyle(color: cs.onSurfaceVariant),
+            ),
+            trailing: _gymTag == null && _communitySlug == null
+                ? const Icon(LucideIcons.check, color: BuddyColors.green)
+                : null,
+            onTap: () {
+              setState(() {
+                _gymTag = null;
+                _gymTagName = null;
+                _communitySlug = null;
+                _communityName = null;
+              });
+              Navigator.of(sheetContext).pop();
+            },
+          ),
+          if (gyms.isEmpty)
+            ListTile(
+              leading: const Icon(LucideIcons.dumbbell),
+              title: Text('Gym feed', style: TextStyle(color: cs.onSurface)),
+              subtitle: Text(
+                'Join a gym to post there',
+                style: TextStyle(color: cs.onSurfaceVariant),
+              ),
+              enabled: false,
+            )
+          else
+            for (final gym in gyms)
+              ListTile(
+                leading: const Icon(
+                  LucideIcons.dumbbell,
+                  color: BuddyColors.green,
+                ),
+                title: Text(gym.name, style: TextStyle(color: cs.onSurface)),
+                subtitle: Text(
+                  'Post to this gym feed',
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+                trailing: _gymTag == gym.id
+                    ? const Icon(LucideIcons.check, color: BuddyColors.green)
+                    : null,
+                onTap: () {
+                  setState(() {
+                    _gymTag = gym.id;
+                    _gymTagName = gym.name;
+                    _communitySlug = null;
+                    _communityName = null;
+                  });
+                  Navigator.of(sheetContext).pop();
+                },
+              ),
+          const Divider(),
+          ListTile(
+            title: Text(
+              'Communities',
+              style: TextStyle(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            enabled: false,
+          ),
+          if (communities.isEmpty)
+            ListTile(
+              leading: const Icon(LucideIcons.users),
+              title: Text('Community', style: TextStyle(color: cs.onSurface)),
+              subtitle: Text(
+                'Join a community to post there',
+                style: TextStyle(color: cs.onSurfaceVariant),
+              ),
+              enabled: false,
+            )
+          else
+            for (final community in communities)
+              ListTile(
+                leading: const Icon(
+                  LucideIcons.users,
+                  color: BuddyColors.green,
+                ),
+                title: Text(
+                  community.name,
+                  style: TextStyle(color: cs.onSurface),
+                ),
+                subtitle: Text(
+                  'Post to this community',
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+                trailing: _communitySlug == community.slug
+                    ? const Icon(LucideIcons.check, color: BuddyColors.green)
+                    : null,
+                onTap: () {
+                  setState(() {
+                    _communitySlug = community.slug;
+                    _communityName = community.name;
+                    _gymTag = null;
+                    _gymTagName = null;
+                  });
+                  Navigator.of(sheetContext).pop();
+                },
+              ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
   // ── Submit ───────────────────────────────────────────────────────────────
 
   dio.MultipartFile _fileToMultipart(ComposerMedia m) {
@@ -631,6 +810,27 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       }
 
       final repo = ref.read(feedRepositoryProvider);
+      // Prepared share drafts (countdown/activity/routine) publish through
+      // the share endpoint so the post carries the live source link and
+      // real metrics — the generic create path would lose both.
+      if (widget.initialDraftId != null) {
+        await ref
+            .read(analyticsRepositoryProvider)
+            .sharePublish(widget.initialDraftId!, {
+              'body': body,
+              'visibility': _visibility,
+              'gym_id': _gymTag ?? '',
+              'community_slug': _communitySlug ?? '',
+              'tags': const <String>[],
+            });
+        try {
+          await repo.deleteDraft(widget.initialDraftId!);
+        } catch (_) {}
+        ref.invalidate(feedProvider);
+        widget.onPostCreated?.call();
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
       // Same key on every retry: the backend returns the original post instead
       // of duplicating it if the first request succeeded but the response was lost.
       _idempotencyKey ??= 'flutter-${DateTime.now().microsecondsSinceEpoch}';
@@ -953,6 +1153,17 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               null,
               _pickVisibility,
             ),
+            if (widget.initialDraftId != null)
+              _buildOptionTile(
+                LucideIcons.send,
+                _communitySlug != null
+                    ? 'Post to: Community — $_communityName'
+                    : _gymTag == null
+                    ? 'Post to: My feed'
+                    : 'Post to: Gym — $_gymTagName',
+                null,
+                _pickDestination,
+              ),
           ],
         ),
       ),
@@ -983,7 +1194,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               }),
               selectedColor: BuddyColors.green.withValues(alpha: 0.2),
               labelStyle: TextStyle(
-                color: isActive ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
+                color: isActive
+                    ? BuddyColors.green
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           );
@@ -1013,9 +1226,13 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 ),
                 decoration: InputDecoration(
                   hintText: "What's on your mind?",
-                  hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  hintStyle: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                   border: InputBorder.none,
-                  counterStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  counterStyle: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -1045,25 +1262,30 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                     ),
-              const SizedBox(width: 6),
-              IconButton(
-                tooltip: 'Add emoji',
-                icon: const Icon(Icons.emoji_emotions_outlined,
-                    color: BuddyColors.green, size: 20),
-                onPressed: () async {
-                  final emoji = await showEmojiPickerSheet(context);
-                  if (emoji == null) return;
-                  final text = _bodyController.text;
-                  final selection = _bodyController.selection;
-                  final start = selection.start < 0 ? text.length : selection.start;
-                  final end = selection.end < 0 ? text.length : selection.end;
-                  _bodyController.text =
-                      '${text.substring(0, start)}$emoji${text.substring(end)}';
-                  _bodyController.selection = TextSelection.collapsed(
-                    offset: start + emoji.length,
-                  );
-                },
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: 'Add emoji',
+              icon: const Icon(
+                Icons.emoji_emotions_outlined,
+                color: BuddyColors.green,
+                size: 20,
               ),
+              onPressed: () async {
+                final emoji = await showEmojiPickerSheet(context);
+                if (emoji == null) return;
+                final text = _bodyController.text;
+                final selection = _bodyController.selection;
+                final start = selection.start < 0
+                    ? text.length
+                    : selection.start;
+                final end = selection.end < 0 ? text.length : selection.end;
+                _bodyController.text =
+                    '${text.substring(0, start)}$emoji${text.substring(end)}';
+                _bodyController.selection = TextSelection.collapsed(
+                  offset: start + emoji.length,
+                );
+              },
+            ),
             if (_correctedCaption != null && _correctedCaption!.isNotEmpty)
               Container(
                 margin: const EdgeInsets.only(left: 8),
@@ -1119,14 +1341,18 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           avatar: Icon(
             k.$2,
             size: 16,
-            color: isActive ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
+            color: isActive
+                ? BuddyColors.green
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           label: Text(k.$3),
           selected: isActive,
           onSelected: (_) => setState(() => _mediaKind = k.$1),
           selectedColor: BuddyColors.green.withValues(alpha: 0.2),
           labelStyle: TextStyle(
-            color: isActive ? BuddyColors.green : Theme.of(context).colorScheme.onSurface,
+            color: isActive
+                ? BuddyColors.green
+                : Theme.of(context).colorScheme.onSurface,
             fontSize: 12,
           ),
           backgroundColor: BuddyColors.surfaceRaised,
@@ -1173,7 +1399,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 Expanded(
                   child: TextField(
                     controller: _pollOptionControllers[i],
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                     decoration: InputDecoration(hintText: 'Option ${i + 1}'),
                   ),
                 ),
@@ -1211,7 +1439,10 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           dense: true,
           title: Text(
             'Allow multiple selections',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 14,
+            ),
           ),
           onChanged: (on) {
             setState(() {
@@ -1276,7 +1507,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         ),
         IconButton(
           icon: const Icon(Icons.remove_circle_outline, size: 20),
-          color: value <= floor ? Theme.of(context).colorScheme.onSurfaceVariant : BuddyColors.green,
+          color: value <= floor
+              ? Theme.of(context).colorScheme.onSurfaceVariant
+              : BuddyColors.green,
           onPressed: value <= floor ? null : () => onChanged(value - 1),
         ),
         Text(
@@ -1462,9 +1695,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            m.type == 'document'
-                ? LucideIcons.fileText
-                : LucideIcons.file,
+            m.type == 'document' ? LucideIcons.fileText : LucideIcons.file,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             size: 28,
           ),
@@ -1492,10 +1723,17 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
   ) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 22),
+      leading: Icon(
+        icon,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        size: 22,
+      ),
       title: Text(
         label,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface,
+          fontSize: 14,
+        ),
       ),
       trailing: Icon(
         trailingIcon ?? LucideIcons.chevronRight,

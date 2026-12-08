@@ -7,11 +7,14 @@ import '../providers/feed_provider.dart';
 import '../widgets/post_card.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/comment_tile.dart';
+import '../../messaging/widgets/voice_note_recorder.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/input.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../../shared/widgets/emoji_picker_sheet.dart';
+import '../../../core/api/api_error.dart';
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/emoji_utils.dart';
 import '../../../data/models/post.dart';
@@ -57,6 +60,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   /// Comment IDs whose reply threads are expanded inline.
   final Set<String> _expandedReplies = {};
+
+  /// Optimistically appended top-level comments (temp ids), replaced by the
+  /// server copy on success and removed on failure.
+  final List<Comment> _pendingComments = [];
 
   @override
   void dispose() {
@@ -107,7 +114,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                               ref.invalidate(commentsProvider(widget.postId)),
                         ),
                         data: (comments) {
-                          if (comments.isEmpty) {
+                          final serverIds = comments.map((c) => c.id).toSet();
+                          final visible = [
+                            ...comments,
+                            ..._pendingComments.where(
+                              (c) => !serverIds.contains(c.id),
+                            ),
+                          ];
+                          if (visible.isEmpty) {
                             return Center(
                               child: Padding(
                                 padding: const EdgeInsets.all(32),
@@ -123,7 +137,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             );
                           }
                           return Column(
-                            children: comments.map((c) {
+                            children: visible.map((c) {
                               final isExpanded = _expandedReplies.contains(
                                 c.id,
                               );
@@ -296,7 +310,19 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   context,
                                 ).colorScheme.onSurfaceVariant,
                               ),
+                              tooltip: 'Add media',
                               onPressed: () => _showCommentMediaSheet(post.id),
+                            ),
+                            const SizedBox(width: 6),
+                            IconButton(
+                              icon: Icon(
+                                LucideIcons.mic,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                              tooltip: 'Voice note',
+                              onPressed: () => _showVoiceNoteRecorder(post.id),
                             ),
                           ],
                         ),
@@ -323,8 +349,13 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         );
       }
       ref.invalidate(postDetailProvider(widget.postId));
-    } catch (_) {
-      if (mounted) showToast(context, 'Could not update the reaction');
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          _serverMessage(e, 'Could not update the reaction'),
+        );
+      }
     }
   }
 
@@ -337,8 +368,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         await repo.save(post.id, const SavePayload());
       }
       ref.invalidate(postDetailProvider(widget.postId));
-    } catch (_) {
-      if (mounted) showToast(context, 'Could not update the saved post');
+    } catch (e) {
+      if (mounted) {
+        showToast(context, _serverMessage(e, 'Could not update the saved post'));
+      }
     }
   }
 
@@ -359,8 +392,13 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       if (_expandedReplies.contains(comment.id)) {
         ref.invalidate(commentRepliesProvider((widget.postId, comment.id)));
       }
-    } catch (_) {
-      if (mounted) showToast(context, 'Could not update the comment reaction');
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          _serverMessage(e, 'Could not update the comment reaction'),
+        );
+      }
     }
   }
 
@@ -369,7 +407,107 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     try {
       await repo.deletePost(postId);
       if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        showToast(context, _serverMessage(e, 'Could not delete that post'));
+      }
+    }
+  }
+
+  /// The server's own wording for a failed call (envelope message/detail/
+  /// errors), falling back to [fallback] when the server said nothing.
+  String _serverMessage(Object e, String fallback) =>
+      apiErrorMessage(e, fallback: fallback);
+
+  AuthorData _viewerAuthor() {
+    final auth = ref.read(authProvider);
+    final profile = auth.profile;
+    return AuthorData(
+      userId: profile?.userId.isNotEmpty == true
+          ? profile!.userId
+          : auth.user?.id,
+      username: profile?.username ?? '',
+      displayName: profile?.displayName ?? '',
+      avatarUrl: profile?.avatarUrl ?? '',
+      verificationStatus: profile?.verificationStatus ?? 'none',
+    );
+  }
+
+  /// Parse a created comment out of an addComment response envelope.
+  Comment? _parseCreatedComment(dynamic raw) {
+    try {
+      dynamic data = raw is Map ? (raw['data'] ?? raw) : raw;
+      if (data is Map && data['comment'] is Map) data = data['comment'];
+      if (data is Map && data['id'] != null) {
+        return Comment.fromJson(Map<String, dynamic>.from(data));
+      }
     } catch (_) {}
+    return null;
+  }
+
+  /// Media URL out of an upload response ({url} or {data:{url}}).
+  String _mediaUrlFrom(dynamic raw) {
+    if (raw is Map) {
+      final direct = raw['url'];
+      if (direct is String && direct.isNotEmpty) return direct;
+      final data = raw['data'];
+      if (data is Map && data['url'] is String) return data['url'] as String;
+      if (data is String && data.isNotEmpty) return data;
+    }
+    if (raw is String && raw.isNotEmpty) return raw;
+    throw const FormatException('Upload returned no media URL');
+  }
+
+  Comment _tempComment({
+    required String body,
+    required String mediaType,
+    String? mediaUrl,
+    String? stickerPack,
+  }) => Comment(
+    id: 'temp_${DateTime.now().microsecondsSinceEpoch}',
+    postId: widget.postId,
+    authorData: _viewerAuthor(),
+    body: body,
+    mediaType: mediaType,
+    mediaUrl: mediaUrl,
+    stickerPack: stickerPack,
+    createdAt: DateTime.now().toUtc().toIso8601String(),
+  );
+
+  String _addOptimistic(Comment comment) {
+    if (mounted) setState(() => _pendingComments.add(comment));
+    return comment.id;
+  }
+
+  void _replaceOptimistic(String tempId, Comment? server) {
+    if (!mounted) return;
+    setState(() {
+      _pendingComments.removeWhere((c) => c.id == tempId);
+      if (server != null) _pendingComments.add(server);
+    });
+  }
+
+  void _removeOptimistic(String tempId) {
+    if (!mounted) return;
+    setState(() => _pendingComments.removeWhere((c) => c.id == tempId));
+  }
+
+  /// Voice-note recorder sheet: records real audio to a temp .m4a via
+  /// VoiceNoteRecorder's onRecorded mode, then uploads it as a voice
+  /// comment (media_type 'voice').
+  void _showVoiceNoteRecorder(String postId) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) => VoiceNoteRecorder(
+        onRecorded: (filePath, durationMs) async {
+          Navigator.of(sheetCtx).pop();
+          await _submitMediaComment(postId, 'voice', filePath);
+        },
+        onCancel: () => Navigator.of(sheetCtx).pop(),
+      ),
+    );
   }
 
   void _submitTextComment(String postId) async {
@@ -380,18 +518,31 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       showToast(context, 'Comments are turned off for this post');
       return;
     }
+    final parentId = _replyToCommentId;
+    // Optimistic append for top-level comments (temp id, rolled back on
+    // failure). Replies go through the replies provider, so they keep the
+    // invalidate-on-success flow.
+    final tempId = parentId == null
+        ? _addOptimistic(
+            _tempComment(body: body, mediaType: 'text'),
+          )
+        : null;
     final repo = ref.read(feedRepositoryProvider);
     try {
-      await repo.addComment(
+      final raw = await repo.addComment(
         postId,
-        CommentCreateInput(body: body, parentId: _replyToCommentId),
+        CommentCreateInput(body: body, parentId: parentId),
       );
+      if (tempId != null) _replaceOptimistic(tempId, _parseCreatedComment(raw));
       _commentController.clear();
-      setState(() => _replyToCommentId = null);
+      if (mounted) setState(() => _replyToCommentId = null);
       ref.invalidate(commentsProvider(widget.postId));
       ref.invalidate(postDetailProvider(widget.postId));
-    } catch (_) {
-      if (mounted) showToast(context, 'Could not post your comment');
+    } catch (e) {
+      if (tempId != null) _removeOptimistic(tempId);
+      if (mounted) {
+        showToast(context, _serverMessage(e, 'Could not post your comment'));
+      }
     }
   }
 
@@ -416,7 +567,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               children: [
                 _MediaSheetOption(
                   icon: LucideIcons.image,
-                  label: 'GIF',
+                  label: 'Upload GIF',
                   color: BuddyColors.green,
                   onTap: () => _showStickerGifPicker(postId, 'gif'),
                 ),
@@ -431,6 +582,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   label: 'Photo',
                   color: BuddyColors.green,
                   onTap: () => _pickImageComment(postId),
+                ),
+                _MediaSheetOption(
+                  icon: LucideIcons.clapperboard,
+                  label: 'Sticker from video',
+                  color: BuddyColors.orange,
+                  onTap: () => _pickStickerFromVideo(postId),
                 ),
               ],
             ),
@@ -530,8 +687,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               ),
             );
         ref.invalidate(commentsProvider(widget.postId));
-      } catch (_) {
-        if (mounted) showToast(context, 'Could not send sticker');
+      } catch (e) {
+        if (mounted) {
+          showToast(context, _serverMessage(e, 'Could not send sticker'));
+        }
       }
       return;
     }
@@ -600,15 +759,24 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     String filePath,
   ) async {
     final repo = ref.read(feedRepositoryProvider);
+    String? tempId;
     try {
       final uploadResult = await repo.uploadCommentMedia(
         File(filePath),
         mediaType,
       );
-      final mediaUrl = uploadResult['url'] as String;
+      final mediaUrl = _mediaUrlFrom(uploadResult);
       final stickerPack = mediaType == 'sticker' ? 'default' : null;
+      tempId = _addOptimistic(
+        _tempComment(
+          body: '',
+          mediaType: mediaType,
+          mediaUrl: mediaUrl,
+          stickerPack: stickerPack,
+        ),
+      );
 
-      await repo.addComment(
+      final raw = await repo.addComment(
         postId,
         CommentCreateInput(
           body: '',
@@ -617,11 +785,115 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           stickerPack: stickerPack,
         ),
       );
+      _replaceOptimistic(tempId, _parseCreatedComment(raw));
       ref.invalidate(commentsProvider(widget.postId));
       ref.invalidate(postDetailProvider(widget.postId));
-    } catch (_) {
-      if (mounted) showToast(context, 'Failed to upload comment media');
+    } catch (e) {
+      if (tempId != null) _removeOptimistic(tempId);
+      if (mounted) {
+        showToast(
+          context,
+          _serverMessage(e, 'Failed to upload comment media'),
+        );
+      }
     }
+  }
+
+  /// Pick a video, ask the backend to cut a 3s sticker from the start
+  /// (POST /feed/comments/sticker-from-video/), then post it as a sticker
+  /// comment. Every failure surfaces the server message.
+  Future<void> _pickStickerFromVideo(String postId) async {
+    Navigator.of(context).pop();
+    try {
+      final path = await _pickVideoPath();
+      if (path == null || path.isEmpty || !mounted) return;
+      final repo = ref.read(feedRepositoryProvider);
+      final result = await repo.stickerFromVideo(File(path), '0', '3000');
+      final url = _mediaUrlFrom(result);
+      final tempId = _addOptimistic(
+        _tempComment(
+          body: '',
+          mediaType: 'sticker',
+          mediaUrl: url,
+          stickerPack: 'video',
+        ),
+      );
+      try {
+        final raw = await repo.addComment(
+          postId,
+          CommentCreateInput(
+            body: '',
+            mediaType: 'sticker',
+            mediaUrl: url,
+            stickerPack: 'video',
+          ),
+        );
+        _replaceOptimistic(tempId, _parseCreatedComment(raw));
+        ref.invalidate(commentsProvider(widget.postId));
+        ref.invalidate(postDetailProvider(widget.postId));
+      } catch (e) {
+        _removeOptimistic(tempId);
+        if (mounted) {
+          showToast(
+            context,
+            _serverMessage(e, 'Could not post that sticker'),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          _serverMessage(e, 'Could not make a sticker from that video'),
+        );
+      }
+    }
+  }
+
+  /// Device-gallery video picker (single pick) reusing the GIF picker's
+  /// GalleryMediaPicker chrome. Returns the file path or null.
+  Future<String?> _pickVideoPath() async {
+    String? pickedPath;
+    var submitted = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (pickerContext) => Dialog.fullscreen(
+        child: GalleryMediaPicker(
+          appBarLeadingWidget: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.of(pickerContext).pop(),
+          ),
+          pathList: (paths) async {
+            if (submitted || paths.isEmpty) return;
+            final asset = paths.first;
+            final path = asset.path.isNotEmpty ? asset.path : asset.file?.path;
+            if (path == null || path.isEmpty) return;
+            submitted = true;
+            pickedPath = path;
+            Navigator.of(pickerContext).pop();
+          },
+          mediaPickerParams: MediaPickerParamsModel(
+            singlePick: true,
+            maxPickImages: 1,
+            mediaType: GalleryMediaType.video,
+            thumbnailQuality: ThumbnailQuality.high,
+            appBarColor: Theme.of(context).colorScheme.surface,
+            gridViewBgColor: Theme.of(context).colorScheme.surface,
+            thumbnailBgColor: Theme.of(
+              context,
+            ).colorScheme.surfaceContainerHighest,
+            albumTextColor: Theme.of(context).colorScheme.onSurface,
+            albumSelectTextColor: Theme.of(context).colorScheme.onSurface,
+            albumSelectIconColor: Theme.of(context).colorScheme.onSurface,
+            selectedCheckColor: Theme.of(context).colorScheme.onPrimary,
+            selectedCheckBgColor: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      ),
+    );
+    return pickedPath;
   }
 }
 

@@ -1,25 +1,25 @@
 import 'package:flutter/material.dart';
-import '../../core/api/api_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
-import '../../data/repositories/profile_repository.dart';
+import '../feed/providers/feed_provider.dart' show profileRepositoryProvider;
 import '../../shared/widgets/avatar.dart';
 import '../../shared/widgets/page_loader.dart';
 import '../../shared/widgets/error_view.dart';
 
-class BuddyListScreen extends StatefulWidget {
+class BuddyListScreen extends ConsumerStatefulWidget {
   final String username;
   final String? initialTab;
 
   const BuddyListScreen({super.key, required this.username, this.initialTab});
 
   @override
-  State<BuddyListScreen> createState() => _BuddyListScreenState();
+  ConsumerState<BuddyListScreen> createState() => _BuddyListScreenState();
 }
 
-class _BuddyListScreenState extends State<BuddyListScreen>
+class _BuddyListScreenState extends ConsumerState<BuddyListScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  late ProfileRepository _profileRepo;
   bool _isLoading = true;
   String? _error;
   List _buddies = [];
@@ -39,7 +39,6 @@ class _BuddyListScreenState extends State<BuddyListScreen>
       vsync: this,
       initialIndex: initialIndex,
     );
-    _profileRepo = ProfileRepository(ApiClient().dio);
     _load();
   }
 
@@ -50,27 +49,43 @@ class _BuddyListScreenState extends State<BuddyListScreen>
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       // The router uses the stable `me` alias, while these public endpoints
       // are keyed by username. Passing `me` directly caused a 404 and made
       // every Connections tab show the generic failure screen.
+      final repo = ref.read(profileRepositoryProvider);
       final username = widget.username == 'me'
-          ? (await _profileRepo.getMyProfile()).username
+          ? (await repo.getMyProfile()).username
           : widget.username;
+      var failures = 0;
       Future<dynamic> safe(Future<dynamic> request) async {
         try {
           return await request;
         } catch (_) {
-          return const <dynamic>[];
+          failures++;
+          return null;
         }
       }
 
       final results = await Future.wait([
-        safe(_profileRepo.getBuddies(username)),
-        safe(_profileRepo.getFollowers(username, 1)),
-        safe(_profileRepo.getFollowing(username, 1)),
+        safe(repo.getBuddies(username)),
+        safe(repo.getFollowers(username, 1)),
+        safe(repo.getFollowing(username, 1)),
       ]);
+      if (!mounted) return;
+      // All three endpoints failing is a real outage, not three empty tabs:
+      // surface the retry screen instead of masking it as "Nothing here yet".
+      if (failures == 3) {
+        setState(() {
+          _error = 'Failed to load connections';
+          _isLoading = false;
+        });
+        return;
+      }
       final buddies = results[0];
       final followers = results[1];
       final following = results[2];
@@ -79,8 +94,9 @@ class _BuddyListScreenState extends State<BuddyListScreen>
         if (raw is Map) {
           final data = raw['data'];
           if (data is List) return data;
-          if (data is Map && data['results'] is List)
+          if (data is Map && data['results'] is List) {
             return data['results'] as List;
+          }
           if (raw['results'] is List) return raw['results'] as List;
         }
         return const [];
@@ -93,8 +109,9 @@ class _BuddyListScreenState extends State<BuddyListScreen>
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = 'Failed to load';
+        _error = 'Failed to load connections';
         _isLoading = false;
       });
     }
@@ -181,7 +198,7 @@ class _BuddyListScreenState extends State<BuddyListScreen>
               fontSize: 13,
             ),
           ),
-          onTap: () => Navigator.of(context).pushNamed('/$username'),
+          onTap: username.isEmpty ? null : () => context.push('/$username'),
         );
       },
     );

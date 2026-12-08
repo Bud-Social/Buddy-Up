@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart';
 import '../../../data/models/post.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
@@ -222,6 +225,10 @@ class CommentTile extends StatelessWidget {
     final url = comment.mediaUrl;
     if (url == null || url.isEmpty) return const SizedBox.shrink();
 
+    if (comment.mediaType == 'voice' || comment.mediaType == 'audio') {
+      return _VoiceCommentPreview(url: url);
+    }
+
     final isGif = comment.mediaType == 'gif';
     final isSticker = comment.mediaType == 'sticker';
     final size = isSticker ? 40.0 : 56.0;
@@ -268,5 +275,96 @@ class CommentTile extends StatelessWidget {
     if (diff.inHours < 24) return '${diff.inHours}h';
     if (diff.inDays < 7) return '${diff.inDays}d';
     return '${dt.month}/${dt.day}';
+  }
+}
+
+/// Playable voice-note preview (media_kit, same engine as chat voice bubbles).
+class _VoiceCommentPreview extends StatefulWidget {
+  final String url;
+  const _VoiceCommentPreview({required this.url});
+
+  @override
+  State<_VoiceCommentPreview> createState() => _VoiceCommentPreviewState();
+}
+
+class _VoiceCommentPreviewState extends State<_VoiceCommentPreview> {
+  Player? _player;
+  bool _playing = false;
+  bool _loading = false;
+  StreamSubscription<bool>? _playingSub;
+
+  @override
+  void dispose() {
+    _playingSub?.cancel();
+    _player?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_loading) return;
+    if (_player != null) {
+      if (_playing) {
+        await _player!.pause();
+      } else {
+        await _player!.play();
+      }
+      return;
+    }
+    setState(() => _loading = true);
+    final player = Player();
+    _playingSub = player.stream.playing.listen((playing) {
+      if (mounted) setState(() => _playing = playing);
+    });
+    await player.setVolume(100);
+    await player.open(Media(widget.url), play: true);
+    if (!mounted) {
+      await player.dispose();
+      return;
+    }
+    setState(() {
+      _player = player;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: BuddyColors.surfaceRaised,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: BuddyColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: _toggle,
+            child: _loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: BuddyColors.green,
+                    ),
+                  )
+                : Icon(
+                    _playing
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_filled,
+                    size: 22,
+                    color: BuddyColors.green,
+                  ),
+          ),
+          const SizedBox(width: 6),
+          const Text(
+            'Voice note',
+            style: TextStyle(color: BuddyColors.textPrimary, fontSize: 12),
+          ),
+        ],
+      ),
+    );
   }
 }

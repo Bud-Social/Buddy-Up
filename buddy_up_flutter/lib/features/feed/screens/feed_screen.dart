@@ -83,12 +83,41 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       try {
         final repo = ref.read(feedRepositoryProvider);
         final raw = await repo.getFeed(tab: tab);
-        final incoming = (raw['data'] as List? ?? [])
-            .map((e) => Post.fromJson(e as Map<String, dynamic>))
-            .where((p) => !_knownPostIds.contains(p.id))
-            .toList();
-        if (incoming.isNotEmpty && mounted) {
-          setState(() => _pendingNewPosts = [...incoming, ..._pendingNewPosts]);
+        final dynamic payload = raw is Map ? raw['data'] ?? raw : raw;
+        final list = payload is List
+            ? payload
+            : payload is Map && payload['results'] is List
+            ? payload['results'] as List
+            : const [];
+        final fresh = <Post>[];
+        final updates = <Post>[];
+        for (final e in list.whereType<Map>()) {
+          Post post;
+          try {
+            post = Post.fromJson(Map<String, dynamic>.from(e));
+          } catch (_) {
+            continue;
+          }
+          if (_knownPostIds.contains(post.id)) {
+            updates.add(post);
+          } else {
+            fresh.add(post);
+          }
+        }
+        if (!mounted) return;
+        // Merge fresh server copies over the visible rows (same ids, same
+        // positions) so counts stay live without moving the scroll offset.
+        if (updates.isNotEmpty) {
+          ref.read(feedProvider.notifier).replacePostsById(updates);
+        }
+        if (fresh.isNotEmpty) {
+          final pendingIds = _pendingNewPosts.map((p) => p.id).toSet();
+          final queued = fresh.where((p) => !pendingIds.contains(p.id)).toList();
+          if (queued.isNotEmpty) {
+            setState(
+              () => _pendingNewPosts = [...queued, ..._pendingNewPosts],
+            );
+          }
         }
       } catch (_) {}
     });

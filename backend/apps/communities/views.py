@@ -158,7 +158,7 @@ class CommunityJoinView(views.APIView):
     def post(self, request, slug):
         community = get_object_or_404(Community, slug=slug, is_deleted=False)
         profile = request.user.profile
-        if community.members.filter(id=profile.id).exists():
+        if community.members.filter(pk=profile.pk).exists():
             return Response({'success': False, 'data': None, 'message': 'Already a member.', 'errors': None, 'pagination': None}, status=status.HTTP_400_BAD_REQUEST)
         community.members.add(profile)
         return Response({'success': True, 'data': {'member_count': community.members.count()}, 'message': 'Joined community.', 'errors': None, 'pagination': None})

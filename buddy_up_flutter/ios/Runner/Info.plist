@@ -35,7 +35,7 @@
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>Buddy-Up needs background location so your run or ride keeps tracking when the screen is off or locked.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Buddy-Up uses the microphone for live workout sessions and video calls with your buddies.</string>
+	<string>Buddy-Up uses the microphone for live workout sessions, video calls with your buddies, and voice-note comments.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Buddy-Up can save your progress photos to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

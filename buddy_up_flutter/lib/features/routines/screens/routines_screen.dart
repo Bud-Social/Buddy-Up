@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -12,10 +17,24 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/navigation/main_header.dart';
+import '../../../core/api/api_error.dart';
+import '../../analytics/providers/analytics_provider.dart'
+    show analyticsRepositoryProvider;
+import '../../analytics/utils/share_draft_sheet.dart';
+import '../../feed/providers/feed_provider.dart' show profileRepositoryProvider;
 import '../providers/routines_provider.dart';
+import '../services/routines_reminder_service.dart';
 import '../utils/routine_share_card.dart';
 
 const List<String> _dayShort = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/// 'MMM d, HH:mm' for routine logs/highlights — never raw ISO strings.
+String _formatLogTime(String? iso) {
+  if (iso == null || iso.isEmpty) return '';
+  final dt = DateTime.tryParse(iso);
+  if (dt == null) return iso;
+  return DateFormat('MMM d, HH:mm').format(dt.toLocal());
+}
 
 /// Routines — the daily streak system from the web app.
 ///
@@ -43,7 +62,35 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       for (final routine in ref.read(routinesProvider).routines) {
         await notifier.loadCheckIns(routine.id);
       }
+      await _maybeWarnExactAlarms();
     });
+  }
+
+  /// Alarm-mode routines need Android's exact-alarm permission to fire on
+  /// time. We never ambush the user with the system screen on load — we
+  /// explain once, in context, with an explicit Allow action.
+  Future<void> _maybeWarnExactAlarms() async {
+    final routines = ref.read(routinesProvider).routines;
+    final hasAlarmRoutine = routines.any(
+      (r) => r.isActive && r.reminderMode == 'alarm' && r.timeOfDay != null,
+    );
+    if (!hasAlarmRoutine) return;
+    final canSchedule = await RoutinesReminderService.canScheduleExactAlarms();
+    if (!mounted || canSchedule) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Exact alarms are off — alarm reminders may be delayed.',
+        ),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'Allow',
+          onPressed: () async {
+            await RoutinesReminderService.openExactAlarmSettings();
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -69,7 +116,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: Theme.of(context).colorScheme.primary,
-        onPressed: () => context.push('/routines/create'),
+        onPressed: _showQuickAddSheet,
         child: Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimary),
       ),
       body: state.isLoading && state.routines.isEmpty
@@ -230,6 +277,171 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
         ),
       ],
     );
+  }
+
+  /// FAB: the quick-add type picker in a bottom sheet. Tapping a type
+  /// opens the editor prefilled with that type (?type= query param).
+  void _showQuickAddSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) =>
+          const SafeArea(child: SingleChildScrollView(child: _QuickAdd())),
+    );
+  }
+
+  /// Buddy-search picker for the routine accountability invite. Uses the
+  /// same GET /profiles/search/ endpoint as Discover/Wallet; returns the
+  /// chosen username (without '@') or null when dismissed.
+  Future<String?> _pickBuddyUsername() async {
+    final controller = TextEditingController();
+    var results = <Map<String, dynamic>>[];
+    var searching = false;
+    Timer? debounce;
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          void onQuery(String value) {
+            debounce?.cancel();
+            final query = value.trim().replaceAll('@', '');
+            if (query.length < 2) {
+              setSheetState(() => results = []);
+              return;
+            }
+            debounce = Timer(const Duration(milliseconds: 300), () async {
+              setSheetState(() => searching = true);
+              try {
+                final repo = ref.read(profileRepositoryProvider);
+                final raw = await repo.searchProfiles(query, null, 1);
+                final data = raw is Map
+                    ? (raw['data'] as List? ?? raw['results'] as List? ?? [])
+                    : const [];
+                if (sheetCtx.mounted) {
+                  setSheetState(
+                    () => results = data
+                        .whereType<Map>()
+                        .map((e) => Map<String, dynamic>.from(e))
+                        .toList(),
+                  );
+                }
+              } catch (_) {
+                if (sheetCtx.mounted) setSheetState(() => results = []);
+              } finally {
+                if (sheetCtx.mounted) setSheetState(() => searching = false);
+              }
+            });
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                20 + MediaQuery.of(sheetCtx).viewInsets.bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Find a buddy to invite',
+                    style: TextStyle(
+                      color: Theme.of(sheetCtx).colorScheme.onSurface,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Only buddies you have confirmed can accept a routine invite.',
+                    style: TextStyle(
+                      color: Theme.of(sheetCtx).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    onChanged: onQuery,
+                    decoration: InputDecoration(
+                      hintText: 'Search by name or @username',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: searching
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : null,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (results.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'Type at least 2 characters to search.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(
+                            sheetCtx,
+                          ).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: results.length,
+                        itemBuilder: (_, i) {
+                          final person = results[i];
+                          final username = '${person['username'] ?? ''}'
+                              .replaceAll('@', '');
+                          final name = '${person['display_name'] ?? username}';
+                          return ListTile(
+                            leading: CircleAvatar(
+                              child: Text(
+                                name.isEmpty ? '?' : name[0].toUpperCase(),
+                              ),
+                            ),
+                            title: Text(name),
+                            subtitle: Text('@$username'),
+                            onTap: username.isEmpty
+                                ? null
+                                : () => Navigator.of(sheetCtx).pop(username),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    debounce?.cancel();
+    controller.dispose();
+    return picked;
   }
 
   Future<void> _confirmDelete(String id) async {
@@ -464,18 +676,39 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                                       ),
                                     const SizedBox(width: 10),
                                     Expanded(
-                                      child: Text(
-                                        highlight.caption.isNotEmpty
-                                            ? highlight.caption
-                                            : highlight.fileUrl.split('/').last,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Theme.of(
-                                            ctx,
-                                          ).colorScheme.onSurface,
-                                          fontSize: 12,
-                                        ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            highlight.caption.isNotEmpty
+                                                ? highlight.caption
+                                                : highlight.fileUrl
+                                                      .split('/')
+                                                      .last,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Theme.of(
+                                                ctx,
+                                              ).colorScheme.onSurface,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          if ((highlight.createdAt ?? '')
+                                              .isNotEmpty)
+                                            Text(
+                                              _formatLogTime(
+                                                highlight.createdAt,
+                                              ),
+                                              style: TextStyle(
+                                                color: Theme.of(
+                                                  ctx,
+                                                ).colorScheme.onSurfaceVariant,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                     IconButton(
@@ -546,6 +779,58 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               busy = true;
               message = null;
             });
+
+            // A typed-but-unsent accountability buddy goes out first (the
+            // field's own invite button clears the text on success, so
+            // this never double-sends). A refused invite stops the share
+            // with the reason on screen instead of silently dropping it.
+            final partner = partnerController.text.trim().replaceFirst('@', '');
+            if (partner.isNotEmpty) {
+              final invited = await ref
+                  .read(routinesProvider.notifier)
+                  .invitePartner(routine.id, partner);
+              if (!ctx.mounted) return;
+              if (!invited) {
+                setSheetState(() {
+                  busy = false;
+                  message = 'Could not invite that buddy.';
+                });
+                return;
+              }
+              partnerController.clear();
+            }
+
+            // Feed shares go through a prepared draft (countdown pattern):
+            // finish destination (feed/gym) + publish in the composer.
+            // Story moments can't be feed drafts, so they keep the direct
+            // shareRoutine path below — as does a failed prepare.
+            Object? prepareError;
+            if (!asStory) {
+              try {
+                final draftId = await prepareShareDraft(
+                  ref.read(analyticsRepositoryProvider),
+                  kind: 'routine',
+                  objId: routine.id,
+                  visibility: visibility,
+                  body: bodyController.text,
+                  extra: {'overlay_position': overlay},
+                );
+                if (!ctx.mounted) return;
+                if (draftId != null && draftId.isNotEmpty) {
+                  Navigator.of(ctx).pop();
+                  if (!mounted) return;
+                  navigateToShareDraft(context, draftId);
+                  return;
+                }
+                prepareError = StateError(
+                  'no draft_id in sharePrepare response',
+                );
+              } catch (e) {
+                prepareError = e;
+              }
+              if (!ctx.mounted) return;
+            }
+
             final result = await ref
                 .read(routinesProvider.notifier)
                 .shareRoutine(
@@ -559,13 +844,33 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                       : null,
                 );
             if (!ctx.mounted) return;
+            final directError = ref.read(routinesProvider).error;
+            final failureMessage =
+                directError ??
+                (prepareError == null
+                    ? 'Could not share the routine.'
+                    : apiErrorMessage(
+                        prepareError,
+                        fallback: 'Could not share the routine.',
+                      ));
             setSheetState(() {
               busy = false;
               message = result == null
-                  ? (ref.read(routinesProvider).error ??
-                        'Could not share the routine.')
+                  ? failureMessage
                   : 'Shared as ${result == 'moment' ? 'a story' : 'a post'} ($result).';
             });
+            // When the draft prepare failed and the direct fallback did
+            // too, surface the prepare failure's server wording as well —
+            // it names the draft problem the copy didn't.
+            if (result == null && prepareError != null) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    apiErrorMessage(prepareError, fallback: failureMessage),
+                  ),
+                ),
+              );
+            }
           }
 
           Future<void> invitePartner() async {
@@ -614,9 +919,26 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
           Future<void> downloadCard() async {
             setSheetState(() => busy = true);
             try {
-              final file = await RoutineShareCardRenderer().render(routine);
+              // Render, copy to a temp file, and hand it to the system
+              // share/save sheet — never surface the app-private path.
+              final rendered = await RoutineShareCardRenderer().render(routine);
+              final dir = await getTemporaryDirectory();
+              final tempFile = File(
+                '${dir.path}/buddyup_routine_${routine.id}.png',
+              );
+              await tempFile.writeAsBytes(
+                await rendered.readAsBytes(),
+                flush: true,
+              );
+              await SharePlus.instance.share(
+                ShareParams(
+                  files: [XFile(tempFile.path)],
+                  text: 'My ${routine.displayName} routine on BuddyUp Fit',
+                  subject: 'BuddyUp Fit routine',
+                ),
+              );
               if (ctx.mounted)
-                setSheetState(() => message = 'Card saved: ${file.path}');
+                setSheetState(() => message = 'Routine card ready to share.');
             } catch (_) {
               if (ctx.mounted)
                 setSheetState(
@@ -682,36 +1004,40 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                       title: const Text('Share as a story (moment)'),
                       value: asStory,
                       activeThumbColor: Theme.of(ctx).colorScheme.primary,
-                      onChanged: (value) =>
-                          setSheetState(() => asStory = value),
+                      onChanged: (value) => setSheetState(() {
+                        asStory = value;
+                        // Story shares keep their own visibility set
+                        // (gym_members, no followers); feed drafts use the
+                        // shared draft options. Reset when the current
+                        // pick doesn't exist in the new mode's set.
+                        const storyOptions = [
+                          'public',
+                          'buddies',
+                          'gym_members',
+                          'private',
+                        ];
+                        final valid = value
+                            ? storyOptions
+                            : shareDraftVisibilityOptions;
+                        if (!valid.contains(visibility)) {
+                          visibility = 'public';
+                        }
+                      }),
                     ),
                     const SizedBox(height: 4),
-                    DropdownButtonFormField<String>(
-                      initialValue: visibility,
-                      decoration: const InputDecoration(
-                        labelText: 'Visibility',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'public',
-                          child: Text('Public'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'buddies',
-                          child: Text('Buddies'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'gym_members',
-                          child: Text('Gym members'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'private',
-                          child: Text('Private'),
-                        ),
-                      ],
+                    ShareVisibilityChips(
+                      value: visibility,
+                      enabled: !busy,
+                      options: asStory
+                          ? const [
+                              'public',
+                              'buddies',
+                              'gym_members',
+                              'private',
+                            ]
+                          : shareDraftVisibilityOptions,
                       onChanged: (value) =>
-                          setSheetState(() => visibility = value ?? 'public'),
+                          setSheetState(() => visibility = value),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -719,7 +1045,22 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                       textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
                         labelText: 'Accountability buddy (optional)',
+                        helperText:
+                            'Search with the magnifier, or type @username '
+                            'manually. Only confirmed buddies can be invited.',
                         hintText: '@username',
+                        prefixIcon: IconButton(
+                          tooltip: 'Find a buddy',
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  final picked = await _pickBuddyUsername();
+                                  if (picked != null && picked.isNotEmpty) {
+                                    partnerController.text = '@$picked';
+                                  }
+                                },
+                          icon: const Icon(Icons.person_search),
+                        ),
                         suffixIcon: IconButton(
                           tooltip: 'Invite buddy',
                           onPressed: busy ? null : invitePartner,
@@ -976,85 +1317,12 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
   }
 
   Future<void> _quickAdd(BuildContext context, _QuickAddType t) async {
-    if (t.key == 'other') {
-      final name = await showDialog<String>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx2, setState2) {
-            final controller = TextEditingController();
-            return AlertDialog(
-              title: const Text('New custom routine'),
-              content: TextField(
-                controller: controller,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Routine name',
-                  hintText: 'e.g. Cold shower',
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, null),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, controller.text),
-                  child: const Text('Next'),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-      if (name == null) return;
-      final trimmed = name.trim();
-      if (trimmed.isEmpty) return;
-      final created = await ref
-          .read(routinesProvider.notifier)
-          .createOrUpdate(
-            type: 'other',
-            customName: trimmed,
-            name: trimmed,
-            target: t.target,
-            unit: t.unit,
-            // Quick-add routines are immediately usable every day. Users can
-            // narrow the schedule later from Edit routine.
-            days: List<int>.generate(7, (index) => index),
-            reminderMinutes: const [],
-            activation: 'week',
-            tracking: 'app',
-          );
-      if (context.mounted && !created) {
-        // createOrUpdate surfaces the error state on the notifier.
-      }
-      return;
-    }
-
-    final created = await ref
-        .read(routinesProvider.notifier)
-        .createOrUpdate(
-          type: t.key,
-          name: t.label,
-          target: t.target,
-          unit: t.unit,
-          // Quick-add routines are immediately usable every day. Users can
-          // narrow the schedule later from Edit routine.
-          days: List<int>.generate(7, (index) => index),
-          reminderMinutes: const [],
-          activation: 'week',
-          tracking: 'app',
-        );
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            created
-                ? 'Routine created — started one for you.'
-                : 'Could not create that routine.',
-          ),
-        ),
-      );
-    }
+    // Tap -> editor prefilled with this type (?type= is read by
+    // RoutineEditorScreen). The editor owns target/unit/days/reminders, so
+    // quick-add no longer creates a half-configured routine behind the
+    // user's back. 'other' lands on the editor's custom-name field.
+    Navigator.of(context).pop();
+    await context.push('/routines/create?type=${t.key}');
   }
 }
 
@@ -1321,7 +1589,7 @@ class _RoutineLogs extends ConsumerWidget {
                   if (row.log.value != null)
                     '${row.log.value} ${row.routine.unit}',
                   if (row.log.note.isNotEmpty) row.log.note,
-                  row.log.occurredAt,
+                  _formatLogTime(row.log.occurredAt),
                 ].join(' · '),
               ),
             ),
@@ -1331,13 +1599,48 @@ class _RoutineLogs extends ConsumerWidget {
   }
 }
 
-class _PublicRoutineList extends StatelessWidget {
+/// Public / partner-seeking routines with a real Join action
+/// (POST /countdowns/routines/{id}/join/ — direct accepted join, owner
+/// notified). On success the workspace reloads: the routine moves into the
+/// main list as a partner routine and drops out of this discovery list.
+class _PublicRoutineList extends ConsumerStatefulWidget {
   final List<Routine> routines;
 
   const _PublicRoutineList({required this.routines});
 
   @override
+  ConsumerState<_PublicRoutineList> createState() => _PublicRoutineListState();
+}
+
+class _PublicRoutineListState extends ConsumerState<_PublicRoutineList> {
+  final Set<String> _joining = {};
+  final Set<String> _joined = {};
+
+  Future<void> _join(Routine routine) async {
+    setState(() => _joining.add(routine.id));
+    final ok = await ref
+        .read(routinesProvider.notifier)
+        .joinRoutine(routine.id);
+    if (!mounted) return;
+    setState(() {
+      _joining.remove(routine.id);
+      if (ok) _joined.add(routine.id);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Joined ${routine.displayName} — you will get check-in pings.'
+              : 'Could not join that routine. Try again.',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final routines = widget.routines;
     if (routines.isEmpty) {
       return const Padding(
         padding: EdgeInsets.only(top: 48),
@@ -1365,11 +1668,19 @@ class _PublicRoutineList extends StatelessWidget {
                 '${routine.days.length} days per week',
               ),
               isThreeLine: true,
-              trailing: Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: cs.onSurfaceVariant,
-              ),
+              trailing: _joined.contains(routine.id)
+                  ? const Chip(
+                      avatar: Icon(Icons.check, size: 14),
+                      label: Text('Joined'),
+                    )
+                  : FilledButton(
+                      onPressed: _joining.contains(routine.id)
+                          ? null
+                          : () => _join(routine),
+                      child: Text(
+                        _joining.contains(routine.id) ? 'Joining…' : 'Join',
+                      ),
+                    ),
             ),
           ),
       ],
@@ -1447,7 +1758,8 @@ class _RoutineCard extends ConsumerWidget {
           ),
           Expanded(
             child: InkWell(
-              onTap: onEdit,
+              // Partner routines are log/read-only: no editor access.
+              onTap: routine.isOwner ? onEdit : null,
               borderRadius: BorderRadius.circular(16),
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -1593,47 +1905,51 @@ class _RoutineCard extends ConsumerWidget {
                         onDelete();
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(Icons.edit_outlined, size: 16),
-                          SizedBox(width: 8),
-                          Text('Edit'),
-                        ],
+                  itemBuilder: (_) => [
+                    if (routine.isOwner)
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 16),
+                            SizedBox(width: 8),
+                            Text('Edit'),
+                          ],
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'highlights',
-                      child: Row(
-                        children: [
-                          Icon(Icons.photo_library_outlined, size: 16),
-                          SizedBox(width: 8),
-                          Text('Highlights'),
-                        ],
+                    if (routine.isOwner)
+                      PopupMenuItem(
+                        value: 'highlights',
+                        child: Row(
+                          children: [
+                            Icon(Icons.photo_library_outlined, size: 16),
+                            SizedBox(width: 8),
+                            Text('Highlights'),
+                          ],
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'share',
-                      child: Row(
-                        children: [
-                          Icon(Icons.share_outlined, size: 16),
-                          SizedBox(width: 8),
-                          Text('Share'),
-                        ],
+                    if (routine.isOwner)
+                      PopupMenuItem(
+                        value: 'share',
+                        child: Row(
+                          children: [
+                            Icon(Icons.share_outlined, size: 16),
+                            SizedBox(width: 8),
+                            Text('Share'),
+                          ],
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, size: 16),
-                          SizedBox(width: 8),
-                          Text('Delete'),
-                        ],
+                    if (routine.isOwner)
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline, size: 16),
+                            SizedBox(width: 8),
+                            Text('Delete'),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],

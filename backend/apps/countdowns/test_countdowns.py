@@ -564,7 +564,9 @@ class RoutineTests(TestCase):
         routine = self.client.post('/api/v1/countdowns/routines/', {
             'type': 'gym', 'name': 'Gym',
         }, format='json').data['data']
-        image = SimpleUploadedFile('shot.jpg', b'fake-bytes', 'image/jpeg')
+        # Real JPEG magic bytes: upload_security rejects payloads whose
+        # signature does not match the declared extension.
+        image = SimpleUploadedFile('shot.jpg', b'\xff\xd8\xff\xe0fake-bytes', 'image/jpeg')
         response = self.client.post(
             f"/api/v1/countdowns/routines/{routine['id']}/highlights/",
             {'kind': 'photo', 'file': image}, format='multipart',
@@ -595,6 +597,94 @@ class RoutineTests(TestCase):
         self.assertEqual(post.post_type, 'moment')
         self.assertEqual(post.workout_log_data['overlay_position'], 'bottom')
         self.assertEqual(post.workout_log_data['routine_name'], 'Gym')
+
+    def _share_routine(self, **payload):
+        routine = self.client.post('/api/v1/countdowns/routines/', {
+            'type': 'gym', 'name': 'Gym', 'target': 4, 'unit': 'sessions',
+        }, format='json').data['data']
+        return routine, self.client.post(
+            f"/api/v1/countdowns/routines/{routine['id']}/share/",
+            payload, format='json',
+        )
+
+    def test_share_with_gym_id_requires_membership_then_tags_the_post(self):
+        from apps.feed.models import Post
+        from apps.gyms.models import Gym, GymMembership
+
+        gym = Gym.objects.create(name='Routine Gym', handle='routine-gym', category='gym')
+        routine = self.client.post('/api/v1/countdowns/routines/', {
+            'type': 'gym', 'name': 'Gym', 'target': 4, 'unit': 'sessions',
+        }, format='json').data['data']
+
+        denied = self.client.post(
+            f"/api/v1/countdowns/routines/{routine['id']}/share/",
+            {'gym_id': str(gym.id)}, format='json',
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(denied.data['success'])
+        self.assertEqual(Post.objects.filter(source_routine_id=routine['id']).count(), 0)
+
+        GymMembership.objects.create(gym=gym, member=self.profile, role='member')
+        allowed = self.client.post(
+            f"/api/v1/countdowns/routines/{routine['id']}/share/",
+            {'gym_id': str(gym.id)}, format='json',
+        )
+        self.assertEqual(allowed.status_code, status.HTTP_201_CREATED, allowed.data)
+        self.assertEqual(allowed.data['data']['gym_id'], str(gym.id))
+        post = Post.objects.get(id=allowed.data['data']['post_id'])
+        self.assertEqual(post.gym_tag_id, gym.id)
+
+    def test_share_with_community_slug_attaches_the_post_for_a_member(self):
+        from apps.communities.models import Community, CommunityPost
+        from apps.feed.models import Post
+
+        community = Community.objects.create(
+            name='Lift Club', slug='lift-club', creator=self.profile,
+        )
+        community.members.add(self.profile)
+
+        _routine, response = self._share_routine(community_slug='lift-club')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['data']['community_slug'], 'lift-club')
+        # The additive echoes stay out of the plain share response.
+        self.assertNotIn('gym_id', response.data['data'])
+
+        post = Post.objects.get(id=response.data['data']['post_id'])
+        link = CommunityPost.objects.get(community=community, post=post)
+        self.assertEqual(link.added_by, self.profile)
+        community.refresh_from_db()
+        self.assertEqual(community.post_count, 1)
+
+    def test_share_with_community_slug_rejects_non_members_and_missing_communities(self):
+        from apps.communities.models import Community
+        from apps.feed.models import Post
+
+        other = User.objects.create_user(email='lift-owner@example.com', password='TestPass123!')
+        other_profile = Profile.objects.create(
+            user=other, username='liftowner', display_name='Lift Owner',
+        )
+        Community.objects.create(
+            name='Others Club', slug='others-club', creator=other_profile,
+        )
+        routine = self.client.post('/api/v1/countdowns/routines/', {
+            'type': 'gym', 'name': 'Gym', 'target': 4, 'unit': 'sessions',
+        }, format='json').data['data']
+
+        denied = self.client.post(
+            f"/api/v1/countdowns/routines/{routine['id']}/share/",
+            {'community_slug': 'others-club'}, format='json',
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(denied.data['success'])
+
+        missing = self.client.post(
+            f"/api/v1/countdowns/routines/{routine['id']}/share/",
+            {'community_slug': 'no-such-club'}, format='json',
+        )
+        self.assertEqual(missing.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertFalse(missing.data['success'])
+
+        self.assertEqual(Post.objects.filter(source_routine_id=routine['id']).count(), 0)
 
 
 class RoutineAutoDetectionTests(TestCase):

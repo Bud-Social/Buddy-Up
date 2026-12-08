@@ -12,6 +12,7 @@ import EmojiPicker, { Theme, EmojiStyle } from 'emoji-picker-react';
 import { EmojiImg } from '@/utils/emojiUtils';
 import { RichText } from '@/components/ui/RichText';
 import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/store/authStore';
 
 interface PostDetailModalProps {
   post: Post;
@@ -81,6 +82,20 @@ function CommentRow({ comment, onReply }: { comment: Comment; onReply: (id: stri
             {comment.author_data?.display_name}
           </button>
           <p className="text-sm leading-relaxed mt-0.5 break-words"><RichText text={comment.body} /></p>
+          {comment.media_url && comment.media_type === 'voice' && (
+            <audio src={comment.media_url} controls className="mt-2 w-full h-9" />
+          )}
+          {comment.media_url && comment.media_type === 'video' && (
+            <video src={comment.media_url} controls className="mt-2 max-h-48 w-full rounded-lg bg-black" />
+          )}
+          {comment.media_url && comment.media_type !== 'voice' && comment.media_type !== 'video' && (
+            <img
+              src={comment.media_url}
+              alt={comment.media_type === 'gif' ? 'GIF' : comment.media_type === 'sticker' ? 'Sticker' : 'Comment attachment'}
+              className="mt-2 max-h-48 rounded-lg object-cover"
+              loading="lazy"
+            />
+          )}
         </div>
         <div className="flex items-center gap-3 mt-1 px-1">
           <span className="text-[10px] text-buddy-text-secondary">{formatPostDate(comment.created_at)}</span>
@@ -108,6 +123,9 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
   const [userReaction, setUserReaction] = useState(post.user_reaction);
   const [reactionCounts, setReactionCounts] = useState(post.reaction_counts || {});
   const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const profile = useAuthStore((s) => s.profile);
+  const currentUser = useAuthStore((s) => s.user);
   const commentInputRef = useRef<HTMLInputElement>(null);
 
   const totalReactions = Object.values(reactionCounts).reduce((a, b) => a + b, 0);
@@ -121,7 +139,7 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
   useEffect(() => {
     feedApi.getComments(post.id)
       .then(res => setComments(res.data || []))
-      .catch(() => {});
+      .catch(() => setCommentError('Could not load comments.'));
   }, [post.id]);
 
   // Close on Escape
@@ -160,16 +178,48 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
   };
 
   const handleComment = async () => {
-    if (!commentText.trim() || commentSubmitting) return;
+    const text = commentText.trim();
+    if (!text || commentSubmitting) return;
     setCommentSubmitting(true);
+    setCommentError(null);
+    const parentId = replyingTo;
+    const tempId = `temp-${Date.now()}`;
+    const optimistic: Comment = {
+      id: tempId,
+      post_id: post.id,
+      author_data: {
+        user_id: profile?.user_id ?? currentUser?.id ?? '',
+        username: profile?.username ?? '',
+        display_name: profile?.display_name ?? 'You',
+        avatar_url: profile?.avatar_url ?? '',
+      },
+      author_id: profile?.user_id ?? currentUser?.id ?? '',
+      body: text,
+      parent_id: parentId,
+      is_anonymous: false,
+      reply_count: 0,
+      reaction_counts: {},
+      user_reaction: null,
+      created_at: new Date().toISOString(),
+    };
+    setComments(prev => [...prev, optimistic]);
+    setPost(prev => ({ ...prev, comment_count: (prev.comment_count || 0) + 1 }));
     try {
-      const res = await feedApi.comment(post.id, { body: commentText.trim(), parent_id: replyingTo || undefined });
-      setComments(prev => [...prev, res.data]);
+      const res = await feedApi.comment(post.id, { body: text, parent_id: parentId || undefined });
+      const saved = (res as { data?: Comment })?.data;
+      setComments(prev => prev.map((c) => (c.id === tempId && saved ? saved : c)));
       setCommentText('');
       setReplyingTo(null);
-      setPost(prev => ({ ...prev, comment_count: (prev.comment_count || 0) + 1 }));
-    } catch {}
-    setCommentSubmitting(false);
+    } catch (err: any) {
+      // Roll back the optimistic comment; the typed text stays in the input.
+      setComments(prev => prev.filter((c) => c.id !== tempId));
+      setPost(prev => ({ ...prev, comment_count: Math.max(0, (prev.comment_count || 1) - 1) }));
+      setCommentError(
+        err?.response?.data?.message || err?.response?.data?.detail || 'Could not post your comment. Your text is still here — try again.',
+      );
+    } finally {
+      setCommentSubmitting(false);
+    }
   };
 
   const handleSave = async () => {
@@ -353,6 +403,10 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
             <div className="px-4 pb-1">
               <span className="text-[11px] text-buddy-text-secondary">{formatPostDate(displayPost.created_at)}</span>
             </div>
+
+            {commentError && (
+              <div role="alert" className="px-3 pt-2 text-xs text-buddy-red">{commentError}</div>
+            )}
 
             {/* Comment input */}
             <div className="border-t border-buddy-surface-raised px-3 py-2 flex items-center gap-2">

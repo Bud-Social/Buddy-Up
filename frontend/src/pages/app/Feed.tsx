@@ -15,6 +15,9 @@ import { messagingApi, type Community } from '@/api/messaging';
 import { track } from '@/lib/analytics';
 import type { FeedTab } from '@/api/feed';
 import type { Post } from '@/types';
+import { replacePostsById, mergePostsById } from '@/lib/feedMerge';
+
+export { replacePostsById, mergePostsById };
 
 const TAB_ROUTES: Record<string, FeedTab> = {
   '/feed': 'for_you',
@@ -241,7 +244,7 @@ export default function Feed() {
       } else {
         const unseenPosts = newPosts.filter(p => !knownIdsRef.current.has(p.id));
         unseenPosts.forEach(p => knownIdsRef.current.add(p.id));
-        setPosts((prev) => [...prev, ...unseenPosts]);
+        setPosts((prev) => mergePostsById(prev, newPosts));
       }
       cursorRef.current = res.pagination?.next
         ? new URLSearchParams(res.pagination.next.split('?')[1]).get('cursor') || undefined
@@ -280,7 +283,8 @@ export default function Feed() {
       } else {
         const unseenPosts = newPosts.filter(p => !knownIdsRef.current.has(p.id));
         unseenPosts.forEach(p => knownIdsRef.current.add(p.id));
-        setPosts((prev) => [...prev, ...unseenPosts]);
+        // Replace overlapping rows with their fresh payloads, append the rest.
+        setPosts((prev) => mergePostsById(prev, newPosts));
         // Two pages in a row with nothing new means the cursor is stuck
         // rather than the feed ending — stop instead of hammering the API.
         if (unseenPosts.length === 0) {
@@ -345,7 +349,7 @@ export default function Feed() {
         const post = res.data;
         if (!post) return;
         knownIdsRef.current.add(post.id);
-        setPosts((prev) => (prev.some((p) => p.id === post.id) ? prev : [post, ...prev]));
+        setPosts((prev) => (prev.some((p) => p.id === post.id) ? replacePostsById(prev, [post]) : [post, ...prev]));
         if (searchParams.get('comments') === '1') {
           setCommentPostId({ postId: post.id, communityId: post.community_id ?? undefined });
           return;
@@ -366,7 +370,12 @@ export default function Feed() {
     const interval = setInterval(async () => {
       try {
         const res = await feedApi.getFeed(activeTab, undefined);
-        const incoming = (res.data || []).filter(p => !knownIdsRef.current.has(p.id));
+        const all = res.data || [];
+        // Replace existing posts by id with the fresh payload (live metrics,
+        // reaction/comment counts) while keeping new posts behind the pill.
+        setPosts((prev) => replacePostsById(prev, all));
+        setPendingNewPosts((prev) => replacePostsById(prev, all));
+        const incoming = all.filter(p => !knownIdsRef.current.has(p.id));
         if (incoming.length > 0) {
           setPendingNewPosts(prev => {
             const seen = new Set([...prev.map(p => p.id)]);
@@ -381,7 +390,7 @@ export default function Feed() {
 
   const showNewPosts = () => {
     const incoming = pendingNewPosts;
-    setPosts(prev => [...incoming.filter(p => !prev.some(x => x.id === p.id)), ...prev]);
+    setPosts(prev => [...incoming.filter(p => !prev.some(x => x.id === p.id)), ...replacePostsById(prev, incoming)]);
     incoming.forEach(p => knownIdsRef.current.add(p.id));
     setPendingNewPosts([]);
     setNewPostsCount(0);

@@ -22,5 +22,6 @@ urlpatterns = [
     path('routines/<uuid:pk>/checkins/', views.RoutineCheckInListView.as_view(), name='routine_checkins'),
     path('routines/<uuid:pk>/highlights/', views.RoutineHighlightListView.as_view(), name='routine_highlights'),
     path('routines/<uuid:pk>/highlights/<uuid:highlight_id>/', views.RoutineHighlightDetailView.as_view(), name='routine_highlight_detail'),
+    path('routines/<uuid:pk>/join/', views.RoutineJoinView.as_view(), name='routine_join'),
     path('routines/<uuid:pk>/share/', views.RoutineShareView.as_view(), name='routine_share'),
 ]
