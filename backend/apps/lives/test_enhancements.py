@@ -286,8 +286,11 @@ class LiveReplayShareTests(LiveTestCase):
         resp = self.host_client.post(f'/api/v1/analytics/share/draft/{draft.id}/publish/', {}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         draft.refresh_from_db()
-        self.assertIsNone(draft.source_live)
-        self.assertEqual(draft.source_kind, '')
+        # Publish keeps the source link (live-post semantics): the post's
+        # metrics resolve from the live replay, and the draft keeps its
+        # link too so a re-share still previews current numbers.
+        self.assertEqual(draft.source_live_id, replay.id)
+        self.assertEqual(draft.source_kind, 'live')
 
     def test_viewers_cannot_share_the_hosts_replay(self):
         replay = self._replay()

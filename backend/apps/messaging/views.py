@@ -223,11 +223,15 @@ class ConversationListView(views.APIView):
         # also clearer and avoids relying on an aggregate alias in a HAVING
         # clause, which behaved differently across Django/database versions.
         if blocked_ids:
-            conversations = conversations.exclude(
+            # Exclude via a subquery computed on a fresh queryset: joining
+            # `participants` a second time on this one (already filtered by
+            # participant above) raises MultiJoin in Django.
+            blocked_dm_ids = Conversation.objects.filter(
                 is_group=False,
                 is_community=False,
-                participants__id__in=blocked_ids,
-            )
+                participants__pk__in=blocked_ids,
+            ).values('pk')
+            conversations = conversations.exclude(id__in=blocked_dm_ids)
 
         conversations = conversations.annotate(
             annotated_member_count=db_models.Count('memberships', distinct=True),

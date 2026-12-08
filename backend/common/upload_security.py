@@ -39,11 +39,21 @@ def inspect_upload(upload, allowed_extensions, max_bytes=50 * 1024 * 1024):
     if not validate_file_signature(payload, extension):
         return False, 'File contents do not match its declared type.', b''
 
-    clamd_host = os.environ.get('CLAMD_HOST', '').strip()
+    def _cfg(name):
+        """Django setting wins (override_settings in tests, deployment
+        config), falling back to the raw environment."""
+        from django.conf import settings
+
+        return getattr(settings, name, '') or os.environ.get(name, '')
+
+    def _scan_required():
+        return str(_cfg('UPLOAD_REQUIRE_AV_SCAN')).lower() in {'1', 'true', 'yes'}
+
+    clamd_host = str(_cfg('CLAMD_HOST')).strip()
     if clamd_host:
         try:
             host, _, port_text = clamd_host.partition(':')
-            port = int(port_text or os.environ.get('CLAMD_PORT', '3310'))
+            port = int(port_text or _cfg('CLAMD_PORT') or '3310')
             with socket.create_connection((host, port), timeout=10) as client:
                 client.sendall(b'zINSTREAM\0')
                 for offset in range(0, len(payload), 1024 * 1024):
@@ -56,14 +66,14 @@ def inspect_upload(upload, allowed_extensions, max_bytes=50 * 1024 * 1024):
             if not result.endswith('OK'):
                 raise RuntimeError(result or 'ClamAV returned no result')
         except Exception as exc:  # noqa: BLE001
-            if os.environ.get('UPLOAD_REQUIRE_AV_SCAN', '').lower() in {'1', 'true', 'yes'}:
+            if _scan_required():
                 return False, f'File could not be scanned by ClamAV: {exc}.', b''
 
-    scanner = os.environ.get('UPLOAD_AV_COMMAND', '').strip()
+    scanner = str(_cfg('UPLOAD_AV_COMMAND')).strip()
     if scanner:
         executable = shutil.which(scanner.split()[0])
         if not executable:
-            if os.environ.get('UPLOAD_REQUIRE_AV_SCAN', '').lower() in {'1', 'true', 'yes'}:
+            if _scan_required():
                 return False, 'File could not be scanned because the antivirus scanner is unavailable.', b''
         else:
             with tempfile.NamedTemporaryFile(suffix=extension) as temp:

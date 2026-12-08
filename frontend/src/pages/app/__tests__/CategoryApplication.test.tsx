@@ -23,6 +23,7 @@ vi.mock('@/api/verification', async (importOriginal) => {
       listSubmissions: vi.fn(),
       getMyApplications: vi.fn(),
       uploadDocument: vi.fn(),
+      uploadCredential: vi.fn(),
       applyForCategory: vi.fn(),
     },
   };
@@ -31,6 +32,7 @@ vi.mock('@/api/verification', async (importOriginal) => {
 const api = verificationApi;
 const getMyApplications = api.getMyApplications as unknown as ReturnType<typeof vi.fn>;
 const uploadDocument = api.uploadDocument as unknown as ReturnType<typeof vi.fn>;
+const uploadCredential = api.uploadCredential as unknown as ReturnType<typeof vi.fn>;
 const applyForCategory = api.applyForCategory as unknown as ReturnType<typeof vi.fn>;
 
 const base: VerificationSubmission = {
@@ -75,16 +77,21 @@ const fillCredentials = () => {
 };
 
 const attachDocument = async () => {
-  fireEvent.change(screen.getByLabelText('Supporting document'), {
-    target: { value: 'https://cdn.example.com/cert.pdf' },
-  });
-  await fireEvent.click(screen.getByRole('button', { name: /Attach/i }));
+  // The supporting document is a real file input now: jsdom only allows
+  // programmatically setting `files` (never `value`), so define the file
+  // list directly and fire change for React's onChange.
+  const input = screen.getByLabelText('Supporting document');
+  const file = new File(['cert-pdf-bytes'], 'cert.pdf', { type: 'application/pdf' });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  fireEvent.change(input);
+  await fireEvent.click(screen.getByRole('button', { name: /Upload/i }));
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   getMyApplications.mockResolvedValue({ success: true, count: 0, data: [] });
   uploadDocument.mockResolvedValue({ data: { id: 'doc-1' } });
+  uploadCredential.mockResolvedValue({ data: { id: 'doc-1' } });
   applyForCategory.mockResolvedValue(base);
 });
 

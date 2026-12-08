@@ -159,12 +159,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showToast(
           context,
           'Could not update conversation: $e',
           type: ToastType.error,
         );
+      }
     }
   }
 
@@ -195,8 +196,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await _updatePreference('is_archived', true);
       if (mounted) context.pop();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showToast(context, 'Could not block user: $e', type: ToastType.error);
+      }
     }
   }
 
@@ -228,19 +230,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         'description': 'Reported from a conversation in BuddyUp Fit.',
         'content_url': '',
       });
-      if (mounted)
+      if (mounted) {
         showToast(
           context,
           'Report submitted. Thank you.',
           type: ToastType.success,
         );
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showToast(
           context,
           'Could not submit report: $e',
           type: ToastType.error,
         );
+      }
     }
   }
 
@@ -830,8 +834,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             GestureDetector(
               onTap: () {
                 final username = other?.username;
-                if (username != null && username.isNotEmpty)
+                if (username != null && username.isNotEmpty) {
                   context.push('/$username');
+                }
               },
               child: CircleAvatar(
                 radius: 18,

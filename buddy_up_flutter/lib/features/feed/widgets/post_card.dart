@@ -1104,7 +1104,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                     color: Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),
-                focusedBorder: OutlineInputBorder(
+                focusedBorder: const OutlineInputBorder(
                   borderSide: BorderSide(color: BuddyColors.green),
                 ),
               ),

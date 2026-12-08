@@ -619,7 +619,9 @@ class StudioTranscribeTests(TestCase):
             'duration_ms': 2100,
         }
         mocked_ai_post.return_value = mocked_ai
-        dummy = b'not-a-real-video'
+        # Minimal valid mp4 signature (ftyp box at offset 4) — the upload
+        # security gate rejects payloads whose magic bytes don't match.
+        dummy = b'\x00\x00\x00\x18ftypmp42' + b'\x00' * 16
         res = self.client.post(
             self.url,
             {'media': SimpleUploadedFile('clip.mp4', dummy)},

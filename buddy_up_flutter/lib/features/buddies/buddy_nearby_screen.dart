@@ -151,12 +151,13 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
     final notifier = ref.read(buddyNearbyProvider.notifier);
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        if (mounted)
+        if (mounted) {
           showToast(
             context,
             'Turn on location services to find buddies near you.',
             type: ToastType.error,
           );
+        }
         return;
       }
       var perm = await Geolocator.checkPermission();
@@ -183,12 +184,13 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
       await notifier.persistSearchProfile();
       notifier.load();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         showToast(
           context,
           'Could not get your location. Try again.',
           type: ToastType.error,
         );
+      }
     }
   }
 
@@ -218,8 +220,9 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
         }
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         showToast(context, 'Photo upload failed.', type: ToastType.error);
+      }
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -243,8 +246,9 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
         // null = auto radius, otherwise 5 / 10.
         'search_radius_km': current.radiusKm,
       };
-      if (current.intent == 'other')
+      if (current.intent == 'other') {
         body['custom_intent'] = _customIntent.text.trim();
+      }
       final mode = current.mode;
       if (mode != null) body['modes'] = [mode];
       if (looking != null) body['available_now'] = looking;
@@ -283,12 +287,13 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
       }
       await notifier.load();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         showToast(
           context,
           'Could not save search profile.',
           type: ToastType.error,
         );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

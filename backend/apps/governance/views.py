@@ -233,11 +233,12 @@ class StaffRoleListCreateView(GovernanceAuditMixin, GovernanceView):
 
         query = (request.query_params.get('q') or '').strip()
         if query:
+            # StaffRole.user is the email-only auth user — it has no
+            # username/first_name fields. Identity text lives on the Profile.
             queryset = queryset.filter(
                 db_models.Q(user__email__icontains=query)
-                | db_models.Q(user__username__icontains=query)
-                | db_models.Q(user__first_name__icontains=query)
-                | db_models.Q(user__last_name__icontains=query),
+                | db_models.Q(user__profile__username__icontains=query)
+                | db_models.Q(user__profile__display_name__icontains=query),
             )
 
         revoked = (request.query_params.get('revoked') or '').strip().lower()

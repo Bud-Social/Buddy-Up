@@ -100,7 +100,10 @@ describe('ShopManage — per-shop management console', () => {
 
   it('shows a read-only console with an explanatory notice for non-owners', async () => {
     renderPage('/marketplace/shops/fitgear/manage', { my_role: 'staff' });
-    expect(await screen.findByText(/Only the shop owner can make changes here/)).toBeInTheDocument();
+    expect(await screen.findByText((_content, element) =>
+      element?.tagName === 'DIV' &&
+      (element.textContent ?? '').startsWith('Only shop owners and managers can make changes here'),
+    )).toBeInTheDocument();
     expect(screen.queryByLabelText('Username to invite')).not.toBeInTheDocument();
   });
 });

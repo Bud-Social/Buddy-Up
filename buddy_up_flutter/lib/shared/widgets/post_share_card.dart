@@ -210,8 +210,8 @@ class PostShareCardRenderer {
 
     // Metrics card.
     if (metrics != null) {
-      final cardX = _frameX + _padding;
-      final cardW = _frameW - _padding * 2;
+      const cardX = _frameX + _padding;
+      const cardW = _frameW - _padding * 2;
       final cardY = cursorY + 4;
       final cardH = metricRows == 2 ? 214.0 : 140.0;
       final shown = metrics.metrics.take(5).toList();
@@ -255,7 +255,7 @@ class PostShareCardRenderer {
         bold: true,
         maxWidth: cardW - 84,
       );
-      final colW = (cardW - 48) / 3;
+      const colW = (cardW - 48) / 3;
       for (var i = 0; i < shown.length; i++) {
         final row = i ~/ 3;
         final col = i % 3;
@@ -289,8 +289,8 @@ class PostShareCardRenderer {
 
     // Route panel.
     if (route.length >= 2) {
-      final cardX = _frameX + _padding;
-      final cardW = _frameW - _padding * 2;
+      const cardX = _frameX + _padding;
+      const cardW = _frameW - _padding * 2;
       // cursorY is metrics card bottom (web blockBottom), +12 gap, 210 high.
       _drawRoutePanel(canvas, route, cardX, cursorY + 12, cardW, 210);
       cursorY += 222;
@@ -318,7 +318,7 @@ class PostShareCardRenderer {
     _drawText(
       canvas,
       buddyUpSiteHost,
-      Offset(width - 48 - 400, height - 64),
+      const Offset(width - 48 - 400, height - 64),
       fontSize: 22,
       color: _muted.withValues(alpha: 0.75),
       maxWidth: 400,

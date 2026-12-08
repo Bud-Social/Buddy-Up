@@ -904,13 +904,15 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                   subject: 'BuddyUp Fit routine',
                 ),
               );
-              if (ctx.mounted)
+              if (ctx.mounted) {
                 setSheetState(() => message = 'Routine card ready to share.');
+              }
             } catch (_) {
-              if (ctx.mounted)
+              if (ctx.mounted) {
                 setSheetState(
                   () => message = 'Could not build the routine card.',
                 );
+              }
             } finally {
               if (ctx.mounted) setSheetState(() => busy = false);
             }
@@ -937,13 +939,15 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                   subject: 'BuddyUp Fit routine',
                 ),
               );
-              if (ctx.mounted)
+              if (ctx.mounted) {
                 setSheetState(() => message = 'Routine card ready to share.');
+              }
             } catch (_) {
-              if (ctx.mounted)
+              if (ctx.mounted) {
                 setSheetState(
                   () => message = 'Could not save the routine card.',
                 );
+              }
             } finally {
               if (ctx.mounted) setSheetState(() => busy = false);
             }
@@ -1918,7 +1922,7 @@ class _RoutineCard extends ConsumerWidget {
                         ),
                       ),
                     if (routine.isOwner)
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: 'highlights',
                         child: Row(
                           children: [
@@ -1929,7 +1933,7 @@ class _RoutineCard extends ConsumerWidget {
                         ),
                       ),
                     if (routine.isOwner)
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: 'share',
                         child: Row(
                           children: [
@@ -1940,7 +1944,7 @@ class _RoutineCard extends ConsumerWidget {
                         ),
                       ),
                     if (routine.isOwner)
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: 'delete',
                         child: Row(
                           children: [

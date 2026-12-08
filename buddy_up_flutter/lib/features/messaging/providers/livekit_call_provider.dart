@@ -178,8 +178,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
       dynamic payload = res;
       if (payload is Map && payload['data'] is Map) payload = payload['data'];
       if (payload is Map && payload['data'] is Map) payload = payload['data'];
-      if (payload is! Map)
+      if (payload is! Map) {
         throw const FormatException('Invalid call session response');
+      }
       creds = Map<String, dynamic>.from(payload);
     } catch (_) {
       _resetToIdle();

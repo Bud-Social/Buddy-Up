@@ -208,8 +208,9 @@ class _DeliveryPersonnelScreenState
             'document_type': type,
           },
           sendProgress: (sent, total) {
-            if (mounted && total > 0)
+            if (mounted && total > 0) {
               setState(() => _uploadProgress = sent / total);
+            }
           },
         );
   }
@@ -262,11 +263,12 @@ class _DeliveryPersonnelScreenState
         );
       }
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _submitting = false;
           _uploadProgress = null;
         });
+      }
     }
   }
 

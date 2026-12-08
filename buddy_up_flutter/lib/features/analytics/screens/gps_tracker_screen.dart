@@ -730,7 +730,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                       ),
                       child: Text(
                         'Paused at rest ${_mmss(_restEpisodeS)}',
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: BuddyColors.gold,
@@ -757,7 +757,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                       child: Text(
                         'Looks like a ${_suggestedType == 'run' ? 'Run' : 'Walk'} — '
                         'suggested from your pace',
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: BuddyColors.green,
