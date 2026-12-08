@@ -23,8 +23,8 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['*'],
-    allow_credentials=True,
+    allow_origins=[origin.strip() for origin in settings.cors_origins.split(',') if origin.strip()],
+    allow_credentials=False,
     allow_methods=['*'],
     allow_headers=['*'],
 )
@@ -63,6 +63,10 @@ async def _idle_unload_loop():
 
 @app.on_event('startup')
 async def _startup():
+    if settings.environment.lower() == 'production' and not settings.api_key:
+        raise RuntimeError('AI_API_KEY must be configured in production')
+    if settings.environment.lower() == 'production' and settings.cors_origins.strip() in ('', '*'):
+        raise RuntimeError('AI_CORS_ORIGINS must be restricted in production')
     asyncio.get_running_loop().create_task(_idle_unload_loop())
 
 

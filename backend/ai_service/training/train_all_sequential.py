@@ -64,6 +64,10 @@ def main() -> None:
         require_finetune_dependencies()
     fine_tune = [sys.executable, str(ROOT / "finetune_moderation.py"), "--data-dir", str(args.prepared_dir), "--output-dir", str(args.output_dir), "--base-model", args.base_model, "--epochs", str(args.epochs), "--batch-size", str(args.batch_size)]
     run(fine_tune, args.dry_run)
+    if not args.dry_run:
+        from recommendation_audit import write_policy_manifest
+        manifest = write_policy_manifest(args.output_dir)
+        print(f"Wrote governance manifest: {manifest}")
     print("Completed: moderation transfer fine-tune. Blocked model requirements are in the prepared manifest.")
 
 

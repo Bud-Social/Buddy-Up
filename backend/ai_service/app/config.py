@@ -1,13 +1,23 @@
 import os
 
-from pydantic_settings import BaseSettings
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix='AI_', env_file='.env', extra='ignore',
+    )
+    environment: str = Field(
+        default='development',
+        validation_alias=AliasChoices('AI_ENV', 'AI_ENVIRONMENT'),
+    )
     redis_url: str = 'redis://redis:6379/0'
     model_cache_dir: str = '/models'
     log_level: str = 'INFO'
     api_key: str = ''
+    cors_origins: str = 'http://localhost:3002'
+    ethical_calibration_path: str = ''
     openai_api_key: str = ''
     openai_model: str = 'gpt-4o'
     openai_base_url: str = 'https://api.openai.com/v1'
@@ -44,11 +54,6 @@ class Settings(BaseSettings):
     # process (segfaults). Default OFF so HF/torch features stay reliable;
     # flip on only in a dedicated form-analysis worker without torch.
     enable_mediapipe: bool = False
-
-    class Config:
-        env_prefix = 'AI_'
-        env_file = '.env'
-
 
 settings = Settings()
 

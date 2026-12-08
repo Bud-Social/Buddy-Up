@@ -351,6 +351,11 @@ class Routine(TimestampedModel):
     time_of_day = models.TimeField(null=True, blank=True)
     # Minutes before the session to fire a reminder, e.g. [60, 15].
     reminder_minutes = models.JSONField(default=list)
+    reminder_mode = models.CharField(
+        max_length=10,
+        choices=[('ping', 'Ping'), ('alarm', 'Alarm')],
+        default='ping',
+    )
     activation = models.CharField(max_length=10, choices=ACTIVATION_CHOICES, default='week')
     # ``manual`` routines are things the app cannot observe (mobility, cold
     # shower); they are checked in by hand instead of being auto-completed.
@@ -408,6 +413,23 @@ class RoutineCheckIn(TimestampedModel):
 
     def __str__(self):
         return f'{self.routine_id} check-in at {self.occurred_at:%Y-%m-%d %H:%M}'
+
+
+class RoutinePartner(TimestampedModel):
+    """A confirmed buddy attached to a routine for shared accountability."""
+
+    STATUS_CHOICES = [('pending', 'Pending'), ('accepted', 'Accepted'), ('declined', 'Declined')]
+    routine = models.ForeignKey(Routine, on_delete=models.CASCADE, related_name='partners')
+    partner = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='accountability_routines')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    notify_on_miss = models.BooleanField(default=True)
+    last_notified_for = models.DateField(null=True, blank=True)
+    joined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'countdowns_routine_partner'
+        constraints = [models.UniqueConstraint(fields=['routine', 'partner'], name='unique_routine_partner')]
+        indexes = [models.Index(fields=['partner', 'status'])]
 
 
 class RoutineHighlight(TimestampedModel):

@@ -25,6 +25,7 @@ abstract class Routine with _$Routine {
     @JsonKey(name: 'reminder_minutes')
     @Default(<int>[])
     List<int> reminderMinutes,
+    @JsonKey(name: 'reminder_mode') @Default('ping') String reminderMode,
     @Default('week') String activation,
     @Default('app') String tracking,
     @Default('private') String visibility,

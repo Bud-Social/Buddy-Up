@@ -41,6 +41,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   String _type = 'walk';
   List<int> _daysSelected = const [0, 2, 4]; // Mon, Wed, Fri
   List<int> _reminders = const [15];
+  String _reminderMode = 'ping';
   String _activation = 'week';
   String _tracking = 'app';
   String _visibility = 'private';
@@ -80,6 +81,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _unitController.text = routine.unit;
     _daysSelected = List<int>.from(routine.days);
     _reminders = List<int>.from(routine.reminderMinutes);
+    _reminderMode = routine.reminderMode;
     _activation = routine.activation;
     _tracking = routine.tracking;
     _visibility = routine.visibility;
@@ -118,6 +120,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           targetDay: _activation == 'holiday' ? _targetDay : null,
           timeOfDay: time.isEmpty ? null : time,
           reminderMinutes: _reminders,
+          reminderMode: _reminderMode,
           activation: _activation,
           tracking: _tracking,
           visibility: _visibility,
@@ -357,6 +360,24 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(
+                value: 'ping',
+                label: Text('Quiet ping'),
+                icon: Icon(Icons.notifications_none),
+              ),
+              ButtonSegment(
+                value: 'alarm',
+                label: Text('Alarm'),
+                icon: Icon(Icons.alarm),
+              ),
+            ],
+            selected: {_reminderMode},
+            onSelectionChanged: (value) =>
+                setState(() => _reminderMode = value.first),
           ),
           const SizedBox(height: 24),
           const Text(

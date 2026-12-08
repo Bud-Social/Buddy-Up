@@ -52,9 +52,28 @@ class _BuddyListScreenState extends State<BuddyListScreen>
   Future<void> _load() async {
     setState(() => _isLoading = true);
     try {
-      final buddies = await _profileRepo.getBuddies(widget.username);
-      final followers = await _profileRepo.getFollowers(widget.username, 1);
-      final following = await _profileRepo.getFollowing(widget.username, 1);
+      // The router uses the stable `me` alias, while these public endpoints
+      // are keyed by username. Passing `me` directly caused a 404 and made
+      // every Connections tab show the generic failure screen.
+      final username = widget.username == 'me'
+          ? (await _profileRepo.getMyProfile()).username
+          : widget.username;
+      Future<dynamic> safe(Future<dynamic> request) async {
+        try {
+          return await request;
+        } catch (_) {
+          return const <dynamic>[];
+        }
+      }
+
+      final results = await Future.wait([
+        safe(_profileRepo.getBuddies(username)),
+        safe(_profileRepo.getFollowers(username, 1)),
+        safe(_profileRepo.getFollowing(username, 1)),
+      ]);
+      final buddies = results[0];
+      final followers = results[1];
+      final following = results[2];
       List<dynamic> items(dynamic raw) {
         if (raw is List) return raw;
         if (raw is Map) {

@@ -123,10 +123,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     setState(() => _gymsLoading = true);
     try {
       final raw = await _gymRepo.getGyms(my: true);
-      final list = _asList(raw)
-          .whereType<Map<String, dynamic>>()
-          .map((j) => Gym.fromJson(j))
-          .toList();
+      final list = _asList(
+        raw,
+      ).whereType<Map<String, dynamic>>().map((j) => Gym.fromJson(j)).toList();
       if (!mounted) return;
       setState(() {
         _gyms = list;
@@ -221,11 +220,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             delegate: _ProfileStickyTabBar(
               TabBar(
                 controller: _tabController,
-                labelColor: BuddyColors.green,
+                labelColor: Theme.of(context).colorScheme.primary,
                 unselectedLabelColor: Theme.of(
                   context,
                 ).colorScheme.onSurfaceVariant,
-                indicatorColor: BuddyColors.green,
+                indicatorColor: Theme.of(context).colorScheme.primary,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                 indicatorSize: TabBarIndicatorSize.label,
                 tabs: [
                   Tab(text: 'Posts (${_posts.length})'),
@@ -926,9 +928,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       Text(
                         '${live.liveType.replaceAll('_', ' ')} · ${live.status}',
                         style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),
@@ -1001,7 +1001,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ? CachedNetworkImageProvider(gym.logoUrl)
                       : null,
                   child: gym.logoUrl.isEmpty
-                      ? const Icon(LucideIcons.dumbbell, color: BuddyColors.green)
+                      ? const Icon(
+                          LucideIcons.dumbbell,
+                          color: BuddyColors.green,
+                        )
                       : null,
                 ),
                 const SizedBox(width: 12),
@@ -1020,13 +1023,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        [gym.locationCity, gym.locationCountry]
-                            .where((s) => s.isNotEmpty)
-                            .join(', '),
+                        [
+                          gym.locationCity,
+                          gym.locationCountry,
+                        ].where((s) => s.isNotEmpty).join(', '),
                         style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),

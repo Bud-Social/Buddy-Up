@@ -643,11 +643,14 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
             delegate: _StickyTabBar(
               TabBar(
                 controller: _tabController,
-                labelColor: BuddyColors.green,
+                labelColor: Theme.of(context).colorScheme.primary,
                 unselectedLabelColor: Theme.of(
                   context,
                 ).colorScheme.onSurfaceVariant,
-                indicatorColor: BuddyColors.green,
+                indicatorColor: Theme.of(context).colorScheme.primary,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                 indicatorSize: TabBarIndicatorSize.label,
                 tabs: [
                   Tab(text: 'Posts (${_posts.length})'),

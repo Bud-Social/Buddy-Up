@@ -68,9 +68,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: BuddyColors.green,
+        backgroundColor: Theme.of(context).colorScheme.primary,
         onPressed: () => context.push('/routines/create'),
-        child: Icon(Icons.add, color: Theme.of(context).colorScheme.surface),
+        child: Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimary),
       ),
       body: state.isLoading && state.routines.isEmpty
           ? const PageLoader()
@@ -256,7 +256,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -387,9 +387,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                             _ => 'Voice',
                           }),
                           selected: kind == option,
-                          selectedColor: BuddyColors.green.withValues(
-                            alpha: 0.2,
-                          ),
+                          selectedColor: Theme.of(
+                            ctx,
+                          ).colorScheme.primary.withValues(alpha: 0.2),
                           onSelected: (_) => setSheetState(() => kind = option),
                         ),
                     ],
@@ -507,6 +507,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     var visibility = 'public';
     var busy = false;
     String? message;
+    final partnerController = TextEditingController();
     final bodyController = TextEditingController(
       text:
           '${routine.displayName} — ${routine.streak} day streak '
@@ -516,7 +517,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -547,6 +548,26 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         'Could not share the routine.')
                   : 'Shared as ${result == 'moment' ? 'a story' : 'a post'} ($result).';
             });
+          }
+
+          Future<void> invitePartner() async {
+            final username = partnerController.text.trim().replaceFirst(
+              '@',
+              '',
+            );
+            if (username.isEmpty) return;
+            setSheetState(() => busy = true);
+            final ok = await ref
+                .read(routinesProvider.notifier)
+                .invitePartner(routine.id, username);
+            if (!ctx.mounted) return;
+            setSheetState(() {
+              busy = false;
+              message = ok
+                  ? 'Accountability invite sent.'
+                  : 'Could not invite that buddy.';
+            });
+            if (ok) partnerController.clear();
           }
 
           Future<void> shareCard() async {
@@ -642,7 +663,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Share as a story (moment)'),
                       value: asStory,
-                      activeThumbColor: BuddyColors.green,
+                      activeThumbColor: Theme.of(ctx).colorScheme.primary,
                       onChanged: (value) =>
                           setSheetState(() => asStory = value),
                     ),
@@ -673,6 +694,22 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                       ],
                       onChanged: (value) =>
                           setSheetState(() => visibility = value ?? 'public'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: partnerController,
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        labelText: 'Accountability buddy (optional)',
+                        hintText: '@username',
+                        suffixIcon: IconButton(
+                          tooltip: 'Invite buddy',
+                          onPressed: busy ? null : invitePartner,
+                          icon: const Icon(Icons.person_add_alt_1),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => invitePartner(),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -722,7 +759,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                           message!,
                           style: TextStyle(
                             color: message!.startsWith('Shared')
-                                ? BuddyColors.green
+                                ? Theme.of(ctx).colorScheme.primary
                                 : Colors.red,
                             fontSize: 12,
                           ),
@@ -747,6 +784,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       ),
     );
     bodyController.dispose();
+    partnerController.dispose();
   }
 }
 
@@ -1064,12 +1102,14 @@ class _SummaryBar extends StatelessWidget {
     final active = routines.length;
     final totalStreak = routines.fold<int>(0, (prev, r) => prev + r.streak);
     final doneToday = routines.where((r) => r.completedToday).length;
+    final cs = Theme.of(context).colorScheme;
+    final onGradient = cs.onPrimary;
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [BuddyColors.green, BuddyColors.gold],
+        gradient: LinearGradient(
+          colors: [cs.primary, cs.tertiary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -1077,11 +1117,19 @@ class _SummaryBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(child: _stat('Active routines', '$active', Colors.white)),
-          Container(width: 1, height: 36, color: Colors.white54),
-          Expanded(child: _stat('Total streak', '$totalStreak', Colors.white)),
-          Container(width: 1, height: 36, color: Colors.white54),
-          Expanded(child: _stat('Done today', '$doneToday', Colors.white)),
+          Expanded(child: _stat('Active routines', '$active', onGradient)),
+          Container(
+            width: 1,
+            height: 36,
+            color: onGradient.withValues(alpha: .35),
+          ),
+          Expanded(child: _stat('Total streak', '$totalStreak', onGradient)),
+          Container(
+            width: 1,
+            height: 36,
+            color: onGradient.withValues(alpha: .35),
+          ),
+          Expanded(child: _stat('Done today', '$doneToday', onGradient)),
         ],
       ),
     );
@@ -1151,9 +1199,12 @@ class _RoutineLogs extends StatelessWidget {
           Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: BuddyColors.green,
-                child: Icon(Icons.check, color: Colors.black),
+              leading: CircleAvatar(
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                child: Icon(
+                  Icons.check,
+                  color: Theme.of(context).colorScheme.onPrimary,
+                ),
               ),
               title: Text(row.routine.displayName),
               subtitle: Text(
@@ -1196,8 +1247,8 @@ class _PublicRoutineList extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: BuddyColors.green.withValues(alpha: 0.15),
-                child: Icon(Icons.public, color: BuddyColors.green),
+                backgroundColor: cs.primary.withValues(alpha: 0.15),
+                child: Icon(Icons.public, color: cs.primary),
               ),
               title: Text(routine.displayName),
               subtitle: Text(
@@ -1264,7 +1315,7 @@ class _RoutineCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: completedToday
-              ? BuddyColors.green.withValues(alpha: 0.5)
+              ? cs.primary.withValues(alpha: 0.5)
               : cs.outlineVariant,
         ),
       ),
@@ -1274,14 +1325,14 @@ class _RoutineCard extends ConsumerWidget {
             width: 56,
             height: double.infinity,
             decoration: BoxDecoration(
-              color: BuddyColors.green.withValues(alpha: 0.12),
+              color: cs.primary.withValues(alpha: 0.12),
               borderRadius: const BorderRadius.horizontal(
                 left: Radius.circular(16),
               ),
             ),
             child: Icon(
               _iconFor(routine.type as String? ?? 'other'),
-              color: BuddyColors.green,
+              color: cs.primary,
               size: 26,
             ),
           ),
@@ -1318,13 +1369,13 @@ class _RoutineCard extends ConsumerWidget {
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: BuddyColors.green.withValues(alpha: 0.18),
+                              color: cs.primary.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Auto',
                               style: TextStyle(
-                                color: BuddyColors.green,
+                                color: cs.primary,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1372,7 +1423,7 @@ class _RoutineCard extends ConsumerWidget {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: days.contains(i)
-                                    ? BuddyColors.green.withValues(alpha: 0.2)
+                                    ? cs.primary.withValues(alpha: 0.2)
                                     : cs.surfaceContainerHighest,
                               ),
                               child: Text(
@@ -1381,7 +1432,7 @@ class _RoutineCard extends ConsumerWidget {
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
                                   color: days.contains(i)
-                                      ? BuddyColors.green
+                                      ? cs.primary
                                       : cs.onSurface.withValues(alpha: 0.4),
                                 ),
                               ),
@@ -1404,11 +1455,9 @@ class _RoutineCard extends ConsumerWidget {
                       ? null
                       : () => _checkIn(context, ref, routine.id),
                   style: FilledButton.styleFrom(
-                    backgroundColor: BuddyColors.green,
-                    foregroundColor: Theme.of(context).colorScheme.surface,
-                    disabledBackgroundColor: BuddyColors.green.withValues(
-                      alpha: 0.25,
-                    ),
+                    backgroundColor: cs.primary,
+                    foregroundColor: cs.onPrimary,
+                    disabledBackgroundColor: cs.primary.withValues(alpha: 0.25),
                     disabledForegroundColor: Theme.of(
                       context,
                     ).colorScheme.surface.withValues(alpha: 0.6),

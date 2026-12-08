@@ -138,6 +138,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       objectId: tab,
       properties: {'feed_tab': tab},
     );
+    // Keep feed tabs in the feed state. A legacy `/feed/following` route can
+    // resolve through the profile/connection flow on older app builds,
+    // making Following show Connections instead of followed posts.
+    if (tab == 'following' || tab == 'for_you') {
+      ref.read(feedProvider.notifier).setTab(tab);
+      return;
+    }
     context.go(_pathForTab(tab));
   }
 
@@ -272,7 +279,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             Center(
               child: Column(
                 children: [
-                  const Icon(LucideIcons.inbox, size: 48, color: BuddyColors.textSecondary),
+                  const Icon(
+                    LucideIcons.inbox,
+                    size: 48,
+                    color: BuddyColors.textSecondary,
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     state.activeTab == 'following'
@@ -369,7 +380,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         Text(
                           "You're all caught up",
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),

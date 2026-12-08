@@ -50,6 +50,8 @@ TASKS = {
                "desc": "Food.com ratings>=4 + recipe-name content"},
     "rl_traj": {"nb": "rl_jepa_bagging.ipynb",
                 "desc": "CartPole transition batch (real physics)"},
+    "recommendations": {"nb": "feed_ranking.ipynb",
+                         "desc": "user-disjoint interaction data for all recommendation surfaces"},
 }
 
 REMOTES = {
@@ -59,6 +61,8 @@ REMOTES = {
     "rl_text": ["mine your own engagement.csv (best); then MIND (HF)"],
     "recsys": ["mcauley-lab/Amazon-Reviews-2023 (HF, stream it)", "ml-100k (HF)"],
     "rl_traj": ["generate with gymnasium locally (no download); then D4RL (HF)"],
+    "recommendations": ["reviewed first-party consented interaction export (preferred)",
+                         "MovieLens-100K / Amazon Reviews-2023 for offline shape validation"],
 }
 
 WRAPPER_DIRS = {"raw_data", "test", "verified_data", "synthetic_dataset",
@@ -478,9 +482,24 @@ def fetch_rl_traj(dest: Path, budget_mb: int, seed: int):
                                     "o2": torch.tensor(np.stack(O2))})
 
 
+def fetch_recommendations(dest: Path, budget_mb: int, seed: int):
+    """Materialise a small JSONL recommendation batch without torch overhead."""
+    from prepare_recommendation_data import prepare
+
+    output = dest / 'jsonl'
+    rows = max(1_000, min(200_000, int(budget_mb * 1e6 / 900)))
+    manifest = prepare(output, rows=rows, seed=seed)
+    manifest.update({'task': 'recommendations', 'source': 'synthetic_bootstrap',
+                     'budget_mb': budget_mb})
+    (dest / 'manifest.json').write_text(json.dumps(manifest, indent=1))
+    print(f"recommendations: {manifest['rows']} rows -> {output}")
+    return dest
+
+
 FETCHERS = {"nlp_text": fetch_nlp_text, "vision": fetch_vision,
             "multimodal": fetch_multimodal, "rl_text": fetch_rl_text,
-            "recsys": fetch_recsys, "rl_traj": fetch_rl_traj}
+            "recsys": fetch_recsys, "rl_traj": fetch_rl_traj,
+            "recommendations": fetch_recommendations}
 
 
 # ---------------------------------------------------------------- commands
@@ -556,6 +575,7 @@ def _local_source(task: str):
         "rl_text": ["the-reddit-irl-dataset-posts.csv (titles)"],
         "recsys": ["Food.com interactions_train/validation.csv + RAW_recipes.csv"],
         "rl_traj": ["gymnasium CartPole-v1 (generated, ~15MB, no download of data)"],
+        "recommendations": ["synthetic bootstrap generator; replace with consented first-party export"],
     }[task]
 
 
@@ -629,10 +649,14 @@ def cmd_scrape(a):
         got = []
         page = 1
         while len(got) < a.n and page <= 10:
-            r = requests.get("https://world.openfoodfacts.org/cgi/search.pl",
+            r = requests.get("https://world.openfoodfacts.org/api/v2/search",
                              params={"search_terms": a.query, "search_simple": 1,
-                                     "action": "process", "json": 1,
-                                     "page_size": 50, "page": page}, timeout=30)
+                                     "fields": "product_name,brands,nutriments",
+                                     "page_size": 50, "page": page},
+                             headers={
+                                 "User-Agent": "BuddyUpFitTraining/1.0 (contact: support@buddyupfit.com)",
+                                 "Accept": "application/json",
+                             }, timeout=30)
             r.raise_for_status()
             prods = r.json().get("products", [])
             if not prods:

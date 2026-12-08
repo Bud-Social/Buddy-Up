@@ -74,4 +74,19 @@ abstract class RoutineRepository {
     @Path('id') String id,
     @Body() Map<String, dynamic> body,
   );
+
+  @GET('/countdowns/routines/{id}/partners/')
+  Future<dynamic> getRoutinePartners(@Path('id') String id);
+
+  @POST('/countdowns/routines/{id}/partners/')
+  Future<dynamic> inviteRoutinePartner(
+    @Path('id') String id,
+    @Body() Map<String, dynamic> body,
+  );
+
+  @PATCH('/countdowns/routines/{id}/partners/')
+  Future<dynamic> updateRoutinePartner(
+    @Path('id') String id,
+    @Body() Map<String, dynamic> body,
+  );
 }

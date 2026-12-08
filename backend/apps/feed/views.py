@@ -2716,9 +2716,35 @@ class SoundListCreateView(views.APIView):
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(sounds, request)
         serializer = SoundSerializer(page, many=True, context={'request': request})
+        results = list(serializer.data)
+        # Discovery is additive: a down AI service or an empty page keeps the
+        # existing sound API response intact.  The AI response is deliberately
+        # limited to this page so a large sound library is never materialised.
+        if results:
+            try:
+                ai_resp = ai_post(
+                    f'{settings.AI_SERVICE_URL}/api/v1/recommendations/rank-audio',
+                    json={
+                        'candidates': [
+                            {
+                                **sound,
+                                'id': str(sound['id']),
+                                'novelty': 0.7 if ordering != 'trending' else 0.25,
+                            }
+                            for sound in results
+                        ],
+                    },
+                    timeout=1.5,
+                )
+                ai_resp.raise_for_status()
+                ranked = ai_resp.json().get('items', [])
+                order = {str(row.get('item_id')): i for i, row in enumerate(ranked)}
+                results.sort(key=lambda row: order.get(str(row['id']), len(order)))
+            except Exception as exc:  # noqa: BLE001
+                logger.info('Audio recommender unavailable; preserving sound order: %s', exc)
         return Response({
             'success': True,
-            'data': {'results': serializer.data},
+            'data': {'results': results},
             'message': 'OK',
             'errors': None,
             'pagination': {

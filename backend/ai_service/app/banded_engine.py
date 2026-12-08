@@ -135,6 +135,67 @@ def score_multimodal(embeddings: list[list[float]]) -> dict:
     }
 
 
+def rank_audio_candidates(candidates: list[dict], recent_items: list[dict] | None = None) -> dict:
+    """Rank reusable sounds with the bagged audio/JEPA signal when present.
+
+    Sound records normally contain metadata only.  Clients that have already
+    computed a 320-dimensional multimodal embedding may include it as
+    ``embedding``; the deployed ``multimodal_fuse`` bag then supplies the
+    semantic signal.  If that artifact is unavailable, metadata remains a
+    valid, deterministic input to the ethical ranker rather than making the
+    sound picker fail.
+    """
+    from .ethical_recommenders import recommend
+
+    prepared = []
+    jepa_used = False
+    for item in candidates:
+        raw = item.get('features') or []
+        embedding = item.get('embedding')
+        if embedding is not None:
+            try:
+                arr = np.asarray(embedding, dtype=np.float32).reshape(1, -1)
+                if arr.shape[1] == 320:
+                    logits = _require('multimodal_fuse').predict(arr)
+                    probs = _softmax(np.asarray(logits, dtype=np.float64))[0]
+                    raw = list(probs[:10]) + list(arr[0, :6])
+                    jepa_used = True
+            except (BandedUnavailable, ValueError):
+                # The policy ranker below remains the supported fallback.
+                pass
+        values = np.asarray(raw, dtype=np.float64).reshape(-1)
+        if values.size == 0:
+            # Stable metadata features: popularity, freshness, duration,
+            # source and whether the track has a usable URL.
+            values = np.asarray([
+                float(item.get('usage_count', 0.0)),
+                float(item.get('duration_ms') or 0.0) / 300_000.0,
+                1.0 if item.get('source') == 'original' else 0.0,
+                1.0 if item.get('audio_url') else 0.0,
+                float(item.get('novelty', 0.5)),
+            ], dtype=np.float64)
+        # Normalise unbounded usage so popularity cannot dominate the bag.
+        if values.size:
+            values = np.tanh(values / max(float(np.linalg.norm(values)), 1.0))
+        prepared.append({
+            **item,
+            'features': values.tolist(),
+            'segment': 'audio',
+            'novelty': float(item.get('novelty', 0.5)),
+        })
+
+    result = recommend('audio', prepared, recent_items=recent_items or [])
+    by_id = {str(item.get('id', item.get('item_id', ''))): item for item in prepared}
+    for decision in result['items']:
+        original = by_id.get(str(decision['item_id']))
+        if original:
+            decision['name'] = original.get('name', '')
+            decision['artist'] = original.get('artist', '')
+    result['models'] = list(result['models']) + ['multimodal_fuse_optional']
+    result['jepa_signal_used'] = jepa_used
+    return result
+
+
 def embed_recsys_items(item_ids: list[int]) -> dict:
     """Item-tower vectors for FAISS indexing (matches matching_embeddings lane)."""
     arr = np.asarray(item_ids, dtype=np.int64)

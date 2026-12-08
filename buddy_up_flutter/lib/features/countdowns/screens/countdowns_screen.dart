@@ -79,7 +79,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -98,10 +98,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'New Countdown',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: Theme.of(ctx).colorScheme.onSurface,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -132,7 +132,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         selected: _creatingTemplateId == t.id,
                         onSelected: (_) =>
                             setState(() => _creatingTemplateId = t.id),
-                        backgroundColor: BuddyColors.surface,
+                        backgroundColor: Theme.of(ctx).colorScheme.surface,
                         selectedColor: _colorFor(t).withValues(alpha: 0.2),
                         labelStyle: TextStyle(
                           color: _creatingTemplateId == t.id
@@ -198,18 +198,22 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: BuddyColors.green,
+                            borderSide: BorderSide(
+                              color: Theme.of(ctx).colorScheme.primary,
                             ),
                           ),
-                          fillColor: BuddyColors.surface,
+                          fillColor: Theme.of(
+                            ctx,
+                          ).colorScheme.surfaceContainerHighest,
                           filled: true,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 12,
                           ),
                         ),
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.onSurface,
+                        ),
                         onChanged: (v) {
                           _targetCount = int.tryParse(v) ?? 0;
                         },
@@ -271,10 +275,12 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                 setState(() => _creatingTemplateId = null);
                               },
                         style: FilledButton.styleFrom(
-                          backgroundColor: BuddyColors.green,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary,
                           foregroundColor: Theme.of(
                             context,
-                          ).colorScheme.surface,
+                          ).colorScheme.onPrimary,
                           minimumSize: const Size(double.infinity, 44),
                         ),
                         child: isLoading
@@ -303,7 +309,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     return TextField(
       controller: _customReasonController,
       maxLines: 2,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         hintText: 'e.g. Days without coffee',
         hintStyle: TextStyle(
@@ -317,9 +323,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: BuddyColors.green),
+          borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
         ),
-        fillColor: BuddyColors.surface,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         filled: true,
         contentPadding: const EdgeInsets.all(14),
       ),
@@ -360,14 +366,15 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         onPressed: ref.watch(countdownsProvider).isLoading
             ? null
             : _showCreateSheet,
-        backgroundColor: BuddyColors.green,
-        foregroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
         child: const Icon(Icons.add),
       ),
     );
   }
 
   Widget _buildBody(CountdownsState state) {
+    final cs = Theme.of(context).colorScheme;
     if (state.error != null && state.countdowns.isEmpty) {
       return Center(
         child: Column(
@@ -434,7 +441,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       _CountdownFilter.archived => 'Archived',
                     }),
                     selected: _filter == filter,
-                    selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                    selectedColor: cs.primary.withValues(alpha: 0.2),
                     onSelected: (_) => setState(() => _filter = filter),
                   ),
                 ),
@@ -498,6 +505,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
   }
 
   Widget _countdownCard(UserCountdown c) {
+    final cs = Theme.of(context).colorScheme;
     final isCompleted = c.completedAt != null;
     final color = _colorFor(
       c.templateDetail ??
@@ -508,12 +516,12 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isCompleted
-              ? BuddyColors.green.withValues(alpha: 0.3)
-              : BuddyColors.border,
+              ? cs.primary.withValues(alpha: 0.3)
+              : cs.outlineVariant,
         ),
       ),
       child: Padding(
@@ -541,8 +549,8 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                     children: [
                       Text(
                         c.displayReason,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -570,13 +578,13 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: BuddyColors.green.withValues(alpha: 0.2),
+                      color: cs.primary.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Completed',
                       style: TextStyle(
-                        color: BuddyColors.green,
+                        color: cs.primary,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -601,8 +609,8 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
               children: [
                 Text(
                   '${c.currentCount} ${c.unit}${c.currentCount != 1 ? 's' : ''}',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -636,8 +644,8 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       icon: const Icon(Icons.check_circle, size: 16),
                       label: const Text('Check in'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: BuddyColors.green,
-                        side: const BorderSide(color: BuddyColors.green),
+                        foregroundColor: cs.primary,
+                        side: BorderSide(color: cs.primary),
                         minimumSize: const Size(double.infinity, 36),
                         padding: EdgeInsets.zero,
                       ),
@@ -691,10 +699,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                     icon: const Icon(Icons.replay, size: 14),
                     label: const Text('Recreate'),
                     style: TextButton.styleFrom(
-                      textStyle: const TextStyle(
+                      textStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: BuddyColors.green,
+                        color: cs.primary,
                       ),
                     ),
                   ),
@@ -719,10 +727,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                     icon: const Icon(Icons.share, size: 14),
                     label: const Text('Share'),
                     style: TextButton.styleFrom(
-                      textStyle: const TextStyle(
+                      textStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: BuddyColors.green,
+                        color: cs.primary,
                       ),
                     ),
                   ),
@@ -792,6 +800,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
   };
 
   Widget _historyPanel() {
+    final cs = Theme.of(context).colorScheme;
     if (_historyLoading) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -849,7 +858,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         color: event.eventType == 'reset'
                             ? Colors.red
                             : event.eventType == 'complete'
-                            ? BuddyColors.green
+                            ? cs.primary
                             : Theme.of(context).colorScheme.onSurface,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -928,7 +937,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -967,11 +976,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
                           color: _shareVisibility == v
-                              ? BuddyColors.green
+                              ? Theme.of(context).colorScheme.primary
                               : Theme.of(context).colorScheme.outlineVariant,
                         ),
                         foregroundColor: _shareVisibility == v
-                            ? BuddyColors.green
+                            ? Theme.of(context).colorScheme.primary
                             : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       child: Text(
@@ -1030,12 +1039,12 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         }
                       },
                 child: _shareBusy
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: BuddyColors.black,
+                          color: Theme.of(ctx).colorScheme.onPrimary,
                         ),
                       )
                     : const Text('Share'),
@@ -1054,7 +1063,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         SnackBar(
           content: Text(
             ref.read(countdownsProvider).error ?? 'Check-in failed',
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
           ),
           backgroundColor: Colors.red,
         ),
@@ -1066,7 +1075,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: const Text('Reset countdown?'),
         content: Text(
           'This will set your progress back to zero.',
@@ -1103,7 +1112,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -1118,10 +1127,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Edit Countdown',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
@@ -1137,7 +1146,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _customReasonController,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: c.displayReason,
                 hintStyle: TextStyle(
@@ -1151,9 +1160,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: BuddyColors.green),
+                  borderSide: BorderSide(
+                    color: Theme.of(ctx).colorScheme.primary,
+                  ),
                 ),
-                fillColor: BuddyColors.surface,
+                fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest,
                 filled: true,
                 contentPadding: const EdgeInsets.all(14),
               ),
@@ -1194,16 +1205,22 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: BuddyColors.green),
+                        borderSide: BorderSide(
+                          color: Theme.of(ctx).colorScheme.primary,
+                        ),
                       ),
-                      fillColor: BuddyColors.surface,
+                      fillColor: Theme.of(
+                        ctx,
+                      ).colorScheme.surfaceContainerHighest,
                       filled: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 12,
                       ),
                     ),
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(
+                      color: Theme.of(ctx).colorScheme.onSurface,
+                    ),
                     onChanged: (v) {
                       _targetCount = int.tryParse(v) ?? 0;
                     },
@@ -1253,8 +1270,8 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                             setState(() => _creatingTemplateId = null);
                           },
                     style: FilledButton.styleFrom(
-                      backgroundColor: BuddyColors.green,
-                      foregroundColor: Theme.of(context).colorScheme.surface,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       minimumSize: const Size(double.infinity, 44),
                     ),
                     child: const Text('Save'),

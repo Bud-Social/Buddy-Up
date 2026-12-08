@@ -259,14 +259,9 @@ class _CountdownRepository implements CountdownRepository {
   }
 
   @override
-  Future<dynamic> listEvents(
-    String id, {
-    int? limit,
-  }) async {
+  Future<dynamic> listEvents(String id, {int? limit}) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{
-      r'limit': limit,
-    };
+    final queryParameters = <String, dynamic>{r'limit': limit};
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;

@@ -112,7 +112,7 @@ class RoutineSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'type', 'type_label', 'custom_name', 'display_name', 'name',
             'target', 'unit', 'days', 'target_day', 'time_of_day',
-            'reminder_minutes', 'activation', 'tracking', 'visibility', 'sort_order',
+            'reminder_minutes', 'reminder_mode', 'activation', 'tracking', 'visibility', 'sort_order',
             'streak', 'completed_today', 'last_checkin_at', 'is_active',
             'auto_generated', 'checkin_count', 'highlights', 'created_at', 'updated_at',
         ]

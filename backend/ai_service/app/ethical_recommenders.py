@@ -29,7 +29,10 @@ unavailable.
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
@@ -136,6 +139,19 @@ class BandedAttentionRanker:
             if queries_arr.shape != weights_arr.shape:
                 raise ValueError('queries must have the same shape as weights')
             self._queries = queries_arr
+
+    def load_calibration(self, calibration: Mapping[str, Any]) -> None:
+        """Load a validated offline calibration artifact.
+
+        Calibration changes relevance estimation only. Governance constraints
+        remain owned by :class:`RecommendationPolicy` and are never replaced
+        by learned weights.
+        """
+        weights = calibration.get('weights')
+        queries = calibration.get('queries')
+        if weights is None:
+            raise ValueError('calibration is missing weights')
+        self.set_members(weights, queries)
 
     def _attention(self, x: np.ndarray, query: np.ndarray) -> np.ndarray:
         # Four stable groups: identity/context, quality, freshness, and trust.
@@ -403,9 +419,27 @@ def recommend(
     policy: RecommendationPolicy | None = None,
 ) -> dict[str, Any]:
     """Convenience orchestration used by the HTTP router and offline jobs."""
+    calibration_path = os.environ.get('AI_ETHICAL_CALIBRATION_PATH', '').strip()
+    if policy is None and calibration_path:
+        try:
+            calibration = _read_calibration(calibration_path)
+            allowed = set(RecommendationPolicy.__dataclass_fields__)
+            policy = RecommendationPolicy(**{
+                key: value for key, value in calibration.get('policy', {}).items()
+                if key in allowed
+            })
+        except (OSError, ValueError, json.JSONDecodeError):
+            policy = RecommendationPolicy()
     policy = policy or RecommendationPolicy()
     candidates = list(candidates)
     ranker = BandedAttentionRanker()
+    if calibration_path:
+        try:
+            ranker.load_calibration(_read_calibration(calibration_path))
+        except (OSError, ValueError, json.JSONDecodeError):
+            # Never make ranking unavailable because an optional calibration
+            # artifact is malformed; the deterministic safe baseline remains.
+            calibration_path = ''
     classifier = OverlapSegmentClassifier()
     decisions = ranker.rank(candidates, domain=domain, policy=policy, recent_items=recent_items)
     classified = {
@@ -437,4 +471,14 @@ def recommend(
         'max_min_exposure': exposure,
         'trajectory': trajectory.__dict__,
         'models': ['banded_attention', 'overlap_segments', 'counterfactual_trajectory', 'governance_controller'],
+        'calibration': calibration_path or 'deterministic_safe_baseline',
     }
+
+
+@lru_cache(maxsize=4)
+def _read_calibration(path: str) -> dict[str, Any]:
+    with open(path, encoding='utf-8') as handle:
+        value = json.load(handle)
+    if value.get('protected_attributes_used'):
+        raise ValueError('calibration contains protected attributes')
+    return value

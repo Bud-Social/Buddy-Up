@@ -27,6 +27,7 @@ _Routine _$RoutineFromJson(Map<String, dynamic> json) => _Routine(
           ?.map((e) => (e as num).toInt())
           .toList() ??
       const <int>[],
+  reminderMode: json['reminder_mode'] as String? ?? 'ping',
   activation: json['activation'] as String? ?? 'week',
   tracking: json['tracking'] as String? ?? 'app',
   visibility: json['visibility'] as String? ?? 'private',
@@ -59,6 +60,7 @@ Map<String, dynamic> _$RoutineToJson(_Routine instance) => <String, dynamic>{
   'target_day': instance.targetDay,
   'time_of_day': instance.timeOfDay,
   'reminder_minutes': instance.reminderMinutes,
+  'reminder_mode': instance.reminderMode,
   'activation': instance.activation,
   'tracking': instance.tracking,
   'visibility': instance.visibility,

@@ -57,6 +57,11 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
 
   static List<Routine> _parse(dynamic raw) {
     dynamic data = raw;
+    // Retrofit normally returns the decoded body. Accept a Dio Response too
+    // so a valid response can never turn into an empty routine screen.
+    if (raw != null && raw.runtimeType.toString().contains('Response')) {
+      data = raw.data ?? raw;
+    }
     if (data is Map && data['data'] != null) data = data['data'];
     if (data is Map && data['data'] != null) data = data['data'];
     final list = data is List
@@ -68,15 +73,37 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
                     data['records'])
               : null);
     if (list is! List) return const [];
-    return list
-        .whereType<Map>()
-        .map((item) => Routine.fromJson(Map<String, dynamic>.from(item)))
-        .toList()
-      ..sort((a, b) {
-        final byOrder = a.sortOrder.compareTo(b.sortOrder);
-        if (byOrder != 0) return byOrder;
-        return b.createdAt?.compareTo(a.createdAt ?? '') ?? 0;
-      });
+    final parsed = <Routine>[];
+    for (final item in list.whereType<Map>()) {
+      try {
+        final json = Map<String, dynamic>.from(item);
+        // Older deployments returned null for optional text fields. Keep one
+        // legacy row from hiding all the valid rows in the response.
+        json['id'] = json['id']?.toString() ?? '';
+        if ((json['id'] as String).isEmpty) continue;
+        for (final key in const [
+          'type',
+          'type_label',
+          'custom_name',
+          'display_name',
+          'name',
+          'unit',
+          'activation',
+          'tracking',
+          'visibility',
+        ]) {
+          json[key] ??= '';
+        }
+        parsed.add(Routine.fromJson(json));
+      } catch (_) {
+        // Skip malformed legacy records rather than blanking the whole list.
+      }
+    }
+    return parsed..sort((a, b) {
+      final byOrder = a.sortOrder.compareTo(b.sortOrder);
+      if (byOrder != 0) return byOrder;
+      return b.createdAt?.compareTo(a.createdAt ?? '') ?? 0;
+    });
   }
 
   Future<void> load() async {
@@ -87,6 +114,12 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         routines: _parse(raw),
         isLoading: false,
         clearError: true,
+      );
+      // Logs are part of the routine workspace, not a separate analytics
+      // screen. Hydrate them immediately so the Logs & notes tab is useful on
+      // first open and after a pull-to-refresh.
+      await Future.wait(
+        state.routines.map((routine) => loadCheckIns(routine.id)),
       );
       await _flushPendingCheckIns();
     } catch (e) {
@@ -141,6 +174,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     int? targetDay,
     String? timeOfDay,
     required List<int> reminderMinutes,
+    String reminderMode = 'ping',
     required String activation,
     required String tracking,
     String visibility = 'private',
@@ -152,6 +186,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       'unit': unit,
       'days': days,
       'reminder_minutes': reminderMinutes,
+      'reminder_mode': reminderMode,
       'activation': activation,
       'tracking': tracking,
       'visibility': visibility,
@@ -192,6 +227,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
           ? Map<String, dynamic>.from(data['check_in'] as Map)
           : null;
       await load();
+      await loadCheckIns(id);
       if (checkIn != null) {
         return RoutineCheckIn.fromJson(checkIn);
       }
@@ -300,6 +336,18 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     } catch (e) {
       state = state.copyWith(error: 'Could not share the routine');
       return null;
+    }
+  }
+
+  Future<bool> invitePartner(String routineId, String username) async {
+    try {
+      await _repo.inviteRoutinePartner(routineId, {
+        'username': username.trim(),
+      });
+      return true;
+    } catch (_) {
+      state = state.copyWith(error: 'Could not invite that buddy');
+      return false;
     }
   }
 }

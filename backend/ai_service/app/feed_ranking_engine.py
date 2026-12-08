@@ -17,6 +17,8 @@ import time
 
 import numpy as np
 
+from .ethical_recommenders import BandedAttentionRanker, RecommendationPolicy
+
 from app.redis_bandit import (
     get_user_prefs,
     save_user_prefs,
@@ -37,6 +39,9 @@ BLEND_WEIGHT = 0.5  # content vs bandit blend (rest = content score)
 # Post feature layout (keep order stable — vectors are positional)
 _REL_WEIGHTS = {'buddy': 1.0, 'gym': 0.75, 'following': 0.5, 'none': 0.0}
 _TYPE_WEIGHTS = {'workout_log': 0.3, 'meal': 0.2, 'moment': 0.1, 'text': 0.05}
+
+_ETHICAL_RANKER = BandedAttentionRanker()
+_ETHICAL_POLICY = RecommendationPolicy()
 
 
 def _features(candidate: dict, now: float | None = None) -> np.ndarray:
@@ -84,7 +89,40 @@ def rank_feed(user_id: str, candidates: list[dict], bandit: bool = True) -> list
         out['arm_key'] = arm_key
         ranked.append(out)
 
-    ranked.sort(key=lambda c: (-c.get('is_pinned', 0), -c['ml_score']))
+    # Apply the same audio-informed governance layer used by the other
+    # recommendation surfaces.  It only sees approved content features and
+    # relationship metadata; protected attributes never enter this path.
+    ethical_inputs = [
+        {
+            **candidate,
+            'id': candidate.get('post_id'),
+            'features': _features(candidate, now).tolist(),
+            'segment': candidate.get('post_type') or 'post',
+            'novelty': max(0.0, min(1.0, 1.0 / (1.0 + float(candidate.get('age_hours', 0.0)) / 24.0))),
+        }
+        for candidate in ranked
+    ]
+    decisions = _ETHICAL_RANKER.rank(
+        ethical_inputs, domain='posts', policy=_ETHICAL_POLICY,
+    )
+    by_id = {decision.item_id: decision for decision in decisions}
+    for candidate in ranked:
+        decision = by_id.get(str(candidate.get('post_id')))
+        if decision is None:
+            continue
+        candidate['ethical_score'] = round(decision.score, 4)
+        candidate['ethical_action'] = decision.action
+        candidate['ethical_explanation'] = list(decision.explanation)
+        candidate['ml_score'] = round(float(np.clip(
+            0.75 * candidate['ml_score'] + 0.25 * max(decision.score, 0.0),
+            0.0, 1.0,
+        )), 4)
+
+    ranked.sort(key=lambda c: (
+        -c.get('is_pinned', 0),
+        c.get('ethical_action') in ('review', 'cooldown'),
+        -c['ml_score'],
+    ))
     return ranked
 
 

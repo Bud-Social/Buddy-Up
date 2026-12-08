@@ -50,6 +50,42 @@ def sync_model_metadata():
     return count
 
 
+@shared_task(bind=True, max_retries=2, default_retry_delay=15, queue='ai')
+def audit_recommendation_batch(self, job_id: str, domain: str, candidates: list[dict],
+                               recent_items: list[dict] | None = None):
+    """Run the ethical recommender in the async promotion/analytics pipeline.
+
+    This gives scheduled jobs and model-promotion checks the same audio-derived
+    safeguards as online requests: overlap segments, counterfactual trajectory,
+    max-min exposure, and a remedy when reach or risk crosses a threshold.
+    """
+    from .audit import audit_ai_call
+
+    try:
+        _update_job(job_id, status='processing')
+        response = ai_post(
+            f'{settings.AI_SERVICE_URL}/api/v1/recommendations/rank',
+            json={
+                'domain': domain,
+                'candidates': candidates,
+                'recent_items': recent_items or [],
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        result = response.json()
+        _update_job(job_id, status='completed', output_data=result,
+                    model_version=','.join(result.get('models', [])))
+        audit_ai_call('recommendation_governance',
+                      {'domain': domain, 'candidate_count': len(candidates)},
+                      result, model_version=','.join(result.get('models', [])))
+        return result
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Recommendation governance audit failed: %s', exc)
+        _retry_or_fail(self, job_id, exc, 'recommendation_governance',
+                       {'domain': domain, 'candidate_count': len(candidates)})
+
+
 def _update_job(job_id, *, status=None, output_data=None, error_message='', result_url='', model_version=''):
     from .models import AIPredictionJob
 

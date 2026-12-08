@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.db.models import F
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -13,6 +13,7 @@ from common.upload_security import inspect_upload
 
 from .models import (
     CountdownTemplate, UserCountdown, Routine, RoutineCheckIn, RoutineHighlight,
+    RoutinePartner,
 )
 from .serializers import (
     CountdownEventSerializer, CountdownTemplateSerializer,
@@ -448,6 +449,17 @@ class RoutineCheckInView(views.APIView):
             last_checkin_at=occurred_at,
         )
         routine.refresh_from_db()
+        from apps.notifications.tasks import create_notification
+        for partner in RoutinePartner.objects.filter(
+            routine=routine, status='accepted',
+        ).select_related('partner'):
+            create_notification.delay(
+                str(partner.partner.user_id), 'accountability_ping',
+                f'{routine.display_name} check-in',
+                f'{request.user.profile.display_name or request.user.profile.username} checked in.',
+                {'routine_id': str(routine.id), 'event': 'checkin', 'value': value},
+                f'routine:{routine.id}:checkin:{timezone.localdate()}:{partner.partner_id}',
+            )
         return Response({
             'success': True,
             'data': {
@@ -456,6 +468,71 @@ class RoutineCheckInView(views.APIView):
             },
             'message': 'Checked in.', 'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+class RoutinePartnerView(views.APIView):
+    """List, invite, accept, or decline routine accountability partners."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        routine = get_object_or_404(Routine, id=pk)
+        viewer = request.user.profile
+        if routine.user_id != viewer.id and not RoutinePartner.objects.filter(
+            routine=routine, partner=viewer, status='accepted',
+        ).exists():
+            return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+        rows = RoutinePartner.objects.filter(routine=routine).select_related('partner')
+        return Response({'success': True, 'data': [
+            {
+                'id': str(row.id), 'profile_id': str(row.partner.id),
+                'username': row.partner.username,
+                'display_name': row.partner.display_name,
+                'avatar_url': row.partner.avatar_url or '',
+                'status': row.status, 'notify_on_miss': row.notify_on_miss,
+            }
+            for row in rows
+        ], 'message': 'Partners.', 'errors': None, 'pagination': None})
+
+    def post(self, request, pk):
+        routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        from apps.profiles.models import BuddyRelationship, Profile
+        identifier = request.data.get('profile_id') or request.data.get('username')
+        try:
+            partner = Profile.objects.get(user_id=identifier) if request.data.get('profile_id') else Profile.objects.get(username=identifier)
+        except Profile.DoesNotExist:
+            return Response({'detail': 'Buddy not found.'}, status=status.HTTP_404_NOT_FOUND)
+        confirmed = BuddyRelationship.objects.filter(
+            Q(from_user=routine.user, to_user=partner) |
+            Q(from_user=partner, to_user=routine.user),
+            status='confirmed',
+        ).exists()
+        if partner.id == routine.user_id or not confirmed:
+            return Response({'detail': 'Only a confirmed buddy can be invited.'}, status=status.HTTP_400_BAD_REQUEST)
+        row, created = RoutinePartner.objects.get_or_create(routine=routine, partner=partner)
+        if not created and row.status == 'accepted':
+            return Response({'detail': 'Already joined.'}, status=status.HTTP_409_CONFLICT)
+        row.status = 'pending'
+        row.notify_on_miss = bool(request.data.get('notify_on_miss', True))
+        row.save(update_fields=['status', 'notify_on_miss', 'updated_at'])
+        from apps.notifications.tasks import create_notification
+        create_notification.delay(
+            str(partner.user_id), 'accountability_ping',
+            'Routine accountability invite',
+            f'{request.user.profile.display_name or request.user.profile.username} invited you to {routine.display_name}.',
+            {'routine_id': str(routine.id), 'event': 'invite'},
+            f'routine:{routine.id}:invite:{partner.id}',
+        )
+        return Response({'success': True, 'data': {'id': str(row.id), 'status': row.status}, 'message': 'Invite sent.'}, status=status.HTTP_201_CREATED)
+
+    def patch(self, request, pk):
+        row = get_object_or_404(RoutinePartner, routine_id=pk, partner=request.user.profile)
+        status_value = request.data.get('status')
+        if status_value not in ('accepted', 'declined'):
+            return Response({'detail': 'status must be accepted or declined.'}, status=status.HTTP_400_BAD_REQUEST)
+        row.status = status_value
+        row.joined_at = timezone.now() if status_value == 'accepted' else None
+        row.save(update_fields=['status', 'joined_at', 'updated_at'])
+        return Response({'success': True, 'data': {'status': row.status}, 'message': 'Updated.'})
 
 
 class RoutineCheckInListView(views.APIView):

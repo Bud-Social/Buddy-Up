@@ -300,7 +300,20 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
             pos.timestamp.difference(_lastPosition!.timestamp).inMilliseconds /
             1000;
         final speed = elapsed > 0 ? segment / elapsed : 0;
-        if (segment >= 2 && segment <= 100 && (elapsed <= 0 || speed <= 12)) {
+        // GPS jitter commonly produces 2–5 m jumps while the phone is on a
+        // table. Require a plausible speed for the selected activity before
+        // adding distance; this prevents resting sessions from accumulating
+        // kilometres while retaining slow walking.
+        final minimumSpeed = switch (_activityType) {
+          'run' => 0.8,
+          'cycle' => 1.0,
+          _ => 0.35,
+        };
+        if (segment >= 2 &&
+            segment <= 100 &&
+            elapsed > 0 &&
+            speed >= minimumSpeed &&
+            speed <= 12) {
           _distanceM += segment;
           _route.add([
             pos.latitude,

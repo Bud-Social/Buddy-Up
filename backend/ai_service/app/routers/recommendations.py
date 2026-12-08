@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ..banded_engine import BandedUnavailable, rank_audio_candidates
 from ..ethical_recommenders import RecommendationPolicy, recommend
 
 router = APIRouter()
@@ -13,6 +14,11 @@ class RecommendationRequest(BaseModel):
     candidates: list[dict[str, Any]] = Field(min_length=1, max_length=500)
     recent_items: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
     policy: dict[str, float | int] = Field(default_factory=dict)
+
+
+class AudioRecommendationRequest(BaseModel):
+    candidates: list[dict[str, Any]] = Field(min_length=1, max_length=500)
+    recent_items: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
 
 
 @router.post('/rank')
@@ -35,3 +41,16 @@ async def ethical_recommendation_rank(req: RecommendationRequest):
         )
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post('/rank-audio')
+async def ethical_audio_recommendation_rank(req: AudioRecommendationRequest):
+    """Rank Bud Press sounds using optional JEPA embeddings plus policy gates."""
+    try:
+        return rank_audio_candidates(req.candidates, req.recent_items)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except BandedUnavailable:
+        # This should only be reachable for malformed deployment state; the
+        # ranker normally catches an unavailable optional JEPA artifact.
+        raise HTTPException(status_code=503, detail='Audio recommender unavailable') from None
