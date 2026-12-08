@@ -21,6 +21,7 @@ import 'widgets/achievements_tab.dart';
 import '../../shared/widgets/avatar.dart';
 import '../../shared/widgets/button.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/page_loader.dart';
 import '../feed/providers/feed_provider.dart';
 import '../feed/widgets/post_card.dart';
@@ -254,24 +255,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             _buildSavedTab(),
             _buildLivesTab(),
             _buildGymsTab(),
-            _buildFeatureTab(
-              icon: LucideIcons.activity,
-              title: 'Activities',
-              description: 'Your saved activity sessions and shared metrics.',
-              route: '/analytics',
-            ),
-            _buildFeatureTab(
-              icon: LucideIcons.timer,
-              title: 'Countdowns',
-              description: 'Countdowns you have chosen to share publicly.',
-              route: '/countdowns',
-            ),
-            _buildFeatureTab(
-              icon: LucideIcons.repeat2,
-              title: 'Routines',
-              description: 'Routines you have chosen to share publicly.',
-              route: '/routines',
-            ),
+            _buildSharedContentTab('activity'),
+            _buildSharedContentTab('countdown'),
+            _buildSharedContentTab('routine'),
             const AchievementsTab(),
             _buildInterestsTab(p),
             _buildQuickLinks(),
@@ -735,41 +721,56 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     );
   }
 
-  Widget _buildFeatureTab({
-    required IconData icon,
-    required String title,
-    required String description,
-    required String route,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Icon(icon, size: 42, color: cs.primary),
-                const SizedBox(height: 12),
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                Text(
-                  description,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: cs.onSurfaceVariant),
-                ),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: () => context.push(route),
-                  icon: const Icon(Icons.open_in_new),
-                  label: Text('Open $title'),
-                ),
-              ],
-            ),
-          ),
+  Widget _buildSharedContentTab(String kind) {
+    final matches = _posts.where((post) {
+      final data = post.workoutLogData ?? const <String, dynamic>{};
+      final source = '${data['source_kind'] ?? data['source'] ?? ''}'
+          .toLowerCase();
+      final postType = post.postType.toLowerCase();
+      return switch (kind) {
+        'activity' =>
+          data.isNotEmpty &&
+              (source.contains('activity') ||
+                  source.contains('gps') ||
+                  data.containsKey('distance_meters') ||
+                  data.containsKey('route')),
+        'countdown' =>
+          postType.contains('countdown') || source.contains('countdown'),
+        _ => postType.contains('routine') || source.contains('routine'),
+      };
+    }).toList();
+    final title = switch (kind) {
+      'activity' => 'Activities',
+      'countdown' => 'Countdowns',
+      _ => 'Routines',
+    };
+    if (_postsLoading) return const Center(child: CircularProgressIndicator());
+    if (matches.isEmpty) {
+      return Center(
+        child: EmptyState(
+          icon: kind == 'activity'
+              ? LucideIcons.activity
+              : kind == 'countdown'
+              ? LucideIcons.timer
+              : LucideIcons.repeat2,
+          title: 'No shared $title yet',
+          subtitle: 'Public $title posts from this profile will appear here.',
         ),
-      ],
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: matches.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 4),
+      itemBuilder: (context, index) => PostCard(
+        post: matches[index],
+        onComment: (id) => _openPostDetail(id),
+        onProfileTap: (username) {
+          if (username != null && username != _profile?.username) {
+            context.push('/profile/$username');
+          }
+        },
+      ),
     );
   }
 

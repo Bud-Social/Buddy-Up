@@ -54,6 +54,7 @@ class _CountdownMetric extends StatelessWidget {
             color: color,
             fontSize: 22,
             fontWeight: FontWeight.w800,
+            fontFamily: 'Syne',
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
