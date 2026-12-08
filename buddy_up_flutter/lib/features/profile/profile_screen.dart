@@ -61,7 +61,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 8, vsync: this);
+    _tabController = TabController(length: 11, vsync: this);
     _tabController.addListener(_onTabChanged);
     _profileRepo = ProfileRepository(ApiClient().dio);
     _liveRepo = LiveRepository(ApiClient().dio);
@@ -235,6 +235,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   Tab(text: 'Saved (${savedAsync.value?.length ?? 0})'),
                   Tab(text: 'Lives (${_lives.length})'),
                   Tab(text: 'Gyms (${_gyms.length})'),
+                  const Tab(text: 'Activities'),
+                  const Tab(text: 'Countdowns'),
+                  const Tab(text: 'Routines'),
                   const Tab(text: 'Achievements'),
                   const Tab(text: 'Interests'),
                   const Tab(text: 'Shortcuts'),
@@ -251,6 +254,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             _buildSavedTab(),
             _buildLivesTab(),
             _buildGymsTab(),
+            _buildFeatureTab(
+              icon: LucideIcons.activity,
+              title: 'Activities',
+              description: 'Your saved activity sessions and shared metrics.',
+              route: '/analytics',
+            ),
+            _buildFeatureTab(
+              icon: LucideIcons.timer,
+              title: 'Countdowns',
+              description: 'Countdowns you have chosen to share publicly.',
+              route: '/countdowns',
+            ),
+            _buildFeatureTab(
+              icon: LucideIcons.repeat2,
+              title: 'Routines',
+              description: 'Routines you have chosen to share publicly.',
+              route: '/routines',
+            ),
             const AchievementsTab(),
             _buildInterestsTab(p),
             _buildQuickLinks(),
@@ -711,6 +732,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           }
         },
       ),
+    );
+  }
+
+  Widget _buildFeatureTab({
+    required IconData icon,
+    required String title,
+    required String description,
+    required String route,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Icon(icon, size: 42, color: cs.primary),
+                const SizedBox(height: 12),
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Text(
+                  description,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: () => context.push(route),
+                  icon: const Icon(Icons.open_in_new),
+                  label: Text('Open $title'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
