@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../shared/navigation/main_header.dart';
 import '../../analytics/providers/analytics_provider.dart';
 import '../../feed/providers/feed_provider.dart'
@@ -22,6 +21,59 @@ const Map<String, Color> _templateColors = {
   'no_nut_month': Color(0xFFA855F7),
   'custom': Color(0xFF6B7280),
 };
+
+class _CountdownMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final String detail;
+  final Color color;
+
+  const _CountdownMetric({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        Text(
+          detail,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+Widget _metricDivider(ColorScheme cs) => Container(
+  width: 1,
+  height: 42,
+  margin: const EdgeInsets.symmetric(horizontal: 8),
+  color: cs.outlineVariant,
+);
 
 class CountdownsScreen extends ConsumerStatefulWidget {
   const CountdownsScreen({super.key});
@@ -145,7 +197,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           side: BorderSide(
                             color: _creatingTemplateId == t.id
                                 ? _colorFor(t)
-                                : BuddyColors.border,
+                                : Theme.of(ctx).colorScheme.outlineVariant,
                           ),
                         ),
                       ),
@@ -186,14 +238,14 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: BuddyColors.border,
+                            borderSide: BorderSide(
+                              color: Theme.of(ctx).colorScheme.outlineVariant,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(
-                              color: BuddyColors.border,
+                            borderSide: BorderSide(
+                              color: Theme.of(ctx).colorScheme.outlineVariant,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
@@ -231,7 +283,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           foregroundColor: Theme.of(
                             context,
                           ).colorScheme.onSurfaceVariant,
-                          side: const BorderSide(color: BuddyColors.border),
+                          side: BorderSide(
+                            color: Theme.of(ctx).colorScheme.outlineVariant,
+                          ),
                           minimumSize: const Size(double.infinity, 44),
                         ),
                         child: const Text('Cancel'),
@@ -319,7 +373,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: BuddyColors.border),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -593,13 +649,53 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
               ],
             ),
             const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _CountdownMetric(
+                      label: 'Current streak',
+                      value: '${c.currentCount}',
+                      detail: c.unit,
+                      color: cs.primary,
+                    ),
+                  ),
+                  _metricDivider(cs),
+                  Expanded(
+                    child: _CountdownMetric(
+                      label: 'Check-ins',
+                      value: '${c.daysSinceStart}',
+                      detail: 'days tracked',
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  if (c.targetCount > 0) ...[
+                    _metricDivider(cs),
+                    Expanded(
+                      child: _CountdownMetric(
+                        label: 'Target',
+                        value: '${c.targetCount}',
+                        detail: '${c.progressPercent.toStringAsFixed(0)}%',
+                        color: cs.tertiary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             // Progress bar
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: progress / 100,
                 minHeight: 6,
-                backgroundColor: BuddyColors.border,
+                backgroundColor: cs.outlineVariant,
                 valueColor: AlwaysStoppedAnimation(color),
               ),
             ),
@@ -664,7 +760,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       foregroundColor: Theme.of(
                         context,
                       ).colorScheme.onSurfaceVariant,
-                      side: const BorderSide(color: BuddyColors.border),
+                      side: BorderSide(color: cs.outlineVariant),
                       minimumSize: const Size(double.infinity, 36),
                       padding: EdgeInsets.zero,
                     ),
@@ -841,7 +937,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: BuddyColors.border),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1156,7 +1252,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: BuddyColors.border),
+                  borderSide: BorderSide(
+                    color: Theme.of(ctx).colorScheme.outlineVariant,
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -1197,11 +1295,15 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: BuddyColors.border),
+                        borderSide: BorderSide(
+                          color: Theme.of(ctx).colorScheme.outlineVariant,
+                        ),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: BuddyColors.border),
+                        borderSide: BorderSide(
+                          color: Theme.of(ctx).colorScheme.outlineVariant,
+                        ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -1238,7 +1340,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       foregroundColor: Theme.of(
                         context,
                       ).colorScheme.onSurfaceVariant,
-                      side: const BorderSide(color: BuddyColors.border),
+                      side: BorderSide(
+                        color: Theme.of(ctx).colorScheme.outlineVariant,
+                      ),
                       minimumSize: const Size(double.infinity, 44),
                     ),
                     child: const Text('Cancel'),

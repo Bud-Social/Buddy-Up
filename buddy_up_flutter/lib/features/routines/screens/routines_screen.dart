@@ -129,7 +129,6 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                   else if (_view == 'public')
                     _PublicRoutineList(routines: state.publicRoutines)
                   else ...[
-                    const _QuickAdd(),
                     for (final routine in state.routines.where(
                       (r) => _view == 'active' ? r.isActive : !r.isActive,
                     ))
@@ -148,16 +147,29 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         .isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 28),
-                        child: EmptyState(
-                          icon: _view == 'active'
-                              ? Icons.play_circle_outline
-                              : Icons.history,
-                          title: _view == 'active'
-                              ? 'No active routines'
-                              : 'No past routines',
-                          subtitle: _view == 'active'
-                              ? 'Create a routine above to start tracking it.'
-                              : 'Completed or archived routines will appear here.',
+                        child: Column(
+                          children: [
+                            EmptyState(
+                              icon: _view == 'active'
+                                  ? Icons.play_circle_outline
+                                  : Icons.history,
+                              title: _view == 'active'
+                                  ? 'No active routines'
+                                  : 'No past routines',
+                              subtitle: _view == 'active'
+                                  ? 'Use the + button to choose a routine type and start tracking it.'
+                                  : 'Completed or archived routines will appear here.',
+                            ),
+                            if (_view == 'active') ...[
+                              const SizedBox(height: 12),
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    context.push('/routines/create'),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Create routine'),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                   ],
@@ -420,7 +432,11 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                                 decoration: BoxDecoration(
                                   color: Theme.of(ctx).colorScheme.surface,
                                   borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: BuddyColors.border),
+                                  border: Border.all(
+                                    color: Theme.of(
+                                      ctx,
+                                    ).colorScheme.outlineVariant,
+                                  ),
                                 ),
                                 child: Row(
                                   children: [
@@ -442,7 +458,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                                         highlight.kind == 'video'
                                             ? Icons.videocam_outlined
                                             : Icons.mic_none,
-                                        color: BuddyColors.green,
+                                        color: Theme.of(
+                                          ctx,
+                                        ).colorScheme.primary,
                                       ),
                                     const SizedBox(width: 10),
                                     Expanded(
