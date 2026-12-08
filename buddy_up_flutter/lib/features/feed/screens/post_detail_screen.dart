@@ -323,7 +323,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         );
       }
       ref.invalidate(postDetailProvider(widget.postId));
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) showToast(context, 'Could not update the reaction');
+    }
   }
 
   void _handleSave(Post post) async {
@@ -335,7 +337,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         await repo.save(post.id, const SavePayload());
       }
       ref.invalidate(postDetailProvider(widget.postId));
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) showToast(context, 'Could not update the saved post');
+    }
   }
 
   void _handleCommentReact(Comment comment, String reaction) async {
@@ -355,7 +359,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       if (_expandedReplies.contains(comment.id)) {
         ref.invalidate(commentRepliesProvider((widget.postId, comment.id)));
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) showToast(context, 'Could not update the comment reaction');
+    }
   }
 
   void _handleDelete(String postId) async {
@@ -383,13 +389,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       _commentController.clear();
       setState(() => _replyToCommentId = null);
       ref.invalidate(commentsProvider(widget.postId));
-    } catch (_) {}
+      ref.invalidate(postDetailProvider(widget.postId));
+    } catch (_) {
+      if (mounted) showToast(context, 'Could not post your comment');
+    }
   }
 
   void _showCommentMediaSheet(String postId) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -547,9 +556,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           pathList: (paths) async {
             if (submitted || paths.isEmpty) return;
             final asset = paths.first;
-            final path = asset.path.isNotEmpty
-                ? asset.path
-                : asset.file?.path;
+            final path = asset.path.isNotEmpty ? asset.path : asset.file?.path;
             if (path == null || path.isEmpty) return;
             submitted = true;
             Navigator.of(pickerContext).pop();
@@ -562,9 +569,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             thumbnailQuality: ThumbnailQuality.high,
             appBarColor: Theme.of(context).colorScheme.surface,
             gridViewBgColor: Theme.of(context).colorScheme.surface,
-            thumbnailBgColor: Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest,
+            thumbnailBgColor: Theme.of(
+              context,
+            ).colorScheme.surfaceContainerHighest,
             albumTextColor: Theme.of(context).colorScheme.onSurface,
             albumSelectTextColor: Theme.of(context).colorScheme.onSurface,
             albumSelectIconColor: Theme.of(context).colorScheme.onSurface,
@@ -611,6 +618,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         ),
       );
       ref.invalidate(commentsProvider(widget.postId));
+      ref.invalidate(postDetailProvider(widget.postId));
     } catch (_) {
       if (mounted) showToast(context, 'Failed to upload comment media');
     }
