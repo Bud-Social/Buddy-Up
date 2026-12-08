@@ -1180,13 +1180,13 @@ class _SummaryBar extends StatelessWidget {
   }
 }
 
-class _RoutineLogs extends StatelessWidget {
+class _RoutineLogs extends ConsumerWidget {
   final RoutinesState state;
 
   const _RoutineLogs({required this.state});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final rows = <({Routine routine, RoutineCheckIn log})>[];
     for (final routine in state.routines) {
       for (final log
@@ -1195,23 +1195,114 @@ class _RoutineLogs extends StatelessWidget {
       }
     }
     rows.sort((a, b) => b.log.occurredAt.compareTo(a.log.occurredAt));
+    Future<void> addLog() async {
+      if (state.routines.isEmpty) return;
+      var selected = state.routines.first;
+      final valueController = TextEditingController();
+      final noteController = TextEditingController();
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Add routine log'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<Routine>(
+                    initialValue: selected,
+                    decoration: const InputDecoration(labelText: 'Routine'),
+                    items: [
+                      for (final routine in state.routines)
+                        DropdownMenuItem(
+                          value: routine,
+                          child: Text(routine.displayName),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setDialogState(() => selected = value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: valueController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Value (${selected.unit})',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Note',
+                      hintText: 'How did it go?',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Save log'),
+              ),
+            ],
+          ),
+        ),
+      );
+      final value = int.tryParse(valueController.text.trim());
+      final note = noteController.text.trim();
+      valueController.dispose();
+      noteController.dispose();
+      if (result == true) {
+        await ref
+            .read(routinesProvider.notifier)
+            .checkIn(selected.id, value: value, note: note);
+      }
+    }
+
+    final header = Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Logs & notes',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: state.routines.isEmpty ? null : addLog,
+          icon: const Icon(Icons.add, size: 17),
+          label: const Text('New log'),
+        ),
+      ],
+    );
     if (rows.isEmpty) {
-      return const EmptyState(
-        icon: Icons.notes_outlined,
-        title: 'No routine logs yet',
-        subtitle: 'Check in to a routine and your notes will appear here.',
+      return Column(
+        children: [
+          header,
+          const SizedBox(height: 28),
+          const EmptyState(
+            icon: Icons.notes_outlined,
+            title: 'No routine logs yet',
+            subtitle:
+                'Add a log or check in to a routine to start your history.',
+          ),
+        ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Check-in history',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        header,
         const SizedBox(height: 8),
         for (final row in rows)
           Card(

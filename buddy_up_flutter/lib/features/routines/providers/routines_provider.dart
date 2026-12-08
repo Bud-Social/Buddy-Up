@@ -94,6 +94,34 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         ]) {
           json[key] ??= '';
         }
+        final rawDays = json['days'];
+        json['days'] = rawDays is List
+            ? rawDays.map((value) => int.tryParse('$value') ?? 0).toList()
+            : <int>[];
+        final rawReminders = json['reminder_minutes'];
+        json['reminder_minutes'] = rawReminders is List
+            ? rawReminders.map((value) => int.tryParse('$value') ?? 0).toList()
+            : <int>[];
+        for (final key in const [
+          'target',
+          'sort_order',
+          'streak',
+          'checkin_count',
+        ]) {
+          json[key] = int.tryParse('${json[key] ?? 0}') ?? 0;
+        }
+        for (final key in const [
+          'is_active',
+          'completed_today',
+          'auto_generated',
+        ]) {
+          final value = json[key];
+          json[key] = value is bool
+              ? value
+              : value is num
+              ? value != 0
+              : value.toString().toLowerCase() == 'true';
+        }
         parsed.add(Routine.fromJson(json));
       } catch (_) {
         // Skip malformed legacy records rather than blanking the whole list.

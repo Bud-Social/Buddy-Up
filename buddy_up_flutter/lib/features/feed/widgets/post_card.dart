@@ -399,8 +399,8 @@ class _PostCardState extends ConsumerState<PostCard> {
                         _displayAuthor.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: BuddyColors.textPrimary,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontWeight: FontWeight.w600,
                           fontSize: 14,
                         ),
@@ -651,7 +651,7 @@ class _PostCardState extends ConsumerState<PostCard> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -659,16 +659,16 @@ class _PostCardState extends ConsumerState<PostCard> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 LucideIcons.dumbbell,
-                color: BuddyColors.green,
+                color: Theme.of(context).colorScheme.primary,
                 size: 18,
               ),
               const SizedBox(width: 6),
               Text(
                 data['exercise'] as String? ?? 'Workout',
-                style: const TextStyle(
-                  color: BuddyColors.textPrimary,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontWeight: FontWeight.w600,
                 ),
               ),

@@ -123,7 +123,7 @@ class ShareSheet extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context, Post post) {
     return showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
