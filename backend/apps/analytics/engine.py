@@ -552,24 +552,68 @@ def summarize_spending(profile, cutoff):
 
 
 def summarize_nutrition(profile, cutoff):
-    """Nutrition log totals.
+    """Meal-plan adherence from per-slot check-ins.
 
-    The MealLog model was deliberately removed (migration 0005) along with
-    the meals achievements, so there is no per-meal data to aggregate. The
-    key is still returned — with honest zeros — because the web Overview /
-    Report tabs and Flutter read ``summary.nutrition`` unconditionally, and
-    a missing key crashes them. When meal logging returns, aggregate here.
+    Check-ins record done/skipped per plan slot (no calorie data — the old
+    MealLog diary stays removed), so calorie/macro totals remain honest
+    zeros while ``count``/``done``/``skipped``/``adherence_pct`` carry the
+    real adherence signal clients render.
     """
-    return {
-        'count': 0,
-        'total_calories': 0,
-        'total_protein_g': 0,
-        'total_carbs_g': 0,
-        'total_fat_g': 0,
-        'by_type': [],
-        'avg_daily_calories': None,
-        'recent': [],
-    }
+    try:
+        from apps.marketplace.models import MealCheckIn
+
+        qs = MealCheckIn.objects.filter(purchase__buyer=profile)
+        if cutoff:
+            qs = qs.filter(date__gte=timezone.localtime(cutoff).date())
+        done = qs.filter(status='done').count()
+        skipped = qs.filter(status='skipped').count()
+        denominator = done + skipped
+        slot_counts = Counter(
+            qs.filter(status='done').values_list('slot', flat=True),
+        )
+        by_type = [
+            {'label': slot, 'count': count}
+            for slot, count in slot_counts.most_common()
+        ]
+        recent = [
+            {
+                'id': str(row.id),
+                'date': row.date.isoformat(),
+                'slot': row.slot,
+                'status': row.status,
+                'note': row.note,
+                'plan_title': row.purchase.meal_plan.title,
+            }
+            for row in qs.select_related('purchase__meal_plan')[:10]
+        ]
+        return {
+            'count': done,
+            'done': done,
+            'skipped': skipped,
+            'adherence_pct': round(done / denominator * 100, 1) if denominator else None,
+            'total_calories': 0,
+            'total_protein_g': 0,
+            'total_carbs_g': 0,
+            'total_fat_g': 0,
+            'by_type': by_type,
+            'avg_daily_calories': None,
+            'recent': recent,
+        }
+    except Exception:  # noqa: BLE001 — nutrition must not blank the summary
+        logger.warning('nutrition summary unavailable', exc_info=True)
+        return {
+            'count': 0,
+            'done': 0,
+            'skipped': 0,
+            'adherence_pct': None,
+            'total_calories': 0,
+            'total_protein_g': 0,
+            'total_carbs_g': 0,
+            'total_fat_g': 0,
+            'by_type': [],
+            'avg_daily_calories': None,
+            'recent': [],
+        }
 
 
 def summarize_programmes(profile, cutoff):
@@ -928,6 +972,7 @@ _DELTA_KEYS = (
     'routine_completion_pct', 'countdown_advances', 'body_weight_latest_kg',
     'body_weight_change_kg', 'active_days', 'best_streak_days',
     'highlights_captured_count', 'day_logs_count',
+    'meals_done', 'meals_skipped', 'meal_adherence_pct',
 )
 
 
@@ -1052,6 +1097,25 @@ def _window_metrics(profile, start, end):
         if routine_denominator else None
     )
 
+    meals_done = 0
+    meals_skipped = 0
+    try:
+        from apps.marketplace.models import MealCheckIn
+
+        meal_start = timezone.localtime(start).date()
+        meal_end = timezone.localtime(end - timedelta(microseconds=1)).date()
+        meal_qs = MealCheckIn.objects.filter(
+            purchase__buyer=profile, date__gte=meal_start, date__lte=meal_end,
+        )
+        meals_done = meal_qs.filter(status='done').count()
+        meals_skipped = meal_qs.filter(status='skipped').count()
+    except Exception:  # noqa: BLE001 — meals are best-effort here
+        logger.warning('wrapped: meal check-ins unavailable', exc_info=True)
+    meal_denominator = meals_done + meals_skipped
+    meal_adherence_pct = (
+        round(meals_done / meal_denominator * 100, 1) if meal_denominator else None
+    )
+
     return {
         'activity_count': activity_count,
         'activity_minutes': round(activity_minutes, 1),
@@ -1076,6 +1140,9 @@ def _window_metrics(profile, start, end):
             user=profile, captured_at__gte=start, captured_at__lt=end,
         ).count(),
         'day_logs_count': _day_logs_count(profile, start, end),
+        'meals_done': meals_done,
+        'meals_skipped': meals_skipped,
+        'meal_adherence_pct': meal_adherence_pct,
     }
 
 
@@ -1123,6 +1190,8 @@ def build_wrapped(profile, period='month'):
             'top_activity_type': current['top_activity_type'],
             'highlights_captured_count': current['highlights_captured_count'],
             'day_logs_count': current['day_logs_count'],
+            'meals_done': current['meals_done'],
+            'meal_adherence_pct': current['meal_adherence_pct'],
         },
     }
 

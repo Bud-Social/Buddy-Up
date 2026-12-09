@@ -5596,9 +5596,580 @@ as double?,
 
 
 /// @nodoc
+mixin _$NutritionSlotCount {
+
+ String get label; int get count;
+/// Create a copy of NutritionSlotCount
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$NutritionSlotCountCopyWith<NutritionSlotCount> get copyWith => _$NutritionSlotCountCopyWithImpl<NutritionSlotCount>(this as NutritionSlotCount, _$identity);
+
+  /// Serializes this NutritionSlotCount to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is NutritionSlotCount&&(identical(other.label, label) || other.label == label)&&(identical(other.count, count) || other.count == count));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,label,count);
+
+@override
+String toString() {
+  return 'NutritionSlotCount(label: $label, count: $count)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $NutritionSlotCountCopyWith<$Res>  {
+  factory $NutritionSlotCountCopyWith(NutritionSlotCount value, $Res Function(NutritionSlotCount) _then) = _$NutritionSlotCountCopyWithImpl;
+@useResult
+$Res call({
+ String label, int count
+});
+
+
+
+
+}
+/// @nodoc
+class _$NutritionSlotCountCopyWithImpl<$Res>
+    implements $NutritionSlotCountCopyWith<$Res> {
+  _$NutritionSlotCountCopyWithImpl(this._self, this._then);
+
+  final NutritionSlotCount _self;
+  final $Res Function(NutritionSlotCount) _then;
+
+/// Create a copy of NutritionSlotCount
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? label = null,Object? count = null,}) {
+  return _then(_self.copyWith(
+label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [NutritionSlotCount].
+extension NutritionSlotCountPatterns on NutritionSlotCount {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _NutritionSlotCount value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _NutritionSlotCount() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _NutritionSlotCount value)  $default,){
+final _that = this;
+switch (_that) {
+case _NutritionSlotCount():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _NutritionSlotCount value)?  $default,){
+final _that = this;
+switch (_that) {
+case _NutritionSlotCount() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String label,  int count)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _NutritionSlotCount() when $default != null:
+return $default(_that.label,_that.count);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String label,  int count)  $default,) {final _that = this;
+switch (_that) {
+case _NutritionSlotCount():
+return $default(_that.label,_that.count);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String label,  int count)?  $default,) {final _that = this;
+switch (_that) {
+case _NutritionSlotCount() when $default != null:
+return $default(_that.label,_that.count);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _NutritionSlotCount implements NutritionSlotCount {
+  const _NutritionSlotCount({this.label = '', this.count = 0});
+  factory _NutritionSlotCount.fromJson(Map<String, dynamic> json) => _$NutritionSlotCountFromJson(json);
+
+@override@JsonKey() final  String label;
+@override@JsonKey() final  int count;
+
+/// Create a copy of NutritionSlotCount
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$NutritionSlotCountCopyWith<_NutritionSlotCount> get copyWith => __$NutritionSlotCountCopyWithImpl<_NutritionSlotCount>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$NutritionSlotCountToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _NutritionSlotCount&&(identical(other.label, label) || other.label == label)&&(identical(other.count, count) || other.count == count));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,label,count);
+
+@override
+String toString() {
+  return 'NutritionSlotCount(label: $label, count: $count)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$NutritionSlotCountCopyWith<$Res> implements $NutritionSlotCountCopyWith<$Res> {
+  factory _$NutritionSlotCountCopyWith(_NutritionSlotCount value, $Res Function(_NutritionSlotCount) _then) = __$NutritionSlotCountCopyWithImpl;
+@override @useResult
+$Res call({
+ String label, int count
+});
+
+
+
+
+}
+/// @nodoc
+class __$NutritionSlotCountCopyWithImpl<$Res>
+    implements _$NutritionSlotCountCopyWith<$Res> {
+  __$NutritionSlotCountCopyWithImpl(this._self, this._then);
+
+  final _NutritionSlotCount _self;
+  final $Res Function(_NutritionSlotCount) _then;
+
+/// Create a copy of NutritionSlotCount
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? label = null,Object? count = null,}) {
+  return _then(_NutritionSlotCount(
+label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$NutritionSummary {
+
+ int get count; int get done; int get skipped;@JsonKey(name: 'adherence_pct') double? get adherencePct;@JsonKey(name: 'total_calories') double get totalCalories;@JsonKey(name: 'total_protein_g') double get totalProteinG;@JsonKey(name: 'total_carbs_g') double get totalCarbsG;@JsonKey(name: 'total_fat_g') double get totalFatG;@JsonKey(name: 'by_type') List<NutritionSlotCount> get byType;@JsonKey(name: 'avg_daily_calories') double? get avgDailyCalories; List<Map<String, dynamic>> get recent;
+/// Create a copy of NutritionSummary
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$NutritionSummaryCopyWith<NutritionSummary> get copyWith => _$NutritionSummaryCopyWithImpl<NutritionSummary>(this as NutritionSummary, _$identity);
+
+  /// Serializes this NutritionSummary to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is NutritionSummary&&(identical(other.count, count) || other.count == count)&&(identical(other.done, done) || other.done == done)&&(identical(other.skipped, skipped) || other.skipped == skipped)&&(identical(other.adherencePct, adherencePct) || other.adherencePct == adherencePct)&&(identical(other.totalCalories, totalCalories) || other.totalCalories == totalCalories)&&(identical(other.totalProteinG, totalProteinG) || other.totalProteinG == totalProteinG)&&(identical(other.totalCarbsG, totalCarbsG) || other.totalCarbsG == totalCarbsG)&&(identical(other.totalFatG, totalFatG) || other.totalFatG == totalFatG)&&const DeepCollectionEquality().equals(other.byType, byType)&&(identical(other.avgDailyCalories, avgDailyCalories) || other.avgDailyCalories == avgDailyCalories)&&const DeepCollectionEquality().equals(other.recent, recent));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,count,done,skipped,adherencePct,totalCalories,totalProteinG,totalCarbsG,totalFatG,const DeepCollectionEquality().hash(byType),avgDailyCalories,const DeepCollectionEquality().hash(recent));
+
+@override
+String toString() {
+  return 'NutritionSummary(count: $count, done: $done, skipped: $skipped, adherencePct: $adherencePct, totalCalories: $totalCalories, totalProteinG: $totalProteinG, totalCarbsG: $totalCarbsG, totalFatG: $totalFatG, byType: $byType, avgDailyCalories: $avgDailyCalories, recent: $recent)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $NutritionSummaryCopyWith<$Res>  {
+  factory $NutritionSummaryCopyWith(NutritionSummary value, $Res Function(NutritionSummary) _then) = _$NutritionSummaryCopyWithImpl;
+@useResult
+$Res call({
+ int count, int done, int skipped,@JsonKey(name: 'adherence_pct') double? adherencePct,@JsonKey(name: 'total_calories') double totalCalories,@JsonKey(name: 'total_protein_g') double totalProteinG,@JsonKey(name: 'total_carbs_g') double totalCarbsG,@JsonKey(name: 'total_fat_g') double totalFatG,@JsonKey(name: 'by_type') List<NutritionSlotCount> byType,@JsonKey(name: 'avg_daily_calories') double? avgDailyCalories, List<Map<String, dynamic>> recent
+});
+
+
+
+
+}
+/// @nodoc
+class _$NutritionSummaryCopyWithImpl<$Res>
+    implements $NutritionSummaryCopyWith<$Res> {
+  _$NutritionSummaryCopyWithImpl(this._self, this._then);
+
+  final NutritionSummary _self;
+  final $Res Function(NutritionSummary) _then;
+
+/// Create a copy of NutritionSummary
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? count = null,Object? done = null,Object? skipped = null,Object? adherencePct = freezed,Object? totalCalories = null,Object? totalProteinG = null,Object? totalCarbsG = null,Object? totalFatG = null,Object? byType = null,Object? avgDailyCalories = freezed,Object? recent = null,}) {
+  return _then(_self.copyWith(
+count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
+as int,done: null == done ? _self.done : done // ignore: cast_nullable_to_non_nullable
+as int,skipped: null == skipped ? _self.skipped : skipped // ignore: cast_nullable_to_non_nullable
+as int,adherencePct: freezed == adherencePct ? _self.adherencePct : adherencePct // ignore: cast_nullable_to_non_nullable
+as double?,totalCalories: null == totalCalories ? _self.totalCalories : totalCalories // ignore: cast_nullable_to_non_nullable
+as double,totalProteinG: null == totalProteinG ? _self.totalProteinG : totalProteinG // ignore: cast_nullable_to_non_nullable
+as double,totalCarbsG: null == totalCarbsG ? _self.totalCarbsG : totalCarbsG // ignore: cast_nullable_to_non_nullable
+as double,totalFatG: null == totalFatG ? _self.totalFatG : totalFatG // ignore: cast_nullable_to_non_nullable
+as double,byType: null == byType ? _self.byType : byType // ignore: cast_nullable_to_non_nullable
+as List<NutritionSlotCount>,avgDailyCalories: freezed == avgDailyCalories ? _self.avgDailyCalories : avgDailyCalories // ignore: cast_nullable_to_non_nullable
+as double?,recent: null == recent ? _self.recent : recent // ignore: cast_nullable_to_non_nullable
+as List<Map<String, dynamic>>,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [NutritionSummary].
+extension NutritionSummaryPatterns on NutritionSummary {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _NutritionSummary value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _NutritionSummary() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _NutritionSummary value)  $default,){
+final _that = this;
+switch (_that) {
+case _NutritionSummary():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _NutritionSummary value)?  $default,){
+final _that = this;
+switch (_that) {
+case _NutritionSummary() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int count,  int done,  int skipped, @JsonKey(name: 'adherence_pct')  double? adherencePct, @JsonKey(name: 'total_calories')  double totalCalories, @JsonKey(name: 'total_protein_g')  double totalProteinG, @JsonKey(name: 'total_carbs_g')  double totalCarbsG, @JsonKey(name: 'total_fat_g')  double totalFatG, @JsonKey(name: 'by_type')  List<NutritionSlotCount> byType, @JsonKey(name: 'avg_daily_calories')  double? avgDailyCalories,  List<Map<String, dynamic>> recent)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _NutritionSummary() when $default != null:
+return $default(_that.count,_that.done,_that.skipped,_that.adherencePct,_that.totalCalories,_that.totalProteinG,_that.totalCarbsG,_that.totalFatG,_that.byType,_that.avgDailyCalories,_that.recent);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int count,  int done,  int skipped, @JsonKey(name: 'adherence_pct')  double? adherencePct, @JsonKey(name: 'total_calories')  double totalCalories, @JsonKey(name: 'total_protein_g')  double totalProteinG, @JsonKey(name: 'total_carbs_g')  double totalCarbsG, @JsonKey(name: 'total_fat_g')  double totalFatG, @JsonKey(name: 'by_type')  List<NutritionSlotCount> byType, @JsonKey(name: 'avg_daily_calories')  double? avgDailyCalories,  List<Map<String, dynamic>> recent)  $default,) {final _that = this;
+switch (_that) {
+case _NutritionSummary():
+return $default(_that.count,_that.done,_that.skipped,_that.adherencePct,_that.totalCalories,_that.totalProteinG,_that.totalCarbsG,_that.totalFatG,_that.byType,_that.avgDailyCalories,_that.recent);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int count,  int done,  int skipped, @JsonKey(name: 'adherence_pct')  double? adherencePct, @JsonKey(name: 'total_calories')  double totalCalories, @JsonKey(name: 'total_protein_g')  double totalProteinG, @JsonKey(name: 'total_carbs_g')  double totalCarbsG, @JsonKey(name: 'total_fat_g')  double totalFatG, @JsonKey(name: 'by_type')  List<NutritionSlotCount> byType, @JsonKey(name: 'avg_daily_calories')  double? avgDailyCalories,  List<Map<String, dynamic>> recent)?  $default,) {final _that = this;
+switch (_that) {
+case _NutritionSummary() when $default != null:
+return $default(_that.count,_that.done,_that.skipped,_that.adherencePct,_that.totalCalories,_that.totalProteinG,_that.totalCarbsG,_that.totalFatG,_that.byType,_that.avgDailyCalories,_that.recent);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _NutritionSummary implements NutritionSummary {
+  const _NutritionSummary({this.count = 0, this.done = 0, this.skipped = 0, @JsonKey(name: 'adherence_pct') this.adherencePct, @JsonKey(name: 'total_calories') this.totalCalories = 0, @JsonKey(name: 'total_protein_g') this.totalProteinG = 0, @JsonKey(name: 'total_carbs_g') this.totalCarbsG = 0, @JsonKey(name: 'total_fat_g') this.totalFatG = 0, @JsonKey(name: 'by_type') final  List<NutritionSlotCount> byType = const <NutritionSlotCount>[], @JsonKey(name: 'avg_daily_calories') this.avgDailyCalories, final  List<Map<String, dynamic>> recent = const <Map<String, dynamic>>[]}): _byType = byType,_recent = recent;
+  factory _NutritionSummary.fromJson(Map<String, dynamic> json) => _$NutritionSummaryFromJson(json);
+
+@override@JsonKey() final  int count;
+@override@JsonKey() final  int done;
+@override@JsonKey() final  int skipped;
+@override@JsonKey(name: 'adherence_pct') final  double? adherencePct;
+@override@JsonKey(name: 'total_calories') final  double totalCalories;
+@override@JsonKey(name: 'total_protein_g') final  double totalProteinG;
+@override@JsonKey(name: 'total_carbs_g') final  double totalCarbsG;
+@override@JsonKey(name: 'total_fat_g') final  double totalFatG;
+ final  List<NutritionSlotCount> _byType;
+@override@JsonKey(name: 'by_type') List<NutritionSlotCount> get byType {
+  if (_byType is EqualUnmodifiableListView) return _byType;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_byType);
+}
+
+@override@JsonKey(name: 'avg_daily_calories') final  double? avgDailyCalories;
+ final  List<Map<String, dynamic>> _recent;
+@override@JsonKey() List<Map<String, dynamic>> get recent {
+  if (_recent is EqualUnmodifiableListView) return _recent;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_recent);
+}
+
+
+/// Create a copy of NutritionSummary
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$NutritionSummaryCopyWith<_NutritionSummary> get copyWith => __$NutritionSummaryCopyWithImpl<_NutritionSummary>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$NutritionSummaryToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _NutritionSummary&&(identical(other.count, count) || other.count == count)&&(identical(other.done, done) || other.done == done)&&(identical(other.skipped, skipped) || other.skipped == skipped)&&(identical(other.adherencePct, adherencePct) || other.adherencePct == adherencePct)&&(identical(other.totalCalories, totalCalories) || other.totalCalories == totalCalories)&&(identical(other.totalProteinG, totalProteinG) || other.totalProteinG == totalProteinG)&&(identical(other.totalCarbsG, totalCarbsG) || other.totalCarbsG == totalCarbsG)&&(identical(other.totalFatG, totalFatG) || other.totalFatG == totalFatG)&&const DeepCollectionEquality().equals(other._byType, _byType)&&(identical(other.avgDailyCalories, avgDailyCalories) || other.avgDailyCalories == avgDailyCalories)&&const DeepCollectionEquality().equals(other._recent, _recent));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,count,done,skipped,adherencePct,totalCalories,totalProteinG,totalCarbsG,totalFatG,const DeepCollectionEquality().hash(_byType),avgDailyCalories,const DeepCollectionEquality().hash(_recent));
+
+@override
+String toString() {
+  return 'NutritionSummary(count: $count, done: $done, skipped: $skipped, adherencePct: $adherencePct, totalCalories: $totalCalories, totalProteinG: $totalProteinG, totalCarbsG: $totalCarbsG, totalFatG: $totalFatG, byType: $byType, avgDailyCalories: $avgDailyCalories, recent: $recent)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$NutritionSummaryCopyWith<$Res> implements $NutritionSummaryCopyWith<$Res> {
+  factory _$NutritionSummaryCopyWith(_NutritionSummary value, $Res Function(_NutritionSummary) _then) = __$NutritionSummaryCopyWithImpl;
+@override @useResult
+$Res call({
+ int count, int done, int skipped,@JsonKey(name: 'adherence_pct') double? adherencePct,@JsonKey(name: 'total_calories') double totalCalories,@JsonKey(name: 'total_protein_g') double totalProteinG,@JsonKey(name: 'total_carbs_g') double totalCarbsG,@JsonKey(name: 'total_fat_g') double totalFatG,@JsonKey(name: 'by_type') List<NutritionSlotCount> byType,@JsonKey(name: 'avg_daily_calories') double? avgDailyCalories, List<Map<String, dynamic>> recent
+});
+
+
+
+
+}
+/// @nodoc
+class __$NutritionSummaryCopyWithImpl<$Res>
+    implements _$NutritionSummaryCopyWith<$Res> {
+  __$NutritionSummaryCopyWithImpl(this._self, this._then);
+
+  final _NutritionSummary _self;
+  final $Res Function(_NutritionSummary) _then;
+
+/// Create a copy of NutritionSummary
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? count = null,Object? done = null,Object? skipped = null,Object? adherencePct = freezed,Object? totalCalories = null,Object? totalProteinG = null,Object? totalCarbsG = null,Object? totalFatG = null,Object? byType = null,Object? avgDailyCalories = freezed,Object? recent = null,}) {
+  return _then(_NutritionSummary(
+count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
+as int,done: null == done ? _self.done : done // ignore: cast_nullable_to_non_nullable
+as int,skipped: null == skipped ? _self.skipped : skipped // ignore: cast_nullable_to_non_nullable
+as int,adherencePct: freezed == adherencePct ? _self.adherencePct : adherencePct // ignore: cast_nullable_to_non_nullable
+as double?,totalCalories: null == totalCalories ? _self.totalCalories : totalCalories // ignore: cast_nullable_to_non_nullable
+as double,totalProteinG: null == totalProteinG ? _self.totalProteinG : totalProteinG // ignore: cast_nullable_to_non_nullable
+as double,totalCarbsG: null == totalCarbsG ? _self.totalCarbsG : totalCarbsG // ignore: cast_nullable_to_non_nullable
+as double,totalFatG: null == totalFatG ? _self.totalFatG : totalFatG // ignore: cast_nullable_to_non_nullable
+as double,byType: null == byType ? _self._byType : byType // ignore: cast_nullable_to_non_nullable
+as List<NutritionSlotCount>,avgDailyCalories: freezed == avgDailyCalories ? _self.avgDailyCalories : avgDailyCalories // ignore: cast_nullable_to_non_nullable
+as double?,recent: null == recent ? _self._recent : recent // ignore: cast_nullable_to_non_nullable
+as List<Map<String, dynamic>>,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$AnalyticsSummaryData {
 
- String get period; AnalyticsUserInfo get user; WorkoutSummary get workouts; ActivitySummary get activity; BodySummary get body; LivesSummary get lives; SpendingSummary get spending; ProgrammesSummary get programmes; CountdownSummary get countdowns; RoutinesSummary get routines;
+ String get period; AnalyticsUserInfo get user; WorkoutSummary get workouts; ActivitySummary get activity; BodySummary get body; LivesSummary get lives; SpendingSummary get spending; ProgrammesSummary get programmes; CountdownSummary get countdowns; RoutinesSummary get routines; NutritionSummary get nutrition;
 /// Create a copy of AnalyticsSummaryData
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -5611,16 +6182,16 @@ $AnalyticsSummaryDataCopyWith<AnalyticsSummaryData> get copyWith => _$AnalyticsS
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AnalyticsSummaryData&&(identical(other.period, period) || other.period == period)&&(identical(other.user, user) || other.user == user)&&(identical(other.workouts, workouts) || other.workouts == workouts)&&(identical(other.activity, activity) || other.activity == activity)&&(identical(other.body, body) || other.body == body)&&(identical(other.lives, lives) || other.lives == lives)&&(identical(other.spending, spending) || other.spending == spending)&&(identical(other.programmes, programmes) || other.programmes == programmes)&&(identical(other.countdowns, countdowns) || other.countdowns == countdowns)&&(identical(other.routines, routines) || other.routines == routines));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AnalyticsSummaryData&&(identical(other.period, period) || other.period == period)&&(identical(other.user, user) || other.user == user)&&(identical(other.workouts, workouts) || other.workouts == workouts)&&(identical(other.activity, activity) || other.activity == activity)&&(identical(other.body, body) || other.body == body)&&(identical(other.lives, lives) || other.lives == lives)&&(identical(other.spending, spending) || other.spending == spending)&&(identical(other.programmes, programmes) || other.programmes == programmes)&&(identical(other.countdowns, countdowns) || other.countdowns == countdowns)&&(identical(other.routines, routines) || other.routines == routines)&&(identical(other.nutrition, nutrition) || other.nutrition == nutrition));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,period,user,workouts,activity,body,lives,spending,programmes,countdowns,routines);
+int get hashCode => Object.hash(runtimeType,period,user,workouts,activity,body,lives,spending,programmes,countdowns,routines,nutrition);
 
 @override
 String toString() {
-  return 'AnalyticsSummaryData(period: $period, user: $user, workouts: $workouts, activity: $activity, body: $body, lives: $lives, spending: $spending, programmes: $programmes, countdowns: $countdowns, routines: $routines)';
+  return 'AnalyticsSummaryData(period: $period, user: $user, workouts: $workouts, activity: $activity, body: $body, lives: $lives, spending: $spending, programmes: $programmes, countdowns: $countdowns, routines: $routines, nutrition: $nutrition)';
 }
 
 
@@ -5631,11 +6202,11 @@ abstract mixin class $AnalyticsSummaryDataCopyWith<$Res>  {
   factory $AnalyticsSummaryDataCopyWith(AnalyticsSummaryData value, $Res Function(AnalyticsSummaryData) _then) = _$AnalyticsSummaryDataCopyWithImpl;
 @useResult
 $Res call({
- String period, AnalyticsUserInfo user, WorkoutSummary workouts, ActivitySummary activity, BodySummary body, LivesSummary lives, SpendingSummary spending, ProgrammesSummary programmes, CountdownSummary countdowns, RoutinesSummary routines
+ String period, AnalyticsUserInfo user, WorkoutSummary workouts, ActivitySummary activity, BodySummary body, LivesSummary lives, SpendingSummary spending, ProgrammesSummary programmes, CountdownSummary countdowns, RoutinesSummary routines, NutritionSummary nutrition
 });
 
 
-$AnalyticsUserInfoCopyWith<$Res> get user;$WorkoutSummaryCopyWith<$Res> get workouts;$ActivitySummaryCopyWith<$Res> get activity;$BodySummaryCopyWith<$Res> get body;$LivesSummaryCopyWith<$Res> get lives;$SpendingSummaryCopyWith<$Res> get spending;$ProgrammesSummaryCopyWith<$Res> get programmes;$CountdownSummaryCopyWith<$Res> get countdowns;$RoutinesSummaryCopyWith<$Res> get routines;
+$AnalyticsUserInfoCopyWith<$Res> get user;$WorkoutSummaryCopyWith<$Res> get workouts;$ActivitySummaryCopyWith<$Res> get activity;$BodySummaryCopyWith<$Res> get body;$LivesSummaryCopyWith<$Res> get lives;$SpendingSummaryCopyWith<$Res> get spending;$ProgrammesSummaryCopyWith<$Res> get programmes;$CountdownSummaryCopyWith<$Res> get countdowns;$RoutinesSummaryCopyWith<$Res> get routines;$NutritionSummaryCopyWith<$Res> get nutrition;
 
 }
 /// @nodoc
@@ -5648,7 +6219,7 @@ class _$AnalyticsSummaryDataCopyWithImpl<$Res>
 
 /// Create a copy of AnalyticsSummaryData
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? period = null,Object? user = null,Object? workouts = null,Object? activity = null,Object? body = null,Object? lives = null,Object? spending = null,Object? programmes = null,Object? countdowns = null,Object? routines = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? period = null,Object? user = null,Object? workouts = null,Object? activity = null,Object? body = null,Object? lives = null,Object? spending = null,Object? programmes = null,Object? countdowns = null,Object? routines = null,Object? nutrition = null,}) {
   return _then(_self.copyWith(
 period: null == period ? _self.period : period // ignore: cast_nullable_to_non_nullable
 as String,user: null == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
@@ -5660,7 +6231,8 @@ as LivesSummary,spending: null == spending ? _self.spending : spending // ignore
 as SpendingSummary,programmes: null == programmes ? _self.programmes : programmes // ignore: cast_nullable_to_non_nullable
 as ProgrammesSummary,countdowns: null == countdowns ? _self.countdowns : countdowns // ignore: cast_nullable_to_non_nullable
 as CountdownSummary,routines: null == routines ? _self.routines : routines // ignore: cast_nullable_to_non_nullable
-as RoutinesSummary,
+as RoutinesSummary,nutrition: null == nutrition ? _self.nutrition : nutrition // ignore: cast_nullable_to_non_nullable
+as NutritionSummary,
   ));
 }
 /// Create a copy of AnalyticsSummaryData
@@ -5743,6 +6315,15 @@ $RoutinesSummaryCopyWith<$Res> get routines {
   
   return $RoutinesSummaryCopyWith<$Res>(_self.routines, (value) {
     return _then(_self.copyWith(routines: value));
+  });
+}/// Create a copy of AnalyticsSummaryData
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$NutritionSummaryCopyWith<$Res> get nutrition {
+  
+  return $NutritionSummaryCopyWith<$Res>(_self.nutrition, (value) {
+    return _then(_self.copyWith(nutrition: value));
   });
 }
 }
@@ -5826,10 +6407,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String period,  AnalyticsUserInfo user,  WorkoutSummary workouts,  ActivitySummary activity,  BodySummary body,  LivesSummary lives,  SpendingSummary spending,  ProgrammesSummary programmes,  CountdownSummary countdowns,  RoutinesSummary routines)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String period,  AnalyticsUserInfo user,  WorkoutSummary workouts,  ActivitySummary activity,  BodySummary body,  LivesSummary lives,  SpendingSummary spending,  ProgrammesSummary programmes,  CountdownSummary countdowns,  RoutinesSummary routines,  NutritionSummary nutrition)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AnalyticsSummaryData() when $default != null:
-return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body,_that.lives,_that.spending,_that.programmes,_that.countdowns,_that.routines);case _:
+return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body,_that.lives,_that.spending,_that.programmes,_that.countdowns,_that.routines,_that.nutrition);case _:
   return orElse();
 
 }
@@ -5847,10 +6428,10 @@ return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String period,  AnalyticsUserInfo user,  WorkoutSummary workouts,  ActivitySummary activity,  BodySummary body,  LivesSummary lives,  SpendingSummary spending,  ProgrammesSummary programmes,  CountdownSummary countdowns,  RoutinesSummary routines)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String period,  AnalyticsUserInfo user,  WorkoutSummary workouts,  ActivitySummary activity,  BodySummary body,  LivesSummary lives,  SpendingSummary spending,  ProgrammesSummary programmes,  CountdownSummary countdowns,  RoutinesSummary routines,  NutritionSummary nutrition)  $default,) {final _that = this;
 switch (_that) {
 case _AnalyticsSummaryData():
-return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body,_that.lives,_that.spending,_that.programmes,_that.countdowns,_that.routines);case _:
+return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body,_that.lives,_that.spending,_that.programmes,_that.countdowns,_that.routines,_that.nutrition);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -5867,10 +6448,10 @@ return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String period,  AnalyticsUserInfo user,  WorkoutSummary workouts,  ActivitySummary activity,  BodySummary body,  LivesSummary lives,  SpendingSummary spending,  ProgrammesSummary programmes,  CountdownSummary countdowns,  RoutinesSummary routines)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String period,  AnalyticsUserInfo user,  WorkoutSummary workouts,  ActivitySummary activity,  BodySummary body,  LivesSummary lives,  SpendingSummary spending,  ProgrammesSummary programmes,  CountdownSummary countdowns,  RoutinesSummary routines,  NutritionSummary nutrition)?  $default,) {final _that = this;
 switch (_that) {
 case _AnalyticsSummaryData() when $default != null:
-return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body,_that.lives,_that.spending,_that.programmes,_that.countdowns,_that.routines);case _:
+return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body,_that.lives,_that.spending,_that.programmes,_that.countdowns,_that.routines,_that.nutrition);case _:
   return null;
 
 }
@@ -5882,7 +6463,7 @@ return $default(_that.period,_that.user,_that.workouts,_that.activity,_that.body
 @JsonSerializable()
 
 class _AnalyticsSummaryData implements AnalyticsSummaryData {
-  const _AnalyticsSummaryData({this.period = 'all', this.user = const AnalyticsUserInfo(), this.workouts = const WorkoutSummary(), this.activity = const ActivitySummary(), this.body = const BodySummary(), this.lives = const LivesSummary(), this.spending = const SpendingSummary(), this.programmes = const ProgrammesSummary(), this.countdowns = const CountdownSummary(), this.routines = const RoutinesSummary()});
+  const _AnalyticsSummaryData({this.period = 'all', this.user = const AnalyticsUserInfo(), this.workouts = const WorkoutSummary(), this.activity = const ActivitySummary(), this.body = const BodySummary(), this.lives = const LivesSummary(), this.spending = const SpendingSummary(), this.programmes = const ProgrammesSummary(), this.countdowns = const CountdownSummary(), this.routines = const RoutinesSummary(), this.nutrition = const NutritionSummary()});
   factory _AnalyticsSummaryData.fromJson(Map<String, dynamic> json) => _$AnalyticsSummaryDataFromJson(json);
 
 @override@JsonKey() final  String period;
@@ -5895,6 +6476,7 @@ class _AnalyticsSummaryData implements AnalyticsSummaryData {
 @override@JsonKey() final  ProgrammesSummary programmes;
 @override@JsonKey() final  CountdownSummary countdowns;
 @override@JsonKey() final  RoutinesSummary routines;
+@override@JsonKey() final  NutritionSummary nutrition;
 
 /// Create a copy of AnalyticsSummaryData
 /// with the given fields replaced by the non-null parameter values.
@@ -5909,16 +6491,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AnalyticsSummaryData&&(identical(other.period, period) || other.period == period)&&(identical(other.user, user) || other.user == user)&&(identical(other.workouts, workouts) || other.workouts == workouts)&&(identical(other.activity, activity) || other.activity == activity)&&(identical(other.body, body) || other.body == body)&&(identical(other.lives, lives) || other.lives == lives)&&(identical(other.spending, spending) || other.spending == spending)&&(identical(other.programmes, programmes) || other.programmes == programmes)&&(identical(other.countdowns, countdowns) || other.countdowns == countdowns)&&(identical(other.routines, routines) || other.routines == routines));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AnalyticsSummaryData&&(identical(other.period, period) || other.period == period)&&(identical(other.user, user) || other.user == user)&&(identical(other.workouts, workouts) || other.workouts == workouts)&&(identical(other.activity, activity) || other.activity == activity)&&(identical(other.body, body) || other.body == body)&&(identical(other.lives, lives) || other.lives == lives)&&(identical(other.spending, spending) || other.spending == spending)&&(identical(other.programmes, programmes) || other.programmes == programmes)&&(identical(other.countdowns, countdowns) || other.countdowns == countdowns)&&(identical(other.routines, routines) || other.routines == routines)&&(identical(other.nutrition, nutrition) || other.nutrition == nutrition));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,period,user,workouts,activity,body,lives,spending,programmes,countdowns,routines);
+int get hashCode => Object.hash(runtimeType,period,user,workouts,activity,body,lives,spending,programmes,countdowns,routines,nutrition);
 
 @override
 String toString() {
-  return 'AnalyticsSummaryData(period: $period, user: $user, workouts: $workouts, activity: $activity, body: $body, lives: $lives, spending: $spending, programmes: $programmes, countdowns: $countdowns, routines: $routines)';
+  return 'AnalyticsSummaryData(period: $period, user: $user, workouts: $workouts, activity: $activity, body: $body, lives: $lives, spending: $spending, programmes: $programmes, countdowns: $countdowns, routines: $routines, nutrition: $nutrition)';
 }
 
 
@@ -5929,11 +6511,11 @@ abstract mixin class _$AnalyticsSummaryDataCopyWith<$Res> implements $AnalyticsS
   factory _$AnalyticsSummaryDataCopyWith(_AnalyticsSummaryData value, $Res Function(_AnalyticsSummaryData) _then) = __$AnalyticsSummaryDataCopyWithImpl;
 @override @useResult
 $Res call({
- String period, AnalyticsUserInfo user, WorkoutSummary workouts, ActivitySummary activity, BodySummary body, LivesSummary lives, SpendingSummary spending, ProgrammesSummary programmes, CountdownSummary countdowns, RoutinesSummary routines
+ String period, AnalyticsUserInfo user, WorkoutSummary workouts, ActivitySummary activity, BodySummary body, LivesSummary lives, SpendingSummary spending, ProgrammesSummary programmes, CountdownSummary countdowns, RoutinesSummary routines, NutritionSummary nutrition
 });
 
 
-@override $AnalyticsUserInfoCopyWith<$Res> get user;@override $WorkoutSummaryCopyWith<$Res> get workouts;@override $ActivitySummaryCopyWith<$Res> get activity;@override $BodySummaryCopyWith<$Res> get body;@override $LivesSummaryCopyWith<$Res> get lives;@override $SpendingSummaryCopyWith<$Res> get spending;@override $ProgrammesSummaryCopyWith<$Res> get programmes;@override $CountdownSummaryCopyWith<$Res> get countdowns;@override $RoutinesSummaryCopyWith<$Res> get routines;
+@override $AnalyticsUserInfoCopyWith<$Res> get user;@override $WorkoutSummaryCopyWith<$Res> get workouts;@override $ActivitySummaryCopyWith<$Res> get activity;@override $BodySummaryCopyWith<$Res> get body;@override $LivesSummaryCopyWith<$Res> get lives;@override $SpendingSummaryCopyWith<$Res> get spending;@override $ProgrammesSummaryCopyWith<$Res> get programmes;@override $CountdownSummaryCopyWith<$Res> get countdowns;@override $RoutinesSummaryCopyWith<$Res> get routines;@override $NutritionSummaryCopyWith<$Res> get nutrition;
 
 }
 /// @nodoc
@@ -5946,7 +6528,7 @@ class __$AnalyticsSummaryDataCopyWithImpl<$Res>
 
 /// Create a copy of AnalyticsSummaryData
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? period = null,Object? user = null,Object? workouts = null,Object? activity = null,Object? body = null,Object? lives = null,Object? spending = null,Object? programmes = null,Object? countdowns = null,Object? routines = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? period = null,Object? user = null,Object? workouts = null,Object? activity = null,Object? body = null,Object? lives = null,Object? spending = null,Object? programmes = null,Object? countdowns = null,Object? routines = null,Object? nutrition = null,}) {
   return _then(_AnalyticsSummaryData(
 period: null == period ? _self.period : period // ignore: cast_nullable_to_non_nullable
 as String,user: null == user ? _self.user : user // ignore: cast_nullable_to_non_nullable
@@ -5958,7 +6540,8 @@ as LivesSummary,spending: null == spending ? _self.spending : spending // ignore
 as SpendingSummary,programmes: null == programmes ? _self.programmes : programmes // ignore: cast_nullable_to_non_nullable
 as ProgrammesSummary,countdowns: null == countdowns ? _self.countdowns : countdowns // ignore: cast_nullable_to_non_nullable
 as CountdownSummary,routines: null == routines ? _self.routines : routines // ignore: cast_nullable_to_non_nullable
-as RoutinesSummary,
+as RoutinesSummary,nutrition: null == nutrition ? _self.nutrition : nutrition // ignore: cast_nullable_to_non_nullable
+as NutritionSummary,
   ));
 }
 
@@ -6042,6 +6625,15 @@ $RoutinesSummaryCopyWith<$Res> get routines {
   
   return $RoutinesSummaryCopyWith<$Res>(_self.routines, (value) {
     return _then(_self.copyWith(routines: value));
+  });
+}/// Create a copy of AnalyticsSummaryData
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$NutritionSummaryCopyWith<$Res> get nutrition {
+  
+  return $NutritionSummaryCopyWith<$Res>(_self.nutrition, (value) {
+    return _then(_self.copyWith(nutrition: value));
   });
 }
 }

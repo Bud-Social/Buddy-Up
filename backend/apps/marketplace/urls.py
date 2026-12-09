@@ -32,6 +32,8 @@ urlpatterns = [
     path('meal-plans/<uuid:plan_id>/purchase/', views.PurchaseMealPlanView.as_view(), name='purchase_meal_plan'),
     path('meal-plans/<uuid:plan_id>/personalise/', views.PersonaliseMealPlanView.as_view(), name='personalise'),
     path('meal-plans/<uuid:plan_id>/reviews/', views.MealPlanReviewView.as_view(), name='meal_plan_reviews'),
+    path('meal-plans/<uuid:plan_id>/checkins/', views.MealPlanCheckInListView.as_view(), name='meal_plan_checkins'),
+    path('meal-plans/<uuid:plan_id>/checkins/<uuid:checkin_id>/', views.MealPlanCheckInDetailView.as_view(), name='meal_plan_checkin_detail'),
 
     # --- Training Programmes ---
     path('programmes/', views.TrainingProgrammeListView.as_view(), name='programmes'),

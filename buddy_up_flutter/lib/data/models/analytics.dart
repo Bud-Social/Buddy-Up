@@ -348,6 +348,39 @@ abstract class ProgrammesSummary with _$ProgrammesSummary {
 }
 
 @freezed
+abstract class NutritionSlotCount with _$NutritionSlotCount {
+  const factory NutritionSlotCount({
+    @Default('') String label,
+    @Default(0) int count,
+  }) = _NutritionSlotCount;
+
+  factory NutritionSlotCount.fromJson(Map<String, dynamic> json) =>
+      _$NutritionSlotCountFromJson(json);
+}
+
+@freezed
+abstract class NutritionSummary with _$NutritionSummary {
+  const factory NutritionSummary({
+    @Default(0) int count,
+    @Default(0) int done,
+    @Default(0) int skipped,
+    @JsonKey(name: 'adherence_pct') double? adherencePct,
+    @JsonKey(name: 'total_calories') @Default(0) double totalCalories,
+    @JsonKey(name: 'total_protein_g') @Default(0) double totalProteinG,
+    @JsonKey(name: 'total_carbs_g') @Default(0) double totalCarbsG,
+    @JsonKey(name: 'total_fat_g') @Default(0) double totalFatG,
+    @JsonKey(name: 'by_type')
+    @Default(<NutritionSlotCount>[])
+    List<NutritionSlotCount> byType,
+    @JsonKey(name: 'avg_daily_calories') double? avgDailyCalories,
+    @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> recent,
+  }) = _NutritionSummary;
+
+  factory NutritionSummary.fromJson(Map<String, dynamic> json) =>
+      _$NutritionSummaryFromJson(json);
+}
+
+@freezed
 abstract class AnalyticsSummaryData with _$AnalyticsSummaryData {
   const factory AnalyticsSummaryData({
     @Default('all') String period,
@@ -360,6 +393,7 @@ abstract class AnalyticsSummaryData with _$AnalyticsSummaryData {
     @Default(ProgrammesSummary()) ProgrammesSummary programmes,
     @Default(CountdownSummary()) CountdownSummary countdowns,
     @Default(RoutinesSummary()) RoutinesSummary routines,
+    @Default(NutritionSummary()) NutritionSummary nutrition,
   }) = _AnalyticsSummaryData;
 
   factory AnalyticsSummaryData.fromJson(Map<String, dynamic> json) =>

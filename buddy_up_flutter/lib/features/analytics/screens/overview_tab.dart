@@ -247,6 +247,31 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
               const Expanded(child: SizedBox.shrink()),
             ],
           ),
+          if (s.nutrition.done > 0 || s.nutrition.skipped > 0) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: StatCard(
+                    label: 'Meal adherence',
+                    value: s.nutrition.adherencePct == null
+                        ? '—'
+                        : '${s.nutrition.adherencePct!.toStringAsFixed(0)}%',
+                    icon: LucideIcons.utensils,
+                    accent: BuddyColors.green,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: StatCard(
+                    label: 'Meals done',
+                    value: '${s.nutrition.done}',
+                    icon: LucideIcons.check,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

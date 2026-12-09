@@ -507,6 +507,55 @@ Map<String, dynamic> _$ProgrammesSummaryToJson(_ProgrammesSummary instance) =>
       'avg_progress_pct': instance.avgProgressPct,
     };
 
+_NutritionSlotCount _$NutritionSlotCountFromJson(Map<String, dynamic> json) =>
+    _NutritionSlotCount(
+      label: json['label'] as String? ?? '',
+      count: (json['count'] as num?)?.toInt() ?? 0,
+    );
+
+Map<String, dynamic> _$NutritionSlotCountToJson(_NutritionSlotCount instance) =>
+    <String, dynamic>{'label': instance.label, 'count': instance.count};
+
+_NutritionSummary _$NutritionSummaryFromJson(Map<String, dynamic> json) =>
+    _NutritionSummary(
+      count: (json['count'] as num?)?.toInt() ?? 0,
+      done: (json['done'] as num?)?.toInt() ?? 0,
+      skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+      adherencePct: (json['adherence_pct'] as num?)?.toDouble(),
+      totalCalories: (json['total_calories'] as num?)?.toDouble() ?? 0,
+      totalProteinG: (json['total_protein_g'] as num?)?.toDouble() ?? 0,
+      totalCarbsG: (json['total_carbs_g'] as num?)?.toDouble() ?? 0,
+      totalFatG: (json['total_fat_g'] as num?)?.toDouble() ?? 0,
+      byType:
+          (json['by_type'] as List<dynamic>?)
+              ?.map(
+                (e) => NutritionSlotCount.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          const <NutritionSlotCount>[],
+      avgDailyCalories: (json['avg_daily_calories'] as num?)?.toDouble(),
+      recent:
+          (json['recent'] as List<dynamic>?)
+              ?.map((e) => e as Map<String, dynamic>)
+              .toList() ??
+          const <Map<String, dynamic>>[],
+    );
+
+Map<String, dynamic> _$NutritionSummaryToJson(_NutritionSummary instance) =>
+    <String, dynamic>{
+      'count': instance.count,
+      'done': instance.done,
+      'skipped': instance.skipped,
+      'adherence_pct': instance.adherencePct,
+      'total_calories': instance.totalCalories,
+      'total_protein_g': instance.totalProteinG,
+      'total_carbs_g': instance.totalCarbsG,
+      'total_fat_g': instance.totalFatG,
+      'by_type': instance.byType,
+      'avg_daily_calories': instance.avgDailyCalories,
+      'recent': instance.recent,
+    };
+
 _AnalyticsSummaryData _$AnalyticsSummaryDataFromJson(
   Map<String, dynamic> json,
 ) => _AnalyticsSummaryData(
@@ -538,6 +587,9 @@ _AnalyticsSummaryData _$AnalyticsSummaryDataFromJson(
   routines: json['routines'] == null
       ? const RoutinesSummary()
       : RoutinesSummary.fromJson(json['routines'] as Map<String, dynamic>),
+  nutrition: json['nutrition'] == null
+      ? const NutritionSummary()
+      : NutritionSummary.fromJson(json['nutrition'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$AnalyticsSummaryDataToJson(
@@ -553,6 +605,7 @@ Map<String, dynamic> _$AnalyticsSummaryDataToJson(
   'programmes': instance.programmes,
   'countdowns': instance.countdowns,
   'routines': instance.routines,
+  'nutrition': instance.nutrition,
 };
 
 _AnalyticsReportResult _$AnalyticsReportResultFromJson(

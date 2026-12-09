@@ -218,6 +218,33 @@ abstract class MealPlan with _$MealPlan {
       _$MealPlanFromJson(json);
 }
 
+/// One done/skipped mark against a purchased meal plan slot.
+class MealCheckInEntry {
+  final String id;
+  final String date;
+  final String slot;
+  final String status;
+  final String note;
+
+  const MealCheckInEntry({
+    required this.id,
+    required this.date,
+    required this.slot,
+    required this.status,
+    this.note = '',
+  });
+
+  factory MealCheckInEntry.fromJson(Map<String, dynamic> json) {
+    return MealCheckInEntry(
+      id: '${json['id'] ?? ''}',
+      date: '${json['date'] ?? ''}',
+      slot: '${json['slot'] ?? ''}',
+      status: '${json['status'] ?? 'done'}',
+      note: '${json['note'] ?? ''}',
+    );
+  }
+}
+
 @freezed
 abstract class MealPlanReview with _$MealPlanReview {
   const factory MealPlanReview({

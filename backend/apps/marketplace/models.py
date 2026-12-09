@@ -325,6 +325,49 @@ class MealPlanPurchase(TimestampedModel):
         unique_together = ('meal_plan', 'buyer')
 
 
+class MealCheckIn(TimestampedModel):
+    """One meal slot marked done/skipped against a purchased meal plan.
+
+    Minimal adherence logging (not a nutrition diary): slot is the plan's
+    own slot label (breakfast/lunch/…), unique per purchase+date+slot so
+    re-tapping a slot updates the same row. ``client_id`` makes offline
+    retries idempotent.
+    """
+
+    STATUS_CHOICES = [('done', 'Done'), ('skipped', 'Skipped')]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    purchase = models.ForeignKey(
+        MealPlanPurchase, on_delete=models.CASCADE, related_name='checkins',
+    )
+    date = models.DateField()
+    slot = models.CharField(max_length=60)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='done')
+    note = models.CharField(max_length=200, blank=True)
+    client_id = models.CharField(max_length=120, blank=True, default='')
+
+    class Meta:
+        db_table = 'marketplace_meal_checkin'
+        ordering = ['date', 'slot']
+        indexes = [
+            models.Index(fields=['purchase', 'date']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['purchase', 'date', 'slot'],
+                name='unique_meal_checkin_slot',
+            ),
+            models.UniqueConstraint(
+                fields=['purchase', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='unique_meal_checkin_client',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.slot} {self.status} on {self.date}'
+
+
 class MealPlanReview(TimestampedModel):
     purchase = models.OneToOneField(MealPlanPurchase, on_delete=models.CASCADE, related_name='review')
     buyer = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='meal_plan_reviews')

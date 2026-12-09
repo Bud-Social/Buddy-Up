@@ -1,19 +1,250 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/marketplace_provider.dart';
+import 'package:uuid/uuid.dart';
+import '../../../data/models/marketplace.dart';
+import '../../analytics/providers/analytics_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/button.dart';
 import '../../../shared/widgets/page_loader.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../shared/navigation/main_header.dart';
 
-class MealPlanDetailScreen extends ConsumerWidget {
+class MealPlanDetailScreen extends ConsumerStatefulWidget {
   final String planId;
   const MealPlanDetailScreen({super.key, required this.planId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final planAsync = ref.watch(mealPlanDetailProvider(planId));
+  ConsumerState<MealPlanDetailScreen> createState() =>
+      _MealPlanDetailScreenState();
+}
+
+class _MealPlanDetailScreenState extends ConsumerState<MealPlanDetailScreen> {
+  Map<String, MealCheckInEntry> _checkinsBySlot = const {};
+  bool _loadingCheckins = false;
+  String? _checkinError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadCheckins());
+  }
+
+  String get _todayIso {
+    final now = DateTime.now();
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$m-$d';
+  }
+
+  Future<void> _loadCheckins() async {
+    setState(() {
+      _loadingCheckins = true;
+      _checkinError = null;
+    });
+    try {
+      final raw = await ref
+          .read(marketplaceRepositoryProvider)
+          .getMealCheckins(widget.planId, date: _todayIso);
+      final data = raw is Map ? raw['data'] : raw;
+      final rows = data is List ? data : const [];
+      final bySlot = <String, MealCheckInEntry>{};
+      for (final row in rows) {
+        if (row is Map) {
+          final entry = MealCheckInEntry.fromJson(
+            Map<String, dynamic>.from(row),
+          );
+          if (entry.slot.isNotEmpty) bySlot[entry.slot] = entry;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _checkinsBySlot = bySlot;
+        _loadingCheckins = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingCheckins = false;
+        _checkinError = "Could not load today's check-ins.";
+      });
+    }
+  }
+
+  Future<void> _setSlotStatus(String slot, String status) async {
+    try {
+      await ref
+          .read(marketplaceRepositoryProvider)
+          .upsertMealCheckIn(widget.planId, {
+            'date': _todayIso,
+            'slot': slot,
+            'status': status,
+            'note': '',
+            'client_id': const Uuid().v4(),
+          });
+      await _loadCheckins();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save that meal check-in.')),
+      );
+      await _loadCheckins();
+    }
+  }
+
+  List<({String slot, String label})> _parseSlots(dynamic raw) {
+    final out = <({String slot, String label})>[];
+    void add(String slot, String label) {
+      if (slot.isNotEmpty && !out.any((s) => s.slot == slot)) {
+        out.add((slot: slot, label: label.isEmpty ? slot : label));
+      }
+    }
+
+    if (raw is List) {
+      for (var i = 0; i < raw.length; i++) {
+        final e = raw[i];
+        if (e is Map) {
+          final slot =
+              '${e['slot'] ?? e['meal'] ?? e['meal_type'] ?? e['title'] ?? 'Meal ${i + 1}'}';
+          final label =
+              '${e['title'] ?? e['description'] ?? e['name'] ?? slot}';
+          add(slot, label);
+        } else if (e != null) {
+          add('$e', '$e');
+        }
+      }
+    } else if (raw is Map) {
+      for (final entry in raw.entries) {
+        final slot = '${entry.key}';
+        final v = entry.value;
+        final label = v is Map
+            ? '${v['title'] ?? v['description'] ?? v['name'] ?? slot}'
+            : '$v';
+        add(slot, label);
+      }
+    }
+    return out;
+  }
+
+  List<({String slot, String label})> _todaySlots(
+    MealPlan plan,
+    Map<String, dynamic>? mealPlanToday,
+  ) {
+    if (mealPlanToday != null &&
+        '${mealPlanToday['meal_plan_id'] ?? ''}' == plan.id) {
+      final fromToday = _parseSlots(mealPlanToday['slots']);
+      if (fromToday.isNotEmpty) return fromToday;
+    }
+    return _parseSlots(plan.previewDay);
+  }
+
+  Widget _todayMealsSection(MealPlan plan) {
+    final cs = Theme.of(context).colorScheme;
+    final today = ref.watch(analyticsTodayProvider);
+    final slots = _todaySlots(plan, today.value?.mealPlanToday);
+    final doneCount = _checkinsBySlot.values
+        .where((c) => c.status == 'done')
+        .length;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.utensils, size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  "Today's meals",
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ),
+              if (slots.isNotEmpty)
+                Text(
+                  '$doneCount/${slots.length} done',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_loadingCheckins)
+            const Center(child: CircularProgressIndicator())
+          else if (slots.isEmpty)
+            Text(
+              'Nothing scheduled today in this plan.',
+              style: TextStyle(color: cs.onSurfaceVariant),
+            )
+          else
+            for (final s in slots) _slotRow(s, cs),
+          if (_checkinError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _checkinError!,
+              style: TextStyle(color: cs.error, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _slotRow(({String slot, String label}) s, ColorScheme cs) {
+    final status = _checkinsBySlot[s.slot]?.status;
+    final isDone = status == 'done';
+    final isSkipped = status == 'skipped';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    decoration: isSkipped ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                Text(
+                  s.slot,
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: isDone ? null : () => _setSlotStatus(s.slot, 'done'),
+            icon: const Icon(Icons.check, size: 16),
+            label: const Text('Done'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: isDone ? cs.primary : null,
+              side: BorderSide(color: isDone ? cs.primary : cs.outlineVariant),
+            ),
+          ),
+          const SizedBox(width: 6),
+          TextButton.icon(
+            onPressed: isSkipped
+                ? null
+                : () => _setSlotStatus(s.slot, 'skipped'),
+            icon: const Icon(Icons.skip_next, size: 16),
+            label: const Text('Skip'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final planAsync = ref.watch(mealPlanDetailProvider(widget.planId));
+
     return planAsync.when(
       data: (plan) => Scaffold(
         appBar: MainAppBar(title: plan.title),
@@ -110,7 +341,9 @@ class MealPlanDetailScreen extends ConsumerWidget {
                           Text(
                             'by ${plan.shopData!.name}',
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                               fontSize: 12,
                             ),
                           ),
@@ -130,7 +363,9 @@ class MealPlanDetailScreen extends ConsumerWidget {
                   const SizedBox(width: 4),
                   Text(
                     plan.dietType,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Icon(
@@ -141,7 +376,9 @@ class MealPlanDetailScreen extends ConsumerWidget {
                   const SizedBox(width: 4),
                   Text(
                     '${plan.durationWeeks} weeks',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Icon(
@@ -152,7 +389,9 @@ class MealPlanDetailScreen extends ConsumerWidget {
                   const SizedBox(width: 4),
                   Text(
                     plan.calorieRange,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -169,11 +408,17 @@ class MealPlanDetailScreen extends ConsumerWidget {
                   const Spacer(),
                   Text(
                     '${plan.purchaseCount} purchased',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
+              if (plan.isPurchased) ...[
+                _todayMealsSection(plan),
+                const SizedBox(height: 24),
+              ],
               if (plan.priceArtifacts.isNotEmpty) ...[
                 const Text(
                   'Price',
@@ -201,7 +446,7 @@ class MealPlanDetailScreen extends ConsumerWidget {
                   if (plan.isPurchased) {
                     await ref
                         .read(marketplaceRepositoryProvider)
-                        .personaliseMealPlan(planId);
+                        .personaliseMealPlan(widget.planId);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -212,12 +457,12 @@ class MealPlanDetailScreen extends ConsumerWidget {
                   } else {
                     await ref
                         .read(marketplaceRepositoryProvider)
-                        .purchaseMealPlan(planId);
+                        .purchaseMealPlan(widget.planId);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Purchase successful!')),
                       );
-                      ref.invalidate(mealPlanDetailProvider(planId));
+                      ref.invalidate(mealPlanDetailProvider(widget.planId));
                     }
                   }
                 },

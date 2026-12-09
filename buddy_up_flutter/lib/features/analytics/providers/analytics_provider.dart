@@ -435,6 +435,8 @@ class WrappedHighlights {
       _int(raw['highlights_captured_count']) ?? 0;
   int get dayLogsCount => _int(raw['day_logs_count']) ?? 0;
   double? get routineCompletionPct => _num(raw['routine_completion_pct']);
+  int get mealsDone => _int(raw['meals_done']) ?? 0;
+  double? get mealAdherencePct => _num(raw['meal_adherence_pct']);
 
   factory WrappedHighlights.fromJson(dynamic raw) {
     if (raw is Map) return WrappedHighlights(Map<String, dynamic>.from(raw));

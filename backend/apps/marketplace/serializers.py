@@ -9,7 +9,7 @@ from django.core.validators import MinValueValidator
 from common.age_gating import CONTENT_RATING_CHOICES
 from .models import (
     Shop, ShopMembership, ShopGymLink, ShopVerificationApplication, PushDevice,
-    MealPlan, MealPlanPurchase, MealPlanReview,
+    MealPlan, MealPlanPurchase, MealPlanReview, MealCheckIn,
     TrainingProgramme, TrainingProgrammePurchase, TrainingProgrammeReview,
     ProgrammeActivityProgress,
     Product, ProductReview, MarketplaceEvent, EventMedia, EventTicket, Cart, CartItem, DiscountCode, DiscountUsage,
@@ -278,6 +278,19 @@ class MealPlanSerializer(serializers.ModelSerializer):
 class MealPlanFullSerializer(MealPlanSerializer):
     class Meta(MealPlanSerializer.Meta):
         fields = MealPlanSerializer.Meta.fields + ['full_plan', 'shopping_list', 'rest_days']
+
+
+class MealCheckInSerializer(serializers.ModelSerializer):
+    meal_plan_id = serializers.CharField(source='purchase.meal_plan_id', read_only=True)
+    plan_title = serializers.CharField(source='purchase.meal_plan.title', read_only=True)
+
+    class Meta:
+        model = MealCheckIn
+        fields = [
+            'id', 'purchase', 'meal_plan_id', 'plan_title', 'date', 'slot',
+            'status', 'note', 'client_id', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'purchase', 'created_at', 'updated_at']
 
 
 class MealPlanReviewSerializer(serializers.ModelSerializer):

@@ -40,7 +40,7 @@ METRIC_KEYS = {
     'routine_completion_pct', 'countdown_advances', 'body_weight_latest_kg',
     'body_weight_change_kg', 'active_days', 'best_streak_days',
     'top_exercise', 'top_activity_type', 'highlights_captured_count',
-    'day_logs_count',
+    'day_logs_count', 'meals_done', 'meals_skipped', 'meal_adherence_pct',
 }
 
 
@@ -312,6 +312,8 @@ class SeriesAndWrappedTests(TestCase):
             'top_activity_type': 'run',
             'highlights_captured_count': 1,
             'day_logs_count': 1,
+            'meals_done': 0,
+            'meal_adherence_pct': None,
         })
 
     def test_wrapped_invalid_period_is_400_envelope(self):

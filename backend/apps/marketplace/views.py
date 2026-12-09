@@ -43,7 +43,7 @@ from .serializers import (
     ShopMembershipSerializer, ShopGymLinkSerializer,
     ShopVerificationApplicationSerializer,
     PushDeviceSerializer, ProgrammeActivityProgressSerializer,
-    MealPlanSerializer, MealPlanFullSerializer, MealPlanReviewSerializer,
+    MealPlanSerializer, MealPlanFullSerializer, MealPlanReviewSerializer, MealCheckInSerializer,
     TrainingProgrammeSerializer, TrainingProgrammeReviewSerializer,
     UpdateTrainingProgrammeSerializer, UpdateMealPlanSerializer,
     ProductSerializer, ProductReviewSerializer, UpdateProductSerializer, CreateProductSerializer,
@@ -1640,6 +1640,149 @@ class MealPlanDetailView(views.APIView):
         return Response({
             'success': True, 'data': None,
             'message': 'Meal plan deleted.',
+            'errors': None, 'pagination': None,
+        })
+
+
+class MealPlanCheckInListView(views.APIView):
+    """Per-slot done/skipped check-ins for a purchased meal plan.
+
+    ``GET ?date=`` returns one day (default today); ``?from=&to=`` a range.
+    ``POST {date, slot, status, note?, client_id?}`` upserts the slot row.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _purchase(self, request, plan_id):
+        return MealPlanPurchase.objects.filter(
+            meal_plan_id=plan_id, buyer=request.user.profile,
+        ).select_related('meal_plan').first()
+
+    def _not_found(self):
+        return Response({
+            'success': False, 'data': None,
+            'message': 'Meal plan purchase not found.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_404_NOT_FOUND)
+
+    def get(self, request, plan_id):
+        purchase = self._purchase(request, plan_id)
+        if purchase is None:
+            return self._not_found()
+        qs = purchase.checkins.all()
+        from_date = request.query_params.get('from')
+        to_date = request.query_params.get('to')
+        date_param = request.query_params.get('date')
+        try:
+            if from_date or to_date:
+                if from_date:
+                    qs = qs.filter(date__gte=from_date)
+                if to_date:
+                    qs = qs.filter(date__lte=to_date)
+            elif date_param:
+                qs = qs.filter(date=date_param)
+            else:
+                qs = qs.filter(date=timezone.localdate())
+        except (TypeError, ValueError):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Invalid date filter.',
+                'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        data = MealCheckInSerializer(qs[:200], many=True).data
+        return Response({
+            'success': True, 'data': data,
+            'message': 'Meal check-ins.', 'errors': None,
+            'pagination': {'count': len(data)},
+        })
+
+    def post(self, request, plan_id):
+        purchase = self._purchase(request, plan_id)
+        if purchase is None:
+            return self._not_found()
+        slot = str(request.data.get('slot') or '').strip()[:60]
+        checkin_date = request.data.get('date')
+        checkin_status = str(request.data.get('status') or 'done').strip().lower()
+        if not slot:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'A meal slot is required.',
+                'errors': {'slot': ['This field is required.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if checkin_status not in ('done', 'skipped'):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Status must be done or skipped.',
+                'errors': {'status': ['Must be done or skipped.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        from datetime import date as _date
+
+        if isinstance(checkin_date, _date):
+            parsed_date = checkin_date
+        else:
+            try:
+                parsed_date = _date.fromisoformat(str(checkin_date or timezone.localdate().isoformat())[:10])
+            except ValueError:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Invalid date. Use YYYY-MM-DD.',
+                    'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+        note = str(request.data.get('note') or '').strip()[:200]
+        client_id = str(request.data.get('client_id') or '').strip()[:120]
+
+        if client_id:
+            existing = purchase.checkins.filter(client_id=client_id).first()
+            if existing is not None:
+                return Response({
+                    'success': True, 'data': MealCheckInSerializer(existing).data,
+                    'message': 'Meal check-in already saved.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_200_OK)
+
+        checkin, created = purchase.checkins.get_or_create(
+            date=parsed_date, slot=slot,
+            defaults={'status': checkin_status, 'note': note, 'client_id': client_id},
+        )
+        if not created:
+            checkin.status = checkin_status
+            checkin.note = note
+            if client_id and not checkin.client_id:
+                checkin.client_id = client_id
+            checkin.save(update_fields=['status', 'note', 'client_id', 'updated_at'])
+        return Response({
+            'success': True, 'data': MealCheckInSerializer(checkin).data,
+            'message': 'Meal check-in saved.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class MealPlanCheckInDetailView(views.APIView):
+    """Delete one meal check-in from a purchased plan."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, plan_id, checkin_id):
+        purchase = MealPlanPurchase.objects.filter(
+            meal_plan_id=plan_id, buyer=request.user.profile,
+        ).first()
+        if purchase is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Meal plan purchase not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        checkin = purchase.checkins.filter(id=checkin_id).first()
+        if checkin is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Meal check-in not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        checkin.delete()
+        return Response({
+            'success': True, 'data': None,
+            'message': 'Meal check-in removed.',
             'errors': None, 'pagination': None,
         })
 

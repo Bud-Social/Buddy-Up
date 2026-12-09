@@ -39,6 +39,26 @@ abstract class MarketplaceRepository {
   @GET('/marketplace/meal-plans/{id}/reviews/')
   Future<dynamic> getMealPlanReviews(@Path('id') String planId);
 
+  @GET('/marketplace/meal-plans/{id}/checkins/')
+  Future<dynamic> getMealCheckins(
+    @Path('id') String planId, {
+    @Query('date') String? date,
+    @Query('from') String? from,
+    @Query('to') String? to,
+  });
+
+  @POST('/marketplace/meal-plans/{id}/checkins/')
+  Future<dynamic> upsertMealCheckIn(
+    @Path('id') String planId,
+    @Body() Map<String, dynamic> data,
+  );
+
+  @DELETE('/marketplace/meal-plans/{id}/checkins/{checkinId}/')
+  Future<void> deleteMealCheckIn(
+    @Path('id') String planId,
+    @Path('checkinId') String checkinId,
+  );
+
   @POST('/marketplace/meal-plans/{id}/reviews/')
   Future<dynamic> reviewMealPlan(
     @Path('id') String planId,

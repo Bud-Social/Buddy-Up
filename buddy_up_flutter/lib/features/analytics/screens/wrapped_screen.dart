@@ -423,6 +423,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
         ),
         _highlightRow('Highlights captured', '${h.highlightsCapturedCount}'),
         _highlightRow('Day logs', '${h.dayLogsCount}'),
+        _highlightRow(
+          'Meals done',
+          h.mealAdherencePct == null
+              ? '${h.mealsDone}'
+              : '${h.mealsDone} · ${h.mealAdherencePct!.toStringAsFixed(0)}% adherence',
+        ),
       ],
     );
   }
