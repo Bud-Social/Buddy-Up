@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -664,7 +665,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Icon(
-          _logged ? Icons.check_circle : Icons.fitness_center,
+          _logged ? Icons.check_circle : LucideIcons.dumbbell,
           size: 48,
           color: BuddyColors.green,
         ),

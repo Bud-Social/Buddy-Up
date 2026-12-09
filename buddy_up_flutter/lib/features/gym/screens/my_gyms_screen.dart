@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -86,7 +87,7 @@ class _MyGymsScreenState extends ConsumerState<MyGymsScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.fitness_center, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                          Icon(LucideIcons.dumbbell, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
                           const SizedBox(height: 8),
                           Text("You don't own any gyms yet", style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(height: 12),
@@ -126,7 +127,7 @@ class _MyGymsScreenState extends ConsumerState<MyGymsScreen> {
                                           ? Image.network(gym.logoUrl, fit: BoxFit.cover)
                                           : Container(
                                               color: BuddyColors.green.withValues(alpha: 0.15),
-                                              child: const Icon(Icons.fitness_center, color: BuddyColors.green),
+                                              child: const Icon(LucideIcons.dumbbell, color: BuddyColors.green),
                                             ),
                                     ),
                                   ),

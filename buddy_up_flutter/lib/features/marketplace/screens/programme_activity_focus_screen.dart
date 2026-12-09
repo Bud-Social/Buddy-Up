@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../providers/marketplace_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/marketplace.dart';
@@ -263,7 +264,7 @@ class _ProgrammeActivityFocusScreenState
                           const SizedBox(width: 8),
                           _StatChip(Icons.repeat, '${activity['sets'] ?? 3} sets'),
                           const SizedBox(width: 8),
-                          _StatChip(Icons.fitness_center, '${activity['reps'] ?? 10} reps'),
+                          _StatChip(LucideIcons.dumbbell, '${activity['reps'] ?? 10} reps'),
                           if ((activity['session_type'] ?? '').isNotEmpty) ...[
                             const SizedBox(width: 8),
                             _StatChip(Icons.wb_sunny_outlined,
@@ -350,7 +351,7 @@ class _ProgrammeActivityFocusScreenState
                         width: double.infinity,
                         child: OutlinedButton.icon(
                           onPressed: () => _startWorkout(activity),
-                          icon: const Icon(Icons.play_arrow),
+                          icon: const Icon(LucideIcons.dumbbell),
                           label: const Text(
                             'Start workout',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -426,7 +427,7 @@ class _ProgrammeActivityFocusScreenState
                   ),
                 ),
                 child: Center(
-                  child: Icon(Icons.fitness_center, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  child: Icon(LucideIcons.dumbbell, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
       ),

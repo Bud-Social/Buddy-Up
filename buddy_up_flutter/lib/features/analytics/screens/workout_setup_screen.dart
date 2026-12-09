@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/routine.dart';
@@ -344,7 +345,7 @@ class _WorkoutSetupScreenState extends ConsumerState<WorkoutSetupScreen> {
                 color: cs.surface,
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: const Icon(Icons.fitness_center, color: BuddyColors.green),
+                  leading: const Icon(LucideIcons.dumbbell, color: BuddyColors.green),
                   title: Text(refActivity.title),
                   subtitle: Text(
                     'Week ${refActivity.weekNumber} · Day ${refActivity.dayNumber}',

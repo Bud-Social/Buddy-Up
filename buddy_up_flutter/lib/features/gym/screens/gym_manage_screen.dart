@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -1686,7 +1687,7 @@ class _ActionLogTileState extends State<_ActionLogTile> {
   IconData get _icon {
     final action = widget.entry.action;
     if (action.startsWith('gym.venue')) return Icons.place_outlined;
-    if (action.startsWith('gym.coach')) return Icons.fitness_center;
+    if (action.startsWith('gym.coach')) return LucideIcons.dumbbell;
     if (action.startsWith('gym.member')) return Icons.manage_accounts_outlined;
     if (action.startsWith('gym.announce')) return Icons.campaign_outlined;
     if (action.startsWith('gym.events')) return Icons.event_outlined;

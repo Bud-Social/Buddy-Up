@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -180,7 +181,7 @@ class _MyProgrammesTab extends ConsumerWidget {
       error: (e, _) => Center(child: Text('$e')),
       data: (programmes) => programmes.isEmpty
           ? const EmptyState(
-              icon: Icons.fitness_center,
+              icon: LucideIcons.dumbbell,
               title: 'No programmes yet',
               subtitle: 'Programmes you buy will be ready to follow here.',
             )
@@ -196,7 +197,7 @@ class _MyProgrammesTab extends ConsumerWidget {
                       '${programmes[i].durationWeeks} weeks · '
                       '${programmes[i].creatorData.displayName}',
                   coverUrl: programmes[i].coverImageUrl,
-                  icon: Icons.fitness_center,
+                  icon: LucideIcons.dumbbell,
                   onTap: () =>
                       context.push('/marketplace/programmes/${programmes[i].id}'),
                 ),

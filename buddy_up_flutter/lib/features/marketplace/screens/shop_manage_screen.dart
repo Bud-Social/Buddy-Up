@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -240,7 +241,7 @@ class _OverviewTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = [
       _Stat(label: 'Products', value: shop.productCount.toString(), icon: Icons.inventory_2_outlined),
-      _Stat(label: 'Programmes', value: shop.programmeCount.toString(), icon: Icons.fitness_center_outlined),
+      _Stat(label: 'Programmes', value: shop.programmeCount.toString(), icon: LucideIcons.dumbbell),
       _Stat(label: 'Meal plans', value: shop.mealPlanCount.toString(), icon: Icons.restaurant_outlined),
       _Stat(label: 'Events', value: shop.eventCount.toString(), icon: Icons.event_outlined),
     ];
@@ -274,7 +275,7 @@ class _OverviewTab extends StatelessWidget {
               ),
               OutlinedButton.icon(
                 onPressed: () => context.push('/marketplace/programmes/create'),
-                icon: const Icon(Icons.fitness_center_outlined, size: 17),
+                icon: const Icon(LucideIcons.dumbbell, size: 17),
                 label: const Text('Add programme'),
               ),
               OutlinedButton.icon(

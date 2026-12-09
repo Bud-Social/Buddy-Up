@@ -4,14 +4,14 @@ from django.conf import settings
 from django.db import models as db_models
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from rest_framework import views, permissions, status, generics
 from rest_framework.response import Response
 
 from .models import (
     Profile, BuddyRelationship, FollowRelationship, BlockRelationship,
     AccountabilityPing, BuddySearchProfile, BuddyInterest,
-    BuddyMeetup, BuddyMeetupRating,
+    BuddyMeetup, BuddyMeetupRating, PingMessage, MAX_PING_REPLIES,
 )
 from .buddy_notifications import notify_buddy_request, notify_buddy_accepted, notify_follow
 from .serializers import (
@@ -1408,7 +1408,70 @@ def _ping_user_payload(profile):
     }
 
 
-def _serialize_ping(ping):
+def _ping_thread_parts(ping):
+    """(stored messages, replies_count, last_sender_id, has_initial_row).
+
+    SendPing writes the initial message as a row; older pings have none, so
+    the initial message is synthesized from ping.message/from_user and every
+    stored row then counts as a reply. The synthesized initial counts as the
+    from_user's turn for alternation either way.
+    """
+    stored = list(ping.messages.all())
+    has_initial = bool(
+        stored
+        and stored[0].sender_id == ping.from_user_id
+        and stored[0].body == ping.message
+    )
+    replies_count = len(stored) - 1 if has_initial else len(stored)
+    last_sender_id = stored[-1].sender_id if stored else ping.from_user_id
+    return stored, replies_count, last_sender_id, has_initial
+
+
+def _ping_message_payload(ping, message=None, is_initial=False):
+    if message is None:
+        sender_profile = ping.from_user
+        body = ping.message
+        reply_status = ''
+        created_at = ping.created_at
+        message_id = None
+        is_initial = True
+    else:
+        sender_profile = message.sender
+        body = message.body
+        reply_status = message.reply_status
+        created_at = message.created_at
+        message_id = message.id
+    return {
+        'id': str(message_id) if message_id is not None else None,
+        'ping_id': str(ping.id),
+        'sender_id': str(sender_profile.pk),
+        'sender': _ping_user_payload(sender_profile),
+        'sender_username': sender_profile.username,
+        'body': body,
+        'message': body,
+        'reply_status': reply_status,
+        'status': reply_status,
+        'is_initial': bool(is_initial),
+        'created_at': created_at.isoformat() if created_at else None,
+    }
+
+
+def _serialize_ping(ping, viewer=None):
+    stored, replies_count, last_sender_id, has_initial = _ping_thread_parts(ping)
+    messages = []
+    if not has_initial:
+        messages.append(_ping_message_payload(ping))
+    for index, stored_message in enumerate(stored):
+        messages.append(_ping_message_payload(
+            ping, stored_message, is_initial=has_initial and index == 0,
+        ))
+    thread_full = replies_count >= MAX_PING_REPLIES
+    can_reply = bool(
+        viewer is not None
+        and viewer.pk in (ping.from_user_id, ping.to_user_id)
+        and not thread_full
+        and last_sender_id != viewer.pk
+    )
     return {
         'id': str(ping.id),
         'from_user': _ping_user_payload(ping.from_user),
@@ -1422,7 +1485,35 @@ def _serialize_ping(ping):
         'responded': bool(ping.responded),
         'responded_at': ping.responded_at.isoformat() if ping.responded_at else None,
         'created_at': ping.created_at.isoformat() if ping.created_at else None,
+        'messages': messages,
+        'replies_count': replies_count,
+        'can_reply': can_reply,
+        'thread_full': thread_full,
     }
+
+
+def _get_ping(ping_id):
+    try:
+        pk = int(str(ping_id))
+    except (TypeError, ValueError):
+        return None
+    return (
+        AccountabilityPing.objects.filter(id=pk)
+        .select_related('from_user', 'to_user')
+        .prefetch_related(Prefetch('messages', queryset=PingMessage.objects.select_related('sender')))
+        .first()
+    )
+
+
+def _ping_conflict(code, message_text):
+    return Response({
+        'success': False,
+        'data': {'code': code},
+        'code': code,
+        'message': message_text,
+        'errors': {'code': [code]},
+        'pagination': None,
+    }, status=status.HTTP_409_CONFLICT)
 
 
 def _parse_ping_datetime(raw):
@@ -1607,6 +1698,9 @@ class SendPingView(views.APIView):
             target_id=target_id,
             scheduled_at=scheduled_at,
         )
+        # The initial thread message is a real row for new pings; older pings
+        # without rows get a synthesized initial in _serialize_ping.
+        PingMessage.objects.create(ping=ping, sender=user_profile, body=ping.message)
 
         from apps.notifications.tasks import create_notification
         create_notification.delay(
@@ -1657,10 +1751,12 @@ class MyPingsView(views.APIView):
             qs = AccountabilityPing.objects.filter(from_user=me)
         else:
             qs = AccountabilityPing.objects.filter(to_user=me)
-        qs = qs.select_related('from_user', 'to_user').order_by('-created_at')[:limit]
+        qs = qs.select_related('from_user', 'to_user').prefetch_related(
+            Prefetch('messages', queryset=PingMessage.objects.select_related('sender')),
+        ).order_by('-created_at')[:limit]
         return Response({
             'success': True,
-            'data': [_serialize_ping(ping) for ping in qs],
+            'data': [_serialize_ping(ping, viewer=me) for ping in qs],
             'message': 'OK', 'errors': None, 'pagination': None,
         })
 
@@ -1671,18 +1767,7 @@ class PingRespondView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, ping_id):
-        try:
-            pk = int(str(ping_id))
-        except (TypeError, ValueError):
-            return Response({
-                'success': False, 'data': None, 'message': 'Ping not found.',
-                'errors': None, 'pagination': None,
-            }, status=status.HTTP_404_NOT_FOUND)
-        ping = (
-            AccountabilityPing.objects.filter(id=pk)
-            .select_related('from_user', 'to_user')
-            .first()
-        )
+        ping = _get_ping(ping_id)
         if ping is None:
             return Response({
                 'success': False, 'data': None, 'message': 'Ping not found.',
@@ -1717,6 +1802,12 @@ class PingRespondView(views.APIView):
         ping.save(update_fields=[
             'reply_status', 'reply_message', 'responded', 'responded_at', 'updated_at',
         ])
+        # Compat path: responding also appends a thread message, so the
+        # thread view and the legacy fields never disagree.
+        created_message = PingMessage.objects.create(
+            ping=ping, sender=responder,
+            body=ping.reply_message, reply_status=reply_status,
+        )
 
         from apps.notifications.tasks import create_notification
 
@@ -1732,11 +1823,118 @@ class PingRespondView(views.APIView):
             },
         )
 
+        ping.refresh_from_db()
+        data = _serialize_ping(ping, viewer=responder)
+        data['created_message'] = _ping_message_payload(ping, created_message)
         return Response({
             'success': True,
-            'data': _serialize_ping(ping),
+            'data': data,
             'message': 'Reply sent.', 'errors': None, 'pagination': None,
         })
+
+
+class PingThreadMessagesView(views.APIView):
+    """GET/POST /profiles/pings/<ping_id>/messages/ {body, status?}
+
+    Either participant may post, but senders must alternate (the initial
+    ping counts as the from_user's turn) and a thread holds at most
+    MAX_PING_REPLIES replies. A receiver's message carrying a status also
+    updates the ping's legacy reply_status/responded fields.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _participant_ping(self, request, ping_id):
+        ping = _get_ping(ping_id)
+        if ping is None:
+            return None, Response({
+                'success': False, 'data': None, 'message': 'Ping not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        viewer = request.user.profile
+        if viewer.pk not in (ping.from_user_id, ping.to_user_id):
+            return None, Response({
+                'success': False, 'data': None, 'message': 'Not allowed.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        return ping, None
+
+    def get(self, request, ping_id):
+        ping, error = self._participant_ping(request, ping_id)
+        if error is not None:
+            return error
+        return Response({
+            'success': True,
+            'data': _serialize_ping(ping, viewer=request.user.profile),
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
+
+    def post(self, request, ping_id):
+        ping, error = self._participant_ping(request, ping_id)
+        if error is not None:
+            return error
+        viewer = request.user.profile
+
+        body = str(request.data.get('body') or request.data.get('message') or '').strip()
+        if not body:
+            return Response({
+                'success': False, 'data': None, 'message': 'A message body is required.',
+                'errors': {'body': ['This field may not be blank.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        reply_status = str(
+            request.data.get('status') or request.data.get('reply_status') or '',
+        ).strip().lower()
+        valid_statuses = {value for value, _label in AccountabilityPing.REPLY_STATUS_CHOICES}
+        if reply_status and reply_status not in valid_statuses:
+            return Response({
+                'success': False, 'data': None, 'message': 'Invalid status.',
+                'errors': {'status': ['Invalid choice.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        _stored, replies_count, last_sender_id, _has_initial = _ping_thread_parts(ping)
+        if replies_count >= MAX_PING_REPLIES:
+            return _ping_conflict('ping_thread_full', 'This ping thread is full.')
+        if last_sender_id == viewer.pk:
+            return _ping_conflict('ping_turn', 'Wait for the other person to reply.')
+
+        message = PingMessage.objects.create(
+            ping=ping, sender=viewer, body=body[:200], reply_status=reply_status,
+        )
+
+        if ping.to_user_id == viewer.pk and (reply_status or not ping.responded):
+            # Receiver reply compat: keep the root fields clients already
+            # read in sync (first receiver reply sets them; later receiver
+            # statuses refresh them).
+            if reply_status:
+                ping.reply_status = reply_status
+            ping.reply_message = body[:200]
+            ping.responded = True
+            ping.responded_at = timezone.now()
+            ping.save(update_fields=[
+                'reply_status', 'reply_message', 'responded', 'responded_at', 'updated_at',
+            ])
+
+        other = ping.from_user if viewer.pk == ping.to_user_id else ping.to_user
+        from apps.notifications.tasks import create_notification
+
+        create_notification.delay(
+            str(other.user_id),
+            'accountability_ping',
+            f'{viewer.display_name or viewer.username} replied to your ping',
+            body[:200],
+            {
+                'event': 'ping_message',
+                'ping_id': str(ping.id),
+                'reply_status': reply_status,
+            },
+        )
+
+        ping.refresh_from_db()
+        data = _serialize_ping(ping, viewer=viewer)
+        data['created_message'] = _ping_message_payload(ping, message)
+        return Response({
+            'success': True, 'data': data,
+            'message': 'Message sent.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
 
 
 class ProfileRecommendationsView(views.APIView):

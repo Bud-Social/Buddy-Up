@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -12,6 +13,7 @@ import '../../../shared/widgets/shimmer_loader.dart';
 import '../../settings/providers/moderation_provider.dart'
     show kModerationNoticeTypes;
 import '../../../shared/navigation/main_header.dart';
+import '../../together/together_screen.dart' show TogetherPingsBody;
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -60,7 +62,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -387,156 +389,169 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
           indicatorColor: BuddyColors.green,
           labelColor: cs.onSurface,
           unselectedLabelColor: cs.onSurface.withValues(alpha: 0.6),
+          isScrollable: true,
           tabs: const [
             Tab(text: 'All'),
             Tab(text: 'Social'),
             Tab(text: 'Live'),
             Tab(text: 'Commerce'),
+            Tab(text: 'Pings'),
           ],
           onTap: (_) => setState(() {}),
         ),
       ),
-      body: notificationsAsync.when(
-        data: (allNotifications) {
-          final notifications = _filterList(
-            allNotifications,
-            _tabController.index,
-          );
-          if (notifications.isEmpty) {
-            return const EmptyState(
-              icon: Icons.notifications_outlined,
-              title: 'No notifications',
-            );
-          }
+      body: _tabController.index == 4
+          ? const TogetherPingsBody()
+          : notificationsAsync.when(
+              data: (allNotifications) {
+                final notifications = _filterList(
+                  allNotifications,
+                  _tabController.index,
+                );
+                if (notifications.isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.notifications_outlined,
+                    title: 'No notifications',
+                  );
+                }
 
-          final grouped = _groupByDate(notifications);
+                final grouped = _groupByDate(notifications);
 
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: grouped.length,
-            itemBuilder: (context, groupIdx) {
-              final groupKey = grouped.keys.elementAt(groupIdx);
-              final items = grouped[groupKey]!;
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: grouped.length,
+                  itemBuilder: (context, groupIdx) {
+                    final groupKey = grouped.keys.elementAt(groupIdx);
+                    final items = grouped[groupKey]!;
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                    child: Text(
-                      groupKey,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: cs.onSurface.withValues(alpha: 0.5),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  ...items.map((n) {
-                    final isLive =
-                        n.notificationType == 'live_starting' ||
-                        n.notificationType == 'live_reminder';
-
-                    return Dismissible(
-                      key: ValueKey(n.id),
-                      direction: DismissDirection.endToStart,
-                      background: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        color: cs.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.done,
-                          color: cs.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      onDismissed: (_) async {
-                        await ref
-                            .read(notificationRepositoryProvider)
-                            .markRead(n.id);
-                        ref.invalidate(notificationsProvider);
-                        ref.invalidate(unreadCountProvider);
-                      },
-                      child: Container(
-                        color: n.isRead
-                            ? Colors.transparent
-                            : BuddyColors.green.withValues(alpha: 0.05),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: n.isRead
-                                ? cs.surfaceContainerHighest
-                                : BuddyColors.green.withValues(alpha: 0.2),
-                            child: Icon(
-                              _notificationIcon(n.notificationType),
-                              color: n.isRead
-                                  ? cs.onSurface.withValues(alpha: 0.6)
-                                  : BuddyColors.green,
-                              size: 20,
-                            ),
-                          ),
-                          title: Text(
-                            n.title,
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                          child: Text(
+                            groupKey,
                             style: TextStyle(
-                              fontWeight: n.isRead
-                                  ? FontWeight.normal
-                                  : FontWeight.w600,
-                              color: cs.onSurface,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: cs.onSurface.withValues(alpha: 0.5),
+                              letterSpacing: 0.5,
                             ),
                           ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                n.body,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: cs.onSurface.withValues(alpha: 0.7),
-                                ),
-                              ),
-                              if (isLive) ...[
-                                const SizedBox(height: 6),
-                                _LiveCountdown(
-                                  scheduledFor:
-                                      n.metadata?['scheduled_for'] as String?,
-                                ),
-                              ],
-                            ],
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (n.isPinned)
-                                const Icon(
-                                  Icons.push_pin,
-                                  size: 13,
-                                  color: BuddyColors.gold,
-                                ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _timeAgo(n.createdAt),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: cs.onSurface.withValues(alpha: 0.5),
-                                ),
-                              ),
-                            ],
-                          ),
-                          onTap: () => _handleNotificationTap(n),
-                          onLongPress: () => _showActionsSheet(n),
                         ),
-                      ),
+                        ...items.map((n) {
+                          final isLive =
+                              n.notificationType == 'live_starting' ||
+                              n.notificationType == 'live_reminder';
+
+                          return Dismissible(
+                            key: ValueKey(n.id),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              color: cs.surfaceContainerHighest,
+                              child: Icon(
+                                Icons.done,
+                                color: cs.onSurface.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            onDismissed: (_) async {
+                              await ref
+                                  .read(notificationRepositoryProvider)
+                                  .markRead(n.id);
+                              ref.invalidate(notificationsProvider);
+                              ref.invalidate(unreadCountProvider);
+                            },
+                            child: Container(
+                              color: n.isRead
+                                  ? Colors.transparent
+                                  : BuddyColors.green.withValues(alpha: 0.05),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: n.isRead
+                                      ? cs.surfaceContainerHighest
+                                      : BuddyColors.green.withValues(
+                                          alpha: 0.2,
+                                        ),
+                                  child: Icon(
+                                    _notificationIcon(n.notificationType),
+                                    color: n.isRead
+                                        ? cs.onSurface.withValues(alpha: 0.6)
+                                        : BuddyColors.green,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  n.title,
+                                  style: TextStyle(
+                                    fontWeight: n.isRead
+                                        ? FontWeight.normal
+                                        : FontWeight.w600,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      n.body,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: cs.onSurface.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isLive) ...[
+                                      const SizedBox(height: 6),
+                                      _LiveCountdown(
+                                        scheduledFor:
+                                            n.metadata?['scheduled_for']
+                                                as String?,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (n.isPinned)
+                                      const Icon(
+                                        Icons.push_pin,
+                                        size: 13,
+                                        color: BuddyColors.gold,
+                                      ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _timeAgo(n.createdAt),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurface.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => _handleNotificationTap(n),
+                                onLongPress: () => _showActionsSheet(n),
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
                     );
-                  }),
-                ],
-              );
-            },
-          );
-        },
-        loading: () => const ShimmerList(),
-        error: (e, _) => Center(child: Text('$e')),
-      ),
+                  },
+                );
+              },
+              loading: () => const ShimmerList(),
+              error: (e, _) => Center(child: Text('$e')),
+            ),
     );
   }
 
@@ -587,7 +602,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         return Icons.whatshot;
       case 'gym_update':
       case 'gym_invite':
-        return Icons.fitness_center;
+        return LucideIcons.dumbbell;
       case 'shop_created':
       case 'shop_invite':
         return Icons.storefront;

@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -485,7 +486,7 @@ IconData _businessIcon(BusinessRoleKey key) {
     case BusinessRoleKey.events:
       return Icons.calendar_month_outlined;
     case BusinessRoleKey.gym:
-      return Icons.fitness_center_outlined;
+      return LucideIcons.dumbbell;
     case BusinessRoleKey.stations:
       return Icons.store_outlined;
     case BusinessRoleKey.courier:

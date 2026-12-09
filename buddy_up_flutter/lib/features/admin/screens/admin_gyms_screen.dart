@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -153,7 +154,7 @@ class _AdminGymsScreenState extends ConsumerState<AdminGymsScreen> {
               data: (result) => [
                 if (result.items.isEmpty)
                   const AdminEmptyState(
-                    icon: Icons.fitness_center_outlined,
+                    icon: LucideIcons.dumbbell,
                     title: 'No gyms match the current filters.',
                   )
                 else

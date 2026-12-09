@@ -1,23 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
+import '../widgets/analytics_charts.dart';
 import '../widgets/analytics_widgets.dart';
+import 'wrapped_screen.dart';
 
-class OverviewTab extends ConsumerWidget {
+class OverviewTab extends ConsumerStatefulWidget {
   final AnalyticsSummaryData? summary;
 
   const OverviewTab({super.key, this.summary});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = summary;
+  ConsumerState<OverviewTab> createState() => _OverviewTabState();
+}
+
+class _OverviewTabState extends ConsumerState<OverviewTab> {
+  final GlobalKey _activityKey = GlobalKey();
+
+  String _periodLabel(String period) => switch (period) {
+    'week' => 'Week',
+    'month' => 'Month',
+    'quarter' => 'Quarter',
+    'half' => 'Half',
+    'year' => 'Year',
+    _ => 'All',
+  };
+
+  String _deltaText(double? delta) {
+    if (delta == null) return '';
+    final sign = delta >= 0 ? '+' : '';
+    return ' $sign${delta.toStringAsFixed(0)}% vs last period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.summary;
     if (s == null) {
       return const EmptyState(icon: Icons.insights, title: 'No analytics yet');
     }
+
+    final cs = Theme.of(context).colorScheme;
+    final period = ref.watch(analyticsPeriodProvider);
+    final series = ref.watch(analyticsSummaryProvider).series;
+    final wrapped = period == 'all'
+        ? null
+        : ref.watch(wrappedProvider(period)).value;
 
     final distance = s.activity.totalDistanceKm;
     final workoutCal = s.workouts.totalCaloriesBurned;
@@ -29,6 +61,31 @@ class OverviewTab extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (period != 'all') ...[
+            Card(
+              margin: EdgeInsets.zero,
+              color: cs.surface,
+              child: ListTile(
+                leading: const Icon(
+                  LucideIcons.sparkles,
+                  color: BuddyColors.green,
+                ),
+                title: Text('Your ${_periodLabel(period)} Wrapped'),
+                subtitle: Text(
+                  wrapped == null
+                      ? 'See your period story'
+                      : '${wrapped.current.firstNum(['activity_distance_km', 'total_distance_km', 'distance_km'])?.toStringAsFixed(1) ?? '—'} km · ${wrapped.current.firstNum(['workout_count', 'workouts'])?.toStringAsFixed(0) ?? '—'} workouts${_deltaText(wrapped.deltaFor(['activity_distance_km', 'total_distance_km', 'distance_km']))}',
+                ),
+                trailing: const Icon(LucideIcons.chevronRight),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WrappedScreen(period: period),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               _userCard(s.user, context),
@@ -37,7 +94,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Streak',
                   value: '${s.user.streakDays} days',
-                  icon: Icons.whatshot,
+                  icon: LucideIcons.flame,
                   accent: BuddyColors.gold,
                 ),
               ),
@@ -53,14 +110,16 @@ class OverviewTab extends ConsumerWidget {
             childAspectRatio: 1.5,
             children: [
               StatCard(
-                label: 'Distance',
+                label:
+                    'Distance${_deltaText(wrapped?.deltaFor(['activity_distance_km', 'total_distance_km', 'distance_km']))}',
                 value: '${formatNumber(distance, decimals: 1)} km',
-                icon: Icons.route,
+                icon: LucideIcons.route,
               ),
               StatCard(
-                label: 'Workouts',
+                label:
+                    'Workouts${_deltaText(wrapped?.deltaFor(['workout_count', 'workouts']))}',
                 value: '${s.workouts.count}',
-                icon: Icons.fitness_center,
+                icon: LucideIcons.dumbbell,
                 accent: BuddyColors.gold,
               ),
               StatCard(
@@ -68,14 +127,48 @@ class OverviewTab extends ConsumerWidget {
                 value: weight != null
                     ? '${formatNumber(weight, decimals: 1)} kg'
                     : '—',
-                icon: Icons.monitor_weight_outlined,
+                icon: LucideIcons.weight,
               ),
+              StatCard(
+                label:
+                    'Routine check-ins${_deltaText(wrapped?.deltaFor(['routine_checkins_done', 'routine_checkins', 'checkins']))}',
+                value: '${s.routines.totalCheckins}',
+                icon: LucideIcons.checkCheck,
+                accent: BuddyColors.gold,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          RepaintBoundary(
+            key: _activityKey,
+            child: AnalyticsBarCard(
+              title: 'Activity minutes',
+              subtitle: series?.bucketUnit.isNotEmpty == true
+                  ? 'Per ${series!.bucketUnit}'
+                  : null,
+              values: series?.values((b) => b.activityMinutes) ?? const [],
+              labels: series?.labels ?? const [],
+              unit: 'min',
+              boundaryKey: _activityKey,
+              shareText:
+                  'Activity: ${formatNumber(distance, decimals: 1)} km · ${formatDuration(s.activity.totalDurationSeconds)} active · ${s.workouts.count} workouts this ${_periodLabel(period).toLowerCase()}',
+            ),
+          ),
+          const SizedBox(height: 16),
+          AnalyticsDonutCard(
+            title: 'Workout types',
+            slices: [
+              for (final t in s.workouts.byType)
+                ChartSlice(
+                  label: titleCase(t.label),
+                  value: t.count.toDouble(),
+                ),
             ],
           ),
           const SizedBox(height: 16),
           const SectionHeader(
             title: 'Also this period',
-            icon: Icons.more_horiz,
+            icon: LucideIcons.moreHorizontal,
           ),
           const SizedBox(height: 12),
           Row(
@@ -84,7 +177,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Active Calories',
                   value: formatNumber(activeCal),
-                  icon: Icons.bolt,
+                  icon: LucideIcons.zap,
                   accent: BuddyColors.gold,
                 ),
               ),
@@ -93,7 +186,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Time Active',
                   value: formatDuration(s.activity.totalDurationSeconds),
-                  icon: Icons.timer_outlined,
+                  icon: LucideIcons.timer,
                 ),
               ),
             ],
@@ -105,7 +198,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Workout Burn',
                   value: formatNumber(workoutCal),
-                  icon: Icons.local_fire_department,
+                  icon: LucideIcons.flame,
                   accent: BuddyColors.red,
                 ),
               ),
@@ -114,7 +207,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Spent',
                   value: '${s.spending.totalArtifactsSpent}',
-                  icon: Icons.paid_outlined,
+                  icon: LucideIcons.coins,
                   accent: BuddyColors.gold,
                 ),
               ),
@@ -127,7 +220,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Lives Joined',
                   value: '${s.lives.joinedCount}',
-                  icon: Icons.videocam_outlined,
+                  icon: LucideIcons.video,
                 ),
               ),
               const SizedBox(width: 12),
@@ -135,7 +228,7 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Programmes',
                   value: '${s.programmes.programmesPurchased}',
-                  icon: Icons.school_outlined,
+                  icon: LucideIcons.graduationCap,
                 ),
               ),
             ],
@@ -147,18 +240,11 @@ class OverviewTab extends ConsumerWidget {
                 child: StatCard(
                   label: 'Routines',
                   value: '${s.routines.activeRoutines}',
-                  icon: Icons.repeat_rounded,
+                  icon: LucideIcons.repeat,
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(
-                child: StatCard(
-                  label: 'Routine check-ins',
-                  value: '${s.routines.totalCheckins}',
-                  icon: Icons.done_all_rounded,
-                  accent: BuddyColors.gold,
-                ),
-              ),
+              const Expanded(child: SizedBox.shrink()),
             ],
           ),
         ],

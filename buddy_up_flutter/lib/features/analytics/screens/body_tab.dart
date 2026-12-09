@@ -1,16 +1,17 @@
-import 'dart:io';
-
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
+import '../widgets/analytics_charts.dart';
 import '../widgets/analytics_widgets.dart';
 
+/// Body tab — data-only. Weight logging moved out entirely to
+/// `showLogWeightSheet` (entry point on the Activities home); this tab
+/// keeps the stats, the weight trend chart and progress snaps.
 class BodyTab extends ConsumerStatefulWidget {
   final BodySummary? summary;
 
@@ -21,123 +22,13 @@ class BodyTab extends ConsumerStatefulWidget {
 }
 
 class _BodyTabState extends ConsumerState<BodyTab> {
-  final _formKey = GlobalKey<FormState>();
-  final _weightController = TextEditingController();
-  final _bodyFatController = TextEditingController();
-  final ImagePicker _picker = ImagePicker();
-  XFile? _photo;
-  XFile? _scalePhoto;
-  bool _isSubmitting = false;
-  bool _isReadingScale = false;
-
-  @override
-  void dispose() {
-    _weightController.dispose();
-    _bodyFatController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickPhoto() async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery);
-    if (picked != null) {
-      setState(() => _photo = picked);
-    }
-  }
-
-  Future<void> _pickScalePhoto() async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery);
-    if (picked != null) {
-      setState(() {
-        _scalePhoto = picked;
-        _isReadingScale = true;
-      });
-      await _readWeightFromScale(picked);
-    }
-  }
-
-  Future<void> _readWeightFromScale(XFile file) async {
-    final data = <String, dynamic>{
-      'scale_photo': MultipartFile.fromFileSync(file.path, filename: file.name),
-    };
-    final reading = await ref
-        .read(analyticsLogProvider.notifier)
-        .readBodyWeight(data);
-    if (!mounted) return;
-    setState(() => _isReadingScale = false);
-    final weight = reading?['weight_kg'];
-    if (weight is num && weight > 0) {
-      _weightController.text = weight.toString();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Weight ${weight.toStringAsFixed(1)} kg read from scale snap.',
-          ),
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not read the scale display — enter your weight manually.',
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _isSubmitting = true);
-    final data = <String, dynamic>{
-      'weight_kg': double.tryParse(_weightController.text) ?? 0,
-    };
-    final bodyFat = double.tryParse(_bodyFatController.text);
-    if (bodyFat != null) data['body_fat_pct'] = bodyFat;
-
-    if (_photo != null) {
-      data['photo'] = MultipartFile.fromFileSync(
-        _photo!.path,
-        filename: _photo!.name,
-      );
-    }
-    if (_scalePhoto != null) {
-      data['scale_photo'] = MultipartFile.fromFileSync(
-        _scalePhoto!.path,
-        filename: _scalePhoto!.name,
-      );
-    }
-
-    final created = await ref
-        .read(analyticsLogProvider.notifier)
-        .logBodyMetric(data);
-    setState(() => _isSubmitting = false);
-    if (!mounted) return;
-    if (created != null) {
-      _formKey.currentState!.reset();
-      _weightController.clear();
-      _bodyFatController.clear();
-      setState(() {
-        _photo = null;
-        _scalePhoto = null;
-      });
-      await ref.read(analyticsSummaryProvider.notifier).refresh();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not log weight. Please try again.'),
-        ),
-      );
-    }
-  }
+  final GlobalKey _weightKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     final s = widget.summary;
     if (s == null) {
-      return const EmptyState(
-        icon: Icons.monitor_weight_outlined,
-        title: 'No body data',
-      );
+      return const EmptyState(icon: LucideIcons.weight, title: 'No body data');
     }
 
     final change = s.weightChangeKg;
@@ -157,14 +48,14 @@ class _BodyTabState extends ConsumerState<BodyTab> {
               StatCard(
                 label: 'Check-ins',
                 value: '${s.count}',
-                icon: Icons.edit_calendar,
+                icon: LucideIcons.calendarCheck,
               ),
               StatCard(
                 label: 'Current',
                 value: s.latestWeightKg != null
                     ? '${formatNumber(s.latestWeightKg!, decimals: 1)} kg'
                     : '—',
-                icon: Icons.monitor_weight_outlined,
+                icon: LucideIcons.weight,
               ),
               StatCard(
                 label: 'Change',
@@ -172,8 +63,8 @@ class _BodyTabState extends ConsumerState<BodyTab> {
                     ? '${change >= 0 ? '+' : ''}${formatNumber(change, decimals: 1)} kg'
                     : '—',
                 icon: change != null && change < 0
-                    ? Icons.trending_down
-                    : Icons.trending_up,
+                    ? LucideIcons.trendingDown
+                    : LucideIcons.trendingUp,
                 accent: change != null && change < 0
                     ? BuddyColors.green
                     : BuddyColors.gold,
@@ -185,363 +76,43 @@ class _BodyTabState extends ConsumerState<BodyTab> {
             StatCard(
               label: 'Body Fat',
               value: '${formatNumber(s.latestBodyFatPct!, decimals: 1)}%',
-              icon: Icons.percent,
+              icon: LucideIcons.percent,
             ),
           ],
-          const SizedBox(height: 16),
-          const SectionHeader(
-            title: 'Log Check-in',
-            icon: Icons.add_circle_outline,
-          ),
-          const SizedBox(height: 12),
-          _buildLogForm(),
           if (s.series.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const SectionHeader(title: 'Weight Trend', icon: Icons.show_chart),
-            const SizedBox(height: 8),
-            _buildTrend(s.series),
+            RepaintBoundary(
+              key: _weightKey,
+              child: AnalyticsLineCard(
+                title: 'Weight trend',
+                values: [for (final p in s.series) p.weightKg],
+                labels: [
+                  formatDate(s.series.first.measuredAt, includeTime: false),
+                  formatDate(s.series.last.measuredAt, includeTime: false),
+                ],
+                unit: 'kg',
+                boundaryKey: _weightKey,
+                shareText:
+                    'Weight: ${s.latestWeightKg == null ? '—' : '${formatNumber(s.latestWeightKg!, decimals: 1)} kg'}'
+                    '${change == null ? '' : ' (${change >= 0 ? '+' : ''}${formatNumber(change, decimals: 1)} kg)'}',
+              ),
+            ),
           ],
           if (s.series.length > 1) ...[
             const SizedBox(height: 16),
             const SectionHeader(
               title: 'Progress Snaps',
-              icon: Icons.photo_library_outlined,
+              icon: LucideIcons.images,
             ),
             const SizedBox(height: 8),
-            _buildSnaps(s.series),
+            _buildSnaps(context, s.series),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildLogForm() {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _weightController,
-                    style: TextStyle(color: cs.onSurface),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(labelText: 'Weight (kg)'),
-                    validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Required' : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _bodyFatController,
-                    style: TextStyle(color: cs.onSurface),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(labelText: 'Body fat %'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _buildPhotoSlot(
-                    title: 'Body snap',
-                    file: _photo,
-                    onTap: _pickPhoto,
-                    onClear: _photo != null
-                        ? () => setState(() => _photo = null)
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: _buildScaleSlot()),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                child: Text(_isSubmitting ? 'Saving…' : 'Log Weight'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPhotoSlot({
-    required String title,
-    required XFile? file,
-    required VoidCallback onTap,
-    VoidCallback? onClear,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    if (file != null) {
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(file.path),
-              height: 140,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                height: 140,
-                color: cs.surfaceContainerHighest,
-                child: Center(
-                  child: Icon(
-                    Icons.broken_image,
-                    color: cs.onSurface.withValues(alpha: 0.6),
-                    size: 32,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (onClear != null)
-            Positioned(
-              top: 4,
-              right: 4,
-              child: GestureDetector(
-                onTap: onClear,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black54,
-                  ),
-                  padding: const EdgeInsets.all(3),
-                  child: const Icon(Icons.close, size: 14, color: Colors.white),
-                ),
-              ),
-            ),
-        ],
-      );
-    }
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 140,
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cs.outlineVariant),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.add_a_photo,
-              color: cs.onSurface.withValues(alpha: 0.6),
-              size: 28,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: cs.onSurface.withValues(alpha: 0.6),
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildScaleSlot() {
-    final cs = Theme.of(context).colorScheme;
-    if (_scalePhoto != null) {
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(_scalePhoto!.path),
-              height: 140,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                height: 140,
-                color: cs.surfaceContainerHighest,
-                child: Center(
-                  child: Icon(
-                    Icons.broken_image,
-                    color: cs.onSurface.withValues(alpha: 0.6),
-                    size: 32,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            right: 4,
-            child: GestureDetector(
-              onTap: () => setState(() => _scalePhoto = null),
-              child: Container(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.black54,
-                ),
-                padding: const EdgeInsets.all(3),
-                child: const Icon(Icons.close, size: 14, color: Colors.white),
-              ),
-            ),
-          ),
-          if (_isReadingScale)
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.black45,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: BuddyColors.green,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Reading scale…',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
-    }
-    return GestureDetector(
-      onTap: _isReadingScale ? null : _pickScalePhoto,
-      child: Container(
-        height: 140,
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cs.outlineVariant),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.scale, color: cs.onSurface.withValues(alpha: 0.6), size: 28),
-            const SizedBox(height: 6),
-            Text(
-              'Scale snap\n(auto-reads weight)',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: cs.onSurface.withValues(alpha: 0.6), fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTrend(List<BodySeriesPoint> series) {
-    final cs = Theme.of(context).colorScheme;
-    final weights = series.map((p) => p.weightKg).toList();
-    final minW = weights.reduce((a, b) => a < b ? a : b);
-    final maxW = weights.reduce((a, b) => a > b ? a : b);
-    final range = (maxW - minW) == 0 ? 1.0 : (maxW - minW);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                minW.toStringAsFixed(1),
-                style: TextStyle(
-                  color: cs.onSurface.withValues(alpha: 0.6),
-                  fontSize: 11,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                maxW.toStringAsFixed(1),
-                style: TextStyle(
-                  color: cs.onSurface.withValues(alpha: 0.6),
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 120,
-            child: CustomPaint(
-              size: const Size(double.infinity, 120),
-              painter: _WeightLinePainter(
-                weights: weights,
-                min: minW,
-                range: range,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text(
-                formatDate(series.first.measuredAt, includeTime: false),
-                style: TextStyle(
-                  color: cs.onSurface.withValues(alpha: 0.6),
-                  fontSize: 11,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                formatDate(series.last.measuredAt, includeTime: false),
-                style: TextStyle(
-                  color: cs.onSurface.withValues(alpha: 0.6),
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSnaps(List<BodySeriesPoint> series) {
+  Widget _buildSnaps(BuildContext context, List<BodySeriesPoint> series) {
     final cs = Theme.of(context).colorScheme;
     final snaps = series.reversed.toList();
     return SizedBox(
@@ -599,7 +170,7 @@ class _BodyTabState extends ConsumerState<BodyTab> {
                               color: cs.surfaceContainerHighest,
                               child: Center(
                                 child: Icon(
-                                  Icons.scale,
+                                  LucideIcons.scale,
                                   color: cs.onSurface.withValues(alpha: 0.6),
                                   size: 20,
                                 ),
@@ -638,52 +209,4 @@ class _BodyTabState extends ConsumerState<BodyTab> {
       ),
     );
   }
-}
-
-class _WeightLinePainter extends CustomPainter {
-  final List<double> weights;
-  final double min;
-  final double range;
-
-  _WeightLinePainter({
-    required this.weights,
-    required this.min,
-    required this.range,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (weights.length < 2) return;
-    final paint = Paint()
-      ..color = BuddyColors.green
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final points = <Offset>[];
-    for (var i = 0; i < weights.length; i++) {
-      final x = size.width * i / (weights.length - 1);
-      final y = size.height - ((weights[i] - min) / range) * size.height;
-      points.add(Offset(x, y));
-    }
-
-    final line = Path()..moveTo(points.first.dx, points.first.dy);
-    for (final p in points.skip(1)) {
-      line.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(line, paint);
-
-    final dotPaint = Paint()
-      ..color = BuddyColors.green
-      ..style = PaintingStyle.fill;
-    for (final p in points) {
-      canvas.drawCircle(p, 3.5, dotPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WeightLinePainter oldDelegate) =>
-      oldDelegate.weights != weights ||
-      oldDelegate.min != min ||
-      oldDelegate.range != range;
 }

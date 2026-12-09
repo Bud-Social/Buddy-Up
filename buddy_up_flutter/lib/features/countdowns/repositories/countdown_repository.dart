@@ -11,6 +11,11 @@ abstract class CountdownRepository {
   @GET('/countdowns/templates/')
   Future<dynamic> listTemplates();
 
+  /// Signals an automatic countdown can advance on
+  /// (`{success, data: [{key, label, unit}]}` envelope).
+  @GET('/countdowns/signals/')
+  Future<dynamic> listSignals();
+
   /// Seed default countdown templates (staff only).
   @POST('/countdowns/templates/seed/')
   Future<dynamic> seedTemplates();

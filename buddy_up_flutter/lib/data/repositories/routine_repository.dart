@@ -42,6 +42,12 @@ abstract class RoutineRepository {
     @Body() Map<String, dynamic> data,
   );
 
+  @DELETE('/countdowns/routines/{id}/checkins/{checkin_id}/')
+  Future<void> deleteCheckIn(
+    @Path('id') String id,
+    @Path('checkin_id') String checkinId,
+  );
+
   @GET('/countdowns/routines/{id}/checkins/')
   Future<dynamic> getCheckIns(
     @Path('id') String id, {
@@ -94,4 +100,35 @@ abstract class RoutineRepository {
   /// partner (direct join; the owner is notified server-side).
   @POST('/countdowns/routines/{id}/join/')
   Future<dynamic> joinRoutine(@Path('id') String id);
+
+  /// Day journal: one log per day (mood + thoughts + captured media).
+  @GET('/countdowns/day-logs/')
+  Future<dynamic> getDayLog(@Query('date') String date);
+
+  @GET('/countdowns/day-logs/')
+  Future<dynamic> listDayLogs({
+    @Query('from') String? from,
+    @Query('to') String? to,
+  });
+
+  @POST('/countdowns/day-logs/')
+  Future<dynamic> upsertDayLog(@Body() Map<String, dynamic> data);
+
+  @POST('/countdowns/day-logs/{id}/media/')
+  @MultiPart()
+  Future<dynamic> uploadDayLogMedia(
+    @Path('id') String id,
+    @Part(name: 'file') MultipartFile file,
+    @Part(name: 'kind') String kind,
+    @Part(name: 'caption') String caption,
+    @Part(name: 'duration_ms') String durationMs,
+    @Part(name: 'captured_at') String capturedAt,
+    @Part(name: 'client_id') String clientId,
+  );
+
+  @DELETE('/countdowns/day-logs/{id}/media/{media_id}/')
+  Future<void> deleteDayLogMedia(
+    @Path('id') String id,
+    @Path('media_id') String mediaId,
+  );
 }

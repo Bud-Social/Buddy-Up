@@ -5,6 +5,7 @@ import '../../../../data/models/analytics.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
+import '../widgets/analytics_charts.dart';
 
 class ReportTab extends ConsumerStatefulWidget {
   final String period;
@@ -16,6 +17,7 @@ class ReportTab extends ConsumerStatefulWidget {
 }
 
 class _ReportTabState extends ConsumerState<ReportTab> {
+  final GlobalKey _reportKey = GlobalKey();
   AnalyticsReportResult? _report;
   bool _isGenerating = false;
   bool _isSharing = false;
@@ -179,6 +181,39 @@ class _ReportTabState extends ConsumerState<ReportTab> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          RepaintBoundary(
+            key: _reportKey,
+            child: AnalyticsBarCard(
+              title: 'Activity minutes',
+              values:
+                  ref
+                      .watch(analyticsSummaryProvider)
+                      .series
+                      ?.values((b) => b.activityMinutes) ??
+                  const [],
+              labels:
+                  ref.watch(analyticsSummaryProvider).series?.labels ??
+                  const [],
+              unit: 'min',
+              boundaryKey: _reportKey,
+              shareText:
+                  'Progress report (${titleCase(widget.period)}): ${s.workouts.count} workouts · ${formatNumber(s.activity.totalDistanceKm, decimals: 1)} km',
+            ),
+          ),
+          if (s.workouts.byType.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            AnalyticsDonutCard(
+              title: 'Workouts by type',
+              slices: [
+                for (final t in s.workouts.byType)
+                  ChartSlice(
+                    label: titleCase(t.label),
+                    value: t.count.toDouble(),
+                  ),
+              ],
+            ),
+          ],
           if (report.imageUrl.isNotEmpty) ...[
             const SizedBox(height: 16),
             ClipRRect(

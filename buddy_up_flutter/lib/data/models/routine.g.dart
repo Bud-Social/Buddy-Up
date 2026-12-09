@@ -29,6 +29,18 @@ _Routine _$RoutineFromJson(Map<String, dynamic> json) => _Routine(
       const <int>[],
   reminderMode: json['reminder_mode'] as String? ?? 'ping',
   activation: json['activation'] as String? ?? 'week',
+  monthOfYear: (json['month_of_year'] as num?)?.toInt(),
+  dayOfMonth: (json['day_of_month'] as num?)?.toInt(),
+  holidayDates:
+      (json['holiday_dates'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const <String>[],
+  specialDates:
+      (json['special_dates'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const <String>[],
   tracking: json['tracking'] as String? ?? 'app',
   visibility: json['visibility'] as String? ?? 'private',
   sortOrder: (json['sort_order'] as num?)?.toInt() ?? 0,
@@ -64,6 +76,10 @@ Map<String, dynamic> _$RoutineToJson(_Routine instance) => <String, dynamic>{
   'reminder_minutes': instance.reminderMinutes,
   'reminder_mode': instance.reminderMode,
   'activation': instance.activation,
+  'month_of_year': instance.monthOfYear,
+  'day_of_month': instance.dayOfMonth,
+  'holiday_dates': instance.holidayDates,
+  'special_dates': instance.specialDates,
   'tracking': instance.tracking,
   'visibility': instance.visibility,
   'sort_order': instance.sortOrder,
@@ -87,6 +103,7 @@ _RoutineCheckIn _$RoutineCheckInFromJson(Map<String, dynamic> json) =>
       value: (json['value'] as num?)?.toInt() ?? 0,
       note: json['note'] as String? ?? '',
       source: json['source'] as String? ?? 'app',
+      status: json['status'] as String? ?? 'done',
       occurredAt: json['occurred_at'] as String? ?? '',
       loggedByUsername: json['logged_by_username'] as String?,
       createdAt: json['created_at'] as String?,
@@ -99,6 +116,7 @@ Map<String, dynamic> _$RoutineCheckInToJson(_RoutineCheckIn instance) =>
       'value': instance.value,
       'note': instance.note,
       'source': instance.source,
+      'status': instance.status,
       'occurred_at': instance.occurredAt,
       'logged_by_username': instance.loggedByUsername,
       'created_at': instance.createdAt,

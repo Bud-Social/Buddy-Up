@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -134,7 +135,7 @@ class _GymLinkCard extends ConsumerWidget {
                   backgroundImage:
                       link.gymAvatar.isNotEmpty ? NetworkImage(link.gymAvatar) : null,
                   child: link.gymAvatar.isEmpty
-                      ? const Icon(Icons.fitness_center, size: 18, color: BuddyColors.textSecondary)
+                      ? const Icon(LucideIcons.dumbbell, size: 18, color: BuddyColors.textSecondary)
                       : null,
                 ),
                 const SizedBox(width: 10),

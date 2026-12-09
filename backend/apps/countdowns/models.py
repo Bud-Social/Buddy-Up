@@ -381,6 +381,7 @@ class Routine(TimestampedModel):
         ('week', 'Weekly'),
         ('month', 'Monthly'),
         ('holiday', 'Holiday'),
+        ('special', 'Special dates'),
     ]
     TRACKING_CHOICES = [
         ('app', 'In-app'),
@@ -419,6 +420,15 @@ class Routine(TimestampedModel):
         default='ping',
     )
     activation = models.CharField(max_length=10, choices=ACTIVATION_CHOICES, default='week')
+    # Monthly activation: which month (1-12) and optionally which day of it.
+    # Null day_of_month = every active weekday in that month (see
+    # services.routine_matches_date).
+    month_of_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    day_of_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Holiday activation: recurring "MM-DD" strings ("02-29" is legal).
+    holiday_dates = models.JSONField(default=list, blank=True)
+    # Special activation: one-off "YYYY-MM-DD" strings.
+    special_dates = models.JSONField(default=list, blank=True)
     # ``manual`` routines are things the app cannot observe (mobility, cold
     # shower); they are checked in by hand instead of being auto-completed.
     tracking = models.CharField(max_length=10, choices=TRACKING_CHOICES, default='app')
@@ -444,6 +454,16 @@ class Routine(TimestampedModel):
             models.Index(fields=['user', '-created_at']),
             models.Index(fields=['user', 'is_active']),
             models.Index(fields=['user', 'sort_order']),
+        ]
+        constraints = [
+            # One active routine per built-in type per user ("other" routines
+            # are free-form, so they stay unlimited). Migration 0015
+            # deactivates later duplicates before adding this.
+            models.UniqueConstraint(
+                fields=['user', 'type'],
+                condition=models.Q(is_active=True) & ~models.Q(type='other'),
+                name='unique_active_routine_type',
+            ),
         ]
 
     def __str__(self):
@@ -472,8 +492,15 @@ class RoutineCheckIn(TimestampedModel):
         'profiles.Profile', null=True, blank=True, on_delete=models.CASCADE,
         related_name='routine_checkins_logged',
     )
+    STATUS_CHOICES = [
+        ('done', 'Done'),
+        ('skipped', 'Skipped'),
+    ]
+
     value = models.PositiveIntegerField(null=True, blank=True)
     note = models.CharField(max_length=300, blank=True)
+    # A skipped row records the miss without moving streak/completed_today.
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='done')
     source = models.CharField(max_length=15, default='app')
     occurred_at = models.DateTimeField(default=timezone.now)
 
@@ -541,3 +568,71 @@ class RoutineHighlight(TimestampedModel):
 
     def __str__(self):
         return f'{self.kind} highlight for {self.routine_id}'
+
+
+class DayLog(TimestampedModel):
+    """One journal entry per user per day, with optional mood/text."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        'profiles.Profile', on_delete=models.CASCADE, related_name='day_logs',
+    )
+    date = models.DateField()
+    mood = models.CharField(max_length=20, blank=True)
+    text = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'countdowns_day_log'
+        ordering = ['-date']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'date'], name='unique_day_log_user_date'),
+        ]
+        indexes = [
+            models.Index(fields=['user', '-date']),
+        ]
+
+    def __str__(self):
+        return f'DayLog {self.user_id} {self.date}'
+
+
+class DayHighlightMedia(TimestampedModel):
+    """A photo/video/voice note attached to a :class:`DayLog`."""
+
+    KIND_CHOICES = [
+        ('photo', 'Photo'),
+        ('video', 'Video'),
+        ('voice', 'Voice'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    day_log = models.ForeignKey(
+        DayLog, on_delete=models.CASCADE, related_name='media',
+    )
+    user = models.ForeignKey(
+        'profiles.Profile', on_delete=models.CASCADE, related_name='day_highlight_media',
+    )
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    file_url = models.URLField(max_length=1000)
+    thumbnail_url = models.URLField(max_length=1000, blank=True)
+    caption = models.CharField(max_length=200, blank=True)
+    duration_ms = models.PositiveIntegerField(null=True, blank=True)
+    captured_at = models.DateTimeField(default=timezone.now)
+    client_id = models.CharField(max_length=120, blank=True, default='')
+
+    class Meta:
+        db_table = 'countdowns_day_highlight_media'
+        ordering = ['-captured_at', '-created_at']
+        indexes = [
+            models.Index(fields=['day_log', '-captured_at']),
+            models.Index(fields=['user', '-created_at']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='unique_day_highlight_client_id',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} day media for {self.day_log_id}'

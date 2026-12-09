@@ -283,6 +283,43 @@ class AccountabilityPing(TimestampedModel):
         super().save(*args, **kwargs)
 
 
+#: Replies allowed on a ping thread, excluding the initial message. Senders
+#: must alternate (see PingThreadMessagesView in views.py).
+MAX_PING_REPLIES = 6
+
+
+class PingMessage(TimestampedModel):
+    """One message in an accountability ping thread.
+
+    The first row (created by SendPing) is the initial ping itself; later
+    rows are replies. Pings that predate threads have no rows — serializers
+    synthesize the initial message from ``AccountabilityPing.message`` /
+    ``from_user`` in that case, so no backfill is needed.
+    """
+
+    ping = models.ForeignKey(
+        AccountabilityPing, on_delete=models.CASCADE, related_name='messages',
+    )
+    sender = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name='ping_messages_sent',
+    )
+    body = models.CharField(max_length=200)
+    reply_status = models.CharField(
+        max_length=20, choices=AccountabilityPing.REPLY_STATUS_CHOICES,
+        blank=True, default='',
+    )
+
+    class Meta:
+        db_table = 'profiles_ping_message'
+        ordering = ['created_at', 'id']
+        indexes = [
+            models.Index(fields=['ping', 'created_at']),
+        ]
+
+    def __str__(self):
+        return f'PingMessage {self.id} on ping {self.ping_id}'
+
+
 class SharedGoal(TimestampedModel):
     title = models.CharField(max_length=100)
     description = models.CharField(max_length=300, blank=True)

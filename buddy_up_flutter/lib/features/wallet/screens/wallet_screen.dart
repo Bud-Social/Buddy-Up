@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1220,7 +1221,7 @@ Widget _artifactIcon(String type) {
   Color color;
   switch (type) {
     case 'dumbbell':
-      icon = Icons.fitness_center;
+      icon = LucideIcons.dumbbell;
       color = BuddyColors.green;
     case 'barbell':
       icon = Icons.emoji_events;
@@ -1247,7 +1248,7 @@ Widget _artifactIcon(String type) {
       icon = Icons.restaurant;
       color = Colors.orange;
     case 'training_programme':
-      icon = Icons.fitness_center;
+      icon = LucideIcons.dumbbell;
       color = Colors.indigo;
     case 'product':
       icon = Icons.shopping_bag;

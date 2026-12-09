@@ -1,7 +1,10 @@
+import re
+from datetime import date as date_cls
+
 from rest_framework import serializers
 from .models import (
-    CountdownEvent, CountdownTemplate, UserCountdown, Routine,
-    RoutineCheckIn, RoutineHighlight,
+    CountdownEvent, CountdownTemplate, DayHighlightMedia, DayLog, UserCountdown,
+    Routine, RoutineCheckIn, RoutineHighlight,
 )
 from .services import KNOWN_SIGNALS
 
@@ -37,6 +40,8 @@ class UserCountdownSerializer(serializers.ModelSerializer):
     run_started_at = serializers.ReadOnlyField()
     run_elapsed_seconds = serializers.ReadOnlyField()
     next_checkin_at = serializers.SerializerMethodField()
+    missed_checkins = serializers.SerializerMethodField()
+    current_run_checkins = serializers.SerializerMethodField()
     checkin_count = serializers.SerializerMethodField()
     resets_count = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
@@ -55,6 +60,7 @@ class UserCountdownSerializer(serializers.ModelSerializer):
             # the real number of advances (manual + automatic) — NOT elapsed
             # days; resets_count is the number of reset events in the stream.
             'elapsed_units', 'run_started_at', 'run_elapsed_seconds',
+            'missed_checkins', 'current_run_checkins',
             'next_checkin_at', 'last_reset_at', 'checkin_count', 'resets_count',
             'is_owner', 'partners_count',
         ]
@@ -63,6 +69,7 @@ class UserCountdownSerializer(serializers.ModelSerializer):
             'completed_at', 'days_since_start',
             'display_reason', 'display_icon', 'created_at', 'updated_at',
             'elapsed_units', 'run_started_at', 'run_elapsed_seconds',
+            'missed_checkins', 'current_run_checkins',
             'next_checkin_at', 'last_reset_at', 'checkin_count', 'resets_count',
             'is_owner', 'partners_count',
         ]
@@ -80,6 +87,25 @@ class UserCountdownSerializer(serializers.ModelSerializer):
 
     def get_partners_count(self, obj):
         return obj.partners.filter(status='accepted').count()
+
+    def _current_run_checkins(self, obj):
+        started = obj.run_started_at
+        if not started:
+            return 0
+        return obj.events.filter(
+            occurred_at__gte=started,
+            event_type__in=('checkin', 'auto_advance'),
+        ).count()
+
+    def get_current_run_checkins(self, obj):
+        return self._current_run_checkins(obj)
+
+    def get_missed_checkins(self, obj):
+        # Automatic countdowns advance on signals, not on the owner showing
+        # up, so they can never be "missed".
+        if obj.countdown_type != 'manual':
+            return 0
+        return max(0, obj.elapsed_units - self._current_run_checkins(obj))
 
     def get_checkin_count(self, obj):
         return obj.events.filter(event_type__in=('checkin', 'auto_advance')).count()
@@ -136,12 +162,21 @@ class RoutineSerializer(serializers.ModelSerializer):
     is_owner = serializers.SerializerMethodField()
 
     name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    month_of_year = serializers.IntegerField(
+        min_value=1, max_value=12, required=False, allow_null=True,
+    )
+    day_of_month = serializers.IntegerField(
+        min_value=1, max_value=31, required=False, allow_null=True,
+    )
+    holiday_dates = serializers.JSONField(required=False, default=list)
+    special_dates = serializers.JSONField(required=False, default=list)
 
     class Meta:
         model = Routine
         fields = [
             'id', 'type', 'type_label', 'custom_name', 'display_name', 'name',
             'target', 'unit', 'days', 'target_day', 'time_of_day',
+            'month_of_year', 'day_of_month', 'holiday_dates', 'special_dates',
             'reminder_minutes', 'reminder_mode', 'activation', 'tracking', 'visibility', 'sort_order',
             'streak', 'completed_today', 'last_checkin_at', 'is_active', 'seeking_partner',
             'auto_generated', 'checkin_count', 'highlights', 'created_at', 'updated_at',
@@ -217,6 +252,44 @@ class RoutineSerializer(serializers.ModelSerializer):
                 cleaned.append(minute)
         return sorted(cleaned)
 
+    def validate_holiday_dates(self, value):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError('holiday_dates must be a list of "MM-DD" strings.')
+        cleaned = []
+        for entry in value:
+            entry = str(entry).strip()
+            if not re.fullmatch(r'\d{2}-\d{2}', entry):
+                raise serializers.ValidationError('holiday_dates entries must look like "MM-DD".')
+            month, day = (int(part) for part in entry.split('-'))
+            try:
+                # 2024 is a leap year, so "02-29" is accepted as recurring.
+                date_cls(2024, month, day)
+            except ValueError:
+                raise serializers.ValidationError(f'"{entry}" is not a valid month/day.')
+            if entry not in cleaned:
+                cleaned.append(entry)
+        return cleaned
+
+    def validate_special_dates(self, value):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError('special_dates must be a list of "YYYY-MM-DD" strings.')
+        cleaned = []
+        for entry in value:
+            entry = str(entry).strip()
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', entry):
+                raise serializers.ValidationError('special_dates entries must look like "YYYY-MM-DD".')
+            try:
+                date_cls.fromisoformat(entry)
+            except ValueError:
+                raise serializers.ValidationError(f'"{entry}" is not a valid date.')
+            if entry not in cleaned:
+                cleaned.append(entry)
+        return cleaned
+
     def validate(self, attrs):
         routine_type = attrs.get('type') or getattr(self.instance, 'type', None)
         custom_name = attrs.get('custom_name')
@@ -235,15 +308,59 @@ class RoutineSerializer(serializers.ModelSerializer):
             })
         if not name:
             attrs['name'] = custom_name or dict(Routine.ROUTINE_TYPES).get(routine_type, 'Routine')
+
+        def effective(field, default=None):
+            if field in attrs:
+                return attrs[field]
+            return getattr(self.instance, field, default)
+
+        activation = effective('activation', 'week') or 'week'
+        if activation == 'month' and effective('month_of_year') is None:
+            raise serializers.ValidationError({
+                'month_of_year': 'Monthly routines need a month_of_year (1-12).',
+            })
+        if activation == 'holiday' and not effective('holiday_dates', []):
+            # Legacy holiday routines judged by target_day (pre-holiday_dates
+            # rows) may still be patched; new ones must carry dates.
+            legacy = self.instance is not None and effective('target_day') is not None
+            if not legacy:
+                raise serializers.ValidationError({
+                    'holiday_dates': 'Holiday routines need at least one holiday date ("MM-DD").',
+                })
+        if activation == 'special' and not effective('special_dates', []):
+            raise serializers.ValidationError({
+                'special_dates': 'Special-date routines need at least one date ("YYYY-MM-DD").',
+            })
+
+        # Friendly singleton check ahead of the DB partial unique constraint:
+        # one active routine per built-in type per user ('other' excluded).
+        is_active = effective('is_active', True)
+        if routine_type and routine_type != 'other' and is_active:
+            owner = getattr(self.instance, 'user', None)
+            if owner is None:
+                request = self.context.get('request')
+                owner = getattr(getattr(request, 'user', None), 'profile', None)
+            if owner is not None:
+                qs = Routine.objects.filter(user=owner, type=routine_type, is_active=True)
+                if self.instance is not None:
+                    qs = qs.exclude(pk=self.instance.pk)
+                if qs.exists():
+                    raise serializers.ValidationError({
+                        'type': 'You already have an active routine of this type.',
+                    })
         return attrs
 
 
 class RoutineCheckInSerializer(serializers.ModelSerializer):
     logged_by_username = serializers.CharField(source='logged_by.username', read_only=True, default=None)
 
+    status = serializers.ChoiceField(
+        choices=RoutineCheckIn.STATUS_CHOICES, required=False, default='done',
+    )
+
     class Meta:
         model = RoutineCheckIn
-        fields = ['id', 'routine', 'logged_by', 'logged_by_username', 'value', 'note', 'source', 'occurred_at', 'created_at']
+        fields = ['id', 'routine', 'logged_by', 'logged_by_username', 'value', 'note', 'status', 'source', 'occurred_at', 'created_at']
         read_only_fields = ['id', 'routine', 'logged_by', 'created_at']
 
 
@@ -255,6 +372,29 @@ class RoutineHighlightSerializer(serializers.ModelSerializer):
             'caption', 'duration_ms', 'created_at',
         ]
         read_only_fields = ['id', 'routine', 'created_at']
+
+
+class DayHighlightMediaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DayHighlightMedia
+        fields = [
+            'id', 'day_log', 'user', 'kind', 'file_url', 'thumbnail_url',
+            'caption', 'duration_ms', 'captured_at', 'client_id',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'day_log', 'user', 'created_at', 'updated_at']
+
+
+class DayLogSerializer(serializers.ModelSerializer):
+    media = DayHighlightMediaSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = DayLog
+        fields = [
+            'id', 'user', 'date', 'mood', 'text', 'media',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'user', 'media', 'created_at', 'updated_at']
 
 
 class RoutineReorderSerializer(serializers.Serializer):

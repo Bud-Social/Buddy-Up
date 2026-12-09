@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -467,7 +468,7 @@ class _ShopTypeOption extends StatelessWidget {
   IconData get icon {
     switch (type) {
       case 'fitness':
-        return Icons.fitness_center;
+        return LucideIcons.dumbbell;
       case 'nutrition':
         return Icons.restaurant;
       case 'wellness':

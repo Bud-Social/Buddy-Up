@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,7 +11,11 @@ import '../../../core/api/api_error.dart';
 import '../../../core/api/envelope.dart';
 import '../../../data/models/routine.dart';
 import '../../../data/repositories/routine_repository.dart';
+import '../models/day_log.dart';
+import '../models/routine_schedule.dart';
 import '../services/routines_reminder_service.dart';
+
+export '../models/day_log.dart';
 
 final routineApiClientProvider = Provider<ApiClient>((_) => ApiClient());
 
@@ -25,6 +31,9 @@ class RoutinesState {
   final bool isLoading;
   final String? error;
 
+  /// Most recently loaded/saved day journal entry (for the selected day).
+  final DayLogEntry? currentDayLog;
+
   /// Rows the last routines parse had to skip (empty id / malformed).
   /// Debug visibility only — surfaces silently dropped server rows instead
   /// of letting them look like an empty workspace.
@@ -36,6 +45,7 @@ class RoutinesState {
     this.checkIns = const {},
     this.isLoading = false,
     this.error,
+    this.currentDayLog,
     this.parseSkipped = 0,
   });
 
@@ -45,8 +55,10 @@ class RoutinesState {
     Map<String, List<RoutineCheckIn>>? checkIns,
     bool? isLoading,
     String? error,
+    DayLogEntry? currentDayLog,
     int? parseSkipped,
     bool clearError = false,
+    bool clearDayLog = false,
   }) {
     return RoutinesState(
       routines: routines ?? this.routines,
@@ -54,6 +66,7 @@ class RoutinesState {
       checkIns: checkIns ?? this.checkIns,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      currentDayLog: clearDayLog ? null : (currentDayLog ?? this.currentDayLog),
       parseSkipped: parseSkipped ?? this.parseSkipped,
     );
   }
@@ -123,6 +136,15 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         json['reminder_minutes'] = rawReminders is List
             ? rawReminders.map((value) => int.tryParse('$value') ?? 0).toList()
             : <int>[];
+        for (final key in const ['month_of_year', 'day_of_month']) {
+          final v = json[key];
+          json[key] = v == null ? null : int.tryParse('$v');
+        }
+        for (final key in const ['holiday_dates', 'special_dates']) {
+          final v = json[key];
+          json[key] = v is List ? v.map((e) => '$e').toList() : <String>[];
+        }
+        if (json['status'] == null) json['status'] = 'done';
         for (final key in const [
           'target',
           'sort_order',
@@ -258,6 +280,10 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     required String tracking,
     String visibility = 'private',
     bool seekingPartner = false,
+    int? monthOfYear,
+    int? dayOfMonth,
+    List<String> holidayDates = const [],
+    List<String> specialDates = const [],
   }) async {
     final payload = <String, dynamic>{
       'type': type,
@@ -274,6 +300,15 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       'custom_name': ?customName,
       'target_day': ?targetDay,
       'time_of_day': ?timeOfDay,
+      // Only the fields relevant to the activation ride along; nulls omitted.
+      if (activation == 'month' && monthOfYear != null)
+        'month_of_year': monthOfYear,
+      if (activation == 'month' && dayOfMonth != null)
+        'day_of_month': dayOfMonth,
+      if (activation == 'holiday' && holidayDates.isNotEmpty)
+        'holiday_dates': holidayDates,
+      if (activation == 'special' && specialDates.isNotEmpty)
+        'special_dates': specialDates,
     };
     try {
       if (existingId != null) {
@@ -284,7 +319,204 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       await load();
       return true;
     } catch (e) {
-      state = state.copyWith(error: 'Could not save that routine');
+      // Surface the server's friendly wording (e.g. the one-active-per-type
+      // singleton rule) instead of flattening it.
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not save that routine'),
+      );
+      return false;
+    }
+  }
+
+  /// Skip today's check-in for [id] (`POST …/checkin/ {skipped: true}`).
+  Future<bool> skipCheckIn(String id) async {
+    try {
+      await _repo.checkIn(id, {'skipped': true});
+      await load();
+      await loadCheckIns(id);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not skip that routine'),
+      );
+      return false;
+    }
+  }
+
+  /// Undo a check-in (DELETE …/checkins/{checkinId}/), then reload.
+  Future<bool> uncheckIn(String id, String checkinId) async {
+    try {
+      await _repo.deleteCheckIn(id, checkinId);
+      await load();
+      await loadCheckIns(id);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not undo that check-in'),
+      );
+      return false;
+    }
+  }
+
+  /// Toggle public/private via PATCH, then reload.
+  Future<bool> updateVisibility(String id, String visibility) async {
+    try {
+      await _repo.updateRoutine(id, {'visibility': visibility});
+      await load();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not change visibility'),
+      );
+      return false;
+    }
+  }
+
+  /// Ping an accountability partner about a routine (profile ping endpoint
+  /// with `target_type: 'routine'`).
+  Future<bool> pingRoutinePartner({
+    required String username,
+    required String routineId,
+    required String message,
+  }) async {
+    try {
+      await ref
+          .read(routineApiClientProvider)
+          .dio
+          .post(
+            '/profiles/$username/ping/',
+            data: {
+              'message': message,
+              'target_type': 'routine',
+              'target_id': routineId,
+            },
+          );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ── Day journal ──────────────────────────────────────────────────────────
+
+  static DayLogEntry? parseDayLog(dynamic raw) {
+    dynamic value = raw is Map ? raw['data'] : raw;
+    if (value is Map && value['data'] != null) value = value['data'];
+    if (value is Map && value['log'] != null) value = value['log'];
+    if (value is! Map || value.isEmpty) return null;
+    try {
+      return DayLogEntry.fromJson(Map<String, dynamic>.from(value));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  static DayLogEntry? parseDayLogForTest(dynamic raw) => parseDayLog(raw);
+
+  Future<DayLogEntry?> getDayLog(DateTime date) async {
+    try {
+      final raw = await _repo.getDayLog(routineIsoDate(date));
+      final log = parseDayLog(raw);
+      state = log == null
+          ? state.copyWith(clearDayLog: true)
+          : state.copyWith(currentDayLog: log);
+      return log;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<DayLogEntry>> listDayLogs(DateTime from, DateTime to) async {
+    try {
+      final raw = await _repo.listDayLogs(
+        from: routineIsoDate(from),
+        to: routineIsoDate(to),
+      );
+      return dataList(
+        raw,
+      ).map(DayLogEntry.fromJson).where((e) => e.id.isNotEmpty).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<DayLogEntry?> upsertDayLog({
+    required DateTime date,
+    String? mood,
+    String? text,
+  }) async {
+    try {
+      final raw = await _repo.upsertDayLog({
+        'date': routineIsoDate(date),
+        'mood': ?mood,
+        'text': ?text,
+      });
+      final log = parseDayLog(raw) ?? await getDayLog(date);
+      if (log != null) state = state.copyWith(currentDayLog: log);
+      return log;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not save your day log'),
+      );
+      return null;
+    }
+  }
+
+  Future<bool> uploadDayLogMedia({
+    required String logId,
+    required String filePath,
+    required String kind,
+    String caption = '',
+    int? durationMs,
+    DateTime? capturedAt,
+    String? clientId,
+  }) async {
+    try {
+      final file = await MultipartFile.fromFile(
+        filePath,
+        filename: File(filePath).uri.pathSegments.last,
+      );
+      await _repo.uploadDayLogMedia(
+        logId,
+        file,
+        kind,
+        caption,
+        '${durationMs ?? 0}',
+        (capturedAt ?? DateTime.now().toUtc()).toIso8601String(),
+        clientId ?? 'mobile-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      // Refresh the cached journal for the log's date, preserving state.
+      final current = state.currentDayLog;
+      if (current != null && current.id == logId) {
+        await getDayLog(DateTime.parse(current.date));
+      }
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not upload that media'),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> deleteDayLogMedia(String logId, String mediaId) async {
+    try {
+      await _repo.deleteDayLogMedia(logId, mediaId);
+      final current = state.currentDayLog;
+      if (current != null && current.id == logId) {
+        state = state.copyWith(
+          currentDayLog: current.copyWith(
+            media: current.media.where((m) => m.id != mediaId).toList(),
+          ),
+        );
+        await getDayLog(DateTime.parse(current.date));
+      }
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not remove that media'),
+      );
       return false;
     }
   }

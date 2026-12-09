@@ -348,8 +348,9 @@ class TodayDashboardTests(_AnalyticsClientCase):
 
         today = timezone.localdate().weekday()
         due_own = self._routine(name='Due own')
-        self._routine(name='Not today', days=[(today + 1) % 7])
-        self._routine(name='Already done', completed_today=True)
+        # Distinct types: one active routine per type per user is enforced.
+        self._routine(type='walk', name='Not today', days=[(today + 1) % 7])
+        self._routine(type='gym', name='Already done', completed_today=True)
         partner_routine = self._routine(owner=self.other_profile, name='Partner due')
         RoutinePartner.objects.create(
             routine=partner_routine, partner=self.profile, status='accepted',

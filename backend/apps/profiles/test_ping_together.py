@@ -84,7 +84,7 @@ class PingTogetherTests(TestCase):
             )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
 
-        private_routine = self._routine(owner=self.recipient, name='Private walk')
+        private_routine = self._routine(owner=self.recipient, type='run', name='Private run')
         with patch('apps.notifications.tasks.create_notification.delay'):
             resp = self.client.post(
                 f'/api/v1/profiles/{self.recipient.username}/ping/',
@@ -172,7 +172,7 @@ class PingTogetherTests(TestCase):
 
     def test_throttle_is_per_target_not_per_pair(self):
         routine_a = self._routine(name='Routine A')
-        routine_b = self._routine(name='Routine B')
+        routine_b = self._routine(type='run', name='Routine B')
         with patch('apps.notifications.tasks.create_notification.delay'):
             first = self.client.post(
                 f'/api/v1/profiles/{self.recipient.username}/ping/',

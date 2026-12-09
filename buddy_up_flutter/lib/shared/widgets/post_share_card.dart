@@ -11,6 +11,94 @@ import 'package:path_provider/path_provider.dart';
 import '../../data/models/post.dart';
 import '../../features/analytics/utils/analytics_share.dart'
     show buddyUpSiteHost;
+import '../../features/feed/widgets/workout_metrics.dart';
+
+/// How the route panel renders on a share card.
+enum ShareMapMode {
+  /// No route panel.
+  none,
+
+  /// Stylised grid panel (classic look).
+  grid,
+
+  /// Real OpenStreetMap tiles stitched under the polyline.
+  actual,
+}
+
+/// Where the metrics block sits on a highlight-photo card.
+enum ShareLayout {
+  classic,
+  overlayTopLeft,
+  overlayTopRight,
+  overlayBottomLeft,
+  overlayBottomRight,
+}
+
+/// Card-generator options threaded through the share sheet into
+/// [PostShareCardRenderer.renderShareCard].
+class ShareCardOptions {
+  const ShareCardOptions({
+    this.highlightFilePath,
+    this.mapMode = ShareMapMode.grid,
+    this.layout = ShareLayout.classic,
+  });
+
+  /// Local file path (or http(s) URL) of the chosen highlight photo.
+  /// Non-null with an overlay [layout] switches to the full-frame overlay
+  /// card; a missing/unloadable file falls back to the classic layout.
+  final String? highlightFilePath;
+  final ShareMapMode mapMode;
+  final ShareLayout layout;
+
+  ShareCardOptions copyWith({
+    String? highlightFilePath,
+    ShareMapMode? mapMode,
+    ShareLayout? layout,
+  }) => ShareCardOptions(
+    highlightFilePath: highlightFilePath ?? this.highlightFilePath,
+    mapMode: mapMode ?? this.mapMode,
+    layout: layout ?? this.layout,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShareCardOptions &&
+      other.highlightFilePath == highlightFilePath &&
+      other.mapMode == mapMode &&
+      other.layout == layout;
+
+  @override
+  int get hashCode => Object.hash(highlightFilePath, mapMode, layout);
+
+  @override
+  String toString() =>
+      'ShareCardOptions(highlightFilePath: $highlightFilePath, '
+      'mapMode: $mapMode, layout: $layout)';
+}
+
+/// Builds a share card for the given [ShareCardOptions] (unified share
+/// sheet's options-aware sibling of the legacy zero-arg builder).
+typedef ShareCardOptionsBuilder =
+    Future<File?> Function(ShareCardOptions options);
+
+/// A stitched OSM tile image ready to draw into the route panel.
+class _ActualMap {
+  const _ActualMap({
+    required this.image,
+    required this.crop,
+    required this.minTilePxX,
+    required this.minTilePxY,
+    required this.zoom,
+  });
+
+  final ui.Image image;
+
+  /// Source rect (in stitched-image pixels) to cover the panel.
+  final Rect crop;
+  final double minTilePxX;
+  final double minTilePxY;
+  final int zoom;
+}
 
 /// Web `lib/shareCard.ts` parity renderer: a 1080x1350 branded PNG whose
 /// layout mirrors the web card exactly — ink background with a green glow,
@@ -36,7 +124,11 @@ class PostShareCardRenderer {
   static const double _padding = 32;
   static const double _mediaRadius = 36;
 
-  Future<File> render(Post post, {String? permalink}) async {
+  Future<File> render(
+    Post post, {
+    String? permalink,
+    ShareCardOptions options = const ShareCardOptions(),
+  }) async {
     final author = post.authorData;
     String? mediaUrl;
     for (final m in post.media) {
@@ -56,6 +148,7 @@ class PostShareCardRenderer {
       mediaUrl: mediaUrl,
       postType: post.postType,
       fileName: 'buddyup_card_${post.id}.png',
+      options: options,
     );
   }
 
@@ -69,9 +162,12 @@ class PostShareCardRenderer {
     String? mediaUrl,
     String postType = 'workout_log',
     required String fileName,
+    ShareCardOptions options = const ShareCardOptions(),
   }) async {
-    final metrics = _parseMetrics(workout, postType);
-    final route = _extractRoute(workout);
+    final metrics = workout == null
+        ? null
+        : parseWorkoutMetricsResult(workout, postType);
+    final route = metrics?.routePoints ?? extractWorkoutRoutePoints(workout);
     final trimmedBody = body.trim();
 
     // Measure the caption (web: 34px Inter, 46px lines, max 4).
@@ -92,11 +188,41 @@ class PostShareCardRenderer {
     final mediaImage = mediaUrl != null ? await _loadImage(mediaUrl) : null;
     final avatarImage = avatarUrl != null ? await _loadImage(avatarUrl) : null;
 
+    // Overlay layout: full-frame highlight photo with corner metrics.
+    // A missing/unloadable highlight falls back to the classic card.
+    final wantsOverlay =
+        options.layout != ShareLayout.classic &&
+        options.highlightFilePath != null;
+    if (wantsOverlay) {
+      final highlightImage = await _loadImageOrFile(options.highlightFilePath!);
+      if (highlightImage != null) {
+        return _renderOverlayCard(
+          authorName: authorName,
+          username: username,
+          avatarImage: avatarImage,
+          body: trimmedBody,
+          metrics: metrics,
+          highlightImage: highlightImage,
+          layout: options.layout,
+          fileName: fileName,
+        );
+      }
+    }
+
+    // Actual-map mode: stitch OSM tiles up-front; any failure falls back
+    // to the grid panel below.
+    final actualMap =
+        options.mapMode == ShareMapMode.actual && route.length >= 2
+        ? await _prepareActualMap(route, _frameW - _padding * 2, 210)
+        : null;
+
     final metricRows = metrics == null
         ? 0
         : (metrics.metrics.length > 3 ? 2 : 1);
     final metricsH = metrics == null ? 0.0 : (metricRows == 2 ? 224.0 : 150.0);
-    final routeH = route.length >= 2 ? 222.0 : 0.0;
+    final routeH = route.length >= 2 && options.mapMode != ShareMapMode.none
+        ? 222.0
+        : 0.0;
     final chromeH =
         8 + 92 + bodyH + (metrics != null ? metricsH + 10 : 0) + routeH + 94;
 
@@ -288,11 +414,23 @@ class PostShareCardRenderer {
     }
 
     // Route panel.
-    if (route.length >= 2) {
+    if (route.length >= 2 && options.mapMode != ShareMapMode.none) {
       const cardX = _frameX + _padding;
       const cardW = _frameW - _padding * 2;
       // cursorY is metrics card bottom (web blockBottom), +12 gap, 210 high.
-      _drawRoutePanel(canvas, route, cardX, cursorY + 12, cardW, 210);
+      if (actualMap != null) {
+        _drawActualRoutePanel(
+          canvas,
+          route,
+          actualMap,
+          cardX,
+          cursorY + 12,
+          cardW,
+          210,
+        );
+      } else {
+        _drawRoutePanel(canvas, route, cardX, cursorY + 12, cardW, 210);
+      }
       cursorY += 222;
     }
 
@@ -334,6 +472,13 @@ class PostShareCardRenderer {
       );
     canvas.drawRect(const Rect.fromLTWH(0, 0, width, 6), accent);
 
+    return _savePicture(recorder, fileName);
+  }
+
+  Future<File> _savePicture(
+    ui.PictureRecorder recorder,
+    String fileName,
+  ) async {
     final picture = recorder.endRecording();
     final image = await picture.toImage(width.toInt(), height.toInt());
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -342,6 +487,474 @@ class PostShareCardRenderer {
     final file = File('${dir.path}/$fileName');
     await file.writeAsBytes(bytes, flush: true);
     return file;
+  }
+
+  // ── Overlay layout ────────────────────────────────────────────────────────
+
+  Future<File> _renderOverlayCard({
+    required String authorName,
+    required String username,
+    required ui.Image? avatarImage,
+    required String body,
+    required WorkoutMetricsResult? metrics,
+    required ui.Image highlightImage,
+    required ShareLayout layout,
+    required String fileName,
+  }) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, width, height),
+      Paint()..color = _ink,
+    );
+    final glow = Paint()
+      ..shader = ui.Gradient.radial(const Offset(880, 120), 620, const [
+        Color(0x4D22C55E),
+        Color(0x0022C55E),
+      ]);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width, height), glow);
+    _drawHeader(canvas);
+
+    const frameY = 150.0;
+    const frameRect = Rect.fromLTWH(
+      _frameX,
+      frameY,
+      _frameW,
+      height - frameY - 120,
+    );
+    final frameRrect = RRect.fromRectAndRadius(
+      frameRect,
+      const Radius.circular(_mediaRadius),
+    );
+    canvas.save();
+    canvas.clipRRect(frameRrect);
+    // Full-frame highlight photo.
+    _drawCover(canvas, highlightImage, frameRect);
+
+    final isLeft =
+        layout == ShareLayout.overlayTopLeft ||
+        layout == ShareLayout.overlayBottomLeft;
+    final isTop =
+        layout == ShareLayout.overlayTopLeft ||
+        layout == ShareLayout.overlayTopRight;
+    final corner = Offset(
+      isLeft ? frameRect.left : frameRect.right,
+      isTop ? frameRect.top : frameRect.bottom,
+    );
+    // Scrim stronger at the chosen corner.
+    final scrim = Paint()
+      ..shader = ui.Gradient.linear(
+        corner,
+        frameRect.center,
+        [
+          Colors.black.withValues(alpha: 0.88),
+          Colors.black.withValues(alpha: 0.35),
+          Colors.transparent,
+        ],
+        const [0, 0.55, 1],
+      );
+    canvas.drawRect(frameRect, scrim);
+
+    // Corner metrics block: title + up to 4 stacked mono metrics.
+    final shown = (metrics?.metrics ?? const []).take(4).toList();
+    const blockW = 560.0;
+    const blockPad = 36.0;
+    final blockH = 64.0 + shown.length * 72.0;
+    final blockX = isLeft
+        ? frameRect.left + blockPad
+        : frameRect.right - blockPad - blockW;
+    final blockY = isTop
+        ? frameRect.top + blockPad
+        : frameRect.bottom - blockPad - blockH;
+    final alignRight = !isLeft;
+    final title = metrics?.title.isNotEmpty == true
+        ? metrics!.title
+        : (authorName.isNotEmpty ? authorName : 'Workout');
+    _drawDumbbell(
+      canvas,
+      alignRight ? blockX + blockW - 30 : blockX,
+      blockY + 20,
+    );
+    _drawText(
+      canvas,
+      title,
+      Offset(blockX, blockY + 2),
+      fontSize: 36,
+      color: _text,
+      bold: true,
+      maxWidth: blockW - 44,
+      alignRight: alignRight,
+    );
+    for (var i = 0; i < shown.length; i++) {
+      final y = blockY + 58 + i * 72.0;
+      _drawText(
+        canvas,
+        shown[i].value,
+        Offset(blockX, y),
+        fontSize: 40,
+        color: shown[i].orange ? _orange : _green,
+        bold: true,
+        maxWidth: blockW,
+        alignRight: alignRight,
+        fontFamily: 'JetBrains Mono',
+      );
+      _drawText(
+        canvas,
+        shown[i].label,
+        Offset(blockX, y + 44),
+        fontSize: 19,
+        color: Colors.white.withValues(alpha: 0.82),
+        maxWidth: blockW,
+        alignRight: alignRight,
+      );
+    }
+    if (body.isNotEmpty) {
+      _drawText(
+        canvas,
+        body,
+        Offset(blockX, math.min(blockY + blockH + 8, frameRect.bottom - 64)),
+        fontSize: 24,
+        color: Colors.white.withValues(alpha: 0.85),
+        maxWidth: blockW,
+        alignRight: alignRight,
+      );
+    }
+    _drawWatermark(
+      canvas,
+      _frameX + _padding,
+      frameRect.bottom - 28,
+      onMedia: true,
+    );
+    canvas.restore();
+
+    // Footer branding retained.
+    _drawText(
+      canvas,
+      'Shared from BuddyUp Fit',
+      const Offset(48, height - 64),
+      fontSize: 22,
+      color: _muted.withValues(alpha: 0.75),
+      maxWidth: 500,
+    );
+    _drawText(
+      canvas,
+      buddyUpSiteHost,
+      const Offset(width - 48 - 400, height - 64),
+      fontSize: 22,
+      color: _muted.withValues(alpha: 0.75),
+      maxWidth: 400,
+      alignRight: true,
+    );
+    final accent = Paint()
+      ..shader = ui.Gradient.linear(
+        const Offset(0, 0),
+        const Offset(width, 0),
+        [_green, _green.withValues(alpha: 0)],
+      );
+    canvas.drawRect(const Rect.fromLTWH(0, 0, width, 6), accent);
+    return _savePicture(recorder, fileName);
+  }
+
+  // ── Actual OSM map panel ──────────────────────────────────────────────────
+
+  /// Downloads (with a temp-dir cache) and stitches the OSM tiles covering
+  /// [route] (`Offset(lng, lat)` points) at the tightest zoom in 5..16
+  /// that needs at most ~12 tiles. Returns null on any failure so the
+  /// caller can fall back to the grid panel.
+  Future<_ActualMap?> _prepareActualMap(
+    List<Offset> route,
+    double panelW,
+    double panelH,
+  ) async {
+    try {
+      var minLng = route.first.dx, maxLng = route.first.dx;
+      var minLat = route.first.dy, maxLat = route.first.dy;
+      for (final p in route) {
+        minLng = math.min(minLng, p.dx);
+        maxLng = math.max(maxLng, p.dx);
+        minLat = math.min(minLat, p.dy);
+        maxLat = math.max(maxLat, p.dy);
+      }
+      int? zoom;
+      var minTx = 0, maxTx = 0, minTy = 0, maxTy = 0;
+      for (var z = 16; z >= 5; z--) {
+        final a = _tileFor(minLat, minLng, z);
+        final b = _tileFor(maxLat, maxLng, z);
+        final count =
+            (math.max(a.$1, b.$1) - math.min(a.$1, b.$1) + 1) *
+            (math.max(a.$2, b.$2) - math.min(a.$2, b.$2) + 1);
+        if (count <= 12) {
+          zoom = z;
+          minTx = math.min(a.$1, b.$1);
+          maxTx = math.max(a.$1, b.$1);
+          minTy = math.min(a.$2, b.$2);
+          maxTy = math.max(a.$2, b.$2);
+          break;
+        }
+      }
+      if (zoom == null) return null;
+
+      Directory cacheDir;
+      try {
+        cacheDir = Directory(
+          '${(await getTemporaryDirectory()).path}/osm_tiles',
+        );
+        await cacheDir.create(recursive: true);
+      } catch (_) {
+        cacheDir = Directory('${Directory.systemTemp.path}/buddyup_osm_tiles');
+        await cacheDir.create(recursive: true);
+      }
+
+      final tilesX = maxTx - minTx + 1;
+      final tilesY = maxTy - minTy + 1;
+      final recorder = ui.PictureRecorder();
+      final stitchCanvas = Canvas(recorder);
+      for (var ty = minTy; ty <= maxTy; ty++) {
+        for (var tx = minTx; tx <= maxTx; tx++) {
+          final image = await _loadTile(zoom, tx, ty, cacheDir);
+          if (image == null) return null;
+          stitchCanvas.drawImageRect(
+            image,
+            Rect.fromLTWH(
+              0,
+              0,
+              image.width.toDouble(),
+              image.height.toDouble(),
+            ),
+            Rect.fromLTWH((tx - minTx) * 256.0, (ty - minTy) * 256.0, 256, 256),
+            Paint(),
+          );
+        }
+      }
+      final stitched = await recorder.endRecording().toImage(
+        tilesX * 256,
+        tilesY * 256,
+      );
+
+      // Crop centred on the route bounds, at the panel aspect.
+      final stitchW = tilesX * 256.0;
+      final stitchH = tilesY * 256.0;
+      final panelAspect = panelW / panelH;
+      var cropW = stitchW;
+      var cropH = stitchH;
+      if (stitchW / stitchH > panelAspect) {
+        cropW = stitchH * panelAspect;
+      } else {
+        cropH = stitchW / panelAspect;
+      }
+      final centrePx = _worldPixel(
+        (minLat + maxLat) / 2,
+        (minLng + maxLng) / 2,
+        zoom,
+      );
+      final centreX = centrePx.dx - minTx * 256.0;
+      final centreY = centrePx.dy - minTy * 256.0;
+      final cropX = (centreX - cropW / 2)
+          .clamp(0.0, math.max(0.0, stitchW - cropW))
+          .toDouble();
+      final cropY = (centreY - cropH / 2)
+          .clamp(0.0, math.max(0.0, stitchH - cropH))
+          .toDouble();
+      return _ActualMap(
+        image: stitched,
+        crop: Rect.fromLTWH(cropX, cropY, cropW, cropH),
+        minTilePxX: minTx * 256.0,
+        minTilePxY: minTy * 256.0,
+        zoom: zoom,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ui.Image?> _loadTile(
+    int zoom,
+    int x,
+    int y,
+    Directory cacheDir,
+  ) async {
+    final file = File('${cacheDir.path}/${zoom}_${x}_$y.png');
+    try {
+      if (await file.exists()) {
+        return await _decode(await file.readAsBytes());
+      }
+    } catch (_) {
+      // Fall through to the network fetch.
+    }
+    try {
+      final response = await Dio().get<List<int>>(
+        'https://tile.openstreetmap.org/$zoom/$x/$y.png',
+        options: Options(
+          responseType: ResponseType.bytes,
+          connectTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 8),
+          headers: const {'User-Agent': 'BuddyUpFlutter/1.0 (share card map)'},
+        ),
+      );
+      final bytes = response.data;
+      if (bytes == null || bytes.isEmpty) return null;
+      final data = Uint8List.fromList(bytes);
+      try {
+        await file.writeAsBytes(data, flush: true);
+      } catch (_) {
+        // Cache is best-effort.
+      }
+      return await _decode(data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  (int, int) _tileFor(double lat, double lng, int zoom) {
+    final px = _worldPixel(lat, lng, zoom);
+    final maxTile = (1 << zoom) - 1;
+    final tx = (px.dx / 256).floor().clamp(0, maxTile);
+    final ty = (px.dy / 256).floor().clamp(0, maxTile);
+    return (tx, ty);
+  }
+
+  /// Web-Mercator world pixel coordinates for [lat]/[lng] at [zoom]
+  /// (256px tiles, matching tile.openstreetmap.org).
+  Offset _worldPixel(double lat, double lng, int zoom) {
+    final n = math.pow(2, zoom).toDouble();
+    final clampedLat = lat.clamp(-85.05112878, 85.05112878);
+    final x = (lng + 180) / 360 * n * 256;
+    final latRad = clampedLat * math.pi / 180;
+    final y =
+        (1 - math.log(math.tan(latRad) + 1 / math.cos(latRad)) / math.pi) /
+        2 *
+        n *
+        256;
+    return Offset(x, y);
+  }
+
+  void _drawActualRoutePanel(
+    Canvas canvas,
+    List<Offset> route,
+    _ActualMap map,
+    double x,
+    double y,
+    double w,
+    double h,
+  ) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, y, w, h),
+        const Radius.circular(24),
+      ),
+      Paint()..color = const Color(0xFF13241A),
+    );
+    canvas.save();
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, y, w, h),
+        const Radius.circular(24),
+      ),
+    );
+    canvas.drawImageRect(
+      map.image,
+      map.crop,
+      Rect.fromLTWH(x, y, w, h),
+      Paint(),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(x, y, w, h),
+      Paint()..color = Colors.black.withValues(alpha: 0.12),
+    );
+
+    final pts = route.map((p) {
+      final px = _worldPixel(p.dy, p.dx, map.zoom);
+      final sx = px.dx - map.minTilePxX;
+      final sy = px.dy - map.minTilePxY;
+      return Offset(
+        x + (sx - map.crop.left) / map.crop.width * w,
+        y + (sy - map.crop.top) / map.crop.height * h,
+      );
+    }).toList();
+    if (pts.length > 1) {
+      final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.45)
+          ..strokeWidth = 11
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = _green
+          ..strokeWidth = 5
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke,
+      );
+      canvas.drawCircle(pts.first, 7, Paint()..color = const Color(0xFF0E1712));
+      canvas.drawCircle(
+        pts.first,
+        7,
+        Paint()
+          ..color = _green
+          ..strokeWidth = 3
+          ..style = PaintingStyle.stroke,
+      );
+      canvas.drawCircle(pts.last, 7, Paint()..color = _green);
+    }
+
+    // ROUTE chip.
+    final chipLabel = _paragraph(
+      'ROUTE',
+      fontSize: 16,
+      color: _green.withValues(alpha: 0.95),
+      bold: true,
+      maxWidth: 200,
+    );
+    final chipW = chipLabel.width + 24;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x + 16, y + 14, chipW, 30),
+        const Radius.circular(15),
+      ),
+      Paint()..color = _ink.withValues(alpha: 0.72),
+    );
+    canvas.drawParagraph(chipLabel, Offset(x + 28, y + 19));
+
+    // OSM attribution (required when showing real tiles).
+    const attribution = '© OpenStreetMap contributors';
+    final attrLabel = _paragraph(
+      attribution,
+      fontSize: 15,
+      color: Colors.white.withValues(alpha: 0.9),
+      maxWidth: 340,
+    );
+    final attrW = attrLabel.width + 16;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x + w - attrW - 10, y + h - 34, attrW, 24),
+        const Radius.circular(8),
+      ),
+      Paint()..color = _ink.withValues(alpha: 0.55),
+    );
+    canvas.drawParagraph(attrLabel, Offset(x + w - attrW - 2, y + h - 29));
+    canvas.restore();
+  }
+
+  Future<ui.Image?> _loadImageOrFile(String pathOrUrl) async {
+    if (pathOrUrl.contains('://')) return _loadImage(pathOrUrl);
+    try {
+      final file = File(pathOrUrl);
+      if (await file.exists()) {
+        return await _decode(await file.readAsBytes());
+      }
+    } catch (_) {
+      // Fall through to the network loader.
+    }
+    return _loadImage(pathOrUrl);
   }
 
   void _drawHeader(Canvas canvas) {
@@ -589,20 +1202,6 @@ class PostShareCardRenderer {
     canvas.restore();
   }
 
-  List<Offset> _extractRoute(Map<String, dynamic>? data) {
-    final raw = data?['route'];
-    if (raw is! List) return const [];
-    final points = <Offset>[];
-    for (final item in raw) {
-      if (item is List && item.length >= 2) {
-        final lat = double.tryParse('${item[0]}');
-        final lng = double.tryParse('${item[1]}');
-        if (lat != null && lng != null) points.add(Offset(lng, lat));
-      }
-    }
-    return points;
-  }
-
   /// Aspect-preserving projection into a w×h box with padding (web parity).
   List<Offset> _projectRoute(
     List<Offset> points,
@@ -642,289 +1241,6 @@ class PostShareCardRenderer {
           ),
         )
         .toList();
-  }
-
-  // ── Metrics parsing (port of web lib/workoutMetrics.ts) ──────────────────
-
-  ({String title, List<({String label, String value, bool orange})> metrics})?
-  _parseMetrics(Map<String, dynamic>? data, String postType) {
-    if (data == null) return null;
-    if (postType == 'workout_log') {
-      final summary = _parseActivitySummary(data);
-      if (summary != null) return summary;
-    }
-    if (postType == 'workout_log' || postType == 'countdown') {
-      return _parseWorkoutMetrics(data);
-    }
-    // Synthetic delegations (activity/routine cards) carry their own shapes.
-    return _parseActivitySummary(data) ?? _parseWorkoutMetrics(data);
-  }
-
-  String? _numText(dynamic value) {
-    if (value == null) return null;
-    if (value is num) {
-      if (!value.isFinite) return null;
-      final rounded = (value * 10).round() / 10;
-      return rounded == rounded.roundToDouble()
-          ? '${rounded.toInt()}'
-          : '$rounded';
-    }
-    final s = '$value'.trim();
-    return s.isEmpty ? null : s;
-  }
-
-  double? _asDouble(dynamic value) {
-    if (value is num) return value.toDouble();
-    return double.tryParse('$value');
-  }
-
-  String? _formatKm(double? meters) {
-    if (meters == null || !meters.isFinite || meters <= 0) return null;
-    final km = (meters / 1000 * 10).round() / 10;
-    return km == km.roundToDouble() ? '${km.toInt()} km' : '$km km';
-  }
-
-  String? _formatDurationShort(double? seconds) {
-    if (seconds == null || !seconds.isFinite || seconds <= 0) return null;
-    if (seconds < 60) return '${seconds.round()}s';
-    final h = (seconds / 3600).floor();
-    final m = ((seconds % 3600) / 60).round();
-    if (h > 0) return '${h}h ${m.toString().padLeft(2, '0')}m';
-    return '${m}m';
-  }
-
-  String? _formatPace(double? secPerKm) {
-    if (secPerKm == null || !secPerKm.isFinite || secPerKm <= 0) return null;
-    final m = (secPerKm / 60).floor();
-    final s = (secPerKm % 60).round();
-    return '$m:${s.toString().padLeft(2, '0')}';
-  }
-
-  String _withCommas(int value) {
-    final s = '$value';
-    final buffer = StringBuffer();
-    for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(s[i]);
-    }
-    return buffer.toString();
-  }
-
-  ({String title, List<({String label, String value, bool orange})> metrics})?
-  _parseActivitySummary(Map<String, dynamic> data) {
-    final activityType = _numText(data['activity_type']);
-    var distanceKm = _asDouble(data['distance_meters']);
-    if (distanceKm != null && distanceKm > 0) {
-      distanceKm = distanceKm / 1000;
-    } else {
-      distanceKm = _asDouble(data['distance_km']);
-      if (distanceKm != null && !distanceKm.isFinite) distanceKm = null;
-    }
-    if (activityType == null && distanceKm == null) return null;
-
-    final type = (activityType ?? 'activity').toLowerCase();
-    final title = type.isEmpty
-        ? 'Activity'
-        : '${type[0].toUpperCase()}${type.substring(1)}';
-
-    var seconds = _asDouble(data['duration_seconds']) ?? 0;
-    if (!(seconds > 0)) {
-      seconds = (_asDouble(data['duration_minutes']) ?? 0) * 60;
-    }
-
-    final metrics = <({String label, String value, bool orange})>[];
-    final distance = _formatKm(
-      distanceKm != null && distanceKm.isFinite ? distanceKm * 1000 : null,
-    );
-    if (distance != null) {
-      metrics.add((label: 'Distance', value: distance, orange: false));
-    }
-    final duration = _formatDurationShort(seconds > 0 ? seconds : null);
-    if (duration != null) {
-      metrics.add((label: 'Time', value: duration, orange: false));
-    }
-
-    final isRide = type == 'cycle';
-    final derivedPace = seconds > 0 && distanceKm != null && distanceKm > 0
-        ? seconds / distanceKm
-        : null;
-    final derivedSpeed = seconds > 0 && distanceKm != null && distanceKm > 0
-        ? distanceKm / (seconds / 3600)
-        : null;
-    if (isRide) {
-      final speed = _asDouble(data['avg_speed_kmh']) ?? derivedSpeed;
-      if (speed != null && speed.isFinite && speed > 0) {
-        final rounded = (speed * 10).round() / 10;
-        final text = rounded == rounded.roundToDouble()
-            ? '${rounded.toInt()}'
-            : '$rounded';
-        metrics.add((label: 'Speed', value: '$text km/h', orange: false));
-      }
-    } else {
-      final pace = _asDouble(data['avg_pace']) ?? derivedPace;
-      final formatted = _formatPace(pace);
-      if (formatted != null) {
-        metrics.add((label: 'Pace', value: '$formatted/km', orange: false));
-      }
-    }
-
-    final steps = _asDouble(data['steps']);
-    if (steps != null && steps > 0) {
-      metrics.add((
-        label: 'Steps',
-        value: _withCommas(steps.round()),
-        orange: false,
-      ));
-    }
-    final calories = _asDouble(data['calories'] ?? data['calories_burned']);
-    if (calories != null && calories > 0) {
-      metrics.add((
-        label: 'Calories',
-        value: '${calories.round()}',
-        orange: true,
-      ));
-    }
-    return metrics.isEmpty ? null : (title: title, metrics: metrics);
-  }
-
-  ({String title, List<({String label, String value, bool orange})> metrics})?
-  _parseWorkoutMetrics(Map<String, dynamic> data) {
-    // Routine shape (synthetic delegation + live routine shares).
-    final routineName = _numText(data['routine_name'] ?? data['routineName']);
-    if (routineName != null) {
-      final metrics = <({String label, String value, bool orange})>[];
-      final streak = _numText(data['streak']);
-      if (streak != null) {
-        metrics.add((label: 'Streak', value: streak, orange: false));
-      }
-      final target = _numText(data['target']);
-      if (target != null) {
-        final unit = _numText(data['unit']) ?? '';
-        metrics.add((
-          label: 'Target',
-          value: unit.isEmpty ? target : '$target $unit',
-          orange: false,
-        ));
-      }
-      final checkins = _numText(data['checkin_count']);
-      if (checkins != null && metrics.length < 5) {
-        metrics.add((label: 'Check-ins', value: checkins, orange: true));
-      }
-      if (metrics.isNotEmpty) return (title: routineName, metrics: metrics);
-    }
-
-    // Countdown shape (legacy snapshot keys + live-merged keys).
-    final countdownReason = _numText(
-      data['countdown_reason'] ?? data['display_reason'],
-    );
-    if (countdownReason != null) {
-      final unit = _numText(data['countdown_unit'] ?? data['unit']) ?? 'days';
-      final count = _numText(data['count'] ?? data['current_count']);
-      final target = _numText(data['target_count'] ?? data['target']);
-      final streak = _numText(data['elapsed_units']);
-      final metrics = <({String label, String value, bool orange})>[];
-      if (count != null) {
-        final targetNum = target != null ? double.tryParse(target) : null;
-        metrics.add((
-          label: targetNum != null && targetNum > 0 ? '$unit / $target' : unit,
-          value: count,
-          orange: false,
-        ));
-      }
-      final streakNum = streak != null ? double.tryParse(streak) : null;
-      final countNum = count != null ? double.tryParse(count) : null;
-      if (streakNum != null && streakNum > 0 && streakNum != countNum) {
-        metrics.add((label: 'Streak', value: streak!, orange: false));
-      }
-      final highest = _numText(data['highest_count']);
-      if (highest != null && metrics.length < 5) {
-        final highestNum = double.tryParse(highest);
-        if (highestNum != null && highestNum > 0 && highestNum != countNum) {
-          metrics.add((label: 'Highest', value: highest, orange: false));
-        }
-      }
-      if (data['countdown_type'] == 'automatic') {
-        metrics.add((label: 'Mode', value: 'Automatic', orange: true));
-      }
-      return metrics.isEmpty
-          ? null
-          : (title: countdownReason, metrics: metrics);
-    }
-
-    // Exercise list shape.
-    final rawExercises = data['exercises'];
-    if (rawExercises is List && rawExercises.isNotEmpty) {
-      final exercises = rawExercises
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      if (exercises.isNotEmpty) {
-        final names = exercises
-            .map((e) => _numText(e['name']))
-            .whereType<String>()
-            .toList();
-        final title = names.length > 1
-            ? '${names[0]} +${names.length - 1} more'
-            : (names.isNotEmpty ? names[0] : 'Workout');
-        final first = exercises.first;
-        final metrics = <({String label, String value, bool orange})>[];
-        final sets = _numText(first['sets']);
-        if (sets != null) {
-          metrics.add((label: 'Sets', value: sets, orange: false));
-        }
-        final reps = _numText(first['reps']);
-        if (reps != null) {
-          metrics.add((label: 'Reps', value: reps, orange: false));
-        }
-        final weight = _numText(first['weight'] ?? first['weight_kg']);
-        if (weight != null) {
-          metrics.add((label: 'kg', value: weight, orange: true));
-        }
-        return metrics.isEmpty ? null : (title: title, metrics: metrics);
-      }
-    }
-
-    // Flat workout / activity shape.
-    final isActivity =
-        _numText(data['activity_type']) != null ||
-        _numText(data['distance_km']) != null;
-    final title =
-        _numText(data['exercise']) ??
-        _numText(data['activity_type']) ??
-        _numText(data['title']) ??
-        'Workout';
-    final metrics = <({String label, String value, bool orange})>[];
-    if (isActivity) {
-      final distance = _numText(data['distance_km']);
-      if (distance != null) {
-        metrics.add((label: 'km', value: distance, orange: false));
-      }
-      final duration = _numText(data['duration_minutes']);
-      if (duration != null) {
-        metrics.add((label: 'min', value: duration, orange: false));
-      }
-      final calories = _numText(data['calories'] ?? data['calories_burned']);
-      if (calories != null) {
-        metrics.add((label: 'Cal', value: calories, orange: true));
-      }
-    } else {
-      final sets = _numText(data['sets']);
-      if (sets != null) {
-        metrics.add((label: 'Sets', value: sets, orange: false));
-      }
-      final reps = _numText(data['reps']);
-      if (reps != null) {
-        metrics.add((label: 'Reps', value: reps, orange: false));
-      }
-      final weight = _numText(data['weight_kg'] ?? data['weight']);
-      final calories = _numText(data['calories'] ?? data['calories_burned']);
-      if (weight != null) {
-        metrics.add((label: 'kg', value: weight, orange: true));
-      } else if (calories != null) {
-        metrics.add((label: 'Cal', value: calories, orange: true));
-      }
-    }
-    return metrics.isEmpty ? null : (title: title, metrics: metrics);
   }
 
   // ── Image loading / drawing helpers ──────────────────────────────────────

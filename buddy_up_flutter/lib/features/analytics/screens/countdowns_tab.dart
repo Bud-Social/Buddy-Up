@@ -7,6 +7,7 @@ import '../../../data/models/analytics.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
+import '../widgets/analytics_charts.dart';
 import '../widgets/analytics_widgets.dart';
 
 /// Countdown analytics — the streaks, the cadence and the resets.
@@ -14,14 +15,21 @@ import '../widgets/analytics_widgets.dart';
 /// The tab is read-only by design: the shortcut to manage countdowns lives
 /// at the bottom so the analytics stay an honest report, not a dashboard of
 /// buttons.
-class CountdownsTab extends ConsumerWidget {
+class CountdownsTab extends ConsumerStatefulWidget {
   final CountdownSummary? summary;
 
   const CountdownsTab({super.key, this.summary});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = summary;
+  ConsumerState<CountdownsTab> createState() => _CountdownsTabState();
+}
+
+class _CountdownsTabState extends ConsumerState<CountdownsTab> {
+  final GlobalKey _advancesKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.summary;
     if (s == null || s.count == 0) {
       return const EmptyState(
         icon: Icons.timer_outlined,
@@ -31,8 +39,7 @@ class CountdownsTab extends ConsumerWidget {
     }
 
     return RefreshIndicator(
-      onRefresh: () =>
-          ref.read(analyticsSummaryProvider.notifier).refresh(),
+      onRefresh: () => ref.read(analyticsSummaryProvider.notifier).refresh(),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -77,11 +84,27 @@ class CountdownsTab extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          const SectionHeader(
-            title: 'Streaks',
-            icon: Icons.trending_up,
+          const SizedBox(height: 16),
+          RepaintBoundary(
+            key: _advancesKey,
+            child: AnalyticsBarCard(
+              title: 'Countdown advances',
+              values:
+                  ref
+                      .watch(analyticsSummaryProvider)
+                      .series
+                      ?.values((b) => b.countdownAdvances.toDouble()) ??
+                  const [],
+              labels:
+                  ref.watch(analyticsSummaryProvider).series?.labels ??
+                  const [],
+              boundaryKey: _advancesKey,
+              shareText:
+                  '${s.activeCount} of ${s.count} countdowns active · ${s.totalCheckins} check-ins · longest streak ${formatNumber(s.longestStreakUnits, decimals: 1)}',
+            ),
           ),
+          const SizedBox(height: 18),
+          const SectionHeader(title: 'Streaks', icon: Icons.trending_up),
           const SizedBox(height: 10),
           _StreakCard(
             label: 'Current momentum',
@@ -105,13 +128,9 @@ class CountdownsTab extends ConsumerWidget {
           ],
           if (s.recentEvents.isNotEmpty) ...[
             const SizedBox(height: 18),
-            const SectionHeader(
-              title: 'Recent events',
-              icon: Icons.history,
-            ),
+            const SectionHeader(title: 'Recent events', icon: Icons.history),
             const SizedBox(height: 10),
-            for (final e in s.recentEvents.take(10))
-              _EventRow(event: e),
+            for (final e in s.recentEvents.take(10)) _EventRow(event: e),
           ],
           const SizedBox(height: 24),
         ],
@@ -125,7 +144,11 @@ class _StreakCard extends StatelessWidget {
   final String value;
   final String hint;
 
-  const _StreakCard({required this.label, required this.value, required this.hint});
+  const _StreakCard({
+    required this.label,
+    required this.value,
+    required this.hint,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +221,9 @@ class _CountdownCard extends StatelessWidget {
     final maxValue = entry.longestRunUnits > 0
         ? entry.longestRunUnits
         : entry.elapsedUnits.toDouble();
-    final ratio = maxValue > 0 ? (entry.elapsedUnits / maxValue).clamp(0.0, 1.0) : 0.0;
+    final ratio = maxValue > 0
+        ? (entry.elapsedUnits / maxValue).clamp(0.0, 1.0)
+        : 0.0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

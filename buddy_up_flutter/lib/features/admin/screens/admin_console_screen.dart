@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -59,7 +60,7 @@ class AdminConsoleScreen extends ConsumerWidget {
       route: '/admin/gyms',
       label: 'Gyms',
       blurb: 'Verification and access (count only, no roster)',
-      icon: Icons.fitness_center_outlined,
+      icon: LucideIcons.dumbbell,
     ),
     (
       route: '/admin/communities',

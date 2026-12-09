@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/input.dart';
+import '../models/routine_schedule.dart';
 import '../providers/routines_provider.dart';
 
 /// Create/edit a routine — mirrors the web's routine editor field-for-field:
@@ -29,18 +31,36 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     ('run', 'Run', Icons.directions_run),
     ('cycle', 'Cycle', Icons.directions_bike),
     ('hike', 'Hike', Icons.terrain),
-    ('workout', 'Workout', Icons.fitness_center),
+    ('workout', 'Workout', LucideIcons.dumbbell),
     ('gym', 'Gym', Icons.warehouse_outlined),
     ('other', 'Other', Icons.more_horiz),
   ];
 
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   late final TextEditingController _nameController;
   late final TextEditingController _customNameController;
   late final TextEditingController _targetController;
   late final TextEditingController _unitController;
-  late final TextEditingController _timeController;
+  String? _timeOfDay; // "HH:mm" from the time picker
+  int? _monthOfYear;
+  int? _dayOfMonth;
+  List<String> _holidayDates = const [];
+  List<String> _specialDates = const [];
 
   String _type = 'walk';
   List<int> _daysSelected = const [0, 2, 4]; // Mon, Wed, Fri
@@ -74,7 +94,6 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _customNameController = TextEditingController();
     _targetController = TextEditingController(text: '30');
     _unitController = TextEditingController(text: 'min');
-    _timeController = TextEditingController();
     // canSave depends on the custom-name text (required for 'other');
     // without a listener the Save button never enables while typing.
     _customNameController.addListener(_onCustomNameChanged);
@@ -148,7 +167,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _visibility = routine.visibility;
     _seekingPartner = routine.seekingPartner;
     _targetDay = routine.targetDay;
-    _timeController.text = routine.timeOfDay?.substring(0, 5) ?? '';
+    _monthOfYear = routine.monthOfYear;
+    _dayOfMonth = routine.dayOfMonth;
+    _holidayDates = List<String>.from(routine.holidayDates);
+    _specialDates = List<String>.from(routine.specialDates);
+    final t = routine.timeOfDay ?? '';
+    _timeOfDay = t.length >= 5 ? t.substring(0, 5) : (t.isEmpty ? null : t);
   }
 
   @override
@@ -158,13 +182,11 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _customNameController.dispose();
     _targetController.dispose();
     _unitController.dispose();
-    _timeController.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final target = int.tryParse(_targetController.text.trim()) ?? 30;
-    final time = _timeController.text.trim();
     final customName = _customNameController.text.trim();
     final name = _nameController.text.trim();
 
@@ -181,20 +203,84 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
               : _unitController.text.trim(),
           days: _daysSelected,
           targetDay: _activation == 'holiday' ? _targetDay : null,
-          timeOfDay: time.isEmpty ? null : time,
+          timeOfDay: _timeOfDay,
           reminderMinutes: _reminders,
           reminderMode: _reminderMode,
           activation: _activation,
           tracking: _tracking,
           visibility: _visibility,
           seekingPartner: _seekingPartner,
+          monthOfYear: _monthOfYear,
+          dayOfMonth: _dayOfMonth,
+          holidayDates: _holidayDates,
+          specialDates: _specialDates,
         );
     if (ok && mounted) {
       context.pop();
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save that routine.')),
-      );
+      final message =
+          ref.read(routinesProvider).error ?? 'Could not save that routine.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  TimeOfDay _initialTime() {
+    final t = _timeOfDay;
+    if (t != null) {
+      final parts = t.split(':');
+      final h = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
+      final m = parts.length > 1 ? int.tryParse(parts[1]) : null;
+      if (h != null && m != null) return TimeOfDay(hour: h, minute: m);
+    }
+    return const TimeOfDay(hour: 7, minute: 0);
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _initialTime(),
+    );
+    if (picked == null) return;
+    setState(
+      () => _timeOfDay =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}',
+    );
+  }
+
+  Future<void> _addHolidayDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(now.year - 20),
+      lastDate: DateTime(now.year + 20),
+      helpText: 'Add holiday date',
+    );
+    if (picked == null) return;
+    final value = routineMonthDay(picked);
+    if (!_holidayDates.contains(value)) {
+      setState(() {
+        _holidayDates = [..._holidayDates, value]..sort();
+        _targetDay = null;
+      });
+    }
+  }
+
+  Future<void> _addSpecialDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 20),
+      helpText: 'Add special date',
+    );
+    if (picked == null) return;
+    final value = routineIsoDate(picked);
+    if (!_specialDates.contains(value)) {
+      setState(() => _specialDates = [..._specialDates, value]..sort());
     }
   }
 
@@ -207,12 +293,27 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
         }
       });
     }
-    final cs = Theme.of(context).colorScheme;
+    final activationOk = switch (_activation) {
+      'month' => _monthOfYear != null,
+      'holiday' => _holidayDates.isNotEmpty || _targetDay != null,
+      'special' => _specialDates.isNotEmpty,
+      _ => _daysSelected.isNotEmpty,
+    };
     final canSave =
-        _daysSelected.isNotEmpty &&
+        activationOk &&
         (_type == 'other'
             ? _customNameController.text.trim().isNotEmpty
             : true);
+    // Singleton rule (mirrors the server): one active routine per built-in
+    // type; 'other' is exempt. Disabled only on create.
+    final takenTypes = _isEditing
+        ? const <String>{}
+        : ref
+              .watch(routinesProvider)
+              .routines
+              .where((r) => r.isActive && r.type != 'other')
+              .map((r) => r.type)
+              .toSet();
 
     return Scaffold(
       appBar: AppBar(
@@ -282,19 +383,37 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
             runSpacing: 8,
             children: [
               for (final (type, label, icon) in _types)
-                ChoiceChip(
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, size: 16),
-                      const SizedBox(width: 6),
-                      Text(label),
-                    ],
-                  ),
-                  selected: _type == type,
-                  onSelected: (_) => setState(() => _type = type),
-                  selectedColor: BuddyColors.green.withValues(alpha: 0.25),
-                  labelPadding: EdgeInsets.zero,
+                Builder(
+                  builder: (chipContext) {
+                    final disabled =
+                        type != 'other' && takenTypes.contains(type);
+                    final chip = ChoiceChip(
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 16),
+                          const SizedBox(width: 6),
+                          Text(label),
+                          if (disabled) ...[
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Already added',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                          ],
+                        ],
+                      ),
+                      selected: _type == type,
+                      onSelected: disabled
+                          ? null
+                          : (_) => setState(() => _type = type),
+                      selectedColor: BuddyColors.green.withValues(alpha: 0.25),
+                      labelPadding: EdgeInsets.zero,
+                    );
+                    return disabled && !_isEditing
+                        ? Tooltip(message: 'Already added', child: chip)
+                        : chip;
+                  },
                 ),
             ],
           ),
@@ -335,77 +454,96 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           ),
           const SizedBox(height: 20),
           const Text(
-            'Days',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < 7; i++) ...[
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(right: i == 6 ? 0 : 6),
-                    child: GestureDetector(
-                      onTap: () => setState(() {
-                        _daysSelected =
-                            _daysSelected.contains(i)
-                                  ? _daysSelected.where((d) => d != i).toList()
-                                  : [..._daysSelected, i]
-                              ..sort();
-                      }),
-                      child: Container(
-                        height: 44,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: _daysSelected.contains(i)
-                              ? BuddyColors.green
-                              : cs.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _days[i],
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: _daysSelected.contains(i)
-                                ? Theme.of(context).colorScheme.surface
-                                : cs.onSurface.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 24),
-          const Text(
             'When should it happen?',
             style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              _choice(
-                'Weekly',
-                _activation == 'week',
-                () => setState(() => _activation = 'week'),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'week', label: Text('Weekly')),
+              ButtonSegment(value: 'month', label: Text('Monthly')),
+              ButtonSegment(value: 'holiday', label: Text('Holiday')),
+              ButtonSegment(value: 'special', label: Text('Special days')),
+            ],
+            selected: {_activation},
+            onSelectionChanged: (value) =>
+                setState(() => _activation = value.first),
+          ),
+          const SizedBox(height: 12),
+          if (_activation == 'week') ...[
+            const Text(
+              'Days',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            _weekdayChips(),
+          ] else if (_activation == 'month') ...[
+            DropdownButtonFormField<int?>(
+              initialValue: _monthOfYear,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Month',
               ),
-              const SizedBox(width: 8),
-              _choice(
-                'Monthly',
-                _activation == 'month',
-                () => setState(() => _activation = 'month'),
+              items: [
+                const DropdownMenuItem(
+                  value: null,
+                  child: Text('Select month'),
+                ),
+                for (var m = 1; m <= 12; m++)
+                  DropdownMenuItem(
+                    value: m,
+                    child: Text('${_monthNames[m - 1]} ($m)'),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _monthOfYear = v),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int?>(
+              initialValue: _dayOfMonth,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Day of month',
               ),
-              const SizedBox(width: 8),
-              _choice(
-                'Holiday',
-                _activation == 'holiday',
-                () => setState(() => _activation = 'holiday'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Every day')),
+                for (var d = 1; d <= 31; d++)
+                  DropdownMenuItem(value: d, child: Text('Day $d')),
+              ],
+              onChanged: (v) => setState(() => _dayOfMonth = v),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _monthOfYear != null
+                  ? 'on these weekdays in ${_monthNames[_monthOfYear! - 1]}'
+                  : 'on these weekdays',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            _weekdayChips(),
+          ] else if (_activation == 'holiday') ...[
+            OutlinedButton.icon(
+              onPressed: _addHolidayDate,
+              icon: const Icon(Icons.add),
+              label: const Text('Add holiday date'),
+            ),
+            if (_holidayDates.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final d in _holidayDates)
+                    Chip(
+                      label: Text(d),
+                      onDeleted: () => setState(
+                        () => _holidayDates = _holidayDates
+                            .where((e) => e != d)
+                            .toList(),
+                      ),
+                    ),
+                ],
               ),
             ],
-          ),
-          if (_activation == 'holiday') ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<int?>(
               initialValue: _targetDay,
@@ -423,15 +561,48 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
               ],
               onChanged: (v) => setState(() => _targetDay = v),
             ),
+          ] else if (_activation == 'special') ...[
+            OutlinedButton.icon(
+              onPressed: _addSpecialDate,
+              icon: const Icon(Icons.add),
+              label: const Text('Add special date'),
+            ),
+            if (_specialDates.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final d in _specialDates)
+                    Chip(
+                      label: Text(d),
+                      onDeleted: () => setState(
+                        () => _specialDates = _specialDates
+                            .where((e) => e != d)
+                            .toList(),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
           const SizedBox(height: 24),
           Row(
             children: [
               Expanded(
-                child: BuddyInput(
-                  label: 'Time of day (optional)',
-                  controller: _timeController,
-                  hint: '07:00',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.schedule_outlined),
+                  title: const Text('Time of day'),
+                  subtitle: Text(_timeOfDay ?? 'Not set'),
+                  trailing: _timeOfDay == null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear time',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setState(() => _timeOfDay = null),
+                        ),
+                  onTap: _pickTime,
                 ),
               ),
               const SizedBox(width: 12),
@@ -495,15 +666,46 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     );
   }
 
-  Widget _choice(String label, bool selected, VoidCallback onTap) {
+  Widget _weekdayChips() {
     final cs = Theme.of(context).colorScheme;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: BuddyColors.green.withValues(alpha: 0.25),
-      labelPadding: EdgeInsets.zero,
-      backgroundColor: cs.surfaceContainerHighest,
+    return Row(
+      children: [
+        for (var i = 0; i < 7; i++) ...[
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: i == 6 ? 0 : 6),
+              child: GestureDetector(
+                onTap: () => setState(() {
+                  _daysSelected =
+                      _daysSelected.contains(i)
+                            ? _daysSelected.where((d) => d != i).toList()
+                            : [..._daysSelected, i]
+                        ..sort();
+                }),
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _daysSelected.contains(i)
+                        ? BuddyColors.green
+                        : cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _days[i],
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: _daysSelected.contains(i)
+                          ? Theme.of(context).colorScheme.surface
+                          : cs.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

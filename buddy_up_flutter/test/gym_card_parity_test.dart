@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:buddy_up_flutter/core/theme/app_theme.dart';
 import 'package:buddy_up_flutter/data/models/gym.dart';
@@ -47,12 +48,12 @@ void main() {
   testWidgets('verified gym shows the dumbbell tick, not just any icon',
       (tester) async {
     await tester.pumpWidget(wrap(GymCard(gym: Gym.fromJson(gymJson(verified: true)))));
-    expect(find.byIcon(Icons.fitness_center), findsOneWidget);
+    expect(find.byIcon(LucideIcons.dumbbell), findsOneWidget);
   });
 
   testWidgets('unverified gym shows no verified badge', (tester) async {
     await tester.pumpWidget(wrap(GymCard(gym: Gym.fromJson(gymJson()))));
-    expect(find.byIcon(Icons.fitness_center), findsNothing);
+    expect(find.byIcon(LucideIcons.dumbbell), findsNothing);
   });
 
   testWidgets('followed members render first name +N others', (tester) async {

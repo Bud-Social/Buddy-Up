@@ -1,8 +1,8 @@
 from rest_framework import serializers
 from django.db.models import Count, Q
 from .models import (
-    Profile, BuddyRelationship, FollowRelationship, BlockRelationship,
-    BuddySearchProfile,
+    AccountabilityPing, PingMessage, Profile, BuddyRelationship,
+    FollowRelationship, BlockRelationship, BuddySearchProfile,
 )
 from apps.gyms.models import GymMembership
 
@@ -317,6 +317,63 @@ class PingMessageSerializer(serializers.Serializer):
         max_length=100, required=False, allow_blank=True,
         default="How's your workout going? 💪",
     )
+
+
+class PingMessageRecordSerializer(serializers.ModelSerializer):
+    """A stored thread message row (the synthesized initial message for
+    pre-thread pings is built in ``views._serialize_ping``)."""
+
+    sender_username = serializers.CharField(source='sender.username', read_only=True)
+
+    class Meta:
+        model = PingMessage
+        fields = ['id', 'ping', 'sender', 'sender_username', 'body', 'reply_status', 'created_at']
+        read_only_fields = fields
+
+
+class AccountabilityPingSerializer(serializers.ModelSerializer):
+    """MyPings payload: legacy ping fields plus thread messages/counts.
+
+    ``can_reply``/``thread_full`` are computed for the request viewer when a
+    request is in context. The view-level ``_serialize_ping`` builds the
+    same shape (including the synthesized initial message).
+    """
+
+    messages = serializers.SerializerMethodField()
+    replies_count = serializers.SerializerMethodField()
+    can_reply = serializers.SerializerMethodField()
+    thread_full = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AccountabilityPing
+        fields = [
+            'id', 'from_user', 'to_user', 'message', 'target_type', 'target_id',
+            'scheduled_at', 'reply_status', 'reply_message', 'responded',
+            'responded_at', 'created_at', 'messages', 'replies_count',
+            'can_reply', 'thread_full',
+        ]
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        from .views import _serialize_ping
+
+        request = self.context.get('request')
+        viewer = getattr(getattr(request, 'user', None), 'profile', None)
+        if viewer is not None and not getattr(request.user, 'is_authenticated', False):
+            viewer = None
+        return _serialize_ping(instance, viewer=viewer)
+
+    def get_messages(self, obj):
+        return []
+
+    def get_replies_count(self, obj):
+        return 0
+
+    def get_can_reply(self, obj):
+        return False
+
+    def get_thread_full(self, obj):
+        return False
 
 
 class ProfileSearchSerializer(serializers.Serializer):

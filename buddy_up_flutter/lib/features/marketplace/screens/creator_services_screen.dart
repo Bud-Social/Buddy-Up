@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -58,7 +59,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
                 _ServiceSection(
                   title: 'Programmes (${services.programmes.length})',
-                  icon: Icons.fitness_center,
+                  icon: LucideIcons.dumbbell,
                   color: const Color(0xFF60A5FA),
                   onCreate: () => context.push('/marketplace/programmes/create'),
                   children: services.programmes.map((p) => _ServiceTile(
@@ -175,7 +176,7 @@ class CreatorServicesScreen extends ConsumerWidget {
               ),
             _serviceOption(
               context,
-              icon: Icons.fitness_center,
+              icon: LucideIcons.dumbbell,
               title: 'Training Programme',
               subtitle: 'Multi-week workout routines',
               color: const Color(0xFF60A5FA),

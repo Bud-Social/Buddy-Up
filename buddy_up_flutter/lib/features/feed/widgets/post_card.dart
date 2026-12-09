@@ -21,6 +21,7 @@ import 'gym_actor_identity.dart';
 import '../../../features/gym/widgets/verified_gym_badge.dart';
 import 'poll_widget.dart';
 import 'ai_analysis_card.dart';
+import 'workout_metrics.dart';
 
 /// How long a card must stay mounted before it counts as a real view.
 ///
@@ -243,7 +244,6 @@ class _PostCardState extends ConsumerState<PostCard> {
   Widget build(BuildContext context) {
     final viewer = ref.watch(authProvider).profile;
     final viewerUserId = viewer?.userId ?? ref.read(authProvider).user?.id;
-    final workoutRoute = _displayWorkoutLogData?['route'];
     return Listener(
       onPointerUp: _handleCardPointerUp,
       child: Stack(
@@ -326,11 +326,6 @@ class _PostCardState extends ConsumerState<PostCard> {
                       if (_displayWorkoutLogData != null) ...[
                         const SizedBox(height: 8),
                         _buildWorkoutLog(context),
-                        if (workoutRoute is List &&
-                            workoutRoute.length >= 2) ...[
-                          const SizedBox(height: 8),
-                          _WorkoutRoutePreview(route: workoutRoute),
-                        ],
                       ],
                       AiAnalysisCard(analysis: _post.aiAnalysis),
                       if (_displayGymTagName != null) ...[
@@ -546,7 +541,9 @@ class _PostCardState extends ConsumerState<PostCard> {
                         decoration: BoxDecoration(
                           color: current == emoji
                               ? BuddyColors.green.withValues(alpha: 0.15)
-                              : Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                              : Theme.of(
+                                  ctx,
+                                ).colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: current == emoji
@@ -647,11 +644,22 @@ class _PostCardState extends ConsumerState<PostCard> {
   }
 
   Widget _buildWorkoutLog(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final data = _displayWorkoutLogData!;
+    final parsed = parseWorkoutMetricsResult(data, _post.postType);
+    final routePoints = parsed?.routePoints ?? extractWorkoutRoutePoints(data);
+    final shown = (parsed?.metrics ?? const []).take(6).toList();
+    final fallbackTitle =
+        (data['exercise'] ??
+                data['title'] ??
+                data['activity_type'] ??
+                'Workout')
+            .toString();
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        // Web `buddy-surface-raised` parity.
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -659,64 +667,90 @@ class _PostCardState extends ConsumerState<PostCard> {
         children: [
           Row(
             children: [
-              Icon(
+              const Icon(
                 LucideIcons.dumbbell,
-                color: Theme.of(context).colorScheme.primary,
+                color: BuddyColors.green,
                 size: 18,
               ),
               const SizedBox(width: 6),
-              Text(
-                data['exercise'] as String? ?? 'Workout',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  parsed?.title ?? fallbackTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
           ),
-          if (data['sets'] != null || data['reps'] != null)
-            Text(
-              '${data['sets'] ?? '?'} sets × ${data['reps'] ?? '?'} reps',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
+          if (shown.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 10,
+                childAspectRatio: 2.2,
               ),
-            ),
-          if (data.entries.any(
-            (entry) => entry.key != 'exercise' && entry.value != null,
-          )) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final entry in data.entries)
-                  if (!{'exercise', 'sets', 'reps'}.contains(entry.key) &&
-                      entry.value != null)
-                    Chip(
-                      label: Text('${_metricLabel(entry.key)}: ${entry.value}'),
-                      visualDensity: VisualDensity.compact,
+              itemCount: shown.length,
+              itemBuilder: (_, i) {
+                final metric = shown[i];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      metric.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: metric.orange
+                            ? BuddyColors.orange
+                            : BuddyColors.green,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'JetBrains Mono',
+                        fontFamilyFallback: const ['monospace'],
+                      ),
                     ),
-              ],
+                    Text(
+                      metric.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+          if (routePoints.length >= 2) ...[
+            const SizedBox(height: 12),
+            Container(
+              height: 120,
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: CustomPaint(
+                painter: _RoutePainter(routePoints, BuddyColors.green),
+                size: Size.infinite,
+              ),
             ),
           ],
         ],
       ),
     );
   }
-
-  String _metricLabel(String key) => switch (key) {
-    'duration_minutes' => 'Duration (min)',
-    'distance_km' => 'Distance (km)',
-    'distance_meters' => 'Distance (m)',
-    'calories_burned' => 'Calories',
-    'avg_pace' => 'Avg pace',
-    'avg_speed_kmh' => 'Avg speed',
-    'steps' => 'Steps',
-    'weight_kg' => 'Weight (kg)',
-    'rounds' => 'Rounds',
-    _ => key.replaceAll('_', ' '),
-  };
 
   Widget _buildGymTag() {
     return Row(
@@ -1091,9 +1125,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               enabled: !_submitting,
               maxLines: 2,
               maxLength: 1000,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
               decoration: InputDecoration(
                 hintText: 'Add details (optional)',
                 hintStyle: TextStyle(
@@ -1250,75 +1282,100 @@ class _HeaderFollowButton extends StatelessWidget {
   }
 }
 
-class _WorkoutRoutePreview extends StatelessWidget {
-  const _WorkoutRoutePreview({required this.route});
-
-  final List route;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 130,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: CustomPaint(
-        painter: _RoutePainter(route, Theme.of(context).colorScheme.primary),
-        child: Center(
-          child: Icon(
-            Icons.route,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            size: 22,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _RoutePainter extends CustomPainter {
-  const _RoutePainter(this.route, this.color);
-  final List route;
+  const _RoutePainter(this.points, this.color);
+
+  /// `Offset(lng, lat)` route points (see [extractWorkoutRoutePoints]).
+  final List<Offset> points;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final values = <Offset>[];
-    for (final point in route) {
-      if (point is! List || point.length < 2) continue;
-      final x = double.tryParse('${point[1]}');
-      final y = double.tryParse('${point[0]}');
-      if (x != null && y != null) values.add(Offset(x, y));
+    if (points.length < 2 || size.isEmpty) return;
+    // Grid lines.
+    final gridPaint = Paint()
+      ..color = color.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+    for (double x = 0; x <= size.width; x += 28) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
     }
-    if (values.length < 2) return;
-    final minX = values.map((p) => p.dx).reduce((a, b) => a < b ? a : b);
-    final maxX = values.map((p) => p.dx).reduce((a, b) => a > b ? a : b);
-    final minY = values.map((p) => p.dy).reduce((a, b) => a < b ? a : b);
-    final maxY = values.map((p) => p.dy).reduce((a, b) => a > b ? a : b);
-    final path = Path();
-    for (var i = 0; i < values.length; i++) {
-      final dx = maxX == minX ? .5 : (values[i].dx - minX) / (maxX - minX);
-      final dy = maxY == minY ? .5 : (values[i].dy - minY) / (maxY - minY);
-      final point = Offset(dx * size.width, size.height - dy * size.height);
-      if (i == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
+    for (double y = 0; y <= size.height; y += 28) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
+
+    var minX = points.first.dx, maxX = points.first.dx;
+    var minY = points.first.dy, maxY = points.first.dy;
+    for (final p in points) {
+      if (p.dx < minX) minX = p.dx;
+      if (p.dx > maxX) maxX = p.dx;
+      if (p.dy < minY) minY = p.dy;
+      if (p.dy > maxY) maxY = p.dy;
+    }
+    const padding = 14.0;
+    final spanX = maxX - minX;
+    final spanY = maxY - minY;
+    final availW = size.width - padding * 2;
+    final availH = size.height - padding * 2;
+    final scale = (spanX == 0 && spanY == 0)
+        ? 0.0
+        : [
+            if (spanX > 0) availW / spanX,
+            if (spanY > 0) availH / spanY,
+          ].reduce((a, b) => a < b ? a : b);
+    final drawnW = spanX * scale;
+    final drawnH = spanY * scale;
+    final offX = (size.width - drawnW) / 2;
+    final offY = (size.height - drawnH) / 2;
+    final projected = points
+        .map(
+          (p) => Offset(
+            offX + (p.dx - minX) * scale,
+            offY + (maxY - p.dy) * scale,
+          ),
+        )
+        .toList();
+
+    final path = Path()..moveTo(projected.first.dx, projected.first.dy);
+    for (final p in projected.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    // Polyline shadow, then the green stroke.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
     canvas.drawPath(
       path,
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..strokeCap = StrokeCap.round,
+        ..strokeWidth = 3.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
+    // Start dot (dark fill, green ring) and end dot (green fill).
+    canvas.drawCircle(
+      projected.first,
+      5,
+      Paint()..color = const Color(0xFF0E1712),
+    );
+    canvas.drawCircle(
+      projected.first,
+      5,
+      Paint()
+        ..color = color
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke,
+    );
+    canvas.drawCircle(projected.last, 5, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(covariant _RoutePainter oldDelegate) =>
-      oldDelegate.route != route;
+      oldDelegate.points != points || oldDelegate.color != color;
 }

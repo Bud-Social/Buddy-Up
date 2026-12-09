@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,13 +10,20 @@ import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../shared/navigation/main_header.dart';
+import '../../../../shared/widgets/post_share_card.dart';
+import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../providers/analytics_provider.dart';
 import '../services/activity_checkpoint_service.dart';
+import '../utils/activity_share_card.dart';
 import '../utils/analytics_format.dart';
+import '../utils/analytics_share.dart';
+import '../utils/share_draft_sheet.dart';
 import '../widgets/activity_detail_sheet.dart';
+import '../widgets/log_weight_sheet.dart';
 import '../widgets/activity_queue_banner.dart';
 import '../widgets/activity_tile.dart';
 import '../widgets/analytics_widgets.dart';
+import '../widgets/workout_detail_sheet.dart';
 import 'gps_tracker_screen.dart';
 import 'workout_setup_screen.dart';
 
@@ -34,12 +43,16 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   ActivityCheckpoint? _checkpoint;
   Set<String> _savedIds = {};
   bool _checkpointLoaded = false;
+  String _recentFilter = 'all';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(analyticsSummaryProvider.notifier).load();
+      // Full workout rows (id/sets/provenance) enrich summary recents for
+      // the workout detail sheet + share flows.
+      ref.read(analyticsLogProvider.notifier).loadWorkouts();
       _loadLocal();
     });
   }
@@ -89,11 +102,155 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
 
   void _openDetail(ActivityRecent a) => showActivityDetailSheet(context, a);
 
+  /// Resolves a summary [WorkoutRecent] (no id/sets/provenance) to its full
+  /// history row by performed-at + exercise (+ duration) when available.
+  Map<String, dynamic>? _resolveWorkoutRaw(
+    WorkoutRecent w,
+    List<Map<String, dynamic>> items,
+  ) {
+    final when = DateTime.tryParse(w.performedAt ?? '');
+    for (final item in items) {
+      if ((item['exercise'] ?? '').toString() != w.exercise) continue;
+      if ((item['workout_type'] ?? '').toString() != w.workoutType &&
+          w.workoutType.isNotEmpty) {
+        continue;
+      }
+      final itemWhen = DateTime.tryParse(
+        (item['performed_at'] ?? '').toString(),
+      );
+      if (when != null && itemWhen != null) {
+        if (itemWhen.millisecondsSinceEpoch == when.millisecondsSinceEpoch) {
+          return item;
+        }
+        continue;
+      }
+      final duration = (item['duration_minutes'] as num?)?.toInt();
+      if (duration == w.durationMinutes) return item;
+    }
+    return null;
+  }
+
+  String _workoutId(Map<String, dynamic>? raw) => (raw?['id'] ?? '').toString();
+
+  Future<void> _shareActivity(ActivityRecent a, BuildContext anchor) async {
+    final label = activityTypeLabel(a.activityType);
+    final profile = ref.read(authProvider).profile;
+    final preview = buildShareText(
+      ShareFacts(
+        label: label,
+        durationMinutes: (a.durationSeconds / 60).round(),
+        distanceKm: a.distanceKm,
+        calories: a.caloriesBurned,
+      ),
+    );
+    Future<File?> renderCard(ShareCardOptions options) =>
+        ActivityShareCardRenderer().render(
+          a,
+          label,
+          options: options,
+          authorName: profile?.displayName ?? '',
+          username: profile?.username ?? '',
+          avatarUrl: profile?.avatarUrl.isNotEmpty == true
+              ? profile!.avatarUrl
+              : null,
+        );
+    await showUnifiedShareSheet(
+      context: context,
+      title: 'Share activity',
+      previewText: preview,
+      initialCaption: preview,
+      captionHint: 'Say something about this activity…',
+      buildCard: () => renderCard(const ShareCardOptions()),
+      buildCardWithOptions: renderCard,
+      routeAvailable: a.route.length >= 2,
+      onBuddyUp: ({required visibility, required caption}) {
+        if (a.id.isEmpty) return Future<String?>.value(null);
+        return prepareShareDraft(
+          ref.read(analyticsRepositoryProvider),
+          kind: 'activity',
+          objId: a.id,
+          visibility: visibility,
+          body: caption,
+        );
+      },
+      sharePositionOrigin: shareOriginFor(anchor),
+    );
+  }
+
+  Future<void> _shareWorkout(
+    WorkoutRecent w,
+    Map<String, dynamic>? raw,
+    BuildContext anchor,
+  ) async {
+    final profile = ref.read(authProvider).profile;
+    final payload =
+        raw ??
+        <String, dynamic>{
+          'exercise': w.exercise,
+          'workout_type': w.workoutType,
+          'duration_minutes': w.durationMinutes,
+          'calories_burned': ?w.caloriesBurned,
+        };
+    final title = w.exercise.isNotEmpty
+        ? w.exercise
+        : (w.workoutType.isNotEmpty ? titleCase(w.workoutType) : 'Workout');
+    final preview = buildShareText(
+      ShareFacts(
+        label: title,
+        durationMinutes: w.durationMinutes > 0 ? w.durationMinutes : null,
+        calories: w.caloriesBurned,
+        detail: w.workoutType.isEmpty ? null : titleCase(w.workoutType),
+      ),
+    );
+    final id = _workoutId(raw);
+    Future<File?> renderCard(ShareCardOptions options) =>
+        PostShareCardRenderer().renderShareCard(
+          authorName: profile?.displayName ?? '',
+          username: profile?.username ?? '',
+          avatarUrl: profile?.avatarUrl.isNotEmpty == true
+              ? profile!.avatarUrl
+              : null,
+          body: preview,
+          workout: payload,
+          postType: 'workout_log',
+          fileName: 'buddyup_workout_${id.isEmpty ? 'share' : id}.png',
+          options: options,
+        );
+    await showUnifiedShareSheet(
+      context: context,
+      title: 'Share workout',
+      previewText: preview,
+      initialCaption: preview,
+      captionHint: 'Say something about this workout…',
+      buildCard: () => renderCard(const ShareCardOptions()),
+      buildCardWithOptions: renderCard,
+      routeAvailable:
+          payload['route'] is List && (payload['route'] as List).length >= 2,
+      onBuddyUp: ({required visibility, required caption}) {
+        if (id.isEmpty) return Future<String?>.value(null);
+        return prepareShareDraft(
+          ref.read(analyticsRepositoryProvider),
+          kind: 'workout',
+          objId: id,
+          visibility: visibility,
+          body: caption,
+        );
+      },
+      sharePositionOrigin: shareOriginFor(anchor),
+    );
+  }
+
+  void _openWorkoutDetail(WorkoutRecent w, Map<String, dynamic>? raw) =>
+      showWorkoutDetailSheet(context, w, workoutId: _workoutId(raw), raw: raw);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final summaryState = ref.watch(analyticsSummaryProvider);
     final activity = summaryState.summary?.activity;
+    final workoutRecents =
+        summaryState.summary?.workouts.recent ?? const <WorkoutRecent>[];
+    final workoutHistory = ref.watch(analyticsLogProvider).items;
     final today = ref.watch(analyticsTodayProvider);
     final highlights = ref.watch(recentActivityHighlightsProvider);
 
@@ -105,9 +262,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
             tooltip: 'Track outdoors',
             icon: const Icon(LucideIcons.navigation),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const GpsTrackerScreen(),
-              ),
+              MaterialPageRoute<void>(builder: (_) => const GpsTrackerScreen()),
             ),
           ),
         ],
@@ -183,7 +338,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
-                    icon: const Icon(Icons.fitness_center, size: 18),
+                    icon: const Icon(LucideIcons.dumbbell, size: 18),
                     label: const Text(
                       'Start workout',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -211,6 +366,22 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
               ],
             ),
 
+            // Body weigh-in lives here (moved out of Analytics): one tap,
+            // latest value shown when we have one.
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showLogWeightSheet(context, ref),
+                icon: const Icon(LucideIcons.weight, size: 18),
+                label: Text(
+                  summaryState.summary?.body.latestWeightKg != null
+                      ? 'Log weight · latest ${formatNumber(summaryState.summary!.body.latestWeightKg!, decimals: 1)} kg'
+                      : 'Log weight',
+                ),
+              ),
+            ),
+
             // Continue checkpoint.
             if (_checkpointLoaded && _checkpoint != null) ...[
               const SizedBox(height: 16),
@@ -233,27 +404,24 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
               ),
             ),
 
-            // Recent.
-            if (activity != null && activity.recent.isNotEmpty) ...[
+            // Recent (merged activities + workouts, newest first).
+            if ((activity != null && activity.recent.isNotEmpty) ||
+                workoutRecents.isNotEmpty) ...[
               const SizedBox(height: 20),
               const SectionHeader(title: 'Recent', icon: Icons.history),
               const SizedBox(height: 8),
-              for (final a in activity.recent)
-                ActivityTile(
-                  activity: a,
-                  saved: _savedIds.contains(_activityId(a)),
-                  onToggleSaved: () => _toggleSaved(a),
-                  onTap: () => _openDetail(a),
-                ),
+              _recentList(
+                cs,
+                activity?.recent ?? const <ActivityRecent>[],
+                workoutRecents,
+                workoutHistory,
+              ),
             ],
 
             // Saved (local collections).
             if (activity != null) ...[
               const SizedBox(height: 20),
-              const SectionHeader(
-                title: 'Saved',
-                icon: Icons.bookmark_outline,
-              ),
+              const SectionHeader(title: 'Saved', icon: Icons.bookmark_outline),
               const SizedBox(height: 8),
               if (activity.recent
                   .where((a) => _savedIds.contains(_activityId(a)))
@@ -285,7 +453,10 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                   ? Text(
                       'No highlights yet. Capture a photo, video or voice '
                       'note during an activity and it shows up here.',
-                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
                     )
                   : SizedBox(
                       height: 132,
@@ -307,6 +478,164 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
             ),
             const SizedBox(height: 24),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recentList(
+    ColorScheme cs,
+    List<ActivityRecent> activities,
+    List<WorkoutRecent> workouts,
+    List<Map<String, dynamic>> historyItems,
+  ) {
+    final entries =
+        <({DateTime? date, ActivityRecent? activity, WorkoutRecent? workout})>[
+          for (final a in activities)
+            (
+              date: DateTime.tryParse(a.startedAt ?? ''),
+              activity: a,
+              workout: null,
+            ),
+          for (final w in workouts)
+            (
+              date: DateTime.tryParse(w.performedAt ?? ''),
+              activity: null,
+              workout: w,
+            ),
+        ]..sort((a, b) {
+          final ad = a.date;
+          final bd = b.date;
+          if (ad == null && bd == null) return 0;
+          if (ad == null) return 1;
+          if (bd == null) return -1;
+          return bd.compareTo(ad);
+        });
+
+    final filtered = [
+      for (final e in entries)
+        if (_recentFilter == 'all' ||
+            (_recentFilter == 'activities' && e.activity != null) ||
+            (_recentFilter == 'workouts' && e.workout != null))
+          e,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'all', label: Text('All')),
+            ButtonSegment(value: 'activities', label: Text('Activities')),
+            ButtonSegment(value: 'workouts', label: Text('Workouts')),
+          ],
+          selected: {_recentFilter},
+          onSelectionChanged: (value) =>
+              setState(() => _recentFilter = value.first),
+        ),
+        const SizedBox(height: 12),
+        if (filtered.isEmpty)
+          Text(switch (_recentFilter) {
+            'activities' => 'No recent activities yet.',
+            'workouts' => 'No recent workouts yet.',
+            _ => 'Nothing recent yet.',
+          }, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12))
+        else
+          for (final e in filtered)
+            if (e.activity != null)
+              ActivityTile(
+                activity: e.activity!,
+                saved: _savedIds.contains(_activityId(e.activity!)),
+                onToggleSaved: () => _toggleSaved(e.activity!),
+                onShare: (anchor) => _shareActivity(e.activity!, anchor),
+                onTap: () => _openDetail(e.activity!),
+              )
+            else
+              _workoutTile(
+                cs,
+                e.workout!,
+                _resolveWorkoutRaw(e.workout!, historyItems),
+              ),
+      ],
+    );
+  }
+
+  Widget _workoutTile(
+    ColorScheme cs,
+    WorkoutRecent w,
+    Map<String, dynamic>? raw,
+  ) {
+    final title = w.exercise.isNotEmpty
+        ? w.exercise
+        : (w.workoutType.isNotEmpty ? titleCase(w.workoutType) : 'Workout');
+    final bits = <String>[
+      if (w.exercise.isNotEmpty && w.workoutType.isNotEmpty)
+        titleCase(w.workoutType),
+      if (w.durationMinutes > 0) '${w.durationMinutes}m',
+      if (w.caloriesBurned != null) '${formatNumber(w.caloriesBurned)} kcal',
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _openWorkoutDetail(w, raw),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(
+                LucideIcons.dumbbell,
+                size: 18,
+                color: BuddyColors.green,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: cs.onSurface,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    if (bits.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        bits.join(' · '),
+                        style: TextStyle(
+                          color: cs.onSurface.withValues(alpha: 0.6),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Text(
+                formatDate(w.performedAt),
+                style: TextStyle(
+                  color: cs.onSurface.withValues(alpha: 0.6),
+                  fontSize: 12,
+                ),
+              ),
+              Builder(
+                builder: (anchor) => IconButton(
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  tooltip: 'Share workout',
+                  color: BuddyColors.green,
+                  onPressed: () => _shareWorkout(w, raw, anchor),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -483,10 +812,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     if (data.programmeToday.isNotEmpty) {
       final first = data.programmeToday.first;
       final programmeName = _rowName(first, ['title', 'programme_title']);
-      final activityName = _rowName(first, [
-        'activity_title',
-        'activity_name',
-      ]);
+      final activityName = _rowName(first, ['activity_title', 'activity_name']);
       final programmeId = _rowName(first, ['programme_id', 'programmeId']);
       addCard(
         icon: Icons.view_week_outlined,
@@ -598,17 +924,18 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                   'voice' || 'audio' => const Center(
                     child: Icon(Icons.mic_none, size: 28),
                   ),
-                  _ => highlight.fileUrl.isEmpty
-                      ? const Center(child: Icon(Icons.image_outlined))
-                      : Image.network(
-                          highlight.displayUrl,
-                          fit: BoxFit.cover,
-                          width: 116,
-                          height: 92,
-                          errorBuilder: (_, _, _) => const Center(
-                            child: Icon(Icons.broken_image_outlined),
+                  _ =>
+                    highlight.fileUrl.isEmpty
+                        ? const Center(child: Icon(Icons.image_outlined))
+                        : Image.network(
+                            highlight.displayUrl,
+                            fit: BoxFit.cover,
+                            width: 116,
+                            height: 92,
+                            errorBuilder: (_, _, _) => const Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
                           ),
-                        ),
                 },
               ),
             ),

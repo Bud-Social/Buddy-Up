@@ -63,6 +63,8 @@ _UserCountdown _$UserCountdownFromJson(Map<String, dynamic> json) =>
       direction: json['direction'] as String? ?? 'forward',
       highestCount: (json['highest_count'] as num?)?.toInt() ?? 0,
       checkinCount: (json['checkin_count'] as num?)?.toInt() ?? 0,
+      missedCheckins: (json['missed_checkins'] as num?)?.toInt() ?? 0,
+      currentRunCheckins: (json['current_run_checkins'] as num?)?.toInt() ?? 0,
       resetsCount: (json['resets_count'] as num?)?.toInt() ?? 0,
       nextCheckinAt: json['next_checkin_at'] as String? ?? null,
       seekingPartner: json['seeking_partner'] as bool? ?? false,
@@ -95,6 +97,8 @@ Map<String, dynamic> _$UserCountdownToJson(_UserCountdown instance) =>
       'direction': instance.direction,
       'highest_count': instance.highestCount,
       'checkin_count': instance.checkinCount,
+      'missed_checkins': instance.missedCheckins,
+      'current_run_checkins': instance.currentRunCheckins,
       'resets_count': instance.resetsCount,
       'next_checkin_at': instance.nextCheckinAt,
       'seeking_partner': instance.seekingPartner,
@@ -112,6 +116,7 @@ _CreateUserCountdown _$CreateUserCountdownFromJson(Map<String, dynamic> json) =>
       startDate: json['startDate'] as String? ?? null,
       visibility: json['visibility'] as String? ?? null,
       direction: json['direction'] as String? ?? null,
+      autoAdvanceSignal: json['auto_advance_signal'] as String? ?? null,
     );
 
 Map<String, dynamic> _$CreateUserCountdownToJson(
@@ -125,6 +130,7 @@ Map<String, dynamic> _$CreateUserCountdownToJson(
   'startDate': instance.startDate,
   'visibility': instance.visibility,
   'direction': instance.direction,
+  'auto_advance_signal': instance.autoAdvanceSignal,
 };
 
 _UpdateUserCountdown _$UpdateUserCountdownFromJson(Map<String, dynamic> json) =>
@@ -135,6 +141,7 @@ _UpdateUserCountdown _$UpdateUserCountdownFromJson(Map<String, dynamic> json) =>
       targetCount: (json['targetCount'] as num?)?.toInt() ?? null,
       startDate: json['startDate'] as String? ?? null,
       isActive: json['isActive'] as bool? ?? null,
+      autoAdvanceSignal: json['auto_advance_signal'] as String? ?? null,
     );
 
 Map<String, dynamic> _$UpdateUserCountdownToJson(
@@ -146,4 +153,5 @@ Map<String, dynamic> _$UpdateUserCountdownToJson(
   'targetCount': instance.targetCount,
   'startDate': instance.startDate,
   'isActive': instance.isActive,
+  'auto_advance_signal': instance.autoAdvanceSignal,
 };

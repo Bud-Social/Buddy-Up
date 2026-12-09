@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -667,7 +668,7 @@ class _StationEditorSheetState extends ConsumerState<_StationEditorSheet> {
               for (final gym in gyms)
                 ChoiceChip(
                   label: Text(gym.name, style: const TextStyle(fontSize: 12)),
-                  avatar: const Icon(Icons.fitness_center,
+                  avatar: const Icon(LucideIcons.dumbbell,
                       size: 14, color: BuddyColors.green),
                   selected: _gymId == gym.id,
                   onSelected: (v) => setState(() {

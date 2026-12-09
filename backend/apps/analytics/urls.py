@@ -5,6 +5,7 @@ app_name = 'analytics'
 
 urlpatterns = [
     path('summary/', views.AnalyticsSummaryView.as_view(), name='summary'),
+    path('wrapped/', views.AnalyticsWrappedView.as_view(), name='wrapped'),
     path('today/', views.TodayDashboardView.as_view(), name='today'),
     path('highlights/', views.RecentActivityHighlightsView.as_view(), name='highlights'),
     path('activities/', views.ActivityRecordView.as_view(), name='activities'),

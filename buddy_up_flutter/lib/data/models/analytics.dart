@@ -34,11 +34,19 @@ abstract class ActivityTypeBreakdown with _$ActivityTypeBreakdown {
 @freezed
 abstract class WorkoutRecent with _$WorkoutRecent {
   const factory WorkoutRecent({
+    @Default('') String id,
     @JsonKey(name: 'performed_at') String? performedAt,
     @JsonKey(name: 'workout_type') @Default('') String workoutType,
+    @Default('') String category,
     @Default('') String exercise,
+    int? sets,
+    int? reps,
+    @JsonKey(name: 'weight_kg') double? weightKg,
     @JsonKey(name: 'duration_minutes') @Default(0) int durationMinutes,
+    @JsonKey(name: 'distance_meters') double? distanceMeters,
     @JsonKey(name: 'calories_burned') double? caloriesBurned,
+    Map<String, dynamic>? provenance,
+    @Default('') String notes,
   }) = _WorkoutRecent;
 
   factory WorkoutRecent.fromJson(Map<String, dynamic> json) =>
@@ -430,8 +438,7 @@ class ActivityHighlight {
   String get displayUrl => thumbnailUrl.isNotEmpty ? thumbnailUrl : fileUrl;
 
   factory ActivityHighlight.fromJson(Map<String, dynamic> json) {
-    int? asInt(dynamic v) =>
-        v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+    int? asInt(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
     Map<String, dynamic>? summary;
     var activityId = (json['activity_id'] ?? '').toString();
     final rawActivity = json['activity'];
@@ -485,7 +492,8 @@ List<ActivityHighlight> parseActivityHighlights(dynamic raw) {
   if (data is! List) return const [];
   return [
     for (final row in data)
-      if (row is Map) ActivityHighlight.fromJson(Map<String, dynamic>.from(row)),
+      if (row is Map)
+        ActivityHighlight.fromJson(Map<String, dynamic>.from(row)),
   ];
 }
 
@@ -515,8 +523,7 @@ class AnalyticsToday {
   final List<Map<String, dynamic>> pendingPings;
   final int? pendingPingsCount;
 
-  int get pendingPingCount =>
-      pendingPingsCount ?? pendingPings.length;
+  int get pendingPingCount => pendingPingsCount ?? pendingPings.length;
 
   factory AnalyticsToday.fromJson(Map<String, dynamic> json) {
     List<Map<String, dynamic>> asList(dynamic v) => v is List

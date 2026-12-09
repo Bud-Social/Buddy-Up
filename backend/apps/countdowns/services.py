@@ -9,7 +9,8 @@ consequence of the user's activity rather than something they can poke.
 from __future__ import annotations
 
 import logging
-from datetime import time, timedelta
+from datetime import date as date_cls
+from datetime import datetime, time, timedelta
 
 from django.db import transaction
 from django.db.models import Max
@@ -35,6 +36,78 @@ KNOWN_SIGNALS = (
     'gym_checkin',
     'workout_logged',
 )
+
+
+def _weekday_set(values) -> set[int]:
+    weekdays = set()
+    for value in values or []:
+        try:
+            weekdays.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return weekdays
+
+
+def routine_matches_date(routine, on_date) -> bool:
+    """Whether ``routine`` is scheduled to be judged on ``on_date``.
+
+    ``week``: weekday in ``days`` (empty ``days`` = every day, matching
+    countdowns.tasks). ``month``: ``month_of_year`` must match, then
+    ``day_of_month`` if set else the weekday rule. ``holiday``:
+    ``"%m-%d"`` in ``holiday_dates`` (legacy fallback: ``target_day`` set
+    means ``date.day == target_day``). ``special``: ISO date in
+    ``special_dates``.
+    """
+    if isinstance(on_date, datetime):
+        on_date = on_date.date()
+    if not isinstance(on_date, date_cls):
+        return False
+    activation = getattr(routine, 'activation', '') or 'week'
+    days = _weekday_set(getattr(routine, 'days', None))
+
+    if activation == 'month':
+        month_of_year = getattr(routine, 'month_of_year', None)
+        # Legacy month routines may have no month_of_year: any month matches.
+        if month_of_year is not None and on_date.month != int(month_of_year):
+            return False
+        day_of_month = getattr(routine, 'day_of_month', None)
+        if day_of_month is not None:
+            return on_date.day == int(day_of_month)
+        return not days or on_date.weekday() in days
+    if activation == 'holiday':
+        holiday_dates = [
+            str(entry) for entry in (getattr(routine, 'holiday_dates', None) or [])
+        ]
+        if holiday_dates:
+            return on_date.strftime('%m-%d') in holiday_dates
+        target_day = getattr(routine, 'target_day', None)
+        return target_day is not None and on_date.day == int(target_day)
+    if activation == 'special':
+        special_dates = [
+            str(entry) for entry in (getattr(routine, 'special_dates', None) or [])
+        ]
+        return on_date.isoformat() in special_dates
+    # 'week' (and any legacy/unknown activation) uses the weekday rule.
+    return not days or on_date.weekday() in days
+
+
+def routine_due_on(profile, on_date) -> list:
+    """Active routines accessible to ``profile`` that are due on ``on_date``.
+
+    Accessible = owned by the profile or joined as an accepted
+    accountability partner (mirrors the routine workspace). Completion
+    filtering (``completed_today``) is left to callers, so this stays a
+    pure schedule query for any date.
+    """
+    from django.db.models import Q
+
+    from .models import Routine
+
+    qs = Routine.objects.filter(is_active=True).filter(
+        Q(user=profile)
+        | Q(partners__partner=profile, partners__status='accepted'),
+    ).distinct()
+    return [routine for routine in qs if routine_matches_date(routine, on_date)]
 
 
 def advance_matching_countdowns(profile, signal: str, amount: int = 1) -> list[str]:

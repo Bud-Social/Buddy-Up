@@ -2,22 +2,22 @@ from datetime import timedelta
 
 from rest_framework import views, permissions, status
 from rest_framework.response import Response
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_date, parse_datetime
 from common.upload_security import inspect_upload
 
 from .models import (
-    CountdownPartner, CountdownTemplate, UserCountdown, Routine, RoutineCheckIn,
-    RoutineHighlight, RoutinePartner,
+    CountdownPartner, CountdownTemplate, DayHighlightMedia, DayLog, UserCountdown,
+    Routine, RoutineCheckIn, RoutineHighlight, RoutinePartner,
 )
 from .serializers import (
-    CountdownEventSerializer, CountdownTemplateSerializer,
-    UserCountdownSerializer, RoutineSerializer, RoutineCheckInSerializer,
+    CountdownEventSerializer, CountdownTemplateSerializer, DayHighlightMediaSerializer,
+    DayLogSerializer, UserCountdownSerializer, RoutineSerializer, RoutineCheckInSerializer,
     RoutineHighlightSerializer, RoutineReorderSerializer,
 )
 from .services import advance_matching_countdowns
@@ -195,6 +195,43 @@ def _notify_countdown_partners(countdown, actor_profile, event, title, body):
             {'countdown_id': str(countdown.id), 'event': event},
             f'countdown:{countdown.id}:{event}:{timezone.localdate()}:{partner.partner_id}',
         )
+
+
+def _truthy_flag(value) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ('true', '1', 'yes')
+    return bool(value)
+
+
+_DAY_HIGHLIGHT_EXTENSIONS = {
+    'photo': {'.jpg', '.jpeg', '.png', '.webp', '.gif'},
+    'video': {'.mp4', '.mov', '.webm', '.m4v'},
+    'voice': {'.mp3', '.wav', '.ogg', '.m4a'},
+}
+
+
+def _recompute_routine_from_checkins(routine):
+    """Rebuild streak/completed_today/last_checkin_at from remaining rows.
+
+    Streak is recomputed as the number of distinct owner-logged ``done``
+    dates (partner-logged sessions never moved the owner's streak, so they
+    don't count here either). ``completed_today`` is whether any such row
+    falls today.
+    """
+    done_qs = routine.check_ins.filter(status='done', logged_by__isnull=True)
+    dates = set()
+    last_checkin_at = None
+    for occurred_at in done_qs.values_list('occurred_at', flat=True):
+        dates.add(timezone.localtime(occurred_at).date())
+        if last_checkin_at is None or occurred_at > last_checkin_at:
+            last_checkin_at = occurred_at
+    routine.streak = len(dates)
+    routine.completed_today = timezone.localdate() in dates
+    routine.last_checkin_at = last_checkin_at
+    routine.save(update_fields=[
+        'streak', 'completed_today', 'last_checkin_at', 'updated_at',
+    ])
+    return routine
 
 
 def _format_remaining(delta: timedelta) -> str:
@@ -837,14 +874,34 @@ class RoutineCheckInView(views.APIView):
         if occurred_at is None:
             occurred_at = timezone.now()
 
+        requested_status = str(request.data.get('status') or '').strip().lower()
+        if requested_status and requested_status not in ('done', 'skipped'):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'status must be done or skipped.', 'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        skipped = requested_status == 'skipped' or _truthy_flag(request.data.get('skipped'))
+
         checkin = RoutineCheckIn.objects.create(
             routine=routine,
             logged_by=None if is_owner else request.user.profile,
             value=value,
             note=(request.data.get('note') or '').strip()[:300],
+            status='skipped' if skipped else 'done',
             source='manual' if routine.tracking == 'manual' else 'app',
             occurred_at=occurred_at,
         )
+        if skipped:
+            # A skip is recorded for honesty/analytics but moves nothing:
+            # no streak, completed_today, last_checkin_at or partner ping.
+            return Response({
+                'success': True,
+                'data': {
+                    'routine': RoutineSerializer(routine).data,
+                    'check_in': RoutineCheckInSerializer(checkin).data,
+                },
+                'message': 'Skipped.', 'errors': None, 'pagination': None,
+            }, status=status.HTTP_201_CREATED)
         # A partner logging their own session is visible in the shared log but
         # must not move the owner's streak/completion.
         if is_owner:
@@ -988,6 +1045,33 @@ class RoutineCheckInListView(views.APIView):
         return Response({
             'success': True, 'data': RoutineCheckInSerializer(rows, many=True).data,
             'message': 'OK', 'errors': None, 'pagination': {'count': routine.check_ins.count()},
+        })
+
+
+class RoutineCheckInDeleteView(views.APIView):
+    """DELETE one check-in; owner or the partner who logged it only.
+
+    Deleting recomputes the routine's streak/completed_today/
+    last_checkin_at from the remaining done rows (see
+    ``_recompute_routine_from_checkins``) so a mistaken tap can be undone.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, pk, checkin_id):
+        routine = get_object_or_404(Routine, id=pk)
+        checkin = get_object_or_404(RoutineCheckIn, id=checkin_id, routine=routine)
+        viewer = request.user.profile
+        if routine.user_id != viewer.pk and checkin.logged_by_id != viewer.pk:
+            return Response({
+                'success': False, 'data': None, 'message': 'Not allowed.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        checkin.delete()
+        _recompute_routine_from_checkins(routine)
+        return Response({
+            'success': True,
+            'data': {'routine': RoutineSerializer(routine).data},
+            'message': 'Check-in removed.', 'errors': None, 'pagination': None,
         })
 
 
@@ -1223,3 +1307,200 @@ class RoutineShareView(views.APIView):
             'data': data,
             'message': 'Shared.', 'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+def _parse_day_date(raw):
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    try:
+        return parse_date(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+class DayLogListCreateView(views.APIView):
+    """Day journal: GET one day / a range, POST upsert.
+
+    ``GET ?date=YYYY-MM-DD`` returns ``data`` = the log or None.
+    ``GET ?from=&to=`` (either bound optional) returns a list. ``POST``
+    upserts the caller's log for ``date`` ({date, mood, text}).
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        qs = DayLog.objects.filter(
+            user=request.user.profile,
+        ).prefetch_related('media')
+        date_param = request.query_params.get('date')
+        if date_param:
+            parsed = _parse_day_date(date_param)
+            if parsed is None:
+                return Response({
+                    'success': False, 'data': None, 'message': 'Invalid date.',
+                    'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            log = qs.filter(date=parsed).first()
+            return Response({
+                'success': True,
+                'data': DayLogSerializer(log).data if log else None,
+                'message': 'OK', 'errors': None, 'pagination': None,
+            })
+        from_param = request.query_params.get('from')
+        to_param = request.query_params.get('to')
+        from_date = _parse_day_date(from_param) if from_param else None
+        to_date = _parse_day_date(to_param) if to_param else None
+        if (from_param and from_date is None) or (to_param and to_date is None):
+            return Response({
+                'success': False, 'data': None, 'message': 'Invalid date range.',
+                'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if from_date:
+            qs = qs.filter(date__gte=from_date)
+        if to_date:
+            qs = qs.filter(date__lte=to_date)
+        data = DayLogSerializer(qs[:366], many=True).data
+        return Response({
+            'success': True, 'data': data, 'message': 'OK',
+            'errors': None, 'pagination': {'count': len(data)},
+        })
+
+    def post(self, request):
+        parsed = _parse_day_date(request.data.get('date'))
+        if parsed is None:
+            return Response({
+                'success': False, 'data': None, 'message': 'A valid date is required.',
+                'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        existing = DayLog.objects.filter(
+            user=request.user.profile, date=parsed,
+        ).first()
+        serializer = DayLogSerializer(
+            existing, data=request.data, partial=existing is not None,
+        )
+        serializer.is_valid(raise_exception=True)
+        log = serializer.save(user=request.user.profile, date=parsed)
+        return Response({
+            'success': True, 'data': DayLogSerializer(log).data,
+            'message': 'Day log saved.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_200_OK if existing else status.HTTP_201_CREATED)
+
+
+class DayLogMediaListCreateView(views.APIView):
+    """List/upload media on one owned day log (idempotent by client_id)."""
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request, pk):
+        day_log = get_object_or_404(DayLog, id=pk, user=request.user.profile)
+        qs = day_log.media.all()
+        kind = request.query_params.get('kind')
+        if kind in _DAY_HIGHLIGHT_EXTENSIONS:
+            qs = qs.filter(kind=kind)
+        data = DayHighlightMediaSerializer(qs[:100], many=True).data
+        return Response({
+            'success': True, 'data': data, 'message': 'OK',
+            'errors': None, 'pagination': {'count': len(data)},
+        })
+
+    def post(self, request, pk):
+        day_log = get_object_or_404(DayLog, id=pk, user=request.user.profile)
+        profile = request.user.profile
+        client_id = str(request.data.get('client_id') or '').strip()
+        if client_id:
+            existing = DayHighlightMedia.objects.filter(
+                user=profile, client_id=client_id,
+            ).first()
+            if existing is not None:
+                return Response({
+                    'success': True, 'data': DayHighlightMediaSerializer(existing).data,
+                    'message': 'Media already saved.', 'errors': None, 'pagination': None,
+                }, status=status.HTTP_200_OK)
+
+        kind = str(request.data.get('kind') or 'photo').strip().lower()
+        if kind not in _DAY_HIGHLIGHT_EXTENSIONS:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'kind must be photo, video or voice.',
+                'errors': {'kind': ['kind must be photo, video or voice.']},
+                'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        upload = request.FILES.get('file') or request.FILES.get('media')
+        file_url = str(request.data.get('file_url') or '').strip()
+        if upload:
+            safe, reason, payload = inspect_upload(upload, _DAY_HIGHLIGHT_EXTENSIONS[kind])
+            if not safe:
+                return Response({
+                    'success': False, 'data': None, 'message': reason,
+                    'upload_flag': 'unsafe_file',
+                    'errors': {'file': [reason]}, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            ext = os.path.splitext(upload.name)[1].lower()
+            saved_name = default_storage.save(
+                f'countdowns/day-logs/{day_log.id}/media/{uuid.uuid4().hex}{ext}',
+                ContentFile(payload),
+            )
+            file_url = request.build_absolute_uri(default_storage.url(saved_name))
+        elif not file_url:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'A file or file_url is required.',
+                'errors': {'file': ['A file or file_url is required.']},
+                'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            duration_ms = int(request.data.get('duration_ms'))
+        except (TypeError, ValueError):
+            duration_ms = None
+        if duration_ms is not None and duration_ms < 0:
+            return Response({
+                'success': False, 'data': None, 'message': 'Invalid duration_ms.',
+                'errors': {'duration_ms': ['duration_ms cannot be negative.']},
+                'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        captured_raw = str(request.data.get('captured_at') or '').strip()
+        captured_at = parse_datetime(captured_raw) if captured_raw else None
+
+        create_kwargs = {
+            'day_log': day_log,
+            'user': profile,
+            'kind': kind,
+            'file_url': file_url,
+            'thumbnail_url': str(request.data.get('thumbnail_url') or '').strip()[:1000],
+            'caption': str(request.data.get('caption') or '').strip()[:200],
+            'duration_ms': duration_ms,
+            'client_id': client_id[:120],
+        }
+        if captured_at is not None:
+            create_kwargs['captured_at'] = captured_at
+        try:
+            media = DayHighlightMedia.objects.create(**create_kwargs)
+        except Exception:  # noqa: BLE001 — client_id race: return the winner
+            if client_id:
+                existing = DayHighlightMedia.objects.filter(
+                    user=profile, client_id=client_id,
+                ).first()
+                if existing is not None:
+                    return Response({
+                        'success': True, 'data': DayHighlightMediaSerializer(existing).data,
+                        'message': 'Media already saved.', 'errors': None, 'pagination': None,
+                    }, status=status.HTTP_200_OK)
+            raise
+        return Response({
+            'success': True, 'data': DayHighlightMediaSerializer(media).data,
+            'message': 'Media saved.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
+
+
+class DayLogMediaDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, pk, media_id):
+        day_log = get_object_or_404(DayLog, id=pk, user=request.user.profile)
+        media = get_object_or_404(DayHighlightMedia, id=media_id, day_log=day_log)
+        media.delete()
+        return Response({
+            'success': True, 'data': None, 'message': 'Media removed.',
+            'errors': None, 'pagination': None,
+        })

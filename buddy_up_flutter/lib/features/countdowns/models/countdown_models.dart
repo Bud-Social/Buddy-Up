@@ -72,6 +72,8 @@ abstract class UserCountdown with _$UserCountdown {
     @Default('forward') String direction,
     @JsonKey(name: 'highest_count') @Default(0) int highestCount,
     @JsonKey(name: 'checkin_count') @Default(0) int checkinCount,
+    @JsonKey(name: 'missed_checkins') @Default(0) int missedCheckins,
+    @JsonKey(name: 'current_run_checkins') @Default(0) int currentRunCheckins,
     @JsonKey(name: 'resets_count') @Default(0) int resetsCount,
 
     /// When the next manual check-in unlocks (ISO string), or null when it
@@ -120,6 +122,9 @@ abstract class CreateUserCountdown with _$CreateUserCountdown {
     @Default(null) String? startDate,
     @Default(null) String? visibility,
     @Default(null) String? direction,
+    @JsonKey(name: 'auto_advance_signal')
+    @Default(null)
+    String? autoAdvanceSignal,
   }) = _CreateUserCountdown;
 
   factory CreateUserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -149,6 +154,9 @@ extension CreateUserCountdownRequest on CreateUserCountdown {
     if (direction != null && direction!.isNotEmpty) {
       map['direction'] = direction;
     }
+    if (autoAdvanceSignal != null && autoAdvanceSignal!.isNotEmpty) {
+      map['auto_advance_signal'] = autoAdvanceSignal;
+    }
     return map;
   }
 }
@@ -163,6 +171,9 @@ abstract class UpdateUserCountdown with _$UpdateUserCountdown {
     @Default(null) int? targetCount,
     @Default(null) String? startDate,
     @Default(null) bool? isActive,
+    @JsonKey(name: 'auto_advance_signal')
+    @Default(null)
+    String? autoAdvanceSignal,
   }) = _UpdateUserCountdown;
 
   factory UpdateUserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -230,6 +241,12 @@ extension UpdateUserCountdownRequest on UpdateUserCountdown {
     }
     if (isActive != null) {
       map['is_active'] = isActive;
+    }
+    // Non-null (including '') is sent: '' clears a previously-set signal
+    // when switching an automatic countdown back to manual, which the
+    // backend requires (manual countdowns must not carry a signal).
+    if (autoAdvanceSignal != null) {
+      map['auto_advance_signal'] = autoAdvanceSignal;
     }
     return map;
   }

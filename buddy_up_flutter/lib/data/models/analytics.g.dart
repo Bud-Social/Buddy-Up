@@ -46,20 +46,36 @@ Map<String, dynamic> _$ActivityTypeBreakdownToJson(
 
 _WorkoutRecent _$WorkoutRecentFromJson(Map<String, dynamic> json) =>
     _WorkoutRecent(
+      id: json['id'] as String? ?? '',
       performedAt: json['performed_at'] as String?,
       workoutType: json['workout_type'] as String? ?? '',
+      category: json['category'] as String? ?? '',
       exercise: json['exercise'] as String? ?? '',
+      sets: (json['sets'] as num?)?.toInt(),
+      reps: (json['reps'] as num?)?.toInt(),
+      weightKg: (json['weight_kg'] as num?)?.toDouble(),
       durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 0,
+      distanceMeters: (json['distance_meters'] as num?)?.toDouble(),
       caloriesBurned: (json['calories_burned'] as num?)?.toDouble(),
+      provenance: json['provenance'] as Map<String, dynamic>?,
+      notes: json['notes'] as String? ?? '',
     );
 
 Map<String, dynamic> _$WorkoutRecentToJson(_WorkoutRecent instance) =>
     <String, dynamic>{
+      'id': instance.id,
       'performed_at': instance.performedAt,
       'workout_type': instance.workoutType,
+      'category': instance.category,
       'exercise': instance.exercise,
+      'sets': instance.sets,
+      'reps': instance.reps,
+      'weight_kg': instance.weightKg,
       'duration_minutes': instance.durationMinutes,
+      'distance_meters': instance.distanceMeters,
       'calories_burned': instance.caloriesBurned,
+      'provenance': instance.provenance,
+      'notes': instance.notes,
     };
 
 _WorkoutSummary _$WorkoutSummaryFromJson(Map<String, dynamic> json) =>

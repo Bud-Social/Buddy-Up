@@ -11,6 +11,8 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/routine.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -22,9 +24,13 @@ import '../../analytics/providers/analytics_provider.dart'
     show analyticsRepositoryProvider;
 import '../../analytics/utils/share_draft_sheet.dart';
 import '../../feed/providers/feed_provider.dart' show profileRepositoryProvider;
+import '../../analytics/screens/gps_tracker_screen.dart';
+import '../../analytics/screens/workout_setup_screen.dart';
 import '../providers/routines_provider.dart';
 import '../services/routines_reminder_service.dart';
 import '../utils/routine_share_card.dart';
+import '../widgets/day_journal.dart';
+import '../widgets/week_checklist.dart';
 
 const List<String> _dayShort = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -126,8 +132,8 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               message: state.error!,
               onRetry: () => ref.read(routinesProvider.notifier).load(),
             )
-          : _reorderMode && state.routines.isNotEmpty
-          ? _buildReorderList(state.routines)
+          : _reorderMode && state.routines.any((r) => r.isActive)
+          ? _buildReorderList(state.routines.where((r) => r.isActive).toList())
           : RefreshIndicator(
               onRefresh: () => ref.read(routinesProvider.notifier).load(),
               child: ListView(
@@ -174,11 +180,29 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  if (_view == 'notes')
-                    _RoutineLogs(state: state)
-                  else if (_view == 'public')
+                  if (_view == 'notes') ...[
+                    DayJournal(state: state),
+                    const SizedBox(height: 24),
+                    _RoutineLogs(state: state),
+                  ] else if (_view == 'public')
                     _PublicRoutineList(routines: state.publicRoutines)
                   else ...[
+                    if (_view == 'active') ...[
+                      WeekChecklist(
+                        routines: state.routines
+                            .where((r) => r.isActive)
+                            .toList(),
+                        checkIns: state.checkIns,
+                        onPendingTap: _pendingTap,
+                        onStart: _launchByType,
+                        onSkip: _skipRoutine,
+                        onUncheck: (routine, checkIn) =>
+                            _uncheckRoutine(routine, checkIn),
+                        onReorder: (ids) =>
+                            ref.read(routinesProvider.notifier).reorder(ids),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     for (final routine in state.routines.where(
                       (r) => _view == 'active' ? r.isActive : !r.isActive,
                     ))
@@ -189,6 +213,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         onDelete: () => _confirmDelete(routine.id),
                         onHighlights: () => _showHighlights(routine),
                         onShare: () => _showShare(routine),
+                        onToggleVisibility: () => _toggleVisibility(routine),
+                        onPingParticipants: () =>
+                            _showPingParticipants(routine),
+                        onStartRoutine: () => _startRoutineFlow(routine),
                       ),
                     if (state.routines.isNotEmpty &&
                         state.routines
@@ -272,6 +300,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         onDelete: () => _confirmDelete(routine.id),
                         onHighlights: () => _showHighlights(routine),
                         onShare: () => _showShare(routine),
+                        onToggleVisibility: () => _toggleVisibility(routine),
+                        onPingParticipants: () =>
+                            _showPingParticipants(routine),
+                        onStartRoutine: () => _startRoutineFlow(routine),
                       ),
                     ),
                   ],
@@ -282,6 +314,415 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
         ),
       ],
     );
+  }
+
+  // ── Checklist / card actions ─────────────────────────────────────────────
+
+  Future<void> _directCheckIn(Routine routine) async {
+    final created = await ref
+        .read(routinesProvider.notifier)
+        .checkIn(routine.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          created == null ? 'Check-in failed' : 'Checked in — nice work!',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _manualCheckIn(Routine routine) async {
+    final valueController = TextEditingController();
+    final noteController = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Check in — ${routine.displayName}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: valueController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Value (${routine.unit})',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteController,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Note (optional)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Check in'),
+          ),
+        ],
+      ),
+    );
+    final value = int.tryParse(valueController.text.trim());
+    final note = noteController.text.trim();
+    valueController.dispose();
+    noteController.dispose();
+    if (result == true && mounted) {
+      await ref
+          .read(routinesProvider.notifier)
+          .checkIn(routine.id, value: value, note: note.isEmpty ? null : note);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Checked in — nice work!')),
+        );
+      }
+    }
+  }
+
+  void _pendingTap(Routine routine) {
+    if (routine.tracking == 'manual') {
+      _manualCheckIn(routine);
+    } else {
+      _directCheckIn(routine);
+    }
+  }
+
+  Future<void> _skipRoutine(Routine routine) async {
+    final ok = await ref
+        .read(routinesProvider.notifier)
+        .skipCheckIn(routine.id);
+    if (!mounted || !ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Skipped ${routine.displayName} for today')),
+    );
+  }
+
+  Future<void> _uncheckRoutine(Routine routine, RoutineCheckIn checkIn) async {
+    await ref.read(routinesProvider.notifier).uncheckIn(routine.id, checkIn.id);
+  }
+
+  /// Launch a routine by type: GPS tracker for outdoor types, workout setup
+  /// for gym/workout, the manual sheet for manual tracking, plain check-in
+  /// otherwise.
+  void _launchByType(Routine routine) {
+    if (routine.tracking == 'manual') {
+      _manualCheckIn(routine);
+      return;
+    }
+    switch (routine.type) {
+      case 'walk':
+      case 'run':
+      case 'cycle':
+      case 'hike':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GpsTrackerScreen(initialActivityType: routine.type),
+          ),
+        );
+      case 'workout':
+      case 'gym':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const WorkoutSetupScreen()),
+        );
+      default:
+        _directCheckIn(routine);
+    }
+  }
+
+  Future<void> _toggleVisibility(Routine routine) async {
+    final next = routine.visibility == 'public' ? 'private' : 'public';
+    final ok = await ref
+        .read(routinesProvider.notifier)
+        .updateVisibility(routine.id, next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '${routine.displayName} is now $next'
+              : 'Could not change visibility',
+        ),
+      ),
+    );
+  }
+
+  static List<Map<String, dynamic>> _acceptedPartners(
+    List<Map<String, dynamic>> rows,
+  ) => rows.where((row) {
+    final status = '${row['status'] ?? ''}'.toLowerCase();
+    return status.isEmpty || status == 'accepted';
+  }).toList();
+
+  /// Ping composer: Automatic templates vs Custom text. Returns the chosen
+  /// message, or null when dismissed.
+  Future<String?> _composePingMessage(Routine routine) async {
+    final templates = [
+      'Time for ${routine.displayName} today — check in when you can!',
+      'Ready when you are: ${routine.displayName} (${routine.target} ${routine.unit}). Let\'s go!',
+      'Gentle nudge: ${routine.displayName} is due. You\'ve got this!',
+    ];
+    var mode = 'automatic';
+    var templateIndex = 0;
+    final customController = TextEditingController();
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final customText = customController.text.trim();
+          final canSend = mode == 'custom' ? customText.isNotEmpty : true;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Ping buddies',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 'automatic',
+                        label: Text('Automatic'),
+                      ),
+                      ButtonSegment(value: 'custom', label: Text('Custom')),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (v) =>
+                        setSheetState(() => mode = v.first),
+                  ),
+                  const SizedBox(height: 12),
+                  if (mode == 'automatic')
+                    RadioGroup<int>(
+                      groupValue: templateIndex,
+                      onChanged: (v) =>
+                          setSheetState(() => templateIndex = v ?? 0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < templates.length; i++)
+                            RadioListTile<int>(
+                              value: i,
+                              title: Text(templates[i]),
+                            ),
+                        ],
+                      ),
+                    )
+                  else
+                    TextField(
+                      controller: customController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Your message',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setSheetState(() {}),
+                    ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: canSend
+                        ? () => Navigator.pop(
+                            ctx,
+                            mode == 'custom'
+                                ? customController.text.trim()
+                                : templates[templateIndex],
+                          )
+                        : null,
+                    child: const Text('Send ping'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    customController.dispose();
+    return message;
+  }
+
+  Future<void> _pingUsernames(Routine routine, List<String> usernames) async {
+    if (usernames.isEmpty) return;
+    final message = await _composePingMessage(routine);
+    if (message == null || message.isEmpty || !mounted) return;
+    var sent = 0;
+    for (final username in usernames) {
+      final ok = await ref
+          .read(routinesProvider.notifier)
+          .pingRoutinePartner(
+            username: username,
+            routineId: routine.id,
+            message: message,
+          );
+      if (ok) sent++;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          sent == 0
+              ? 'Could not send pings'
+              : 'Pinged $sent ${sent == 1 ? 'buddy' : 'buddies'}',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPingParticipants(Routine routine) async {
+    final future = ref
+        .read(routinesProvider.notifier)
+        .getRoutinePartners(routine.id);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: future,
+            builder: (ctx, snapshot) {
+              final partners = _acceptedPartners(
+                snapshot.data ?? const <Map<String, dynamic>>[],
+              );
+              final usernames = partners
+                  .map((p) => '${p['username'] ?? ''}')
+                  .where((u) => u.isNotEmpty)
+                  .toList();
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Ping participants',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      if (usernames.isNotEmpty)
+                        FilledButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _pingUsernames(routine, usernames);
+                          },
+                          icon: const Icon(Icons.notifications_none, size: 16),
+                          label: const Text('Ping all'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (snapshot.connectionState == ConnectionState.waiting)
+                    const Center(child: CircularProgressIndicator())
+                  else if (partners.isEmpty)
+                    const Text(
+                      'No accountability partners yet. Invite buddies from Share.',
+                    )
+                  else
+                    for (final partner in partners)
+                      ListTile(
+                        leading: CircleAvatar(
+                          backgroundImage:
+                              ('${partner['avatar_url'] ?? ''}').isNotEmpty
+                              ? NetworkImage('${partner['avatar_url']}')
+                              : null,
+                          child: ('${partner['avatar_url'] ?? ''}').isEmpty
+                              ? const Icon(Icons.person_outline, size: 18)
+                              : null,
+                        ),
+                        title: Text(
+                          '${partner['display_name'] ?? partner['username'] ?? ''}',
+                        ),
+                        subtitle: Text('@${partner['username'] ?? ''}'),
+                        trailing: IconButton(
+                          tooltip: 'Ping',
+                          icon: const Icon(Icons.notifications_none),
+                          onPressed: () {
+                            final username = '${partner['username'] ?? ''}';
+                            if (username.isEmpty) return;
+                            Navigator.pop(ctx);
+                            _pingUsernames(routine, [username]);
+                          },
+                        ),
+                      ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Card "Start routine": offer a ping prompt first when accepted partners
+  /// exist, then launch by type.
+  Future<void> _startRoutineFlow(Routine routine) async {
+    final partners = _acceptedPartners(
+      await ref.read(routinesProvider.notifier).getRoutinePartners(routine.id),
+    );
+    final usernames = partners
+        .map((p) => '${p['username'] ?? ''}')
+        .where((u) => u.isNotEmpty)
+        .toList();
+    if (usernames.isEmpty || !mounted) {
+      if (mounted) _launchByType(routine);
+      return;
+    }
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Start this routine?'),
+              subtitle: Text('Your buddies are waiting on this one.'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_none),
+              title: const Text('Ping all buddies'),
+              onTap: () => Navigator.pop(ctx, 'all'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: const Text('Choose buddies'),
+              onTap: () => Navigator.pop(ctx, 'choose'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.play_arrow),
+              title: const Text('Skip — just start'),
+              onTap: () => Navigator.pop(ctx, 'skip'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'all':
+        await _pingUsernames(routine, usernames);
+      case 'choose':
+        await _showPingParticipants(routine);
+      case 'skip':
+        break;
+    }
+    if (mounted) _launchByType(routine);
   }
 
   /// FAB: the quick-add type picker in a bottom sheet. Tapping a type
@@ -1363,7 +1804,7 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
       key: 'workout',
       label: 'Workout',
       hint: '30 min',
-      icon: Icons.fitness_center,
+      icon: LucideIcons.dumbbell,
       color: BuddyColors.gold,
       target: 30,
       unit: 'min',
@@ -1824,6 +2265,9 @@ class _RoutineCard extends ConsumerWidget {
   final VoidCallback onDelete;
   final VoidCallback onHighlights;
   final VoidCallback onShare;
+  final VoidCallback? onToggleVisibility;
+  final VoidCallback? onPingParticipants;
+  final VoidCallback? onStartRoutine;
 
   const _RoutineCard({
     required this.routine,
@@ -1831,7 +2275,56 @@ class _RoutineCard extends ConsumerWidget {
     required this.onDelete,
     required this.onHighlights,
     required this.onShare,
+    this.onToggleVisibility,
+    this.onPingParticipants,
+    this.onStartRoutine,
   });
+
+  Widget _cardActionsRow(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isPublic = routine.visibility == 'public';
+    return Row(
+      children: [
+        InkWell(
+          onTap: routine.isOwner ? onToggleVisibility : null,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(isPublic ? Icons.public : Icons.lock_outline, size: 12),
+                const SizedBox(width: 4),
+                Text(
+                  isPublic ? 'Public' : 'Private',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (routine.isOwner)
+          TextButton.icon(
+            onPressed: onShare,
+            icon: const Icon(Icons.share_outlined, size: 14),
+            label: const Text('Invite'),
+          ),
+        TextButton.icon(
+          onPressed: onPingParticipants,
+          icon: const Icon(Icons.notifications_none, size: 14),
+          label: const Text('Ping'),
+        ),
+      ],
+    );
+  }
 
   static IconData _iconFor(String type) {
     switch (type) {
@@ -1844,7 +2337,7 @@ class _RoutineCard extends ConsumerWidget {
       case 'hike':
         return Icons.terrain;
       case 'workout':
-        return Icons.fitness_center;
+        return LucideIcons.dumbbell;
       case 'gym':
         return Icons.warehouse_outlined;
       default:
@@ -1997,6 +2490,8 @@ class _RoutineCard extends ConsumerWidget {
                             ),
                         ],
                       ),
+                      const SizedBox(height: 8),
+                      _cardActionsRow(context),
                     ],
                   ),
                 ),
@@ -2039,6 +2534,14 @@ class _RoutineCard extends ConsumerWidget {
                           onHighlights();
                         case 'share':
                           onShare();
+                        case 'visibility':
+                          onToggleVisibility?.call();
+                        case 'invite':
+                          onShare();
+                        case 'ping':
+                          onPingParticipants?.call();
+                        case 'start':
+                          onStartRoutine?.call();
                         case 'delete':
                           onDelete();
                       }
@@ -2077,6 +2580,57 @@ class _RoutineCard extends ConsumerWidget {
                             ],
                           ),
                         ),
+                      if (routine.isOwner)
+                        PopupMenuItem(
+                          value: 'visibility',
+                          child: Row(
+                            children: [
+                              Icon(
+                                routine.visibility == 'public'
+                                    ? Icons.lock_outline
+                                    : Icons.public,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                routine.visibility == 'public'
+                                    ? 'Make private'
+                                    : 'Make public',
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (routine.isOwner)
+                        const PopupMenuItem(
+                          value: 'invite',
+                          child: Row(
+                            children: [
+                              Icon(Icons.person_add_outlined, size: 16),
+                              SizedBox(width: 8),
+                              Text('Invite buddies'),
+                            ],
+                          ),
+                        ),
+                      const PopupMenuItem(
+                        value: 'ping',
+                        child: Row(
+                          children: [
+                            Icon(Icons.notifications_none, size: 16),
+                            SizedBox(width: 8),
+                            Text('Ping participants'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'start',
+                        child: Row(
+                          children: [
+                            Icon(Icons.play_arrow, size: 16),
+                            SizedBox(width: 8),
+                            Text('Start routine'),
+                          ],
+                        ),
+                      ),
                       if (routine.isOwner)
                         const PopupMenuItem(
                           value: 'delete',

@@ -112,6 +112,17 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       _templateColors[template.code] ??
       Color(int.tryParse(template.color.replaceAll('#', '0xFF')) ?? 0xFF6366f1);
 
+  String _signalLabel(List<({String key, String label})> signals, String? key) {
+    if (key == null || key.isEmpty) return '';
+    for (final signal in signals) {
+      if (signal.key == key) return signal.label;
+    }
+    for (final signal in fallbackCountdownSignals) {
+      if (signal.key == key) return signal.label;
+    }
+    return key;
+  }
+
   String _formatDate(String? iso) {
     if (iso == null || iso.isEmpty) return '';
     try {
@@ -127,6 +138,15 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     _targetCount = 0;
     setState(() => _creatingTemplateId = null);
     final targetController = TextEditingController();
+    // Sheet-local state for the advanced sections (type/unit/signal/start/
+    // visibility): mutated through the StatefulBuilder's setSheetState so
+    // only the sheet subtree rebuilds.
+    var selectedCountdownType = 'manual';
+    var selectedUnit = 'days';
+    String? selectedSignal;
+    var selectedStartDate = DateTime.now();
+    var selectedVisibility = 'private';
+    final signalsFuture = ref.read(countdownsProvider.notifier).fetchSignals();
 
     await showModalBottomSheet(
       context: context,
@@ -150,226 +170,444 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 top: 20,
                 bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'New Countdown',
-                    style: TextStyle(
-                      color: Theme.of(ctx).colorScheme.onSurface,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'New Countdown',
+                      style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.onSurface,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Choose a reason',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 14,
+                    const SizedBox(height: 16),
+                    Text(
+                      'Choose a reason',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final t in templates)
-                        ChoiceChip(
-                          label: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                t.icon,
-                                style: const TextStyle(fontSize: 18),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(t.title),
-                            ],
-                          ),
-                          selected: _creatingTemplateId == t.id,
-                          onSelected: (_) =>
-                              setSheetState(() => _creatingTemplateId = t.id),
-                          backgroundColor: Theme.of(ctx).colorScheme.surface,
-                          selectedColor: _colorFor(t).withValues(alpha: 0.2),
-                          labelStyle: TextStyle(
-                            color: _creatingTemplateId == t.id
-                                ? _colorFor(t)
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final t in templates)
+                          ChoiceChip(
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  t.icon,
+                                  style: const TextStyle(fontSize: 18),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(t.title),
+                              ],
+                            ),
+                            selected: _creatingTemplateId == t.id,
+                            onSelected: (_) =>
+                                setSheetState(() => _creatingTemplateId = t.id),
+                            backgroundColor: Theme.of(ctx).colorScheme.surface,
+                            selectedColor: _colorFor(t).withValues(alpha: 0.2),
+                            labelStyle: TextStyle(
                               color: _creatingTemplateId == t.id
                                   ? _colorFor(t)
-                                  : Theme.of(ctx).colorScheme.outlineVariant,
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
                             ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (_creatingTemplateId != null &&
-                      templates.any(
-                        (t) =>
-                            t.id == _creatingTemplateId && t.code == 'custom',
-                      ))
-                    _customField(),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Target (optional)',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 100,
-                        child: TextField(
-                          controller: targetController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            hintText: '0 = no target',
-                            hintStyle: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant
-                                  .withValues(alpha: 0.5),
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: Theme.of(ctx).colorScheme.outlineVariant,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: _creatingTemplateId == t.id
+                                    ? _colorFor(t)
+                                    : Theme.of(ctx).colorScheme.outlineVariant,
                               ),
                             ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: Theme.of(ctx).colorScheme.outlineVariant,
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: Theme.of(ctx).colorScheme.primary,
-                              ),
-                            ),
-                            fillColor: Theme.of(
-                              ctx,
-                            ).colorScheme.surfaceContainerHighest,
-                            filled: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
                           ),
-                          style: TextStyle(
-                            color: Theme.of(ctx).colorScheme.onSurface,
-                          ),
-                          onChanged: (v) {
-                            _targetCount = int.tryParse(v) ?? 0;
-                          },
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (_creatingTemplateId != null &&
+                        templates.any(
+                          (t) =>
+                              t.id == _creatingTemplateId && t.code == 'custom',
+                        )) ...[
+                      _customField(),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Custom reason — required for a custom countdown.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: isLoading
-                              ? null
-                              : () => Navigator.pop(ctx),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                            side: BorderSide(
-                              color: Theme.of(ctx).colorScheme.outlineVariant,
-                            ),
-                            minimumSize: const Size(double.infinity, 44),
-                          ),
-                          child: const Text('Cancel'),
+                    const SizedBox(height: 16),
+                    Text(
+                      'How it advances',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: 'manual',
+                          label: Text('Manual check-ins'),
+                        ),
+                        ButtonSegment(
+                          value: 'automatic',
+                          label: Text('Automatic'),
+                        ),
+                      ],
+                      selected: {selectedCountdownType},
+                      onSelectionChanged: (selection) => setSheetState(() {
+                        selectedCountdownType = selection.first;
+                        if (selectedCountdownType == 'manual') {
+                          selectedSignal = null;
+                        }
+                      }),
+                    ),
+                    const SizedBox(height: 8),
+                    if (selectedCountdownType == 'manual') ...[
+                      SegmentedButton<String>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 'days', label: Text('Days')),
+                          ButtonSegment(value: 'hours', label: Text('Hours')),
+                        ],
+                        selected: {selectedUnit},
+                        onSelectionChanged: (selection) =>
+                            setSheetState(() => selectedUnit = selection.first),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        selectedUnit == 'days'
+                            ? 'You check in once a day to advance this countdown.'
+                            : 'You check in once an hour to advance this countdown.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _creatingTemplateId == null || isLoading
-                              ? null
-                              : () async {
-                                  final t = templates.firstWhere(
-                                    (x) => x.id == _creatingTemplateId,
-                                    orElse: () => templates.first,
-                                  );
-                                  final custom = t.code == 'custom'
-                                      ? _customReasonController.text.trim()
-                                      : null;
-                                  if (t.code == 'custom' && custom!.isEmpty) {
-                                    ScaffoldMessenger.of(ctx).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Please enter a custom reason',
-                                          style: TextStyle(
-                                            color: Theme.of(
-                                              ctx,
-                                            ).colorScheme.onErrorContainer,
-                                          ),
-                                        ),
-                                        backgroundColor: Theme.of(
-                                          ctx,
-                                        ).colorScheme.errorContainer,
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  Navigator.pop(ctx);
-                                  await ref
-                                      .read(countdownsProvider.notifier)
-                                      .create(
-                                        templateId: _creatingTemplateId!,
-                                        customReason: custom,
-                                        targetCount: _targetCount,
-                                      );
-                                  _customReasonController.clear();
-                                  _targetCount = 0;
-                                  setState(() => _creatingTemplateId = null);
-                                },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.primary,
-                            foregroundColor: Theme.of(
-                              context,
-                            ).colorScheme.onPrimary,
-                            minimumSize: const Size(double.infinity, 44),
-                          ),
-                          child: isLoading
-                              ? const SizedBox(
-                                  height: 18,
-                                  width: 18,
+                      const SizedBox(height: 4),
+                      Text(
+                        selectedUnit == 'days'
+                            ? 'One check-in per day keeps it alive — missed days are counted as missed check-ins.'
+                            : 'One check-in per hour keeps it alive — missed hours are counted as missed check-ins.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ] else ...[
+                      FutureBuilder<List<({String key, String label})>>(
+                        future: signalsFuture,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return const Row(
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
-                                )
-                              : const Text('Create'),
-                        ),
+                                ),
+                                SizedBox(width: 8),
+                                Text('Loading signals…'),
+                              ],
+                            );
+                          }
+                          final signals =
+                              snapshot.data ?? fallbackCountdownSignals;
+                          final selectedLabel = selectedSignal == null
+                              ? null
+                              : _signalLabel(signals, selectedSignal);
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              DropdownButtonFormField<String>(
+                                initialValue: selectedSignal,
+                                decoration: const InputDecoration(
+                                  labelText: 'Advance signal',
+                                  hintText: 'Choose a signal',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: [
+                                  for (final signal in signals)
+                                    DropdownMenuItem(
+                                      value: signal.key,
+                                      child: Text(signal.label),
+                                    ),
+                                ],
+                                onChanged: (value) =>
+                                    setSheetState(() => selectedSignal = value),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                selectedLabel == null
+                                    ? 'Pick what should advance this countdown.'
+                                    : 'Advances automatically on $selectedLabel — no manual check-ins needed.',
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Target (optional)',
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 100,
+                          child: TextField(
+                            controller: targetController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              hintText: '0 = no target',
+                              hintStyle: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant
+                                    .withValues(alpha: 0.5),
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide(
+                                  color: Theme.of(
+                                    ctx,
+                                  ).colorScheme.outlineVariant,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide(
+                                  color: Theme.of(
+                                    ctx,
+                                  ).colorScheme.outlineVariant,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide(
+                                  color: Theme.of(ctx).colorScheme.primary,
+                                ),
+                              ),
+                              fillColor: Theme.of(
+                                ctx,
+                              ).colorScheme.surfaceContainerHighest,
+                              filled: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                            ),
+                            style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.onSurface,
+                            ),
+                            onChanged: (v) {
+                              _targetCount = int.tryParse(v) ?? 0;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Start date',
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final today = DateTime.now();
+                            final picked = await showDatePicker(
+                              context: sheetCtx,
+                              initialDate: selectedStartDate.isAfter(today)
+                                  ? today
+                                  : selectedStartDate,
+                              firstDate: DateTime(2000),
+                              lastDate: today,
+                            );
+                            if (picked != null) {
+                              setSheetState(() => selectedStartDate = picked);
+                            }
+                          },
+                          icon: const Icon(Icons.calendar_today, size: 16),
+                          label: Text(
+                            DateFormat('MMM d, yyyy').format(selectedStartDate),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Who can see this',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final option in const [
+                          (value: 'public', label: 'Public'),
+                          (value: 'followers', label: 'Followers'),
+                          (value: 'buddies', label: 'Buddies'),
+                          (value: 'private', label: 'Private'),
+                        ])
+                          ChoiceChip(
+                            label: Text(option.label),
+                            selected: selectedVisibility == option.value,
+                            onSelected: (_) => setSheetState(
+                              () => selectedVisibility = option.value,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isLoading
+                                ? null
+                                : () => Navigator.pop(ctx),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              side: BorderSide(
+                                color: Theme.of(ctx).colorScheme.outlineVariant,
+                              ),
+                              minimumSize: const Size(double.infinity, 44),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed:
+                                _creatingTemplateId == null ||
+                                    isLoading ||
+                                    (selectedCountdownType == 'automatic' &&
+                                        (selectedSignal == null ||
+                                            selectedSignal!.isEmpty))
+                                ? null
+                                : () async {
+                                    final t = templates.firstWhere(
+                                      (x) => x.id == _creatingTemplateId,
+                                      orElse: () => templates.first,
+                                    );
+                                    final custom = t.code == 'custom'
+                                        ? _customReasonController.text.trim()
+                                        : null;
+                                    if (t.code == 'custom' && custom!.isEmpty) {
+                                      ScaffoldMessenger.of(ctx).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Please enter a custom reason',
+                                            style: TextStyle(
+                                              color: Theme.of(
+                                                ctx,
+                                              ).colorScheme.onErrorContainer,
+                                            ),
+                                          ),
+                                          backgroundColor: Theme.of(
+                                            ctx,
+                                          ).colorScheme.errorContainer,
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    Navigator.pop(ctx);
+                                    await ref
+                                        .read(countdownsProvider.notifier)
+                                        .create(
+                                          templateId: _creatingTemplateId!,
+                                          customReason: custom,
+                                          countdownType: selectedCountdownType,
+                                          unit: selectedUnit,
+                                          targetCount: _targetCount,
+                                          startDate: DateFormat(
+                                            'yyyy-MM-dd',
+                                          ).format(selectedStartDate),
+                                          autoAdvanceSignal:
+                                              selectedCountdownType ==
+                                                  'automatic'
+                                              ? selectedSignal
+                                              : null,
+                                          visibility: selectedVisibility,
+                                        );
+                                    _customReasonController.clear();
+                                    _targetCount = 0;
+                                    setState(() => _creatingTemplateId = null);
+                                  },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.primary,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onPrimary,
+                              minimumSize: const Size(double.infinity, 44),
+                            ),
+                            child: isLoading
+                                ? const SizedBox(
+                                    height: 18,
+                                    width: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Create'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
               ),
             );
           },
@@ -625,15 +863,48 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        c.displayReason,
-                        style: TextStyle(
-                          color: cs.onSurface,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            c.displayReason,
+                            style: TextStyle(
+                              color: cs.onSurface,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (c.startDate.isNotEmpty ||
+                              (c.countdownType == 'manual' &&
+                                  c.missedCheckins > 0)) ...[
+                            const SizedBox(height: 2),
+                            Wrap(
+                              spacing: 4,
+                              children: [
+                                if (c.startDate.isNotEmpty)
+                                  Text(
+                                    'Started ${_formatDate(c.startDate)}',
+                                    style: TextStyle(
+                                      color: cs.onSurfaceVariant,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                if (c.countdownType == 'manual' &&
+                                    c.missedCheckins > 0)
+                                  Text(
+                                    '· ${c.missedCheckins} missed',
+                                    style: TextStyle(
+                                      color: cs.error,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -750,6 +1021,25 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   ],
                 ),
               ),
+              if (c.countdownType == 'manual') ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Chip(
+                    avatar: Icon(
+                      Icons.warning_amber_outlined,
+                      size: 16,
+                      color: cs.error,
+                    ),
+                    label: Text('Missed: ${c.missedCheckins}'),
+                    labelStyle: TextStyle(
+                      color: cs.error,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               if (c.targetCount > 0) ...[
                 ClipRRect(
@@ -1429,6 +1719,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           countdownType: c.countdownType,
           unit: c.unit,
           targetCount: c.targetCount,
+          autoAdvanceSignal: c.countdownType == 'automatic'
+              ? c.autoAdvanceSignal
+              : null,
+          visibility: c.visibility,
         );
     if (created == null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1566,6 +1860,16 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     final targetController = TextEditingController(
       text: c.targetCount > 0 ? c.targetCount.toString() : '',
     );
+    // Sheet-local edit state for type/signal, prefilled from the countdown.
+    var editCountdownType = c.countdownType == 'automatic'
+        ? 'automatic'
+        : 'manual';
+    String? editSignal = editCountdownType == 'automatic'
+        ? ((c.autoAdvanceSignal != null && c.autoAdvanceSignal!.isNotEmpty)
+              ? c.autoAdvanceSignal
+              : null)
+        : null;
+    final signalsFuture = ref.read(countdownsProvider.notifier).fetchSignals();
 
     await showModalBottomSheet(
       context: context,
@@ -1574,177 +1878,298 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 20,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Edit Countdown',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Reason',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _customReasonController,
-              style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface),
-              decoration: InputDecoration(
-                hintText: c.displayReason,
-                hintStyle: TextStyle(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: Theme.of(ctx).colorScheme.outlineVariant,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: Theme.of(ctx).colorScheme.primary,
-                  ),
-                ),
-                fillColor: Theme.of(ctx).colorScheme.surfaceContainerHighest,
-                filled: true,
-                contentPadding: const EdgeInsets.all(14),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    'Target',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 14,
-                    ),
+                Text(
+                  'Edit Countdown',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(
-                  width: 100,
-                  child: TextField(
-                    controller: targetController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      hintText: '0 = no target',
-                      hintStyle: TextStyle(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: Theme.of(ctx).colorScheme.outlineVariant,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: Theme.of(ctx).colorScheme.outlineVariant,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: Theme.of(ctx).colorScheme.primary,
-                        ),
-                      ),
-                      fillColor: Theme.of(
-                        ctx,
-                      ).colorScheme.surfaceContainerHighest,
-                      filled: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 12,
-                      ),
-                    ),
-                    style: TextStyle(
-                      color: Theme.of(ctx).colorScheme.onSurface,
-                    ),
-                    onChanged: (v) {
-                      _targetCount = int.tryParse(v) ?? 0;
-                    },
+                const SizedBox(height: 16),
+                Text(
+                  'Reason',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 14,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Theme.of(
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _customReasonController,
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface),
+                  decoration: InputDecoration(
+                    hintText: c.displayReason,
+                    hintStyle: TextStyle(
+                      color: Theme.of(
                         context,
-                      ).colorScheme.onSurfaceVariant,
-                      side: BorderSide(
+                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
                         color: Theme.of(ctx).colorScheme.outlineVariant,
                       ),
-                      minimumSize: const Size(double.infinity, 44),
                     ),
-                    child: const Text('Cancel'),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: Theme.of(ctx).colorScheme.primary,
+                      ),
+                    ),
+                    fillColor: Theme.of(
+                      ctx,
+                    ).colorScheme.surfaceContainerHighest,
+                    filled: true,
+                    contentPadding: const EdgeInsets.all(14),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: ref.watch(countdownsProvider).isLoading
-                        ? null
-                        : () async {
-                            final reason = _customReasonController.text.trim();
-                            await ref
-                                .read(countdownsProvider.notifier)
-                                .update(
-                                  c.id,
-                                  UpdateUserCountdown(
-                                    customReason: reason.isNotEmpty
-                                        ? reason
-                                        : null,
-                                    targetCount: _targetCount > 0
-                                        ? _targetCount
-                                        : null,
-                                  ),
-                                );
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            _customReasonController.clear();
-                            _targetCount = 0;
-                            setState(() => _creatingTemplateId = null);
-                          },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      minimumSize: const Size(double.infinity, 44),
-                    ),
-                    child: const Text('Save'),
+                const SizedBox(height: 16),
+                Text(
+                  'How it advances',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 14,
                   ),
                 ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: 'manual',
+                      label: Text('Manual check-ins'),
+                    ),
+                    ButtonSegment(value: 'automatic', label: Text('Automatic')),
+                  ],
+                  selected: {editCountdownType},
+                  onSelectionChanged: (selection) => setSheetState(() {
+                    editCountdownType = selection.first;
+                    if (editCountdownType == 'manual') editSignal = null;
+                  }),
+                ),
+                const SizedBox(height: 8),
+                if (editCountdownType == 'automatic')
+                  FutureBuilder<List<({String key, String label})>>(
+                    future: signalsFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Row(
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 8),
+                            Text('Loading signals…'),
+                          ],
+                        );
+                      }
+                      final signals = snapshot.data ?? fallbackCountdownSignals;
+                      final known = signals.any((s) => s.key == editSignal);
+                      final items = (editSignal != null && !known)
+                          ? [
+                              (
+                                key: editSignal!,
+                                label: _signalLabel(signals, editSignal),
+                              ),
+                              ...signals,
+                            ]
+                          : signals;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            initialValue: editSignal,
+                            decoration: const InputDecoration(
+                              labelText: 'Advance signal',
+                              hintText: 'Choose a signal',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              for (final signal in items)
+                                DropdownMenuItem(
+                                  value: signal.key,
+                                  child: Text(signal.label),
+                                ),
+                            ],
+                            onChanged: (value) =>
+                                setSheetState(() => editSignal = value),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            editSignal == null
+                                ? 'Pick what should advance this countdown.'
+                                : 'Advances automatically on ${_signalLabel(signals, editSignal)} — no manual check-ins needed.',
+                            style: TextStyle(
+                              color: editSignal == null
+                                  ? Theme.of(context).colorScheme.error
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  )
+                else
+                  Text(
+                    'You check in manually to advance this countdown.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Target',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 100,
+                      child: TextField(
+                        controller: targetController,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          hintText: '0 = no target',
+                          hintStyle: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant
+                                .withValues(alpha: 0.5),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(
+                              color: Theme.of(ctx).colorScheme.outlineVariant,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(
+                              color: Theme.of(ctx).colorScheme.outlineVariant,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(
+                              color: Theme.of(ctx).colorScheme.primary,
+                            ),
+                          ),
+                          fillColor: Theme.of(
+                            ctx,
+                          ).colorScheme.surfaceContainerHighest,
+                          filled: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.onSurface,
+                        ),
+                        onChanged: (v) {
+                          _targetCount = int.tryParse(v) ?? 0;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant,
+                          side: BorderSide(
+                            color: Theme.of(ctx).colorScheme.outlineVariant,
+                          ),
+                          minimumSize: const Size(double.infinity, 44),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed:
+                            ref.watch(countdownsProvider).isLoading ||
+                                (editCountdownType == 'automatic' &&
+                                    (editSignal == null || editSignal!.isEmpty))
+                            ? null
+                            : () async {
+                                final reason = _customReasonController.text
+                                    .trim();
+                                await ref
+                                    .read(countdownsProvider.notifier)
+                                    .update(
+                                      c.id,
+                                      UpdateUserCountdown(
+                                        customReason: reason.isNotEmpty
+                                            ? reason
+                                            : null,
+                                        countdownType: editCountdownType,
+                                        // '' clears the signal when switching to
+                                        // manual (backend forbids manual+signal).
+                                        autoAdvanceSignal:
+                                            editCountdownType == 'automatic'
+                                            ? editSignal
+                                            : '',
+                                        targetCount: _targetCount > 0
+                                            ? _targetCount
+                                            : null,
+                                      ),
+                                    );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                _customReasonController.clear();
+                                _targetCount = 0;
+                                setState(() => _creatingTemplateId = null);
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary,
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onPrimary,
+                          minimumSize: const Size(double.infinity, 44),
+                        ),
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
               ],
             ),
-            const SizedBox(height: 8),
-          ],
+          ),
         ),
       ),
     );

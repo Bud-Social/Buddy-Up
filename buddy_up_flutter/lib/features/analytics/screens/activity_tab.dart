@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../shared/widgets/empty_state.dart';
@@ -12,13 +13,14 @@ import '../utils/activity_share_card.dart';
 import '../utils/share_draft_sheet.dart';
 import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../widgets/analytics_widgets.dart';
+import '../widgets/analytics_charts.dart';
 import '../widgets/activity_detail_sheet.dart';
 import '../widgets/activity_tile.dart';
 import '../widgets/activity_queue_banner.dart';
-import 'gps_tracker_screen.dart';
 
-/// Activity overview tab: summary stats, GPS entry, per-type metrics and
-/// recent/saved/highlighted activities.
+/// Activity overview tab: summary stats, series charts, per-type metrics
+/// and recent/saved/highlighted activities. (GPS tracking entry lives on
+/// the Activities home now — this tab is data-only.)
 ///
 /// Manual logging lives in the guided workout timer now — this tab no
 /// longer carries a log form. Highlights are real captured media
@@ -34,6 +36,7 @@ class ActivityTab extends ConsumerStatefulWidget {
 }
 
 class _ActivityTabState extends ConsumerState<ActivityTab> {
+  final GlobalKey _minutesKey = GlobalKey();
   Set<String> _savedIds = {};
   String _activityView = 'recent';
 
@@ -135,29 +138,35 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
                   setState(() => _activityView = value.first),
             ),
           ),
-          // GPS tracker entry — hybrid keyless tracking, parity with web.
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<bool>(
-                  builder: (_) => const GpsTrackerScreen(),
-                ),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: cs.primary,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              icon: const Icon(Icons.gps_fixed, size: 18, color: Colors.black),
-              label: Text(
-                'Track with GPS',
-                style: TextStyle(
-                  color: cs.onPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+          const SizedBox(height: 12),
+          RepaintBoundary(
+            key: _minutesKey,
+            child: AnalyticsBarCard(
+              title: 'Activity minutes',
+              values:
+                  ref
+                      .watch(analyticsSummaryProvider)
+                      .series
+                      ?.values((b) => b.activityMinutes) ??
+                  const [],
+              labels:
+                  ref.watch(analyticsSummaryProvider).series?.labels ??
+                  const [],
+              unit: 'min',
+              boundaryKey: _minutesKey,
+              shareText:
+                  'Activity: ${formatNumber(s.totalDistanceKm, decimals: 1)} km · ${formatDuration(s.totalDurationSeconds)} · ${formatNumber(s.totalCaloriesBurned)} kcal',
             ),
           ),
+          const SizedBox(height: 12),
+          AnalyticsDonutCard(
+            title: 'By activity type',
+            slices: [
+              for (final t in s.byType)
+                ChartSlice(label: t.label, value: t.count.toDouble()),
+            ],
+          ),
+          const SizedBox(height: 12),
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
@@ -296,6 +305,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
     String label,
     BuildContext anchor,
   ) async {
+    final origin = shareOriginFor(anchor);
     final preview = buildShareText(
       ShareFacts(
         label: label,
@@ -308,6 +318,25 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
       await _shareExternally(a, label, anchor, preview);
       return;
     }
+    final profile = ref.read(authProvider).profile;
+    List<ShareHighlightOption> highlightOptions = const [];
+    try {
+      final raw = await ref
+          .read(analyticsRepositoryProvider)
+          .getActivityHighlights(a.id);
+      highlightOptions = [
+        for (final h in parseActivityHighlights(raw))
+          if (h.kind == 'photo' && h.fileUrl.isNotEmpty)
+            ShareHighlightOption(
+              label: h.caption.isNotEmpty ? h.caption : 'Highlight',
+              filePath: h.fileUrl,
+              thumbnail: h.displayUrl,
+            ),
+      ];
+    } catch (_) {
+      highlightOptions = const [];
+    }
+    if (!mounted) return;
     await showUnifiedShareSheet(
       context: context,
       title: 'Share activity',
@@ -315,6 +344,18 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
       initialCaption: preview,
       captionHint: 'Say something about this activity…',
       buildCard: () => ActivityShareCardRenderer().render(a, label),
+      buildCardWithOptions: (options) => ActivityShareCardRenderer().render(
+        a,
+        label,
+        options: options,
+        authorName: profile?.displayName ?? '',
+        username: profile?.username ?? '',
+        avatarUrl: profile?.avatarUrl.isNotEmpty == true
+            ? profile!.avatarUrl
+            : null,
+      ),
+      highlightOptions: highlightOptions,
+      routeAvailable: a.route.length >= 2,
       onBuddyUp: ({required visibility, required caption}) => prepareShareDraft(
         ref.read(analyticsRepositoryProvider),
         kind: 'activity',
@@ -322,7 +363,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
         visibility: visibility,
         body: caption,
       ),
-      sharePositionOrigin: shareOriginFor(anchor),
+      sharePositionOrigin: origin,
     );
   }
 

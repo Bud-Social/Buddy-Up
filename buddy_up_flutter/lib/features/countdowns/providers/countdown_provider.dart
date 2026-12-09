@@ -24,6 +24,19 @@ UserCountdown parseUserCountdown(dynamic raw, {String fallbackId = ''}) {
   return parsed;
 }
 
+/// Signals an automatic countdown can advance on, mirroring the backend's
+/// `KNOWN_SIGNALS` / `GET /countdowns/signals/` labels. Used as the offline
+/// fallback when [CountdownsNotifier.fetchSignals] cannot reach the server,
+/// so the create/edit sheets still offer the known six.
+const List<({String key, String label})> fallbackCountdownSignals = [
+  (key: 'activity_walk', label: 'A logged walk'),
+  (key: 'activity_run', label: 'A logged run'),
+  (key: 'activity_cycle', label: 'A logged cycle'),
+  (key: 'activity_hike', label: 'A logged hike'),
+  (key: 'gym_checkin', label: 'A gym check-in'),
+  (key: 'workout_logged', label: 'A logged workout'),
+];
+
 final countdownApiClientProvider = Provider<ApiClient>((_) => ApiClient());
 
 final countdownRepositoryProvider = Provider<CountdownRepository>((ref) {
@@ -76,6 +89,41 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
 
   List<Map<String, dynamic>> _listPayload(dynamic raw) => dataList(raw);
 
+  /// Parses `GET /countdowns/signals/` rows (`{key, label, unit}` under the
+  /// envelope's `data`) into (key, label) pairs. Malformed rows are skipped
+  /// and an empty result falls back to [fallbackCountdownSignals].
+  @visibleForTesting
+  static List<({String key, String label})> parseCountdownSignals(dynamic raw) {
+    final parsed = <({String key, String label})>[];
+    for (final row in dataList(raw)) {
+      final key = '${row['key'] ?? ''}'.trim();
+      if (key.isEmpty) continue;
+      final rawLabel = '${row['label'] ?? ''}'.trim();
+      var fallbackLabel = key;
+      for (final signal in fallbackCountdownSignals) {
+        if (signal.key == key) {
+          fallbackLabel = signal.label;
+          break;
+        }
+      }
+      final label = rawLabel.isNotEmpty ? rawLabel : fallbackLabel;
+      parsed.add((key: key, label: label));
+    }
+    return parsed.isEmpty ? fallbackCountdownSignals : parsed;
+  }
+
+  /// Fetch the signals an automatic countdown can advance on. Any failure
+  /// (offline, test environment with no Dio backend, empty payload) returns
+  /// [fallbackCountdownSignals] so callers always have the known six.
+  Future<List<({String key, String label})>> fetchSignals() async {
+    try {
+      final raw = await _repository.listSignals();
+      return parseCountdownSignals(raw);
+    } catch (_) {
+      return fallbackCountdownSignals;
+    }
+  }
+
   /// Fetch templates and the user's countdowns.
   Future<void> load({bool? isActive}) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -113,6 +161,8 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
     String unit = 'days',
     int targetCount = 0,
     String? startDate,
+    String? autoAdvanceSignal,
+    String? visibility,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -124,6 +174,12 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
           unit: unit,
           targetCount: targetCount,
           startDate: startDate,
+          // Manual countdowns must not carry a signal (backend 400s);
+          // toRequestJson already omits null/empty, this keeps intent clear.
+          autoAdvanceSignal: countdownType == 'automatic'
+              ? autoAdvanceSignal
+              : null,
+          visibility: visibility,
         ).toRequestJson(),
       );
       final created = parseUserCountdown(raw);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
@@ -12,7 +13,7 @@ IconData activityTypeIcon(String type) => switch (type) {
   'run' || 'running' => Icons.directions_run,
   'cycle' || 'cycling' => Icons.directions_bike,
   'hike' || 'hiking' => Icons.terrain,
-  _ => Icons.fitness_center,
+  _ => LucideIcons.dumbbell,
 };
 
 /// Human label for an activity-type key.

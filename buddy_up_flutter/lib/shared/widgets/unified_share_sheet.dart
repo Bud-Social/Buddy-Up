@@ -3,11 +3,43 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api/api_error.dart';
 import '../../features/analytics/utils/analytics_share.dart'
     show buddyUpWebOrigin;
+import 'post_share_card.dart'
+    show ShareCardOptions, ShareCardOptionsBuilder, ShareLayout, ShareMapMode;
+
+export 'post_share_card.dart'
+    show ShareCardOptions, ShareCardOptionsBuilder, ShareLayout, ShareMapMode;
+
+/// One highlight photo offered in the unified sheet's Card options:
+/// [filePath] is the local path (or http(s) URL) handed to the card
+/// renderer, [thumbnail] an optional preview URL/path (initials are shown
+/// when it is absent/unloadable).
+class ShareHighlightOption {
+  const ShareHighlightOption({
+    required this.label,
+    required this.filePath,
+    this.thumbnail,
+  });
+
+  final String label;
+  final String filePath;
+  final String? thumbnail;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShareHighlightOption &&
+      other.label == label &&
+      other.filePath == filePath &&
+      other.thumbnail == thumbnail;
+
+  @override
+  int get hashCode => Object.hash(label, filePath, thumbnail);
+}
 
 /// Where a generated share card is going: back into BuddyUp Fit (a prepared
 /// draft the composer finishes) or out to social apps via the OS sheet.
@@ -51,6 +83,10 @@ Future<void> showUnifiedShareSheet({
   required BuddyUpShareAction onBuddyUp,
   String shareUrl = buddyUpWebOrigin,
   Rect? sharePositionOrigin,
+  List<ShareHighlightOption>? highlightOptions,
+  bool routeAvailable = false,
+  ShareCardOptionsBuilder? buildCardWithOptions,
+  ShareCardOptions? initialOptions,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -70,6 +106,10 @@ Future<void> showUnifiedShareSheet({
       onBuddyUp: onBuddyUp,
       shareUrl: shareUrl,
       sharePositionOrigin: sharePositionOrigin,
+      highlightOptions: highlightOptions,
+      routeAvailable: routeAvailable,
+      buildCardWithOptions: buildCardWithOptions,
+      initialOptions: initialOptions,
     ),
   );
 }
@@ -94,6 +134,10 @@ class _UnifiedShareSheet extends StatefulWidget {
   final BuddyUpShareAction onBuddyUp;
   final String shareUrl;
   final Rect? sharePositionOrigin;
+  final List<ShareHighlightOption>? highlightOptions;
+  final bool routeAvailable;
+  final ShareCardOptionsBuilder? buildCardWithOptions;
+  final ShareCardOptions? initialOptions;
 
   const _UnifiedShareSheet({
     required this.title,
@@ -106,6 +150,10 @@ class _UnifiedShareSheet extends StatefulWidget {
     required this.onBuddyUp,
     required this.shareUrl,
     this.sharePositionOrigin,
+    this.highlightOptions,
+    this.routeAvailable = false,
+    this.buildCardWithOptions,
+    this.initialOptions,
   });
 
   @override
@@ -126,13 +174,78 @@ class _UnifiedShareSheetState extends State<_UnifiedShareSheet> {
   bool _busy = false;
   String? _error;
 
+  late ShareMapMode _mapMode;
+  late ShareLayout _layout;
+  int? _highlightIndex;
+
+  bool get _hasHighlightOptions =>
+      widget.highlightOptions != null && widget.highlightOptions!.isNotEmpty;
+  bool get _showCardOptions => _hasHighlightOptions || widget.routeAvailable;
+
+  ShareCardOptions get _currentOptions => ShareCardOptions(
+    highlightFilePath: _highlightIndex != null && _hasHighlightOptions
+        ? widget.highlightOptions![_highlightIndex!].filePath
+        : null,
+    mapMode: _mapMode,
+    layout: _highlightIndex == null ? ShareLayout.classic : _layout,
+  );
+
   @override
   void initState() {
     super.initState();
-    _cardFuture = widget.buildCard().then((file) {
+    final initial = widget.initialOptions;
+    _mapMode =
+        initial?.mapMode ??
+        (widget.routeAvailable ? ShareMapMode.grid : ShareMapMode.none);
+    _layout = initial?.layout ?? ShareLayout.classic;
+    _highlightIndex = null;
+    final initialHighlight = initial?.highlightFilePath;
+    if (initialHighlight != null && _hasHighlightOptions) {
+      final idx = widget.highlightOptions!.indexWhere(
+        (o) => o.filePath == initialHighlight,
+      );
+      if (idx >= 0) _highlightIndex = idx;
+    }
+    if (_highlightIndex == null) _layout = ShareLayout.classic;
+    _regenerateCard();
+  }
+
+  Future<File?> _generateCard(ShareCardOptions options) async {
+    final builder = widget.buildCardWithOptions;
+    if (builder != null) {
+      final file = await builder(options);
+      if (file != null) return file;
+    }
+    return widget.buildCard();
+  }
+
+  void _regenerateCard() {
+    _cardFuture = _generateCard(_currentOptions).then((file) {
       _cardFile = file;
       return file;
     });
+  }
+
+  void _selectHighlight(int? index) {
+    if (_busy || _highlightIndex == index) return;
+    setState(() {
+      _highlightIndex = index;
+      if (index == null) _layout = ShareLayout.classic;
+    });
+    _regenerateCard();
+  }
+
+  void _selectMapMode(ShareMapMode mode) {
+    if (_busy || _mapMode == mode) return;
+    setState(() => _mapMode = mode);
+    _regenerateCard();
+  }
+
+  void _selectLayout(ShareLayout layout) {
+    if (_busy || _layout == layout) return;
+    if (layout != ShareLayout.classic && _highlightIndex == null) return;
+    setState(() => _layout = layout);
+    _regenerateCard();
   }
 
   @override
@@ -218,6 +331,283 @@ class _UnifiedShareSheetState extends State<_UnifiedShareSheet> {
     }
   }
 
+  static String _initials(String label) {
+    final words = label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    if (words.isEmpty) return '?';
+    return words.take(2).map((w) => w[0].toUpperCase()).join();
+  }
+
+  Widget _highlightAvatar(ShareHighlightOption option, ColorScheme cs) {
+    final thumb = option.thumbnail;
+    final initials = CircleAvatar(
+      radius: 11,
+      backgroundColor: cs.surfaceContainerHighest,
+      child: Text(
+        _initials(option.label),
+        style: TextStyle(fontSize: 9, color: cs.onSurface),
+      ),
+    );
+    if (thumb == null || thumb.isEmpty) return initials;
+    final image = thumb.contains('://')
+        ? Image.network(
+            thumb,
+            width: 22,
+            height: 22,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => initials,
+          )
+        : Image.file(
+            File(thumb),
+            width: 22,
+            height: 22,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => initials,
+          );
+    return ClipOval(child: image);
+  }
+
+  Widget _layoutThumb(
+    BuildContext context,
+    ColorScheme cs, {
+    required ShareLayout value,
+    required String label,
+    required String short,
+  }) {
+    final selected = _layout == value;
+    final enabled =
+        !_busy && (value == ShareLayout.classic || _highlightIndex != null);
+    final isTop =
+        value == ShareLayout.overlayTopLeft ||
+        value == ShareLayout.overlayTopRight;
+    final isLeft =
+        value == ShareLayout.overlayTopLeft ||
+        value == ShareLayout.overlayBottomLeft;
+    final dot = Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+    );
+    final Widget cornerDot;
+    if (value == ShareLayout.classic) {
+      cornerDot = Center(child: dot);
+    } else {
+      cornerDot = Positioned(
+        top: isTop ? 6 : null,
+        bottom: isTop ? null : 6,
+        left: isLeft ? 6 : null,
+        right: isLeft ? null : 6,
+        child: dot,
+      );
+    }
+    return Semantics(
+      label: label,
+      button: true,
+      selected: selected,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled || selected ? 1 : 0.35,
+        child: InkWell(
+          key: ValueKey('share-layout-${value.name}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: enabled ? () => _selectLayout(value) : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: selected ? cs.primary : cs.outlineVariant,
+                    width: selected ? 2 : 1,
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    cornerDot,
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 3,
+                      child: Text(
+                        short,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: 56,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 9, color: cs.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cardSectionLabel(ColorScheme cs, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 6, top: 10),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: cs.onSurfaceVariant,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  Widget _buildCardOptions(BuildContext context, ColorScheme cs) {
+    final options = widget.highlightOptions ?? const <ShareHighlightOption>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Card',
+          style: TextStyle(
+            color: cs.onSurface,
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+        ),
+        if (_hasHighlightOptions) ...[
+          _cardSectionLabel(cs, 'Photo'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                key: const ValueKey('share-highlight-none'),
+                label: const Text('None'),
+                selected: _highlightIndex == null,
+                onSelected: _busy
+                    ? null
+                    : (selected) {
+                        if (selected) _selectHighlight(null);
+                      },
+              ),
+              for (var i = 0; i < options.length; i++)
+                ChoiceChip(
+                  key: ValueKey('share-highlight-$i'),
+                  avatar: _highlightAvatar(options[i], cs),
+                  label: Text(options[i].label),
+                  selected: _highlightIndex == i,
+                  onSelected: _busy
+                      ? null
+                      : (selected) {
+                          if (selected) _selectHighlight(i);
+                        },
+                ),
+            ],
+          ),
+        ],
+        if (widget.routeAvailable) ...[
+          _cardSectionLabel(cs, 'Route map'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                key: const ValueKey('share-map-none'),
+                label: const Text('None'),
+                selected: _mapMode == ShareMapMode.none,
+                onSelected: _busy
+                    ? null
+                    : (selected) {
+                        if (selected) _selectMapMode(ShareMapMode.none);
+                      },
+              ),
+              ChoiceChip(
+                key: const ValueKey('share-map-grid'),
+                label: const Text('Grid'),
+                selected: _mapMode == ShareMapMode.grid,
+                onSelected: _busy
+                    ? null
+                    : (selected) {
+                        if (selected) _selectMapMode(ShareMapMode.grid);
+                      },
+              ),
+              Semantics(
+                label: 'Actual map',
+                child: ChoiceChip(
+                  key: const ValueKey('share-map-actual'),
+                  label: const Text('Map'),
+                  selected: _mapMode == ShareMapMode.actual,
+                  onSelected: _busy
+                      ? null
+                      : (selected) {
+                          if (selected) _selectMapMode(ShareMapMode.actual);
+                        },
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (_hasHighlightOptions) ...[
+          _cardSectionLabel(cs, 'Layout'),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              _layoutThumb(
+                context,
+                cs,
+                value: ShareLayout.classic,
+                label: 'Classic',
+                short: 'Classic',
+              ),
+              _layoutThumb(
+                context,
+                cs,
+                value: ShareLayout.overlayTopLeft,
+                label: 'Top left',
+                short: 'TL',
+              ),
+              _layoutThumb(
+                context,
+                cs,
+                value: ShareLayout.overlayTopRight,
+                label: 'Top right',
+                short: 'TR',
+              ),
+              _layoutThumb(
+                context,
+                cs,
+                value: ShareLayout.overlayBottomLeft,
+                label: 'Bottom left',
+                short: 'BL',
+              ),
+              _layoutThumb(
+                context,
+                cs,
+                value: ShareLayout.overlayBottomRight,
+                label: 'Bottom right',
+                short: 'BR',
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -271,13 +661,17 @@ class _UnifiedShareSheetState extends State<_UnifiedShareSheet> {
                   );
                 },
               ),
+              if (_showCardOptions) ...[
+                const SizedBox(height: 16),
+                _buildCardOptions(context, cs),
+              ],
               const SizedBox(height: 12),
               SegmentedButton<ShareDestination>(
                 segments: const [
                   ButtonSegment(
                     value: ShareDestination.buddyUp,
                     label: Text('BuddyUp Fit'),
-                    icon: Icon(Icons.fitness_center, size: 16),
+                    icon: Icon(LucideIcons.dumbbell, size: 16),
                   ),
                   ButtonSegment(
                     value: ShareDestination.social,

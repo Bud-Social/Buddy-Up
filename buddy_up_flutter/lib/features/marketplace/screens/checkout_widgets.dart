@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -120,7 +121,7 @@ class OrderSummaryCard extends StatelessWidget {
       case 'meal_plan':
         return Icons.restaurant;
       case 'programme':
-        return Icons.fitness_center;
+        return LucideIcons.dumbbell;
       case 'product':
         return Icons.medication;
       case 'event_ticket':

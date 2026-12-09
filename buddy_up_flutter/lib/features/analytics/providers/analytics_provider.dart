@@ -34,22 +34,31 @@ class AnalyticsSummaryState {
   final bool isLoading;
   final String? error;
 
+  /// Time-bucketed series from the summary payload (`series` key). Parsed
+  /// here, outside the freezed summary model, so the charts can use the
+  /// parallel backend contract without a model/codegen change. Null on
+  /// older payloads — tabs hide their charts then.
+  final AnalyticsSeries? series;
+
   const AnalyticsSummaryState({
     this.summary,
     this.isLoading = false,
     this.error,
+    this.series,
   });
 
   AnalyticsSummaryState copyWith({
     AnalyticsSummaryData? summary,
     bool? isLoading,
     String? error,
+    AnalyticsSeries? series,
     bool clearSummary = false,
   }) {
     return AnalyticsSummaryState(
       summary: clearSummary ? null : (summary ?? this.summary),
       isLoading: isLoading ?? this.isLoading,
       error: error ?? this.error,
+      series: series ?? this.series,
     );
   }
 }
@@ -74,18 +83,26 @@ class AnalyticsSummaryNotifier extends Notifier<AnalyticsSummaryState> {
       final local = localActivity == null
           ? null
           : AnalyticsSummaryData(activity: localActivity);
-      state = AnalyticsSummaryState(summary: previous, isLoading: true);
+      state = AnalyticsSummaryState(
+        summary: previous,
+        isLoading: true,
+        series: state.series,
+      );
       try {
         final raw = await _repository.getSummary(period: p);
+        final data = raw is Map ? raw['data'] : null;
+        final map = data is Map
+            ? Map<String, dynamic>.from(data)
+            : <String, dynamic>{};
         state = AnalyticsSummaryState(
-          summary: AnalyticsSummaryData.fromJson(
-            raw['data'] as Map<String, dynamic>,
-          ),
+          summary: AnalyticsSummaryData.fromJson(map),
+          series: AnalyticsSeries.tryParse(map['series']),
         );
       } catch (e) {
         state = AnalyticsSummaryState(
           summary: local ?? previous,
           error: e.toString(),
+          series: state.series,
         );
       }
     }
@@ -255,12 +272,254 @@ final recentActivityHighlightsProvider =
 
 /// One activity's highlights by activity id.
 final activityHighlightsProvider =
-    FutureProvider.family<List<ActivityHighlight>, String>((ref, activityId) async {
+    FutureProvider.family<List<ActivityHighlight>, String>((
+      ref,
+      activityId,
+    ) async {
       final raw = await ref
           .read(analyticsRepositoryProvider)
           .getActivityHighlights(activityId);
       return parseActivityHighlights(raw);
     });
+
+// ---------------------------------------------------------------------------
+// Series buckets + Wrapped (parallel backend contracts, parsed defensively)
+// ---------------------------------------------------------------------------
+
+double? _num(dynamic v) {
+  if (v is num) return v.toDouble();
+  return double.tryParse('${v ?? ''}');
+}
+
+int? _int(dynamic v) {
+  if (v is num) return v.toInt();
+  return int.tryParse('${v ?? ''}') ?? _num(v)?.toInt();
+}
+
+/// One bucket of `series.buckets[]` from the summary payload:
+/// `{label,start,end,activity_minutes,distance_km,calories,workouts,
+/// routine_checkins,countdown_advances,body_weight}`.
+class AnalyticsSeriesBucket {
+  final String label;
+  final String start;
+  final String end;
+  final double activityMinutes;
+  final double distanceKm;
+  final double calories;
+  final int workouts;
+  final int routineCheckins;
+  final int countdownAdvances;
+  final double? bodyWeight;
+
+  const AnalyticsSeriesBucket({
+    this.label = '',
+    this.start = '',
+    this.end = '',
+    this.activityMinutes = 0,
+    this.distanceKm = 0,
+    this.calories = 0,
+    this.workouts = 0,
+    this.routineCheckins = 0,
+    this.countdownAdvances = 0,
+    this.bodyWeight,
+  });
+
+  factory AnalyticsSeriesBucket.fromJson(Map<String, dynamic> json) {
+    return AnalyticsSeriesBucket(
+      label: '${json['label'] ?? ''}',
+      start: '${json['start'] ?? ''}',
+      end: '${json['end'] ?? ''}',
+      activityMinutes: _num(json['activity_minutes']) ?? 0,
+      distanceKm: _num(json['distance_km']) ?? 0,
+      calories: _num(json['calories']) ?? 0,
+      workouts: _int(json['workouts']) ?? 0,
+      routineCheckins: _int(json['routine_checkins']) ?? 0,
+      countdownAdvances: _int(json['countdown_advances']) ?? 0,
+      // Landed backend sends body_weight_avg; spec draft said body_weight.
+      bodyWeight: _num(
+        json['body_weight_avg'] ??
+            json['body_weight'] ??
+            json['body_weight_kg'],
+      ),
+    );
+  }
+}
+
+/// The `series` block of the summary payload. [bucketUnit] is whatever the
+/// server used for the selected period (`day`/`week`/`month`/…).
+class AnalyticsSeries {
+  final String bucketUnit;
+  final List<AnalyticsSeriesBucket> buckets;
+
+  const AnalyticsSeries({this.bucketUnit = '', this.buckets = const []});
+
+  static AnalyticsSeries? tryParse(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final rawBuckets = map['buckets'];
+    if (rawBuckets is! List) return null;
+    return AnalyticsSeries(
+      bucketUnit: '${map['bucket_unit'] ?? ''}',
+      buckets: [
+        for (final b in rawBuckets)
+          if (b is Map)
+            AnalyticsSeriesBucket.fromJson(Map<String, dynamic>.from(b)),
+      ],
+    );
+  }
+
+  List<double> values(double Function(AnalyticsSeriesBucket b) pick) => [
+    for (final b in buckets) pick(b),
+  ];
+
+  List<String> get labels => [for (final b in buckets) b.label];
+}
+
+/// One period block (`current` / `previous`) of the Wrapped payload. The
+/// server sends a flat metric map whose exact keys are still settling, so
+/// reads go through [num]/[text] with alias fallbacks instead of casts.
+class WrappedPeriod {
+  final Map<String, dynamic> raw;
+
+  const WrappedPeriod([this.raw = const {}]);
+
+  double? num(String key, [String? alias]) {
+    final v = _num(raw[key]) ?? (alias == null ? null : _num(raw[alias]));
+    return v;
+  }
+
+  /// First present numeric value among [keys].
+  double? firstNum(List<String> keys) {
+    for (final k in keys) {
+      final v = _num(raw[k]);
+      if (v != null) return v;
+    }
+    return null;
+  }
+
+  String text(String key, [String? alias]) {
+    final v = raw[key] ?? (alias == null ? null : raw[alias]);
+    return v?.toString() ?? '';
+  }
+
+  String firstText(List<String> keys) {
+    for (final k in keys) {
+      final v = raw[k]?.toString();
+      if (v != null && v.isNotEmpty) return v;
+    }
+    return '';
+  }
+
+  factory WrappedPeriod.fromJson(dynamic raw) {
+    if (raw is Map) return WrappedPeriod(Map<String, dynamic>.from(raw));
+    return const WrappedPeriod();
+  }
+}
+
+/// Highlights block of the Wrapped payload.
+class WrappedHighlights {
+  final Map<String, dynamic> raw;
+
+  const WrappedHighlights([this.raw = const {}]);
+
+  int get activeDays =>
+      _int(raw['active_days']) ??
+      WrappedPeriod(raw).firstNum(['active_days'])?.toInt() ??
+      0;
+  int get bestStreakDays => _int(raw['best_streak_days']) ?? 0;
+  double get totalDistanceKm =>
+      _num(raw['total_distance_km'] ?? raw['distance_km']) ?? 0;
+  String get topExercise => '${raw['top_exercise'] ?? ''}';
+  String get topActivityType => '${raw['top_activity_type'] ?? ''}';
+  int get highlightsCapturedCount =>
+      _int(raw['highlights_captured_count']) ?? 0;
+  int get dayLogsCount => _int(raw['day_logs_count']) ?? 0;
+  double? get routineCompletionPct => _num(raw['routine_completion_pct']);
+
+  factory WrappedHighlights.fromJson(dynamic raw) {
+    if (raw is Map) return WrappedHighlights(Map<String, dynamic>.from(raw));
+    return const WrappedHighlights();
+  }
+}
+
+/// `GET /analytics/wrapped/?period=week|month|quarter|half|year` →
+/// `{period,label,current,previous,delta_pct,highlights}`.
+class AnalyticsWrapped {
+  final String period;
+  final String label;
+  final WrappedPeriod current;
+  final WrappedPeriod previous;
+  final Map<String, double> deltaPct;
+  final WrappedHighlights highlights;
+
+  const AnalyticsWrapped({
+    this.period = '',
+    this.label = '',
+    this.current = const WrappedPeriod(),
+    this.previous = const WrappedPeriod(),
+    this.deltaPct = const {},
+    this.highlights = const WrappedHighlights(),
+  });
+
+  factory AnalyticsWrapped.fromJson(Map<String, dynamic> json) {
+    final rawDelta = json['delta_pct'];
+    final delta = <String, double>{};
+    if (rawDelta is Map) {
+      rawDelta.forEach((k, v) {
+        final n = _num(v);
+        if (n != null) delta['$k'] = n;
+      });
+    }
+    return AnalyticsWrapped(
+      period: '${json['period'] ?? ''}',
+      label: '${json['label'] ?? ''}',
+      current: WrappedPeriod.fromJson(json['current']),
+      previous: WrappedPeriod.fromJson(json['previous']),
+      deltaPct: delta,
+      highlights: WrappedHighlights.fromJson(json['highlights']),
+    );
+  }
+
+  /// Delta for a metric: server `delta_pct` first, otherwise computed from
+  /// current vs previous (null when there is no previous-period baseline).
+  double? deltaFor(List<String> keys) {
+    for (final k in keys) {
+      final d = deltaPct[k];
+      if (d != null) return d;
+    }
+    final cur = current.firstNum(keys);
+    final prev = previous.firstNum(keys);
+    if (cur != null && prev != null && prev != 0) {
+      return (cur - prev) / prev.abs() * 100;
+    }
+    return null;
+  }
+}
+
+/// Fetches Wrapped for [period]. `all` has no Wrapped equivalent and
+/// resolves null (callers hide deltas / the Wrapped entry). Any failure
+/// also resolves null — Wrapped is an enhancement, never a blocker.
+final wrappedProvider = FutureProvider.family<AnalyticsWrapped?, String>((
+  ref,
+  period,
+) async {
+  if (period == 'all' || period.isEmpty) return null;
+  try {
+    final dio = ref.watch(apiClientProvider12).dio;
+    final res = await dio.get<dynamic>(
+      '/analytics/wrapped/',
+      queryParameters: {'period': period},
+    );
+    dynamic data = res.data;
+    if (data is Map && data['data'] != null) data = data['data'];
+    if (data is Map) {
+      return AnalyticsWrapped.fromJson(Map<String, dynamic>.from(data));
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Programme progress (called via the shared dio — the marketplace
@@ -306,4 +565,3 @@ Future<Map<String, dynamic>> patchProgrammeProgress(
   final data = body is Map ? body['data'] : null;
   return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
 }
-

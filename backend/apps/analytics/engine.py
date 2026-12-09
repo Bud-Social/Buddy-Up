@@ -5,14 +5,17 @@ Pulls from dedicated tracking models plus existing platform data
 marketplace/session purchases) to produce per-category summaries and a
 single comprehensive report payload.
 """
+import calendar
 import json
 import logging
+from bisect import bisect_right
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 
-from django.db.models import Sum, Avg, Count
+from django.core.exceptions import FieldDoesNotExist
+from django.db.models import Avg, Count, Q, Sum
 from django.utils import timezone
-from .models import ActivityRecord, WorkoutLog, BodyMetric
+from .models import ActivityHighlight, ActivityRecord, BodyMetric, WorkoutLog
 from apps.feed.models import Post
 from apps.lives.models import LiveAttendee
 from apps.wallet.models import ArtifactTransaction
@@ -36,8 +39,20 @@ PERIOD_DAYS = {
     'week': 7,
     'month': 30,
     'quarter': 90,
+    'half': 182,
     'year': 365,
     'all': None,
+}
+
+#: Periods accepted by the wrapped endpoint (``all`` is summary-only).
+WRAPPED_PERIODS = ('week', 'month', 'quarter', 'half', 'year')
+
+WRAPPED_LABELS = {
+    'week': 'Last 7 days',
+    'month': 'Last 30 days',
+    'quarter': 'Last 90 days',
+    'half': 'Last 182 days',
+    'year': 'Last 365 days',
 }
 
 
@@ -96,7 +111,11 @@ def summarize_workouts(profile, cutoff):
 
     recent = list(
         WorkoutLog.objects.filter(user=profile).order_by('-performed_at')[:10]
-        .values('performed_at', 'workout_type', 'exercise', 'duration_minutes', 'calories_burned')
+        .values(
+            'id', 'performed_at', 'workout_type', 'category', 'exercise',
+            'sets', 'reps', 'weight_kg', 'duration_minutes', 'distance_meters',
+            'calories_burned', 'provenance', 'notes',
+        )
     )
     return {
         'count': total_count,
@@ -609,6 +628,505 @@ def summarize_routines(profile, cutoff):
     }
 
 
+# ── Series + wrapped helpers ──────────────────────────────────────────────────
+#
+# The summary ``series`` and the wrapped endpoint share the same sources.
+# ``activity_minutes`` in a series bucket is total active minutes: activity
+# ``duration_seconds`` converted to minutes plus workout ``duration_minutes``.
+# ``calories`` in a bucket is activity + workout calories. Routine check-ins
+# only count as done when a ``status`` field actually exists on the model
+# (checked via ``_meta`` / ``getattr``); the current ``RoutineCheckIn`` has no
+# status column, so every check-in row counts as done and skipped is 0.
+
+_ROUTINE_DONE_STATUSES = {'done', 'completed', 'complete'}
+_ROUTINE_SKIPPED_STATUSES = {'skipped', 'missed', 'not_done', 'not-done'}
+
+
+def _add_months(day_value, months=1):
+    month_index = day_value.year * 12 + (day_value.month - 1) + months
+    year, month_zero = divmod(month_index, 12)
+    month = month_zero + 1
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(day_value.day, last_day))
+
+
+def _aware_midnight(day_value):
+    return timezone.make_aware(
+        datetime.combine(day_value, time.min), timezone.get_current_timezone(),
+    )
+
+
+def _local_date(value):
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if timezone.is_aware(value):
+            return timezone.localtime(value).date()
+        return value.date()
+    return value
+
+
+def _aware_value(value):
+    if value is None:
+        return None
+    if isinstance(value, datetime) and timezone.is_naive(value):
+        return timezone.make_aware(value, timezone.get_current_timezone())
+    return value
+
+
+def _model_has_field(model, field_name):
+    try:
+        model._meta.get_field(field_name)
+        return True
+    except FieldDoesNotExist:
+        return False
+
+
+def _row_value(row, field):
+    if isinstance(row, dict):
+        return row.get(field)
+    return getattr(row, field, None)
+
+
+def _effective_datetime(row, primary_field):
+    value = _row_value(row, primary_field)
+    if value is None:
+        value = _row_value(row, 'created_at')
+    return _aware_value(value)
+
+
+def _series_bucket_ranges(period):
+    """(bucket_unit, [(label, start_date, end_date), ...]) covering the window.
+
+    The window is the last ``PERIOD_DAYS[period]`` days ending today
+    (``timezone.localdate()``); ``all``/unknown periods use a 30-day window.
+    Buckets are contiguous, chronological and the last bucket ends today.
+    """
+    days = PERIOD_DAYS.get(period, 30) or 30
+    today = timezone.localdate()
+    window_start = today - timedelta(days=days - 1)
+    ranges = []
+    if days <= 31:
+        bucket_unit = 'day'
+        for offset in range(days):
+            start = window_start + timedelta(days=offset)
+            ranges.append((start.isoformat(), start, start))
+    elif days <= 182:
+        bucket_unit = 'week'
+        start = window_start
+        while start <= today:
+            end = min(start + timedelta(days=6), today)
+            ranges.append((start.isoformat(), start, end))
+            start = start + timedelta(days=7)
+    else:
+        bucket_unit = 'month'
+        start = window_start
+        while start <= today:
+            end = min(_add_months(start, 1) - timedelta(days=1), today)
+            ranges.append((start.strftime('%Y-%m'), start, end))
+            nxt = _add_months(start, 1)
+            if nxt <= start:  # defensive: never loop in place
+                break
+            start = nxt
+    return bucket_unit, ranges
+
+
+def _build_series(profile, period='all'):
+    """Zero-filled, contiguous time series for ``build_summary``.
+
+    Returns ``{'bucket_unit': ..., 'buckets': [...]}`` where each bucket is
+    ``{label, start, end, activity_minutes, distance_km, calories, workouts,
+    routine_checkins, countdown_advances, body_weight_avg}`` with ``start`` /
+    ``end`` as ISO date strings (inclusive) and the last bucket ending today.
+    """
+    bucket_unit, ranges = _series_bucket_ranges(period)
+    starts = [entry[1] for entry in ranges]
+    internal = [{
+        'label': label,
+        'start': start,
+        'end': end,
+        '_activity_minutes': 0.0,
+        '_distance_km': 0.0,
+        '_calories': 0.0,
+        '_workouts': 0,
+        '_routine_checkins': 0,
+        '_countdown_advances': 0,
+        '_weight_sum': 0.0,
+        '_weight_count': 0,
+    } for label, start, end in ranges]
+
+    def bucket_for(value):
+        local = _local_date(value)
+        if local is None or not internal:
+            return None
+        index = bisect_right(starts, local) - 1
+        if index < 0 or local > ranges[index][2]:
+            return None
+        return internal[index]
+
+    window_start_dt = _aware_midnight(ranges[0][1])
+    window_end_dt = _aware_midnight(ranges[-1][2] + timedelta(days=1))
+
+    activity_rows = ActivityRecord.objects.filter(
+        user=profile, started_at__gte=window_start_dt, started_at__lt=window_end_dt,
+    ).values('started_at', 'duration_seconds', 'distance_meters', 'calories_burned')
+    for row in activity_rows:
+        bucket = bucket_for(row.get('started_at'))
+        if bucket is None:
+            continue
+        bucket['_activity_minutes'] += (row.get('duration_seconds') or 0) / 60
+        bucket['_distance_km'] += (row.get('distance_meters') or 0) / 1000
+        bucket['_calories'] += row.get('calories_burned') or 0
+
+    workout_rows = WorkoutLog.objects.filter(
+        Q(performed_at__gte=window_start_dt, performed_at__lt=window_end_dt)
+        | Q(
+            performed_at__isnull=True,
+            created_at__gte=window_start_dt, created_at__lt=window_end_dt,
+        ),
+        user=profile,
+    ).values('performed_at', 'created_at', 'duration_minutes', 'calories_burned')
+    for row in workout_rows:
+        bucket = bucket_for(_effective_datetime(row, 'performed_at'))
+        if bucket is None:
+            continue
+        bucket['_workouts'] += 1
+        bucket['_activity_minutes'] += row.get('duration_minutes') or 0
+        bucket['_calories'] += row.get('calories_burned') or 0
+
+    try:
+        from apps.countdowns.models import CountdownEvent, RoutineCheckIn
+
+        has_status = _model_has_field(RoutineCheckIn, 'status')
+        checkin_fields = ['occurred_at'] + (['status'] if has_status else [])
+        routine_rows = RoutineCheckIn.objects.filter(
+            routine__user=profile,
+            occurred_at__gte=window_start_dt, occurred_at__lt=window_end_dt,
+        ).values(*checkin_fields)
+        for row in routine_rows:
+            if has_status:
+                status = str(_row_value(row, 'status') or '').strip().lower()
+                if status not in _ROUTINE_DONE_STATUSES:
+                    continue
+            bucket = bucket_for(row.get('occurred_at'))
+            if bucket is not None:
+                bucket['_routine_checkins'] += 1
+
+        event_rows = CountdownEvent.objects.filter(
+            user=profile,
+            event_type__in=('checkin', 'auto_advance'),
+            occurred_at__gte=window_start_dt, occurred_at__lt=window_end_dt,
+        ).values('occurred_at')
+        for row in event_rows:
+            bucket = bucket_for(row.get('occurred_at'))
+            if bucket is not None:
+                bucket['_countdown_advances'] += 1
+    except Exception:  # noqa: BLE001 — series must not blank the whole summary
+        logger.warning('analytics series: countdown sources unavailable', exc_info=True)
+
+    body_rows = BodyMetric.objects.filter(
+        Q(measured_at__gte=window_start_dt, measured_at__lt=window_end_dt)
+        | Q(
+            measured_at__isnull=True,
+            created_at__gte=window_start_dt, created_at__lt=window_end_dt,
+        ),
+        user=profile,
+    ).values('measured_at', 'created_at', 'weight_kg')
+    for row in body_rows:
+        if row.get('weight_kg') is None:
+            continue
+        bucket = bucket_for(_effective_datetime(row, 'measured_at'))
+        if bucket is None:
+            continue
+        bucket['_weight_sum'] += float(row['weight_kg'])
+        bucket['_weight_count'] += 1
+
+    buckets = [{
+        'label': bucket['label'],
+        'start': bucket['start'].isoformat(),
+        'end': bucket['end'].isoformat(),
+        'activity_minutes': round(bucket['_activity_minutes'], 1),
+        'distance_km': round(bucket['_distance_km'], 2),
+        'calories': round(bucket['_calories'], 1),
+        'workouts': bucket['_workouts'],
+        'routine_checkins': bucket['_routine_checkins'],
+        'countdown_advances': bucket['_countdown_advances'],
+        'body_weight_avg': (
+            round(bucket['_weight_sum'] / bucket['_weight_count'], 2)
+            if bucket['_weight_count'] else None
+        ),
+    } for bucket in internal]
+    return {'bucket_unit': bucket_unit, 'buckets': buckets}
+
+
+def build_series(profile, period='all'):
+    """Public alias for the summary time series (see :func:`_build_series`)."""
+    return _build_series(profile, period)
+
+
+def _best_streak_days(active_dates):
+    best = 0
+    run = 0
+    previous = None
+    for day in sorted(active_dates):
+        if previous is not None and (day - previous).days == 1:
+            run += 1
+        else:
+            run = 1
+        best = max(best, run)
+        previous = day
+    return best
+
+
+def _day_logs_count(profile, start, end):
+    """Count ``countdowns.DayLog`` rows in ``[start, end)``; 0 when unavailable."""
+    try:
+        from apps.countdowns.models import DayLog
+    except Exception:  # noqa: BLE001 — model does not exist (yet)
+        return 0
+    try:
+        field_names = {
+            field.name for field in DayLog._meta.get_fields()
+            if getattr(field, 'name', None)
+        }
+        qs = DayLog.objects.all()
+        if 'user' in field_names:
+            qs = qs.filter(user=profile)
+        elif 'profile' in field_names:
+            qs = qs.filter(profile=profile)
+        elif 'owner' in field_names:
+            qs = qs.filter(owner=profile)
+        else:
+            return 0
+        # The journal ``date`` is authoritative when present — ``created_at``
+        # (from TimestampedModel) would count a backfilled log in the window
+        # it was written, not the day it describes. ``created_at`` is the
+        # last-resort fallback for schemas without a day field.
+        for field in ('date', 'day', 'logged_on'):
+            if field in field_names:
+                last_date = _local_date(
+                    _aware_value(end) - timedelta(microseconds=1),
+                )
+                return qs.filter(
+                    **{f'{field}__gte': _local_date(start), f'{field}__lte': last_date},
+                ).count()
+        for field in ('occurred_at', 'logged_at', 'created_at'):
+            if field in field_names:
+                return qs.filter(**{f'{field}__gte': start, f'{field}__lt': end}).count()
+        return 0
+    except Exception:  # noqa: BLE001 — day logs are best-effort
+        logger.warning('wrapped: DayLog unavailable', exc_info=True)
+        return 0
+
+
+#: Numeric metric keys that always appear in ``delta_pct`` (null when the
+#: previous window is 0/None or the current value is None).
+_DELTA_KEYS = (
+    'activity_count', 'activity_minutes', 'activity_distance_km',
+    'activity_calories', 'workout_count', 'workout_minutes',
+    'workout_calories', 'routine_checkins_done', 'routine_checkins_skipped',
+    'routine_completion_pct', 'countdown_advances', 'body_weight_latest_kg',
+    'body_weight_change_kg', 'active_days', 'best_streak_days',
+    'highlights_captured_count', 'day_logs_count',
+)
+
+
+def _window_metrics(profile, start, end):
+    """Metrics for one user over the half-open window ``[start, end)``.
+
+    ``end`` is exclusive so adjacent wrapped windows never double-count a
+    boundary row. Workout/body rows fall back to ``created_at`` when their
+    primary timestamp (``performed_at`` / ``measured_at``) is null.
+    """
+    tz = timezone.get_current_timezone()
+    start = _aware_value(start) or timezone.make_aware(datetime.min, tz)
+    end = _aware_value(end) or timezone.make_aware(datetime.max.replace(tzinfo=None), tz)
+
+    active_dates = set()
+
+    activity_qs = ActivityRecord.objects.filter(
+        user=profile, started_at__gte=start, started_at__lt=end,
+    ).order_by('started_at').values(
+        'started_at', 'activity_type', 'duration_seconds',
+        'distance_meters', 'calories_burned',
+    )
+    activity_count = 0
+    activity_minutes = 0.0
+    activity_distance_km = 0.0
+    activity_calories = 0.0
+    activity_types = Counter()
+    for row in activity_qs:
+        activity_count += 1
+        activity_minutes += (row.get('duration_seconds') or 0) / 60
+        activity_distance_km += (row.get('distance_meters') or 0) / 1000
+        activity_calories += row.get('calories_burned') or 0
+        if row.get('activity_type'):
+            activity_types[str(row['activity_type']).strip()] += 1
+        local = _local_date(row.get('started_at'))
+        if local:
+            active_dates.add(local)
+
+    workout_qs = WorkoutLog.objects.filter(
+        Q(performed_at__gte=start, performed_at__lt=end)
+        | Q(performed_at__isnull=True, created_at__gte=start, created_at__lt=end),
+        user=profile,
+    ).values('performed_at', 'created_at', 'exercise', 'duration_minutes', 'calories_burned')
+    workout_rows = sorted(
+        workout_qs, key=lambda row: _effective_datetime(row, 'performed_at') or start,
+    )
+    workout_count = 0
+    workout_minutes = 0.0
+    workout_calories = 0.0
+    exercises = Counter()
+    for row in workout_rows:
+        workout_count += 1
+        workout_minutes += row.get('duration_minutes') or 0
+        workout_calories += row.get('calories_burned') or 0
+        exercise = str(row.get('exercise') or '').strip()
+        if exercise:
+            exercises[exercise] += 1
+        local = _local_date(_effective_datetime(row, 'performed_at'))
+        if local:
+            active_dates.add(local)
+
+    routine_done = 0
+    routine_skipped = 0
+    try:
+        from apps.countdowns.models import RoutineCheckIn
+
+        has_status = _model_has_field(RoutineCheckIn, 'status')
+        fields = ['occurred_at', 'status'] if has_status else ['occurred_at']
+        routine_rows = RoutineCheckIn.objects.filter(
+            routine__user=profile, occurred_at__gte=start, occurred_at__lt=end,
+        ).values(*fields)
+        for row in routine_rows:
+            if has_status:
+                status = str(row.get('status') or '').strip().lower()
+                if status in _ROUTINE_SKIPPED_STATUSES:
+                    routine_skipped += 1
+                    continue
+                if status not in _ROUTINE_DONE_STATUSES:
+                    continue
+            routine_done += 1
+            local = _local_date(row.get('occurred_at'))
+            if local:
+                active_dates.add(local)
+    except Exception:  # noqa: BLE001 — routines are one source among many
+        logger.warning('wrapped: routine check-ins unavailable', exc_info=True)
+
+    countdown_advances = 0
+    try:
+        from apps.countdowns.models import CountdownEvent
+
+        event_rows = CountdownEvent.objects.filter(
+            user=profile,
+            event_type__in=('checkin', 'auto_advance'),
+            occurred_at__gte=start, occurred_at__lt=end,
+        ).values('occurred_at')
+        for row in event_rows:
+            countdown_advances += 1
+            local = _local_date(row.get('occurred_at'))
+            if local:
+                active_dates.add(local)
+    except Exception:  # noqa: BLE001 — countdown events are best-effort here
+        logger.warning('wrapped: countdown events unavailable', exc_info=True)
+
+    body_qs = BodyMetric.objects.filter(
+        Q(measured_at__gte=start, measured_at__lt=end)
+        | Q(measured_at__isnull=True, created_at__gte=start, created_at__lt=end),
+        user=profile,
+    ).values('measured_at', 'created_at', 'weight_kg')
+    weights = [
+        (dt, float(row['weight_kg']))
+        for row in body_qs
+        if row.get('weight_kg') is not None
+        if (dt := _effective_datetime(row, 'measured_at')) is not None
+    ]
+    weights.sort(key=lambda item: item[0])
+    body_latest = round(weights[-1][1], 2) if weights else None
+    body_change = round(weights[-1][1] - weights[0][1], 2) if weights else None
+
+    routine_denominator = routine_done + routine_skipped
+    completion_pct = (
+        round(routine_done / routine_denominator * 100, 1)
+        if routine_denominator else None
+    )
+
+    return {
+        'activity_count': activity_count,
+        'activity_minutes': round(activity_minutes, 1),
+        'activity_distance_km': round(activity_distance_km, 2),
+        'activity_calories': round(activity_calories, 1),
+        'workout_count': workout_count,
+        'workout_minutes': round(float(workout_minutes), 1),
+        'workout_calories': round(workout_calories, 1),
+        'routine_checkins_done': routine_done,
+        'routine_checkins_skipped': routine_skipped,
+        'routine_completion_pct': completion_pct,
+        'countdown_advances': countdown_advances,
+        'body_weight_latest_kg': body_latest,
+        'body_weight_change_kg': body_change,
+        'active_days': len(active_dates),
+        'best_streak_days': _best_streak_days(active_dates),
+        'top_exercise': exercises.most_common(1)[0][0] if exercises else None,
+        'top_activity_type': (
+            activity_types.most_common(1)[0][0] if activity_types else None
+        ),
+        'highlights_captured_count': ActivityHighlight.objects.filter(
+            user=profile, captured_at__gte=start, captured_at__lt=end,
+        ).count(),
+        'day_logs_count': _day_logs_count(profile, start, end),
+    }
+
+
+def build_wrapped(profile, period='month'):
+    """Current vs previous equal windows for the wrapped endpoint.
+
+    Current is ``[now - days, now]`` (implemented half-open as
+    ``[now - days, now + 1 microsecond)`` so a row at exactly ``now`` counts)
+    and previous is the equal window immediately before it,
+    ``[now - 2*days, now - days)``.
+    """
+    if period not in WRAPPED_PERIODS:
+        raise ValueError(f'invalid wrapped period: {period!r}')
+    days = PERIOD_DAYS[period]
+    now = timezone.now()
+    current_start = now - timedelta(days=days)
+    previous_start = current_start - timedelta(days=days)
+    current = _window_metrics(profile, current_start, now + timedelta(microseconds=1))
+    previous = _window_metrics(profile, previous_start, current_start)
+
+    delta_pct = {}
+    for key in _DELTA_KEYS:
+        cur = current.get(key)
+        prev = previous.get(key)
+        if cur is None or prev is None or prev == 0:
+            delta_pct[key] = None
+        elif isinstance(cur, (int, float)) and isinstance(prev, (int, float)):
+            delta_pct[key] = round((cur - prev) / prev * 100, 1)
+        else:
+            delta_pct[key] = None
+
+    return {
+        'period': period,
+        'label': WRAPPED_LABELS[period],
+        'current': current,
+        'previous': previous,
+        'delta_pct': delta_pct,
+        'highlights': {
+            'active_days': current['active_days'],
+            'best_streak_days': current['best_streak_days'],
+            'total_distance_km': current['activity_distance_km'],
+            'workouts': current['workout_count'],
+            'routine_completion_pct': current['routine_completion_pct'],
+            'top_exercise': current['top_exercise'],
+            'top_activity_type': current['top_activity_type'],
+            'highlights_captured_count': current['highlights_captured_count'],
+            'day_logs_count': current['day_logs_count'],
+        },
+    }
+
+
 def build_summary(profile, period='all'):
     cutoff = period_cutoff(period)
     workouts = summarize_workouts(profile, cutoff)
@@ -638,6 +1156,7 @@ def build_summary(profile, period='all'):
         'programmes': programmes,
         'nutrition': nutrition,
         'routines': routines,
+        'series': _build_series(profile, period),
     })
 
 

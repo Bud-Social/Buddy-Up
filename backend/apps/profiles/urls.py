@@ -12,6 +12,8 @@ urlpatterns = [
     # documented <uuid:ping_id> contract working alongside the int one.
     path('pings/<uuid:ping_id>/respond/', views.PingRespondView.as_view(), name='ping_respond_uuid'),
     path('pings/<int:ping_id>/respond/', views.PingRespondView.as_view(), name='ping_respond'),
+    path('pings/<uuid:ping_id>/messages/', views.PingThreadMessagesView.as_view(), name='ping_messages_uuid'),
+    path('pings/<int:ping_id>/messages/', views.PingThreadMessagesView.as_view(), name='ping_messages'),
     path('search/', views.ProfileSearchView.as_view(), name='search'),
     path('check-username/', views.CheckUsernameView.as_view(), name='check_username'),
     path('change-username/', views.ChangeUsernameView.as_view(), name='change_username'),

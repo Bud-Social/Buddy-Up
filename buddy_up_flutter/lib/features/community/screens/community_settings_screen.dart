@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -524,7 +525,7 @@ class _GymLinkRequestTile extends StatelessWidget {
             backgroundColor: cs.surface,
             backgroundImage: logo.isNotEmpty ? NetworkImage(logo) : null,
             child: logo.isEmpty
-                ? const Icon(Icons.fitness_center, size: 22)
+                ? const Icon(LucideIcons.dumbbell, size: 22)
                 : null,
           ),
           const SizedBox(width: 12),

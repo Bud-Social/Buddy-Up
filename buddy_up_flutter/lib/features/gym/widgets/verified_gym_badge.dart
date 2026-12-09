@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 
@@ -69,7 +70,7 @@ class VerifiedGymBadge extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: Icon(
-        Icons.fitness_center,
+        LucideIcons.dumbbell,
         size: size * 0.65,
         color: _iconColor,
       ),
@@ -113,7 +114,7 @@ class VerifiedGymBadge extends StatelessWidget {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(color: _fill, shape: BoxShape.circle),
-                    child: Icon(Icons.fitness_center, color: _iconColor, size: 18),
+                    child: Icon(LucideIcons.dumbbell, color: _iconColor, size: 18),
                   ),
                   const SizedBox(width: 12),
                   Text(

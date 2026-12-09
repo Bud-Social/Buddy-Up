@@ -1158,6 +1158,39 @@ class AnalyticsSummaryView(views.APIView):
         })
 
 
+#: Wrapped window metrics helper, re-exported from the engine for tests/callers.
+_window_metrics = engine._window_metrics
+
+
+class AnalyticsWrappedView(views.APIView):
+    """Current vs previous window ("wrapped") for one period.
+
+    ``period`` is one of week|month|quarter|half|year (default ``month``);
+    anything else — including ``all`` — is a 400 in the standard envelope.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        period = request.query_params.get('period') or 'month'
+        if period not in engine.WRAPPED_PERIODS:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Invalid period for wrapped analytics.',
+                'errors': {
+                    'period': [
+                        'period must be one of: week, month, quarter, half, year.',
+                    ],
+                },
+                'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        data = engine.build_wrapped(request.user.profile, period)
+        return Response({
+            'success': True, 'data': data,
+            'message': 'Wrapped analytics generated.', 'errors': None, 'pagination': None,
+        })
+
+
 class IngestEventsView(views.APIView):
     """Behavioral-event ingestion (batch).
 

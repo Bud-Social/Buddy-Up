@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,11 +7,16 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../data/repositories/analytics_repository.dart';
+import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../providers/analytics_provider.dart';
+import '../utils/activity_share_card.dart';
 import '../utils/analytics_format.dart';
+import '../utils/analytics_share.dart';
+import '../utils/share_draft_sheet.dart';
 import 'package:buddy_up_flutter/features/together/buddy_multi_picker.dart';
 import 'activity_capture_sheet.dart';
 import 'activity_route_map.dart';
@@ -181,6 +187,67 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
     );
   }
 
+  Future<void> _share(BuildContext anchor) async {
+    final a = widget.activity;
+    final label = activityTypeLabel(a.activityType);
+    final profile = ref.read(authProvider).profile;
+    final preview = buildShareText(
+      ShareFacts(
+        label: label,
+        durationMinutes: (a.durationSeconds / 60).round(),
+        distanceKm: a.distanceKm,
+        calories: a.caloriesBurned,
+      ),
+    );
+    final highlightOptions = [
+      for (final h in _highlights.where(
+        (h) => h.kind == 'photo' && h.fileUrl.isNotEmpty,
+      ))
+        ShareHighlightOption(
+          label: h.caption.isNotEmpty
+              ? h.caption
+              : (h.exercise.isNotEmpty ? h.exercise : 'Highlight'),
+          filePath: h.fileUrl,
+          thumbnail: h.displayUrl,
+        ),
+    ];
+
+    Future<File?> renderCard(ShareCardOptions options) =>
+        ActivityShareCardRenderer().render(
+          a,
+          label,
+          options: options,
+          authorName: profile?.displayName ?? '',
+          username: profile?.username ?? '',
+          avatarUrl: profile?.avatarUrl.isNotEmpty == true
+              ? profile!.avatarUrl
+              : null,
+        );
+
+    await showUnifiedShareSheet(
+      context: context,
+      title: 'Share activity',
+      previewText: preview,
+      initialCaption: preview,
+      captionHint: 'Say something about this activity…',
+      buildCard: () => renderCard(const ShareCardOptions()),
+      buildCardWithOptions: renderCard,
+      highlightOptions: highlightOptions.isEmpty ? null : highlightOptions,
+      routeAvailable: a.route.length >= 2,
+      onBuddyUp: ({required visibility, required caption}) {
+        if (a.id.isEmpty) return Future<String?>.value(null);
+        return prepareShareDraft(
+          ref.read(analyticsRepositoryProvider),
+          kind: 'activity',
+          objId: a.id,
+          visibility: visibility,
+          body: caption,
+        );
+      },
+      sharePositionOrigin: shareOriginFor(anchor),
+    );
+  }
+
   Future<void> _deleteHighlight(ActivityHighlight highlight) async {
     final id = widget.activity.id;
     if (id.isEmpty || highlight.id.isEmpty || _busy) return;
@@ -286,10 +353,23 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed: _busy ? null : _doTogether,
-                icon: const Icon(Icons.handshake_outlined, size: 18),
-                label: const Text('Do together'),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : _doTogether,
+                    icon: const Icon(Icons.handshake_outlined, size: 18),
+                    label: const Text('Do together'),
+                  ),
+                  Builder(
+                    builder: (anchor) => FilledButton.tonalIcon(
+                      onPressed: _busy ? null : () => _share(anchor),
+                      icon: const Icon(Icons.share_outlined, size: 18),
+                      label: const Text('Share'),
+                    ),
+                  ),
+                ],
               ),
             ),
             if (a.route.isNotEmpty) ...[

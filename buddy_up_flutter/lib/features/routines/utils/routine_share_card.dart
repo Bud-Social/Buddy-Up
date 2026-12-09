@@ -10,7 +10,10 @@ class RoutineShareCardRenderer {
   static const double width = PostShareCardRenderer.width;
   static const double height = PostShareCardRenderer.height;
 
-  Future<File> render(Routine routine) async {
+  Future<File> render(
+    Routine routine, {
+    ShareCardOptions options = const ShareCardOptions(),
+  }) async {
     final title = routine.displayName.isNotEmpty
         ? routine.displayName
         : routine.name;
@@ -28,6 +31,7 @@ class RoutineShareCardRenderer {
       },
       postType: 'workout_log',
       fileName: 'buddyup_routine_${routine.id}.png',
+      options: options,
     );
   }
 }

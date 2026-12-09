@@ -27,6 +27,14 @@ abstract class Routine with _$Routine {
     List<int> reminderMinutes,
     @JsonKey(name: 'reminder_mode') @Default('ping') String reminderMode,
     @Default('week') String activation,
+    @JsonKey(name: 'month_of_year') int? monthOfYear,
+    @JsonKey(name: 'day_of_month') int? dayOfMonth,
+    @JsonKey(name: 'holiday_dates')
+    @Default(<String>[])
+    List<String> holidayDates,
+    @JsonKey(name: 'special_dates')
+    @Default(<String>[])
+    List<String> specialDates,
     @Default('app') String tracking,
     @Default('private') String visibility,
     @JsonKey(name: 'sort_order') @Default(0) int sortOrder,
@@ -57,6 +65,7 @@ abstract class RoutineCheckIn with _$RoutineCheckIn {
     @Default(0) int? value,
     @Default('') String note,
     @Default('app') String source,
+    @Default('done') String status,
     @JsonKey(name: 'occurred_at') @Default('') String occurredAt,
     @JsonKey(name: 'logged_by_username') String? loggedByUsername,
     @JsonKey(name: 'created_at') String? createdAt,

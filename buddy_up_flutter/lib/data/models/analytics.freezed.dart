@@ -565,7 +565,7 @@ as double,
 /// @nodoc
 mixin _$WorkoutRecent {
 
-@JsonKey(name: 'performed_at') String? get performedAt;@JsonKey(name: 'workout_type') String get workoutType; String get exercise;@JsonKey(name: 'duration_minutes') int get durationMinutes;@JsonKey(name: 'calories_burned') double? get caloriesBurned;
+ String get id;@JsonKey(name: 'performed_at') String? get performedAt;@JsonKey(name: 'workout_type') String get workoutType; String get category; String get exercise; int? get sets; int? get reps;@JsonKey(name: 'weight_kg') double? get weightKg;@JsonKey(name: 'duration_minutes') int get durationMinutes;@JsonKey(name: 'distance_meters') double? get distanceMeters;@JsonKey(name: 'calories_burned') double? get caloriesBurned; Map<String, dynamic>? get provenance; String get notes;
 /// Create a copy of WorkoutRecent
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -578,16 +578,16 @@ $WorkoutRecentCopyWith<WorkoutRecent> get copyWith => _$WorkoutRecentCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WorkoutRecent&&(identical(other.performedAt, performedAt) || other.performedAt == performedAt)&&(identical(other.workoutType, workoutType) || other.workoutType == workoutType)&&(identical(other.exercise, exercise) || other.exercise == exercise)&&(identical(other.durationMinutes, durationMinutes) || other.durationMinutes == durationMinutes)&&(identical(other.caloriesBurned, caloriesBurned) || other.caloriesBurned == caloriesBurned));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WorkoutRecent&&(identical(other.id, id) || other.id == id)&&(identical(other.performedAt, performedAt) || other.performedAt == performedAt)&&(identical(other.workoutType, workoutType) || other.workoutType == workoutType)&&(identical(other.category, category) || other.category == category)&&(identical(other.exercise, exercise) || other.exercise == exercise)&&(identical(other.sets, sets) || other.sets == sets)&&(identical(other.reps, reps) || other.reps == reps)&&(identical(other.weightKg, weightKg) || other.weightKg == weightKg)&&(identical(other.durationMinutes, durationMinutes) || other.durationMinutes == durationMinutes)&&(identical(other.distanceMeters, distanceMeters) || other.distanceMeters == distanceMeters)&&(identical(other.caloriesBurned, caloriesBurned) || other.caloriesBurned == caloriesBurned)&&const DeepCollectionEquality().equals(other.provenance, provenance)&&(identical(other.notes, notes) || other.notes == notes));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,performedAt,workoutType,exercise,durationMinutes,caloriesBurned);
+int get hashCode => Object.hash(runtimeType,id,performedAt,workoutType,category,exercise,sets,reps,weightKg,durationMinutes,distanceMeters,caloriesBurned,const DeepCollectionEquality().hash(provenance),notes);
 
 @override
 String toString() {
-  return 'WorkoutRecent(performedAt: $performedAt, workoutType: $workoutType, exercise: $exercise, durationMinutes: $durationMinutes, caloriesBurned: $caloriesBurned)';
+  return 'WorkoutRecent(id: $id, performedAt: $performedAt, workoutType: $workoutType, category: $category, exercise: $exercise, sets: $sets, reps: $reps, weightKg: $weightKg, durationMinutes: $durationMinutes, distanceMeters: $distanceMeters, caloriesBurned: $caloriesBurned, provenance: $provenance, notes: $notes)';
 }
 
 
@@ -598,7 +598,7 @@ abstract mixin class $WorkoutRecentCopyWith<$Res>  {
   factory $WorkoutRecentCopyWith(WorkoutRecent value, $Res Function(WorkoutRecent) _then) = _$WorkoutRecentCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'performed_at') String? performedAt,@JsonKey(name: 'workout_type') String workoutType, String exercise,@JsonKey(name: 'duration_minutes') int durationMinutes,@JsonKey(name: 'calories_burned') double? caloriesBurned
+ String id,@JsonKey(name: 'performed_at') String? performedAt,@JsonKey(name: 'workout_type') String workoutType, String category, String exercise, int? sets, int? reps,@JsonKey(name: 'weight_kg') double? weightKg,@JsonKey(name: 'duration_minutes') int durationMinutes,@JsonKey(name: 'distance_meters') double? distanceMeters,@JsonKey(name: 'calories_burned') double? caloriesBurned, Map<String, dynamic>? provenance, String notes
 });
 
 
@@ -615,14 +615,22 @@ class _$WorkoutRecentCopyWithImpl<$Res>
 
 /// Create a copy of WorkoutRecent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? performedAt = freezed,Object? workoutType = null,Object? exercise = null,Object? durationMinutes = null,Object? caloriesBurned = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? performedAt = freezed,Object? workoutType = null,Object? category = null,Object? exercise = null,Object? sets = freezed,Object? reps = freezed,Object? weightKg = freezed,Object? durationMinutes = null,Object? distanceMeters = freezed,Object? caloriesBurned = freezed,Object? provenance = freezed,Object? notes = null,}) {
   return _then(_self.copyWith(
-performedAt: freezed == performedAt ? _self.performedAt : performedAt // ignore: cast_nullable_to_non_nullable
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,performedAt: freezed == performedAt ? _self.performedAt : performedAt // ignore: cast_nullable_to_non_nullable
 as String?,workoutType: null == workoutType ? _self.workoutType : workoutType // ignore: cast_nullable_to_non_nullable
+as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,exercise: null == exercise ? _self.exercise : exercise // ignore: cast_nullable_to_non_nullable
-as String,durationMinutes: null == durationMinutes ? _self.durationMinutes : durationMinutes // ignore: cast_nullable_to_non_nullable
-as int,caloriesBurned: freezed == caloriesBurned ? _self.caloriesBurned : caloriesBurned // ignore: cast_nullable_to_non_nullable
-as double?,
+as String,sets: freezed == sets ? _self.sets : sets // ignore: cast_nullable_to_non_nullable
+as int?,reps: freezed == reps ? _self.reps : reps // ignore: cast_nullable_to_non_nullable
+as int?,weightKg: freezed == weightKg ? _self.weightKg : weightKg // ignore: cast_nullable_to_non_nullable
+as double?,durationMinutes: null == durationMinutes ? _self.durationMinutes : durationMinutes // ignore: cast_nullable_to_non_nullable
+as int,distanceMeters: freezed == distanceMeters ? _self.distanceMeters : distanceMeters // ignore: cast_nullable_to_non_nullable
+as double?,caloriesBurned: freezed == caloriesBurned ? _self.caloriesBurned : caloriesBurned // ignore: cast_nullable_to_non_nullable
+as double?,provenance: freezed == provenance ? _self.provenance : provenance // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,notes: null == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 
@@ -707,10 +715,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'performed_at')  String? performedAt, @JsonKey(name: 'workout_type')  String workoutType,  String exercise, @JsonKey(name: 'duration_minutes')  int durationMinutes, @JsonKey(name: 'calories_burned')  double? caloriesBurned)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'performed_at')  String? performedAt, @JsonKey(name: 'workout_type')  String workoutType,  String category,  String exercise,  int? sets,  int? reps, @JsonKey(name: 'weight_kg')  double? weightKg, @JsonKey(name: 'duration_minutes')  int durationMinutes, @JsonKey(name: 'distance_meters')  double? distanceMeters, @JsonKey(name: 'calories_burned')  double? caloriesBurned,  Map<String, dynamic>? provenance,  String notes)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _WorkoutRecent() when $default != null:
-return $default(_that.performedAt,_that.workoutType,_that.exercise,_that.durationMinutes,_that.caloriesBurned);case _:
+return $default(_that.id,_that.performedAt,_that.workoutType,_that.category,_that.exercise,_that.sets,_that.reps,_that.weightKg,_that.durationMinutes,_that.distanceMeters,_that.caloriesBurned,_that.provenance,_that.notes);case _:
   return orElse();
 
 }
@@ -728,10 +736,10 @@ return $default(_that.performedAt,_that.workoutType,_that.exercise,_that.duratio
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'performed_at')  String? performedAt, @JsonKey(name: 'workout_type')  String workoutType,  String exercise, @JsonKey(name: 'duration_minutes')  int durationMinutes, @JsonKey(name: 'calories_burned')  double? caloriesBurned)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'performed_at')  String? performedAt, @JsonKey(name: 'workout_type')  String workoutType,  String category,  String exercise,  int? sets,  int? reps, @JsonKey(name: 'weight_kg')  double? weightKg, @JsonKey(name: 'duration_minutes')  int durationMinutes, @JsonKey(name: 'distance_meters')  double? distanceMeters, @JsonKey(name: 'calories_burned')  double? caloriesBurned,  Map<String, dynamic>? provenance,  String notes)  $default,) {final _that = this;
 switch (_that) {
 case _WorkoutRecent():
-return $default(_that.performedAt,_that.workoutType,_that.exercise,_that.durationMinutes,_that.caloriesBurned);case _:
+return $default(_that.id,_that.performedAt,_that.workoutType,_that.category,_that.exercise,_that.sets,_that.reps,_that.weightKg,_that.durationMinutes,_that.distanceMeters,_that.caloriesBurned,_that.provenance,_that.notes);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -748,10 +756,10 @@ return $default(_that.performedAt,_that.workoutType,_that.exercise,_that.duratio
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'performed_at')  String? performedAt, @JsonKey(name: 'workout_type')  String workoutType,  String exercise, @JsonKey(name: 'duration_minutes')  int durationMinutes, @JsonKey(name: 'calories_burned')  double? caloriesBurned)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'performed_at')  String? performedAt, @JsonKey(name: 'workout_type')  String workoutType,  String category,  String exercise,  int? sets,  int? reps, @JsonKey(name: 'weight_kg')  double? weightKg, @JsonKey(name: 'duration_minutes')  int durationMinutes, @JsonKey(name: 'distance_meters')  double? distanceMeters, @JsonKey(name: 'calories_burned')  double? caloriesBurned,  Map<String, dynamic>? provenance,  String notes)?  $default,) {final _that = this;
 switch (_that) {
 case _WorkoutRecent() when $default != null:
-return $default(_that.performedAt,_that.workoutType,_that.exercise,_that.durationMinutes,_that.caloriesBurned);case _:
+return $default(_that.id,_that.performedAt,_that.workoutType,_that.category,_that.exercise,_that.sets,_that.reps,_that.weightKg,_that.durationMinutes,_that.distanceMeters,_that.caloriesBurned,_that.provenance,_that.notes);case _:
   return null;
 
 }
@@ -763,14 +771,30 @@ return $default(_that.performedAt,_that.workoutType,_that.exercise,_that.duratio
 @JsonSerializable()
 
 class _WorkoutRecent implements WorkoutRecent {
-  const _WorkoutRecent({@JsonKey(name: 'performed_at') this.performedAt, @JsonKey(name: 'workout_type') this.workoutType = '', this.exercise = '', @JsonKey(name: 'duration_minutes') this.durationMinutes = 0, @JsonKey(name: 'calories_burned') this.caloriesBurned});
+  const _WorkoutRecent({this.id = '', @JsonKey(name: 'performed_at') this.performedAt, @JsonKey(name: 'workout_type') this.workoutType = '', this.category = '', this.exercise = '', this.sets, this.reps, @JsonKey(name: 'weight_kg') this.weightKg, @JsonKey(name: 'duration_minutes') this.durationMinutes = 0, @JsonKey(name: 'distance_meters') this.distanceMeters, @JsonKey(name: 'calories_burned') this.caloriesBurned, final  Map<String, dynamic>? provenance, this.notes = ''}): _provenance = provenance;
   factory _WorkoutRecent.fromJson(Map<String, dynamic> json) => _$WorkoutRecentFromJson(json);
 
+@override@JsonKey() final  String id;
 @override@JsonKey(name: 'performed_at') final  String? performedAt;
 @override@JsonKey(name: 'workout_type') final  String workoutType;
+@override@JsonKey() final  String category;
 @override@JsonKey() final  String exercise;
+@override final  int? sets;
+@override final  int? reps;
+@override@JsonKey(name: 'weight_kg') final  double? weightKg;
 @override@JsonKey(name: 'duration_minutes') final  int durationMinutes;
+@override@JsonKey(name: 'distance_meters') final  double? distanceMeters;
 @override@JsonKey(name: 'calories_burned') final  double? caloriesBurned;
+ final  Map<String, dynamic>? _provenance;
+@override Map<String, dynamic>? get provenance {
+  final value = _provenance;
+  if (value == null) return null;
+  if (_provenance is EqualUnmodifiableMapView) return _provenance;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(value);
+}
+
+@override@JsonKey() final  String notes;
 
 /// Create a copy of WorkoutRecent
 /// with the given fields replaced by the non-null parameter values.
@@ -785,16 +809,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WorkoutRecent&&(identical(other.performedAt, performedAt) || other.performedAt == performedAt)&&(identical(other.workoutType, workoutType) || other.workoutType == workoutType)&&(identical(other.exercise, exercise) || other.exercise == exercise)&&(identical(other.durationMinutes, durationMinutes) || other.durationMinutes == durationMinutes)&&(identical(other.caloriesBurned, caloriesBurned) || other.caloriesBurned == caloriesBurned));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WorkoutRecent&&(identical(other.id, id) || other.id == id)&&(identical(other.performedAt, performedAt) || other.performedAt == performedAt)&&(identical(other.workoutType, workoutType) || other.workoutType == workoutType)&&(identical(other.category, category) || other.category == category)&&(identical(other.exercise, exercise) || other.exercise == exercise)&&(identical(other.sets, sets) || other.sets == sets)&&(identical(other.reps, reps) || other.reps == reps)&&(identical(other.weightKg, weightKg) || other.weightKg == weightKg)&&(identical(other.durationMinutes, durationMinutes) || other.durationMinutes == durationMinutes)&&(identical(other.distanceMeters, distanceMeters) || other.distanceMeters == distanceMeters)&&(identical(other.caloriesBurned, caloriesBurned) || other.caloriesBurned == caloriesBurned)&&const DeepCollectionEquality().equals(other._provenance, _provenance)&&(identical(other.notes, notes) || other.notes == notes));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,performedAt,workoutType,exercise,durationMinutes,caloriesBurned);
+int get hashCode => Object.hash(runtimeType,id,performedAt,workoutType,category,exercise,sets,reps,weightKg,durationMinutes,distanceMeters,caloriesBurned,const DeepCollectionEquality().hash(_provenance),notes);
 
 @override
 String toString() {
-  return 'WorkoutRecent(performedAt: $performedAt, workoutType: $workoutType, exercise: $exercise, durationMinutes: $durationMinutes, caloriesBurned: $caloriesBurned)';
+  return 'WorkoutRecent(id: $id, performedAt: $performedAt, workoutType: $workoutType, category: $category, exercise: $exercise, sets: $sets, reps: $reps, weightKg: $weightKg, durationMinutes: $durationMinutes, distanceMeters: $distanceMeters, caloriesBurned: $caloriesBurned, provenance: $provenance, notes: $notes)';
 }
 
 
@@ -805,7 +829,7 @@ abstract mixin class _$WorkoutRecentCopyWith<$Res> implements $WorkoutRecentCopy
   factory _$WorkoutRecentCopyWith(_WorkoutRecent value, $Res Function(_WorkoutRecent) _then) = __$WorkoutRecentCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'performed_at') String? performedAt,@JsonKey(name: 'workout_type') String workoutType, String exercise,@JsonKey(name: 'duration_minutes') int durationMinutes,@JsonKey(name: 'calories_burned') double? caloriesBurned
+ String id,@JsonKey(name: 'performed_at') String? performedAt,@JsonKey(name: 'workout_type') String workoutType, String category, String exercise, int? sets, int? reps,@JsonKey(name: 'weight_kg') double? weightKg,@JsonKey(name: 'duration_minutes') int durationMinutes,@JsonKey(name: 'distance_meters') double? distanceMeters,@JsonKey(name: 'calories_burned') double? caloriesBurned, Map<String, dynamic>? provenance, String notes
 });
 
 
@@ -822,14 +846,22 @@ class __$WorkoutRecentCopyWithImpl<$Res>
 
 /// Create a copy of WorkoutRecent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? performedAt = freezed,Object? workoutType = null,Object? exercise = null,Object? durationMinutes = null,Object? caloriesBurned = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? performedAt = freezed,Object? workoutType = null,Object? category = null,Object? exercise = null,Object? sets = freezed,Object? reps = freezed,Object? weightKg = freezed,Object? durationMinutes = null,Object? distanceMeters = freezed,Object? caloriesBurned = freezed,Object? provenance = freezed,Object? notes = null,}) {
   return _then(_WorkoutRecent(
-performedAt: freezed == performedAt ? _self.performedAt : performedAt // ignore: cast_nullable_to_non_nullable
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,performedAt: freezed == performedAt ? _self.performedAt : performedAt // ignore: cast_nullable_to_non_nullable
 as String?,workoutType: null == workoutType ? _self.workoutType : workoutType // ignore: cast_nullable_to_non_nullable
+as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,exercise: null == exercise ? _self.exercise : exercise // ignore: cast_nullable_to_non_nullable
-as String,durationMinutes: null == durationMinutes ? _self.durationMinutes : durationMinutes // ignore: cast_nullable_to_non_nullable
-as int,caloriesBurned: freezed == caloriesBurned ? _self.caloriesBurned : caloriesBurned // ignore: cast_nullable_to_non_nullable
-as double?,
+as String,sets: freezed == sets ? _self.sets : sets // ignore: cast_nullable_to_non_nullable
+as int?,reps: freezed == reps ? _self.reps : reps // ignore: cast_nullable_to_non_nullable
+as int?,weightKg: freezed == weightKg ? _self.weightKg : weightKg // ignore: cast_nullable_to_non_nullable
+as double?,durationMinutes: null == durationMinutes ? _self.durationMinutes : durationMinutes // ignore: cast_nullable_to_non_nullable
+as int,distanceMeters: freezed == distanceMeters ? _self.distanceMeters : distanceMeters // ignore: cast_nullable_to_non_nullable
+as double?,caloriesBurned: freezed == caloriesBurned ? _self.caloriesBurned : caloriesBurned // ignore: cast_nullable_to_non_nullable
+as double?,provenance: freezed == provenance ? _self._provenance : provenance // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,notes: null == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 
