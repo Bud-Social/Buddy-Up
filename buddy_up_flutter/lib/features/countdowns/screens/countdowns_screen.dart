@@ -318,12 +318,18 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                       : null;
                                   if (t.code == 'custom' && custom!.isEmpty) {
                                     ScaffoldMessenger.of(ctx).showSnackBar(
-                                      const SnackBar(
+                                      SnackBar(
                                         content: Text(
                                           'Please enter a custom reason',
-                                          style: TextStyle(color: Colors.white),
+                                          style: TextStyle(
+                                            color: Theme.of(
+                                              ctx,
+                                            ).colorScheme.onErrorContainer,
+                                          ),
                                         ),
-                                        backgroundColor: Colors.red,
+                                        backgroundColor: Theme.of(
+                                          ctx,
+                                        ).colorScheme.errorContainer,
                                       ),
                                     );
                                     return;
@@ -452,7 +458,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           children: [
             Text(
               state.error!,
-              style: const TextStyle(color: Colors.red),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
@@ -849,8 +855,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       icon: const Icon(Icons.refresh, size: 16),
                       label: const Text('Reset'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: const BorderSide(color: Colors.red),
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                         minimumSize: const Size(double.infinity, 36),
                         padding: EdgeInsets.zero,
                       ),
@@ -898,7 +906,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                     icon: const Icon(Icons.delete_outline, size: 14),
                     label: const Text('Delete'),
                     style: TextButton.styleFrom(
-                      foregroundColor: Colors.red,
+                      foregroundColor: Theme.of(context).colorScheme.error,
                       textStyle: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -1246,7 +1254,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           _eventLabel(event.eventType),
                           style: TextStyle(
                             color: event.eventType == 'reset'
-                                ? Colors.red
+                                ? cs.error
                                 : event.eventType == 'complete'
                                 ? cs.primary
                                 : Theme.of(context).colorScheme.onSurface,
@@ -1348,8 +1356,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           content: Text(
             ref.read(countdownsProvider).error ??
                 'Could not add that note — notes may not be available yet.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Theme.of(context).colorScheme.errorContainer,
         ),
       );
     }
@@ -1376,7 +1387,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.red,
+              backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             child: const Text('Delete'),
@@ -1393,8 +1404,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           content: Text(
             ref.read(countdownsProvider).error ??
                 'Could not delete that countdown.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Theme.of(context).colorScheme.errorContainer,
         ),
       );
     } else if (_historyId == c.id) {
@@ -1422,8 +1436,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           content: Text(
             ref.read(countdownsProvider).error ??
                 'Could not recreate that countdown.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Theme.of(context).colorScheme.errorContainer,
         ),
       );
     }
@@ -1499,9 +1516,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         SnackBar(
           content: Text(
             ref.read(countdownsProvider).error ?? 'Check-in failed',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: Theme.of(context).colorScheme.errorContainer,
         ),
       );
     }
@@ -1527,8 +1546,8 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Theme.of(context).colorScheme.surface,
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             child: const Text('Reset'),
           ),
