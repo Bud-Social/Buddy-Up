@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/repositories/analytics_repository.dart';
 import '../../../../shared/navigation/main_header.dart';
+import '../models/workout_session.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_share.dart';
 import '../utils/share_draft_sheet.dart';
 import '../services/activity_checkpoint_service.dart';
+import '../widgets/activity_capture_sheet.dart';
 import '../widgets/activity_route_map.dart';
 
 /// Hybrid cross-platform activity tracker (Flutter parity with web).
@@ -77,6 +81,10 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
   }
 
   final List<List<dynamic>> _route = [];
+
+  /// Highlights captured mid-session; uploaded to the saved activity
+  /// best-effort after a successful save (never fail the save for them).
+  final List<HighlightDraft> _highlightDrafts = [];
   Position? _lastPosition;
   String? _error;
   String _startedAt = DateTime.now().toIso8601String();
@@ -180,6 +188,9 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
       _route
         ..clear()
         ..addAll(checkpoint.route);
+      _highlightDrafts
+        ..clear()
+        ..addAll(checkpoint.highlightDrafts);
       _lastPosition = null;
       _gpsFix = false;
     });
@@ -201,6 +212,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
       _suggestedType = null;
       _distanceM = 0;
       _route.clear();
+      _highlightDrafts.clear();
       _lastPosition = null;
       _gpsFix = false;
     });
@@ -282,6 +294,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
         distanceM: _distanceM,
         route: List<List<dynamic>>.from(_route),
         lastUpdatedMs: DateTime.now().millisecondsSinceEpoch,
+        highlightDrafts: List<HighlightDraft>.from(_highlightDrafts),
       ),
     );
   }
@@ -431,6 +444,51 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
   int get _effectiveDurationS =>
       _movingElapsedS > 0 ? _movingElapsedS : _elapsedS;
 
+  /// Captures a highlight mid-session (camera photo/video or mic voice
+  /// note) as a local draft stamped with the session elapsed time. Drafts
+  /// ride the checkpoint and upload after the activity saves.
+  Future<void> _captureHighlight() async {
+    if (!_tracking || _saving) return;
+    final captured = await showActivityCaptureSheet(context);
+    if (captured == null || !mounted) return;
+    setState(() {
+      _highlightDrafts.add(
+        HighlightDraft(
+          clientId: const Uuid().v4(),
+          kind: captured.kind,
+          filePath: captured.filePath,
+          durationMs: captured.durationMs,
+          elapsedSeconds: _elapsedS,
+          capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+        ),
+      );
+    });
+    _saveCheckpoint();
+  }
+
+  /// Uploads captured highlight drafts to the just-saved activity,
+  /// sequentially and best-effort — a failed upload never fails the save.
+  Future<void> _uploadHighlightDrafts(String activityId) async {
+    if (_highlightDrafts.isEmpty || activityId.isEmpty) return;
+    final repo = ref.read(analyticsRepositoryProvider);
+    final drafts = List<HighlightDraft>.from(_highlightDrafts);
+    for (final draft in drafts) {
+      try {
+        await repo.uploadActivityHighlight(
+          activityId,
+          draft.filePath,
+          draft.kind,
+          durationMs: draft.durationMs,
+          capturedAt: draft.capturedAtIso,
+          elapsedSeconds: draft.elapsedSeconds,
+          clientId: draft.clientId,
+        );
+      } catch (_) {
+        // Best-effort: keep tracking/saving honest, never block on media.
+      }
+    }
+  }
+
   Future<void> _stopAndSave({required bool save}) async {
     // Flush the final state before tearing the trackers down.
     _saveCheckpoint();
@@ -440,6 +498,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     setState(() => _tracking = false);
 
     if (!save || _elapsedS <= 0) {
+      _highlightDrafts.clear();
       await _checkpoints.clear(_ownerId);
       if (mounted) Navigator.of(context).pop();
       return;
@@ -476,6 +535,12 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
       }
       final queued = created['queued'] == true;
       final activityId = created['id'] as String?;
+      // Upload mid-session highlights now that the activity row exists.
+      // Skipped for queued (offline) saves: there is no server id yet, and
+      // the drafts die with the checkpoint — see the slice report.
+      if (!queued && activityId != null && activityId.isNotEmpty) {
+        await _uploadHighlightDrafts(activityId);
+      }
       await _checkpoints.clear(_ownerId);
       ref.read(analyticsSummaryProvider.notifier).refresh();
       if (mounted) {
@@ -807,6 +872,36 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                 ),
 
               const Spacer(),
+
+              // Mid-session highlight capture (camera/mic only).
+              if (_tracking)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Center(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _saving ? null : _captureHighlight,
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text('Capture highlight'),
+                        ),
+                        if (_highlightDrafts.isNotEmpty)
+                          Positioned(
+                            top: -8,
+                            right: -8,
+                            child: Chip(
+                              label: Text(
+                                '${_highlightDrafts.length}',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              avatar: const Icon(Icons.auto_awesome, size: 12),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
 
               // Controls
               if (!_tracking)

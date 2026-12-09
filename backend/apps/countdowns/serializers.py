@@ -39,6 +39,8 @@ class UserCountdownSerializer(serializers.ModelSerializer):
     next_checkin_at = serializers.SerializerMethodField()
     checkin_count = serializers.SerializerMethodField()
     resets_count = serializers.SerializerMethodField()
+    is_owner = serializers.SerializerMethodField()
+    partners_count = serializers.SerializerMethodField()
 
     class Meta:
         model = UserCountdown
@@ -47,13 +49,14 @@ class UserCountdownSerializer(serializers.ModelSerializer):
             'unit', 'current_count', 'target_count', 'highest_count',
             'visibility', 'direction', 'start_date',
             'last_checkin_at', 'last_auto_advance_at', 'auto_advance_signal',
-            'is_active', 'completed_at', 'days_since_start', 'display_reason',
+            'is_active', 'seeking_partner', 'completed_at', 'days_since_start', 'display_reason',
             'display_icon', 'created_at', 'updated_at',
             # Streak window + when the next check-in opens. checkin_count is
             # the real number of advances (manual + automatic) — NOT elapsed
             # days; resets_count is the number of reset events in the stream.
             'elapsed_units', 'run_started_at', 'run_elapsed_seconds',
             'next_checkin_at', 'last_reset_at', 'checkin_count', 'resets_count',
+            'is_owner', 'partners_count',
         ]
         read_only_fields = [
             'id', 'current_count', 'highest_count', 'last_checkin_at', 'last_auto_advance_at',
@@ -61,7 +64,22 @@ class UserCountdownSerializer(serializers.ModelSerializer):
             'display_reason', 'display_icon', 'created_at', 'updated_at',
             'elapsed_units', 'run_started_at', 'run_elapsed_seconds',
             'next_checkin_at', 'last_reset_at', 'checkin_count', 'resets_count',
+            'is_owner', 'partners_count',
         ]
+
+    def get_is_owner(self, obj):
+        # Mirror RoutineSerializer: no request in context = owner-shaped
+        # payload (legacy call sites serialize the owner's own workspace).
+        request = self.context.get('request')
+        if request is None or not getattr(request, 'user', None) or not request.user.is_authenticated:
+            return True
+        try:
+            return obj.user_id == request.user.profile.pk
+        except Exception:  # noqa: BLE001
+            return True
+
+    def get_partners_count(self, obj):
+        return obj.partners.filter(status='accepted').count()
 
     def get_checkin_count(self, obj):
         return obj.events.filter(event_type__in=('checkin', 'auto_advance')).count()

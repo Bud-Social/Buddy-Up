@@ -1,8 +1,28 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_error.dart';
+import '../../../core/api/envelope.dart';
 import '../models/countdown_models.dart';
 import '../repositories/countdown_repository.dart';
+
+/// Parses a countdown out of a mutation/list response, unwrapping the
+/// `{success, data: {...countdown}}` envelope first.
+///
+/// Mutations used to be typed `Future<UserCountdown>` in Retrofit, so the
+/// envelope itself was parsed as a countdown and every field fell back to
+/// its default. When the unwrapped payload carries no id (older payloads),
+/// [fallbackId] — the id the caller addressed — is stamped back on so the
+/// updated row still matches the one in state.
+UserCountdown parseUserCountdown(dynamic raw, {String fallbackId = ''}) {
+  final map = dataMap(raw) ?? const <String, dynamic>{};
+  final parsed = UserCountdown.fromJson(map);
+  if (parsed.id.isEmpty && fallbackId.isNotEmpty) {
+    return parsed.copyWith(id: fallbackId);
+  }
+  return parsed;
+}
 
 final countdownApiClientProvider = Provider<ApiClient>((_) => ApiClient());
 
@@ -47,14 +67,14 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
 
   CountdownRepository get _repository => ref.read(countdownRepositoryProvider);
 
-  List<Map<String, dynamic>> _listPayload(dynamic raw) {
-    final value = raw is Map<String, dynamic> ? raw['data'] : raw;
-    if (value is! List) return const [];
-    return [
-      for (final item in value)
-        if (item is Map<String, dynamic>) item,
-    ];
-  }
+  /// Test hook for [parseUserCountdown] (envelope unwrap + id fallback).
+  @visibleForTesting
+  static UserCountdown countdownFromEnvelope(
+    dynamic raw, {
+    String fallbackId = '',
+  }) => parseUserCountdown(raw, fallbackId: fallbackId);
+
+  List<Map<String, dynamic>> _listPayload(dynamic raw) => dataList(raw);
 
   /// Fetch templates and the user's countdowns.
   Future<void> load({bool? isActive}) async {
@@ -80,7 +100,7 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
         templates: state.templates,
         countdowns: state.countdowns,
         isLoading: false,
-        error: e.toString(),
+        error: apiErrorMessage(e, fallback: 'Could not load countdowns.'),
       );
     }
   }
@@ -96,7 +116,7 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final created = await _repository.createCountdown(
+      final raw = await _repository.createCountdown(
         CreateUserCountdown(
           templateId: templateId.isNotEmpty ? templateId : null,
           customReason: customReason,
@@ -106,30 +126,43 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
           startDate: startDate,
         ).toRequestJson(),
       );
+      final created = parseUserCountdown(raw);
       state = state.copyWith(
         countdowns: [created, ...state.countdowns],
         isLoading: false,
+        clearError: true,
       );
       return created;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not create that countdown.'),
+      );
       return null;
     }
   }
 
   /// Manual check-in: advance a manual countdown by one unit.
+  ///
+  /// Note: this deliberately sends no body — the backend accepts an optional
+  /// `note` on check-in (see [addNote] for the event-stream note), and the
+  /// countdowns screen's existing call shape must not change.
   Future<bool> checkIn(String id) async {
     try {
-      final updated = await _repository.checkIn(id);
+      final raw = await _repository.checkIn(id);
+      final updated = parseUserCountdown(raw, fallbackId: id);
       state = state.copyWith(
         countdowns: [
           for (final c in state.countdowns)
             if (c.id == id) updated else c,
         ],
+        clearError: true,
       );
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Check-in failed.'),
+      );
       return false;
     }
   }
@@ -137,16 +170,20 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   /// Reset a countdown to zero.
   Future<bool> reset(String id) async {
     try {
-      final updated = await _repository.reset(id);
+      final raw = await _repository.reset(id);
+      final updated = parseUserCountdown(raw, fallbackId: id);
       state = state.copyWith(
         countdowns: [
           for (final c in state.countdowns)
             if (c.id == id) updated else c,
         ],
+        clearError: true,
       );
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not reset that countdown.'),
+      );
       return false;
     }
   }
@@ -155,20 +192,22 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   Future<bool> update(String id, UpdateUserCountdown data) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final updated = await _repository.updateCountdown(
-        id,
-        data.toRequestJson(),
-      );
+      final raw = await _repository.updateCountdown(id, data.toRequestJson());
+      final updated = parseUserCountdown(raw, fallbackId: id);
       state = state.copyWith(
         countdowns: [
           for (final c in state.countdowns)
             if (c.id == id) updated else c,
         ],
         isLoading: false,
+        clearError: true,
       );
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not save that countdown.'),
+      );
       return false;
     }
   }
@@ -181,12 +220,107 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
       state = state.copyWith(
         countdowns: state.countdowns.where((c) => c.id != id).toList(),
         isLoading: false,
+        clearError: true,
       );
       return true;
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not delete that countdown.'),
+      );
       return false;
     }
+  }
+
+  /// Accountability partners for a countdown (raw serializer rows).
+  Future<List<Map<String, dynamic>>> getCountdownPartners(String id) async {
+    try {
+      final raw = await _repository.getCountdownPartners(id);
+      state = state.copyWith(clearError: true);
+      return dataList(raw);
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not load partners.'),
+      );
+      return const [];
+    }
+  }
+
+  /// Invite several partners at once via the bulk endpoint
+  /// (`{usernames} -> {data: {invited, errors}}`). Returns the invited count
+  /// and any per-user error strings; [state.error] carries the first failure
+  /// when nobody could be invited.
+  Future<({int invited, List<String> errors})> inviteCountdownPartnersBulk(
+    String id,
+    List<String> usernames,
+  ) async {
+    final cleaned = _cleanUsernames(usernames);
+    if (cleaned.isEmpty) return (invited: 0, errors: const <String>[]);
+    try {
+      final raw = await _repository.inviteCountdownPartnersBulk(id, {
+        'usernames': cleaned,
+      });
+      final result = _bulkInviteResult(raw);
+      if (result.errors.isNotEmpty && result.invited == 0) {
+        state = state.copyWith(error: result.errors.first);
+      } else {
+        state = state.copyWith(clearError: true);
+      }
+      return result;
+    } catch (e) {
+      final message = apiErrorMessage(
+        e,
+        fallback: 'Could not invite those buddies.',
+      );
+      state = state.copyWith(error: message);
+      return (invited: 0, errors: [message]);
+    }
+  }
+
+  /// Join a partner-seeking countdown directly.
+  Future<bool> joinCountdown(String id) async {
+    try {
+      await _repository.joinCountdown(id);
+      state = state.copyWith(clearError: true);
+      await load();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not join that countdown.'),
+      );
+      return false;
+    }
+  }
+
+  static List<String> _cleanUsernames(List<String> usernames) {
+    final seen = <String>{};
+    final cleaned = <String>[];
+    for (final raw in usernames) {
+      final name = raw.trim().replaceFirst('@', '').trim();
+      if (name.isEmpty) continue;
+      if (seen.add(name.toLowerCase())) cleaned.add(name);
+    }
+    return cleaned;
+  }
+
+  /// Reads a bulk-invite envelope `{data: {invited, errors}}` defensively:
+  /// `invited` may be a count or a list of rows, `errors` a list or a map.
+  static ({int invited, List<String> errors}) _bulkInviteResult(dynamic raw) {
+    final data = dataMap(raw) ?? const <String, dynamic>{};
+    final invitedRaw = data['invited'];
+    final invited = invitedRaw is List
+        ? invitedRaw.length
+        : invitedRaw is num
+        ? invitedRaw.toInt()
+        : 0;
+    final errorsRaw = data['errors'];
+    final errors = <String>[
+      if (errorsRaw is List) ...errorsRaw.map((e) => '$e'),
+      if (errorsRaw is Map)
+        ...errorsRaw.values.map((e) => e is List ? e.join(' ') : '$e'),
+      if (errorsRaw is String && errorsRaw.isNotEmpty) errorsRaw,
+    ];
+    return (invited: invited, errors: errors);
   }
 
   /// Advance automatic countdowns for a given signal (e.g. 'activity_walk').
@@ -210,13 +344,16 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
     final trimmed = note.trim();
     if (trimmed.isEmpty) return false;
     try {
-      await ref.read(countdownApiClientProvider).dio.post(
-        '/countdowns/$id/events/',
-        data: {'note': trimmed},
-      );
+      await ref
+          .read(countdownApiClientProvider)
+          .dio
+          .post('/countdowns/$id/events/', data: {'note': trimmed});
+      state = state.copyWith(clearError: true);
       return true;
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not add that note.'),
+      );
       return false;
     }
   }

@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/workout_session.dart';
+
 /// A live activity session checkpoint.
 ///
 /// Flutter keeps recording with the screen locked, but Android can still
@@ -18,6 +20,7 @@ class ActivityCheckpoint {
     required this.distanceM,
     required this.route,
     required this.lastUpdatedMs,
+    this.highlightDrafts = const [],
   });
 
   final String ownerId;
@@ -27,6 +30,10 @@ class ActivityCheckpoint {
   final double distanceM;
   final List<List<dynamic>> route;
   final int lastUpdatedMs;
+
+  /// Media captured mid-session that has not uploaded yet (uploads after
+  /// the activity saves). Survives process death with the route.
+  final List<HighlightDraft> highlightDrafts;
 
   factory ActivityCheckpoint.fromJson(Map<String, dynamic> json) {
     final rawRoute = json['route'];
@@ -38,6 +45,14 @@ class ActivityCheckpoint {
         }
       }
     }
+    final rawDrafts = json['highlight_drafts'];
+    final drafts = rawDrafts is List
+        ? [
+            for (final d in rawDrafts)
+              if (d is Map)
+                HighlightDraft.fromJson(Map<String, dynamic>.from(d)),
+          ]
+        : <HighlightDraft>[];
     return ActivityCheckpoint(
       ownerId: json['owner_id'] as String? ?? '',
       activityType: json['activity_type'] as String? ?? 'run',
@@ -46,6 +61,7 @@ class ActivityCheckpoint {
       distanceM: (json['distance_m'] as num?)?.toDouble() ?? 0,
       route: route,
       lastUpdatedMs: (json['last_updated_ms'] as num?)?.toInt() ?? 0,
+      highlightDrafts: drafts,
     );
   }
 
@@ -57,6 +73,7 @@ class ActivityCheckpoint {
     'distance_m': distanceM,
     'route': route,
     'last_updated_ms': lastUpdatedMs,
+    'highlight_drafts': [for (final d in highlightDrafts) d.toJson()],
   };
 
   String ageLabel([int? nowMs]) {
@@ -121,6 +138,7 @@ class ActivityCheckpointService {
       distanceM: checkpoint.distanceM,
       route: route,
       lastUpdatedMs: DateTime.now().millisecondsSinceEpoch,
+      highlightDrafts: checkpoint.highlightDrafts,
     );
     await prefs.setString(_prefsKey, jsonEncode(payload.toJson()));
   }

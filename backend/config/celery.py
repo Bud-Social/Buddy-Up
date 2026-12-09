@@ -37,6 +37,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.countdowns.tasks.dispatch_missed_routine_alerts',
         'schedule': crontab(minute='5'),
     },
+    'dispatch-missed-countdown-alerts': {
+        'task': 'apps.countdowns.tasks.dispatch_missed_countdown_alerts',
+        'schedule': crontab(hour=20, minute=5),
+    },
     'clear-expired-sessions': {
         'task': 'apps.sessions.tasks.clear_expired_sessions',
         'schedule': crontab(minute='0'),

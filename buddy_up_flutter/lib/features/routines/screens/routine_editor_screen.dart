@@ -49,6 +49,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   String _activation = 'week';
   String _tracking = 'app';
   String _visibility = 'private';
+  bool _seekingPartner = false;
   int? _targetDay;
 
   bool get _isEditing => widget.routineId != null;
@@ -79,9 +80,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _customNameController.addListener(_onCustomNameChanged);
 
     final initial = widget.initialType;
-    if (!_isEditing &&
-        initial != null &&
-        _types.any((t) => t.$1 == initial)) {
+    if (!_isEditing && initial != null && _types.any((t) => t.$1 == initial)) {
       _type = initial;
       final defaults = _typeDefaults[initial];
       if (defaults != null) {
@@ -147,6 +146,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _activation = routine.activation;
     _tracking = routine.tracking;
     _visibility = routine.visibility;
+    _seekingPartner = routine.seekingPartner;
     _targetDay = routine.targetDay;
     _timeController.text = routine.timeOfDay?.substring(0, 5) ?? '';
   }
@@ -187,6 +187,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           activation: _activation,
           tracking: _tracking,
           visibility: _visibility,
+          seekingPartner: _seekingPartner,
         );
     if (ok && mounted) {
       context.pop();
@@ -263,6 +264,17 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
             selected: {_visibility},
             onSelectionChanged: (value) =>
                 setState(() => _visibility = value.first),
+          ),
+          SwitchListTile.adaptive(
+            title: const Text('Looking for a partner'),
+            subtitle: const Text(
+              'Buddies can find this routine and join as accountability '
+              'partners, even when it is private.',
+            ),
+            value: _seekingPartner,
+            onChanged: (v) => setState(() => _seekingPartner = v),
+            activeThumbColor: BuddyColors.green,
+            contentPadding: EdgeInsets.zero,
           ),
           const SizedBox(height: 8),
           Wrap(

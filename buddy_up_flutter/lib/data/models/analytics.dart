@@ -69,6 +69,7 @@ abstract class ActivityRecent with _$ActivityRecent {
   const factory ActivityRecent({
     @Default('') String id,
     @JsonKey(name: 'activity_type') @Default('') String activityType,
+    @Default('') String source,
     @JsonKey(name: 'started_at') String? startedAt,
     @JsonKey(name: 'duration_seconds') @Default(0) int durationSeconds,
     @JsonKey(name: 'distance_meters') @Default(0) double distanceMeters,
@@ -76,6 +77,9 @@ abstract class ActivityRecent with _$ActivityRecent {
     @JsonKey(name: 'avg_pace') double? avgPace,
     @JsonKey(name: 'calories_burned') double? caloriesBurned,
     @Default(0) int steps,
+    @JsonKey(name: 'highlights_count') @Default(0) int highlightsCount,
+    @JsonKey(name: 'provenance') Map<String, dynamic>? provenance,
+    @Default('') String notes,
     @Default(<dynamic>[]) List<dynamic> route,
   }) = _ActivityRecent;
 
@@ -377,4 +381,165 @@ abstract class ShareReportResult with _$ShareReportResult {
 
   factory ShareReportResult.fromJson(Map<String, dynamic> json) =>
       _$ShareReportResultFromJson(json);
+}
+
+/// One photo/video/voice moment captured during an activity.
+///
+/// Hand-written (not freezed) because the backend shape is nested and still
+/// settling: `activity` is a summary map on the recent-highlights feed and
+/// plain id (or absent) elsewhere, and the file may arrive as `file_url`,
+/// `url` or `media_url`. All reads here are defensive.
+class ActivityHighlight {
+  const ActivityHighlight({
+    required this.id,
+    this.activityId = '',
+    this.activitySummary,
+    this.kind = 'photo',
+    this.fileUrl = '',
+    this.thumbnailUrl = '',
+    this.caption = '',
+    this.durationMs,
+    this.capturedAt,
+    this.elapsedSeconds,
+    this.exercise = '',
+    this.setNumber,
+    this.clientId = '',
+  });
+
+  final String id;
+
+  /// Owning activity id (from `activity_id` or the nested summary).
+  final String activityId;
+
+  /// Nested activity summary when the feed embeds one
+  /// (`activity: {id, activity_type, started_at, ...}`).
+  final Map<String, dynamic>? activitySummary;
+
+  /// `photo` | `video` | `voice`.
+  final String kind;
+  final String fileUrl;
+  final String thumbnailUrl;
+  final String caption;
+  final int? durationMs;
+  final String? capturedAt;
+  final int? elapsedSeconds;
+  final String exercise;
+  final int? setNumber;
+  final String clientId;
+
+  String get displayUrl => thumbnailUrl.isNotEmpty ? thumbnailUrl : fileUrl;
+
+  factory ActivityHighlight.fromJson(Map<String, dynamic> json) {
+    int? asInt(dynamic v) =>
+        v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+    Map<String, dynamic>? summary;
+    var activityId = (json['activity_id'] ?? '').toString();
+    final rawActivity = json['activity'];
+    if (rawActivity is Map) {
+      summary = Map<String, dynamic>.from(rawActivity);
+      if (activityId.isEmpty) activityId = (summary['id'] ?? '').toString();
+    } else if (rawActivity != null && activityId.isEmpty) {
+      activityId = rawActivity.toString();
+    }
+    final rawSummary = json['activity_summary'];
+    if (summary == null && rawSummary is Map) {
+      summary = Map<String, dynamic>.from(rawSummary);
+      if (activityId.isEmpty) activityId = (summary['id'] ?? '').toString();
+    }
+    final fileUrl =
+        (json['file_url'] ?? json['url'] ?? json['media_url'] ?? json['file'])
+            ?.toString() ??
+        '';
+    return ActivityHighlight(
+      id: (json['id'] ?? '').toString(),
+      activityId: activityId,
+      activitySummary: summary,
+      kind: ((json['kind'] ?? 'photo') as Object).toString().isEmpty
+          ? 'photo'
+          : (json['kind'] ?? 'photo').toString(),
+      fileUrl: fileUrl.startsWith('http') || fileUrl.startsWith('/')
+          ? fileUrl
+          : fileUrl,
+      thumbnailUrl: (json['thumbnail_url'] ?? '').toString(),
+      caption: (json['caption'] ?? '').toString(),
+      durationMs: asInt(json['duration_ms']),
+      capturedAt: json['captured_at']?.toString(),
+      elapsedSeconds: asInt(json['elapsed_seconds']),
+      exercise: (json['exercise'] ?? '').toString(),
+      setNumber: asInt(json['set_number']),
+      clientId: (json['client_id'] ?? '').toString(),
+    );
+  }
+}
+
+/// Defensive parse of a highlights list payload (`data` may be a bare list,
+/// `{results: [...]}`, or rows with a different envelope).
+List<ActivityHighlight> parseActivityHighlights(dynamic raw) {
+  dynamic data = raw;
+  if (raw is Map) {
+    data = raw['data'] ?? raw['results'] ?? raw['highlights'] ?? raw;
+    if (data is Map) {
+      data = data['results'] ?? data['highlights'] ?? data['data'];
+    }
+  }
+  if (data is! List) return const [];
+  return [
+    for (final row in data)
+      if (row is Map) ActivityHighlight.fromJson(Map<String, dynamic>.from(row)),
+  ];
+}
+
+/// The `GET /analytics/today/` payload. Shapes per section are the backend's
+/// (routines/countdowns are serializer rows, programme_today is a list of
+/// flat rows, next_booking/meal_plan_today are maps or null, pending_pings
+/// a list) but every read here tolerates counts/maps/lists so a backend
+/// tweak degrades to a hidden card instead of a crash.
+class AnalyticsToday {
+  const AnalyticsToday({
+    this.date = '',
+    this.routinesDue = const [],
+    this.countdownsReady = const [],
+    this.programmeToday = const [],
+    this.nextBooking,
+    this.mealPlanToday,
+    this.pendingPings = const [],
+    this.pendingPingsCount,
+  });
+
+  final String date;
+  final List<Map<String, dynamic>> routinesDue;
+  final List<Map<String, dynamic>> countdownsReady;
+  final List<Map<String, dynamic>> programmeToday;
+  final Map<String, dynamic>? nextBooking;
+  final Map<String, dynamic>? mealPlanToday;
+  final List<Map<String, dynamic>> pendingPings;
+  final int? pendingPingsCount;
+
+  int get pendingPingCount =>
+      pendingPingsCount ?? pendingPings.length;
+
+  factory AnalyticsToday.fromJson(Map<String, dynamic> json) {
+    List<Map<String, dynamic>> asList(dynamic v) => v is List
+        ? [
+            for (final e in v)
+              if (e is Map) Map<String, dynamic>.from(e),
+          ]
+        : const [];
+    Map<String, dynamic>? asMap(dynamic v) =>
+        v is Map ? Map<String, dynamic>.from(v) : null;
+    final pings = asList(json['pending_pings']);
+    final declaredCount = json['pending_pings_count'];
+    return AnalyticsToday(
+      date: (json['date'] ?? '').toString(),
+      routinesDue: asList(json['routines_due']),
+      countdownsReady: asList(json['countdowns_ready']),
+      programmeToday: asList(json['programme_today']),
+      nextBooking: asMap(json['next_booking']),
+      mealPlanToday: asMap(json['meal_plan_today']),
+      pendingPings: pings,
+      pendingPingsCount: declaredCount is num
+          ? declaredCount.toInt()
+          : int.tryParse('${declaredCount ?? ''}'),
+    );
+  }
 }

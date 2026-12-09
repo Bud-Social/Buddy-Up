@@ -9,14 +9,16 @@ import '../../../data/models/notification.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/shimmer_loader.dart';
-import '../../settings/providers/moderation_provider.dart' show kModerationNoticeTypes;
+import '../../settings/providers/moderation_provider.dart'
+    show kModerationNoticeTypes;
 import '../../../shared/navigation/main_header.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
@@ -24,20 +26,35 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   late TabController _tabController;
 
   static const _socialTypes = {
-    'like', 'post_reaction', 'comment', 'comment_reply',
-    'follow', 'new_follower', 'buddy_request', 'buddy_accepted',
-    'mention', 'repost', 'post_repost', 'post_quote', 'community_post',
-    'community_comment', 'community_reaction',
+    'like',
+    'post_reaction',
+    'comment',
+    'comment_reply',
+    'follow',
+    'new_follower',
+    'buddy_request',
+    'buddy_accepted',
+    'mention',
+    'repost',
+    'post_repost',
+    'post_quote',
+    'community_post',
+    'community_comment',
+    'community_reaction',
   };
 
-  static const _liveTypes = {
-    'live_start', 'live_starting', 'live_reminder',
-  };
+  static const _liveTypes = {'live_start', 'live_starting', 'live_reminder'};
 
   static const _commerceTypes = {
-    'event_ticket_purchased', 'order_status_changed', 'payout_processed',
-    'payment_received', 'withdrawal_processed', 'new_purchase',
-    'session_booked', 'session_reminder', 'session_cancelled',
+    'event_ticket_purchased',
+    'order_status_changed',
+    'payout_processed',
+    'payment_received',
+    'withdrawal_processed',
+    'new_purchase',
+    'session_booked',
+    'session_reminder',
+    'session_cancelled',
   };
 
   @override
@@ -52,15 +69,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     super.dispose();
   }
 
-  List<BuddyNotification> _filterList(List<BuddyNotification> list, int tabIndex) {
+  List<BuddyNotification> _filterList(
+    List<BuddyNotification> list,
+    int tabIndex,
+  ) {
     List<BuddyNotification> result;
     switch (tabIndex) {
       case 1:
-        result = list.where((n) => _socialTypes.contains(n.notificationType)).toList();
+        result = list
+            .where((n) => _socialTypes.contains(n.notificationType))
+            .toList();
       case 2:
-        result = list.where((n) => _liveTypes.contains(n.notificationType)).toList();
+        result = list
+            .where((n) => _liveTypes.contains(n.notificationType))
+            .toList();
       case 3:
-        result = list.where((n) => _commerceTypes.contains(n.notificationType)).toList();
+        result = list
+            .where((n) => _commerceTypes.contains(n.notificationType))
+            .toList();
       case 0:
       default:
         result = list;
@@ -73,7 +99,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     return result;
   }
 
-  Map<String, List<BuddyNotification>> _groupByDate(List<BuddyNotification> list) {
+  Map<String, List<BuddyNotification>> _groupByDate(
+    List<BuddyNotification> list,
+  ) {
     final Map<String, List<BuddyNotification>> groups = {
       'Today': [],
       'Yesterday': [],
@@ -122,9 +150,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   /// via PATCH /notifications/{id}/read/ { action }.
   Future<void> _runAction(BuddyNotification n, String action) async {
     try {
-      await ref
-          .read(notificationRepositoryProvider)
-          .notificationAction(n.id, {'action': action});
+      await ref.read(notificationRepositoryProvider).notificationAction(n.id, {
+        'action': action,
+      });
       ref.invalidate(notificationsProvider);
       ref.invalidate(unreadCountProvider);
     } catch (_) {
@@ -145,8 +173,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(n.isPinned ? Icons.push_pin_outlined : Icons.push_pin,
-                  color: cs.onSurface),
+              leading: Icon(
+                n.isPinned ? Icons.push_pin_outlined : Icons.push_pin,
+                color: cs.onSurface,
+              ),
               title: Text(n.isPinned ? 'Unpin' : 'Pin'),
               onTap: () {
                 Navigator.pop(sheetCtx);
@@ -154,8 +184,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
               },
             ),
             ListTile(
-              leading: Icon(n.isRead ? Icons.mark_email_unread : Icons.done_all,
-                  color: cs.onSurface),
+              leading: Icon(
+                n.isRead ? Icons.mark_email_unread : Icons.done_all,
+                color: cs.onSurface,
+              ),
               title: Text(n.isRead ? 'Mark as unread' : 'Mark as read'),
               onTap: () {
                 Navigator.pop(sheetCtx);
@@ -186,6 +218,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     final type = n.notificationType;
     final meta = n.metadata ?? {};
 
+    // Buddy pings land on the Together inbox (with the reply sheet open for
+    // the tapped ping), not the feed — the destination route the server
+    // sends carries no ping id.
+    if (type == 'accountability_ping') {
+      final pingId = meta['ping_id']?.toString() ?? '';
+      context.push(pingId.isEmpty ? '/together' : '/together?ping_id=$pingId');
+      return;
+    }
+
     // The server names the destination it means; preferring it keeps this
     // screen correct when a new notification type ships without an app update.
     final destination = meta['destination'];
@@ -194,7 +235,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       return;
     }
 
-    if (type == 'live_starting' || type == 'live_reminder' || type == 'live_start') {
+    if (type == 'live_starting' ||
+        type == 'live_reminder' ||
+        type == 'live_start') {
       final liveId = meta['live_id']?.toString() ?? '';
       if (liveId.isNotEmpty) {
         context.push('/lives/$liveId');
@@ -236,9 +279,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     // the seller-only Creator Studio, ignoring the `order_id` in their metadata.
     if (type == 'order_status_changed') {
       final orderId = meta['order_id']?.toString() ?? '';
-      context.push(orderId.isNotEmpty
-          ? '/marketplace/orders/$orderId'
-          : '/marketplace/orders');
+      context.push(
+        orderId.isNotEmpty
+            ? '/marketplace/orders/$orderId'
+            : '/marketplace/orders',
+      );
       return;
     }
 
@@ -261,7 +306,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       return;
     }
 
-    if (type == 'payout_processed' || type == 'withdrawal_processed' || type == 'payment_received') {
+    if (type == 'payout_processed' ||
+        type == 'withdrawal_processed' ||
+        type == 'payment_received') {
       context.push('/wallet');
       return;
     }
@@ -274,7 +321,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       }
     }
 
-    if (type == 'repost' || type == 'post_repost' || type == 'mention' || type == 'post_reaction' || type == 'comment') {
+    if (type == 'repost' ||
+        type == 'post_repost' ||
+        type == 'mention' ||
+        type == 'post_reaction' ||
+        type == 'comment') {
       final postId = meta['post_id']?.toString() ?? '';
       if (postId.isNotEmpty) {
         context.push('/feed/$postId');
@@ -347,7 +398,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       ),
       body: notificationsAsync.when(
         data: (allNotifications) {
-          final notifications = _filterList(allNotifications, _tabController.index);
+          final notifications = _filterList(
+            allNotifications,
+            _tabController.index,
+          );
           if (notifications.isEmpty) {
             return const EmptyState(
               icon: Icons.notifications_outlined,
@@ -380,7 +434,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                     ),
                   ),
                   ...items.map((n) {
-                    final isLive = n.notificationType == 'live_starting' ||
+                    final isLive =
+                        n.notificationType == 'live_starting' ||
                         n.notificationType == 'live_reminder';
 
                     return Dismissible(
@@ -396,12 +451,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                         ),
                       ),
                       onDismissed: (_) async {
-                        await ref.read(notificationRepositoryProvider).markRead(n.id);
+                        await ref
+                            .read(notificationRepositoryProvider)
+                            .markRead(n.id);
                         ref.invalidate(notificationsProvider);
                         ref.invalidate(unreadCountProvider);
                       },
                       child: Container(
-                        color: n.isRead ? Colors.transparent : BuddyColors.green.withValues(alpha: 0.05),
+                        color: n.isRead
+                            ? Colors.transparent
+                            : BuddyColors.green.withValues(alpha: 0.05),
                         child: ListTile(
                           leading: CircleAvatar(
                             backgroundColor: n.isRead
@@ -409,14 +468,18 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                                 : BuddyColors.green.withValues(alpha: 0.2),
                             child: Icon(
                               _notificationIcon(n.notificationType),
-                              color: n.isRead ? cs.onSurface.withValues(alpha: 0.6) : BuddyColors.green,
+                              color: n.isRead
+                                  ? cs.onSurface.withValues(alpha: 0.6)
+                                  : BuddyColors.green,
                               size: 20,
                             ),
                           ),
                           title: Text(
                             n.title,
                             style: TextStyle(
-                              fontWeight: n.isRead ? FontWeight.normal : FontWeight.w600,
+                              fontWeight: n.isRead
+                                  ? FontWeight.normal
+                                  : FontWeight.w600,
                               color: cs.onSurface,
                             ),
                           ),
@@ -435,7 +498,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                               if (isLive) ...[
                                 const SizedBox(height: 6),
                                 _LiveCountdown(
-                                  scheduledFor: n.metadata?['scheduled_for'] as String?,
+                                  scheduledFor:
+                                      n.metadata?['scheduled_for'] as String?,
                                 ),
                               ],
                             ],
@@ -444,8 +508,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (n.isPinned)
-                                const Icon(Icons.push_pin,
-                                    size: 13, color: BuddyColors.gold),
+                                const Icon(
+                                  Icons.push_pin,
+                                  size: 13,
+                                  color: BuddyColors.gold,
+                                ),
                               const SizedBox(width: 4),
                               Text(
                                 _timeAgo(n.createdAt),
@@ -596,14 +663,22 @@ class _LiveCountdownState extends State<_LiveCountdown> {
     if (diff.isNegative) {
       return const Text(
         'Live now — join!',
-        style: TextStyle(color: BuddyColors.red, fontSize: 12, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          color: BuddyColors.red,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       );
     }
     final mins = math.max(1, (diff.inSeconds / 60).ceil());
     final label = mins >= 60 ? '${mins ~/ 60}h ${mins % 60}m' : '${mins}m';
     return Text(
       'Starts in $label',
-      style: const TextStyle(color: BuddyColors.green, fontSize: 12, fontWeight: FontWeight.w600),
+      style: const TextStyle(
+        color: BuddyColors.green,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
     );
   }
 }

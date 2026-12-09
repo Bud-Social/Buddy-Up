@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$CountdownTemplate {
 
- String get id; String get code; String get title; String get description; String get unit; int get defaultTarget; String get icon; String get color; bool get isActive; int get sortOrder;
+ String get id; String get code; String get title; String get description; String get unit;@JsonKey(name: 'default_target') int get defaultTarget; String get icon; String get color;@JsonKey(name: 'is_active') bool get isActive;@JsonKey(name: 'sort_order') int get sortOrder;
 /// Create a copy of CountdownTemplate
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -48,7 +48,7 @@ abstract mixin class $CountdownTemplateCopyWith<$Res>  {
   factory $CountdownTemplateCopyWith(CountdownTemplate value, $Res Function(CountdownTemplate) _then) = _$CountdownTemplateCopyWithImpl;
 @useResult
 $Res call({
- String id, String code, String title, String description, String unit, int defaultTarget, String icon, String color, bool isActive, int sortOrder
+ String id, String code, String title, String description, String unit,@JsonKey(name: 'default_target') int defaultTarget, String icon, String color,@JsonKey(name: 'is_active') bool isActive,@JsonKey(name: 'sort_order') int sortOrder
 });
 
 
@@ -162,7 +162,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String code,  String title,  String description,  String unit,  int defaultTarget,  String icon,  String color,  bool isActive,  int sortOrder)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String code,  String title,  String description,  String unit, @JsonKey(name: 'default_target')  int defaultTarget,  String icon,  String color, @JsonKey(name: 'is_active')  bool isActive, @JsonKey(name: 'sort_order')  int sortOrder)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CountdownTemplate() when $default != null:
 return $default(_that.id,_that.code,_that.title,_that.description,_that.unit,_that.defaultTarget,_that.icon,_that.color,_that.isActive,_that.sortOrder);case _:
@@ -183,7 +183,7 @@ return $default(_that.id,_that.code,_that.title,_that.description,_that.unit,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String code,  String title,  String description,  String unit,  int defaultTarget,  String icon,  String color,  bool isActive,  int sortOrder)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String code,  String title,  String description,  String unit, @JsonKey(name: 'default_target')  int defaultTarget,  String icon,  String color, @JsonKey(name: 'is_active')  bool isActive, @JsonKey(name: 'sort_order')  int sortOrder)  $default,) {final _that = this;
 switch (_that) {
 case _CountdownTemplate():
 return $default(_that.id,_that.code,_that.title,_that.description,_that.unit,_that.defaultTarget,_that.icon,_that.color,_that.isActive,_that.sortOrder);case _:
@@ -203,7 +203,7 @@ return $default(_that.id,_that.code,_that.title,_that.description,_that.unit,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String code,  String title,  String description,  String unit,  int defaultTarget,  String icon,  String color,  bool isActive,  int sortOrder)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String code,  String title,  String description,  String unit, @JsonKey(name: 'default_target')  int defaultTarget,  String icon,  String color, @JsonKey(name: 'is_active')  bool isActive, @JsonKey(name: 'sort_order')  int sortOrder)?  $default,) {final _that = this;
 switch (_that) {
 case _CountdownTemplate() when $default != null:
 return $default(_that.id,_that.code,_that.title,_that.description,_that.unit,_that.defaultTarget,_that.icon,_that.color,_that.isActive,_that.sortOrder);case _:
@@ -218,7 +218,7 @@ return $default(_that.id,_that.code,_that.title,_that.description,_that.unit,_th
 @JsonSerializable()
 
 class _CountdownTemplate implements CountdownTemplate {
-  const _CountdownTemplate({this.id = '', this.code = '', this.title = '', this.description = '', this.unit = 'days', this.defaultTarget = 0, this.icon = '📅', this.color = '#6366f1', this.isActive = true, this.sortOrder = 0});
+  const _CountdownTemplate({this.id = '', this.code = '', this.title = '', this.description = '', this.unit = 'days', @JsonKey(name: 'default_target') this.defaultTarget = 0, this.icon = '📅', this.color = '#6366f1', @JsonKey(name: 'is_active') this.isActive = true, @JsonKey(name: 'sort_order') this.sortOrder = 0});
   factory _CountdownTemplate.fromJson(Map<String, dynamic> json) => _$CountdownTemplateFromJson(json);
 
 @override@JsonKey() final  String id;
@@ -226,11 +226,11 @@ class _CountdownTemplate implements CountdownTemplate {
 @override@JsonKey() final  String title;
 @override@JsonKey() final  String description;
 @override@JsonKey() final  String unit;
-@override@JsonKey() final  int defaultTarget;
+@override@JsonKey(name: 'default_target') final  int defaultTarget;
 @override@JsonKey() final  String icon;
 @override@JsonKey() final  String color;
-@override@JsonKey() final  bool isActive;
-@override@JsonKey() final  int sortOrder;
+@override@JsonKey(name: 'is_active') final  bool isActive;
+@override@JsonKey(name: 'sort_order') final  int sortOrder;
 
 /// Create a copy of CountdownTemplate
 /// with the given fields replaced by the non-null parameter values.
@@ -265,7 +265,7 @@ abstract mixin class _$CountdownTemplateCopyWith<$Res> implements $CountdownTemp
   factory _$CountdownTemplateCopyWith(_CountdownTemplate value, $Res Function(_CountdownTemplate) _then) = __$CountdownTemplateCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String code, String title, String description, String unit, int defaultTarget, String icon, String color, bool isActive, int sortOrder
+ String id, String code, String title, String description, String unit,@JsonKey(name: 'default_target') int defaultTarget, String icon, String color,@JsonKey(name: 'is_active') bool isActive,@JsonKey(name: 'sort_order') int sortOrder
 });
 
 
@@ -305,7 +305,9 @@ as int,
 /// @nodoc
 mixin _$UserCountdown {
 
- String get id; String? get templateId; CountdownTemplate? get templateDetail; String get customReason; String get countdownType; String get unit; int get currentCount; int get targetCount; String get startDate; String? get lastCheckinAt; String? get lastAutoAdvanceAt; String? get autoAdvanceSignal; bool get isActive; String? get completedAt; int get daysSinceStart; String get displayReason; String get displayIcon; String get createdAt; String get updatedAt; String get visibility; String get direction; int get highestCount; int get checkinCount; int get resetsCount;
+ String get id;@JsonKey(name: 'template', readValue: _readTemplateId) String? get templateId;@JsonKey(name: 'template_detail') CountdownTemplate? get templateDetail;@JsonKey(name: 'custom_reason') String get customReason;@JsonKey(name: 'countdown_type') String get countdownType; String get unit;@JsonKey(name: 'current_count') int get currentCount;@JsonKey(name: 'target_count') int get targetCount;@JsonKey(name: 'start_date') String get startDate;@JsonKey(name: 'last_checkin_at') String? get lastCheckinAt;@JsonKey(name: 'last_auto_advance_at') String? get lastAutoAdvanceAt;@JsonKey(name: 'auto_advance_signal') String? get autoAdvanceSignal;@JsonKey(name: 'is_active') bool get isActive;@JsonKey(name: 'completed_at') String? get completedAt;@JsonKey(name: 'days_since_start') int get daysSinceStart;@JsonKey(name: 'display_reason') String get displayReason;@JsonKey(name: 'display_icon') String get displayIcon;@JsonKey(name: 'created_at') String get createdAt;@JsonKey(name: 'updated_at') String get updatedAt; String get visibility; String get direction;@JsonKey(name: 'highest_count') int get highestCount;@JsonKey(name: 'checkin_count') int get checkinCount;@JsonKey(name: 'resets_count') int get resetsCount;/// When the next manual check-in unlocks (ISO string), or null when it
+/// is open now. The serializer emits `next_checkin_at` as iso|null.
+@JsonKey(name: 'next_checkin_at') String? get nextCheckinAt;@JsonKey(name: 'seeking_partner') bool get seekingPartner;@JsonKey(name: 'is_owner') bool get isOwner;@JsonKey(name: 'partners_count') int get partnersCount;
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -318,16 +320,16 @@ $UserCountdownCopyWith<UserCountdown> get copyWith => _$UserCountdownCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.highestCount, highestCount) || other.highestCount == highestCount)&&(identical(other.checkinCount, checkinCount) || other.checkinCount == checkinCount)&&(identical(other.resetsCount, resetsCount) || other.resetsCount == resetsCount));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.highestCount, highestCount) || other.highestCount == highestCount)&&(identical(other.checkinCount, checkinCount) || other.checkinCount == checkinCount)&&(identical(other.resetsCount, resetsCount) || other.resetsCount == resetsCount)&&(identical(other.nextCheckinAt, nextCheckinAt) || other.nextCheckinAt == nextCheckinAt)&&(identical(other.seekingPartner, seekingPartner) || other.seekingPartner == seekingPartner)&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.partnersCount, partnersCount) || other.partnersCount == partnersCount));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt,visibility,direction,highestCount,checkinCount,resetsCount]);
+int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt,visibility,direction,highestCount,checkinCount,resetsCount,nextCheckinAt,seekingPartner,isOwner,partnersCount]);
 
 @override
 String toString() {
-  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt, visibility: $visibility, direction: $direction, highestCount: $highestCount, checkinCount: $checkinCount, resetsCount: $resetsCount)';
+  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt, visibility: $visibility, direction: $direction, highestCount: $highestCount, checkinCount: $checkinCount, resetsCount: $resetsCount, nextCheckinAt: $nextCheckinAt, seekingPartner: $seekingPartner, isOwner: $isOwner, partnersCount: $partnersCount)';
 }
 
 
@@ -338,7 +340,7 @@ abstract mixin class $UserCountdownCopyWith<$Res>  {
   factory $UserCountdownCopyWith(UserCountdown value, $Res Function(UserCountdown) _then) = _$UserCountdownCopyWithImpl;
 @useResult
 $Res call({
- String id, String? templateId, CountdownTemplate? templateDetail, String customReason, String countdownType, String unit, int currentCount, int targetCount, String startDate, String? lastCheckinAt, String? lastAutoAdvanceAt, String? autoAdvanceSignal, bool isActive, String? completedAt, int daysSinceStart, String displayReason, String displayIcon, String createdAt, String updatedAt, String visibility, String direction, int highestCount, int checkinCount, int resetsCount
+ String id,@JsonKey(name: 'template', readValue: _readTemplateId) String? templateId,@JsonKey(name: 'template_detail') CountdownTemplate? templateDetail,@JsonKey(name: 'custom_reason') String customReason,@JsonKey(name: 'countdown_type') String countdownType, String unit,@JsonKey(name: 'current_count') int currentCount,@JsonKey(name: 'target_count') int targetCount,@JsonKey(name: 'start_date') String startDate,@JsonKey(name: 'last_checkin_at') String? lastCheckinAt,@JsonKey(name: 'last_auto_advance_at') String? lastAutoAdvanceAt,@JsonKey(name: 'auto_advance_signal') String? autoAdvanceSignal,@JsonKey(name: 'is_active') bool isActive,@JsonKey(name: 'completed_at') String? completedAt,@JsonKey(name: 'days_since_start') int daysSinceStart,@JsonKey(name: 'display_reason') String displayReason,@JsonKey(name: 'display_icon') String displayIcon,@JsonKey(name: 'created_at') String createdAt,@JsonKey(name: 'updated_at') String updatedAt, String visibility, String direction,@JsonKey(name: 'highest_count') int highestCount,@JsonKey(name: 'checkin_count') int checkinCount,@JsonKey(name: 'resets_count') int resetsCount,@JsonKey(name: 'next_checkin_at') String? nextCheckinAt,@JsonKey(name: 'seeking_partner') bool seekingPartner,@JsonKey(name: 'is_owner') bool isOwner,@JsonKey(name: 'partners_count') int partnersCount
 });
 
 
@@ -355,7 +357,7 @@ class _$UserCountdownCopyWithImpl<$Res>
 
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,Object? visibility = null,Object? direction = null,Object? highestCount = null,Object? checkinCount = null,Object? resetsCount = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,Object? visibility = null,Object? direction = null,Object? highestCount = null,Object? checkinCount = null,Object? resetsCount = null,Object? nextCheckinAt = freezed,Object? seekingPartner = null,Object? isOwner = null,Object? partnersCount = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,templateId: freezed == templateId ? _self.templateId : templateId // ignore: cast_nullable_to_non_nullable
@@ -381,6 +383,10 @@ as String,direction: null == direction ? _self.direction : direction // ignore: 
 as String,highestCount: null == highestCount ? _self.highestCount : highestCount // ignore: cast_nullable_to_non_nullable
 as int,checkinCount: null == checkinCount ? _self.checkinCount : checkinCount // ignore: cast_nullable_to_non_nullable
 as int,resetsCount: null == resetsCount ? _self.resetsCount : resetsCount // ignore: cast_nullable_to_non_nullable
+as int,nextCheckinAt: freezed == nextCheckinAt ? _self.nextCheckinAt : nextCheckinAt // ignore: cast_nullable_to_non_nullable
+as String?,seekingPartner: null == seekingPartner ? _self.seekingPartner : seekingPartner // ignore: cast_nullable_to_non_nullable
+as bool,isOwner: null == isOwner ? _self.isOwner : isOwner // ignore: cast_nullable_to_non_nullable
+as bool,partnersCount: null == partnersCount ? _self.partnersCount : partnersCount // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }
@@ -478,10 +484,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt,  String visibility,  String direction,  int highestCount,  int checkinCount,  int resetsCount)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'template', readValue: _readTemplateId)  String? templateId, @JsonKey(name: 'template_detail')  CountdownTemplate? templateDetail, @JsonKey(name: 'custom_reason')  String customReason, @JsonKey(name: 'countdown_type')  String countdownType,  String unit, @JsonKey(name: 'current_count')  int currentCount, @JsonKey(name: 'target_count')  int targetCount, @JsonKey(name: 'start_date')  String startDate, @JsonKey(name: 'last_checkin_at')  String? lastCheckinAt, @JsonKey(name: 'last_auto_advance_at')  String? lastAutoAdvanceAt, @JsonKey(name: 'auto_advance_signal')  String? autoAdvanceSignal, @JsonKey(name: 'is_active')  bool isActive, @JsonKey(name: 'completed_at')  String? completedAt, @JsonKey(name: 'days_since_start')  int daysSinceStart, @JsonKey(name: 'display_reason')  String displayReason, @JsonKey(name: 'display_icon')  String displayIcon, @JsonKey(name: 'created_at')  String createdAt, @JsonKey(name: 'updated_at')  String updatedAt,  String visibility,  String direction, @JsonKey(name: 'highest_count')  int highestCount, @JsonKey(name: 'checkin_count')  int checkinCount, @JsonKey(name: 'resets_count')  int resetsCount, @JsonKey(name: 'next_checkin_at')  String? nextCheckinAt, @JsonKey(name: 'seeking_partner')  bool seekingPartner, @JsonKey(name: 'is_owner')  bool isOwner, @JsonKey(name: 'partners_count')  int partnersCount)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _UserCountdown() when $default != null:
-return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount);case _:
+return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount,_that.nextCheckinAt,_that.seekingPartner,_that.isOwner,_that.partnersCount);case _:
   return orElse();
 
 }
@@ -499,10 +505,10 @@ return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReaso
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt,  String visibility,  String direction,  int highestCount,  int checkinCount,  int resetsCount)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'template', readValue: _readTemplateId)  String? templateId, @JsonKey(name: 'template_detail')  CountdownTemplate? templateDetail, @JsonKey(name: 'custom_reason')  String customReason, @JsonKey(name: 'countdown_type')  String countdownType,  String unit, @JsonKey(name: 'current_count')  int currentCount, @JsonKey(name: 'target_count')  int targetCount, @JsonKey(name: 'start_date')  String startDate, @JsonKey(name: 'last_checkin_at')  String? lastCheckinAt, @JsonKey(name: 'last_auto_advance_at')  String? lastAutoAdvanceAt, @JsonKey(name: 'auto_advance_signal')  String? autoAdvanceSignal, @JsonKey(name: 'is_active')  bool isActive, @JsonKey(name: 'completed_at')  String? completedAt, @JsonKey(name: 'days_since_start')  int daysSinceStart, @JsonKey(name: 'display_reason')  String displayReason, @JsonKey(name: 'display_icon')  String displayIcon, @JsonKey(name: 'created_at')  String createdAt, @JsonKey(name: 'updated_at')  String updatedAt,  String visibility,  String direction, @JsonKey(name: 'highest_count')  int highestCount, @JsonKey(name: 'checkin_count')  int checkinCount, @JsonKey(name: 'resets_count')  int resetsCount, @JsonKey(name: 'next_checkin_at')  String? nextCheckinAt, @JsonKey(name: 'seeking_partner')  bool seekingPartner, @JsonKey(name: 'is_owner')  bool isOwner, @JsonKey(name: 'partners_count')  int partnersCount)  $default,) {final _that = this;
 switch (_that) {
 case _UserCountdown():
-return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount);case _:
+return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount,_that.nextCheckinAt,_that.seekingPartner,_that.isOwner,_that.partnersCount);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -519,10 +525,10 @@ return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReaso
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String? templateId,  CountdownTemplate? templateDetail,  String customReason,  String countdownType,  String unit,  int currentCount,  int targetCount,  String startDate,  String? lastCheckinAt,  String? lastAutoAdvanceAt,  String? autoAdvanceSignal,  bool isActive,  String? completedAt,  int daysSinceStart,  String displayReason,  String displayIcon,  String createdAt,  String updatedAt,  String visibility,  String direction,  int highestCount,  int checkinCount,  int resetsCount)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'template', readValue: _readTemplateId)  String? templateId, @JsonKey(name: 'template_detail')  CountdownTemplate? templateDetail, @JsonKey(name: 'custom_reason')  String customReason, @JsonKey(name: 'countdown_type')  String countdownType,  String unit, @JsonKey(name: 'current_count')  int currentCount, @JsonKey(name: 'target_count')  int targetCount, @JsonKey(name: 'start_date')  String startDate, @JsonKey(name: 'last_checkin_at')  String? lastCheckinAt, @JsonKey(name: 'last_auto_advance_at')  String? lastAutoAdvanceAt, @JsonKey(name: 'auto_advance_signal')  String? autoAdvanceSignal, @JsonKey(name: 'is_active')  bool isActive, @JsonKey(name: 'completed_at')  String? completedAt, @JsonKey(name: 'days_since_start')  int daysSinceStart, @JsonKey(name: 'display_reason')  String displayReason, @JsonKey(name: 'display_icon')  String displayIcon, @JsonKey(name: 'created_at')  String createdAt, @JsonKey(name: 'updated_at')  String updatedAt,  String visibility,  String direction, @JsonKey(name: 'highest_count')  int highestCount, @JsonKey(name: 'checkin_count')  int checkinCount, @JsonKey(name: 'resets_count')  int resetsCount, @JsonKey(name: 'next_checkin_at')  String? nextCheckinAt, @JsonKey(name: 'seeking_partner')  bool seekingPartner, @JsonKey(name: 'is_owner')  bool isOwner, @JsonKey(name: 'partners_count')  int partnersCount)?  $default,) {final _that = this;
 switch (_that) {
 case _UserCountdown() when $default != null:
-return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount);case _:
+return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReason,_that.countdownType,_that.unit,_that.currentCount,_that.targetCount,_that.startDate,_that.lastCheckinAt,_that.lastAutoAdvanceAt,_that.autoAdvanceSignal,_that.isActive,_that.completedAt,_that.daysSinceStart,_that.displayReason,_that.displayIcon,_that.createdAt,_that.updatedAt,_that.visibility,_that.direction,_that.highestCount,_that.checkinCount,_that.resetsCount,_that.nextCheckinAt,_that.seekingPartner,_that.isOwner,_that.partnersCount);case _:
   return null;
 
 }
@@ -534,33 +540,39 @@ return $default(_that.id,_that.templateId,_that.templateDetail,_that.customReaso
 @JsonSerializable()
 
 class _UserCountdown implements UserCountdown {
-  const _UserCountdown({this.id = '', this.templateId = null, this.templateDetail = null, this.customReason = '', this.countdownType = 'manual', this.unit = 'days', this.currentCount = 0, this.targetCount = 0, this.startDate = '', this.lastCheckinAt = null, this.lastAutoAdvanceAt = null, this.autoAdvanceSignal = null, this.isActive = true, this.completedAt = null, this.daysSinceStart = 0, this.displayReason = '', this.displayIcon = '📅', this.createdAt = '', this.updatedAt = '', this.visibility = 'private', this.direction = 'forward', this.highestCount = 0, this.checkinCount = 0, this.resetsCount = 0});
+  const _UserCountdown({this.id = '', @JsonKey(name: 'template', readValue: _readTemplateId) this.templateId = null, @JsonKey(name: 'template_detail') this.templateDetail = null, @JsonKey(name: 'custom_reason') this.customReason = '', @JsonKey(name: 'countdown_type') this.countdownType = 'manual', this.unit = 'days', @JsonKey(name: 'current_count') this.currentCount = 0, @JsonKey(name: 'target_count') this.targetCount = 0, @JsonKey(name: 'start_date') this.startDate = '', @JsonKey(name: 'last_checkin_at') this.lastCheckinAt = null, @JsonKey(name: 'last_auto_advance_at') this.lastAutoAdvanceAt = null, @JsonKey(name: 'auto_advance_signal') this.autoAdvanceSignal = null, @JsonKey(name: 'is_active') this.isActive = true, @JsonKey(name: 'completed_at') this.completedAt = null, @JsonKey(name: 'days_since_start') this.daysSinceStart = 0, @JsonKey(name: 'display_reason') this.displayReason = '', @JsonKey(name: 'display_icon') this.displayIcon = '📅', @JsonKey(name: 'created_at') this.createdAt = '', @JsonKey(name: 'updated_at') this.updatedAt = '', this.visibility = 'private', this.direction = 'forward', @JsonKey(name: 'highest_count') this.highestCount = 0, @JsonKey(name: 'checkin_count') this.checkinCount = 0, @JsonKey(name: 'resets_count') this.resetsCount = 0, @JsonKey(name: 'next_checkin_at') this.nextCheckinAt = null, @JsonKey(name: 'seeking_partner') this.seekingPartner = false, @JsonKey(name: 'is_owner') this.isOwner = true, @JsonKey(name: 'partners_count') this.partnersCount = 0});
   factory _UserCountdown.fromJson(Map<String, dynamic> json) => _$UserCountdownFromJson(json);
 
 @override@JsonKey() final  String id;
-@override@JsonKey() final  String? templateId;
-@override@JsonKey() final  CountdownTemplate? templateDetail;
-@override@JsonKey() final  String customReason;
-@override@JsonKey() final  String countdownType;
+@override@JsonKey(name: 'template', readValue: _readTemplateId) final  String? templateId;
+@override@JsonKey(name: 'template_detail') final  CountdownTemplate? templateDetail;
+@override@JsonKey(name: 'custom_reason') final  String customReason;
+@override@JsonKey(name: 'countdown_type') final  String countdownType;
 @override@JsonKey() final  String unit;
-@override@JsonKey() final  int currentCount;
-@override@JsonKey() final  int targetCount;
-@override@JsonKey() final  String startDate;
-@override@JsonKey() final  String? lastCheckinAt;
-@override@JsonKey() final  String? lastAutoAdvanceAt;
-@override@JsonKey() final  String? autoAdvanceSignal;
-@override@JsonKey() final  bool isActive;
-@override@JsonKey() final  String? completedAt;
-@override@JsonKey() final  int daysSinceStart;
-@override@JsonKey() final  String displayReason;
-@override@JsonKey() final  String displayIcon;
-@override@JsonKey() final  String createdAt;
-@override@JsonKey() final  String updatedAt;
+@override@JsonKey(name: 'current_count') final  int currentCount;
+@override@JsonKey(name: 'target_count') final  int targetCount;
+@override@JsonKey(name: 'start_date') final  String startDate;
+@override@JsonKey(name: 'last_checkin_at') final  String? lastCheckinAt;
+@override@JsonKey(name: 'last_auto_advance_at') final  String? lastAutoAdvanceAt;
+@override@JsonKey(name: 'auto_advance_signal') final  String? autoAdvanceSignal;
+@override@JsonKey(name: 'is_active') final  bool isActive;
+@override@JsonKey(name: 'completed_at') final  String? completedAt;
+@override@JsonKey(name: 'days_since_start') final  int daysSinceStart;
+@override@JsonKey(name: 'display_reason') final  String displayReason;
+@override@JsonKey(name: 'display_icon') final  String displayIcon;
+@override@JsonKey(name: 'created_at') final  String createdAt;
+@override@JsonKey(name: 'updated_at') final  String updatedAt;
 @override@JsonKey() final  String visibility;
 @override@JsonKey() final  String direction;
-@override@JsonKey() final  int highestCount;
-@override@JsonKey() final  int checkinCount;
-@override@JsonKey() final  int resetsCount;
+@override@JsonKey(name: 'highest_count') final  int highestCount;
+@override@JsonKey(name: 'checkin_count') final  int checkinCount;
+@override@JsonKey(name: 'resets_count') final  int resetsCount;
+/// When the next manual check-in unlocks (ISO string), or null when it
+/// is open now. The serializer emits `next_checkin_at` as iso|null.
+@override@JsonKey(name: 'next_checkin_at') final  String? nextCheckinAt;
+@override@JsonKey(name: 'seeking_partner') final  bool seekingPartner;
+@override@JsonKey(name: 'is_owner') final  bool isOwner;
+@override@JsonKey(name: 'partners_count') final  int partnersCount;
 
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
@@ -575,16 +587,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.highestCount, highestCount) || other.highestCount == highestCount)&&(identical(other.checkinCount, checkinCount) || other.checkinCount == checkinCount)&&(identical(other.resetsCount, resetsCount) || other.resetsCount == resetsCount));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserCountdown&&(identical(other.id, id) || other.id == id)&&(identical(other.templateId, templateId) || other.templateId == templateId)&&(identical(other.templateDetail, templateDetail) || other.templateDetail == templateDetail)&&(identical(other.customReason, customReason) || other.customReason == customReason)&&(identical(other.countdownType, countdownType) || other.countdownType == countdownType)&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.currentCount, currentCount) || other.currentCount == currentCount)&&(identical(other.targetCount, targetCount) || other.targetCount == targetCount)&&(identical(other.startDate, startDate) || other.startDate == startDate)&&(identical(other.lastCheckinAt, lastCheckinAt) || other.lastCheckinAt == lastCheckinAt)&&(identical(other.lastAutoAdvanceAt, lastAutoAdvanceAt) || other.lastAutoAdvanceAt == lastAutoAdvanceAt)&&(identical(other.autoAdvanceSignal, autoAdvanceSignal) || other.autoAdvanceSignal == autoAdvanceSignal)&&(identical(other.isActive, isActive) || other.isActive == isActive)&&(identical(other.completedAt, completedAt) || other.completedAt == completedAt)&&(identical(other.daysSinceStart, daysSinceStart) || other.daysSinceStart == daysSinceStart)&&(identical(other.displayReason, displayReason) || other.displayReason == displayReason)&&(identical(other.displayIcon, displayIcon) || other.displayIcon == displayIcon)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.direction, direction) || other.direction == direction)&&(identical(other.highestCount, highestCount) || other.highestCount == highestCount)&&(identical(other.checkinCount, checkinCount) || other.checkinCount == checkinCount)&&(identical(other.resetsCount, resetsCount) || other.resetsCount == resetsCount)&&(identical(other.nextCheckinAt, nextCheckinAt) || other.nextCheckinAt == nextCheckinAt)&&(identical(other.seekingPartner, seekingPartner) || other.seekingPartner == seekingPartner)&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.partnersCount, partnersCount) || other.partnersCount == partnersCount));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt,visibility,direction,highestCount,checkinCount,resetsCount]);
+int get hashCode => Object.hashAll([runtimeType,id,templateId,templateDetail,customReason,countdownType,unit,currentCount,targetCount,startDate,lastCheckinAt,lastAutoAdvanceAt,autoAdvanceSignal,isActive,completedAt,daysSinceStart,displayReason,displayIcon,createdAt,updatedAt,visibility,direction,highestCount,checkinCount,resetsCount,nextCheckinAt,seekingPartner,isOwner,partnersCount]);
 
 @override
 String toString() {
-  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt, visibility: $visibility, direction: $direction, highestCount: $highestCount, checkinCount: $checkinCount, resetsCount: $resetsCount)';
+  return 'UserCountdown(id: $id, templateId: $templateId, templateDetail: $templateDetail, customReason: $customReason, countdownType: $countdownType, unit: $unit, currentCount: $currentCount, targetCount: $targetCount, startDate: $startDate, lastCheckinAt: $lastCheckinAt, lastAutoAdvanceAt: $lastAutoAdvanceAt, autoAdvanceSignal: $autoAdvanceSignal, isActive: $isActive, completedAt: $completedAt, daysSinceStart: $daysSinceStart, displayReason: $displayReason, displayIcon: $displayIcon, createdAt: $createdAt, updatedAt: $updatedAt, visibility: $visibility, direction: $direction, highestCount: $highestCount, checkinCount: $checkinCount, resetsCount: $resetsCount, nextCheckinAt: $nextCheckinAt, seekingPartner: $seekingPartner, isOwner: $isOwner, partnersCount: $partnersCount)';
 }
 
 
@@ -595,7 +607,7 @@ abstract mixin class _$UserCountdownCopyWith<$Res> implements $UserCountdownCopy
   factory _$UserCountdownCopyWith(_UserCountdown value, $Res Function(_UserCountdown) _then) = __$UserCountdownCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String? templateId, CountdownTemplate? templateDetail, String customReason, String countdownType, String unit, int currentCount, int targetCount, String startDate, String? lastCheckinAt, String? lastAutoAdvanceAt, String? autoAdvanceSignal, bool isActive, String? completedAt, int daysSinceStart, String displayReason, String displayIcon, String createdAt, String updatedAt, String visibility, String direction, int highestCount, int checkinCount, int resetsCount
+ String id,@JsonKey(name: 'template', readValue: _readTemplateId) String? templateId,@JsonKey(name: 'template_detail') CountdownTemplate? templateDetail,@JsonKey(name: 'custom_reason') String customReason,@JsonKey(name: 'countdown_type') String countdownType, String unit,@JsonKey(name: 'current_count') int currentCount,@JsonKey(name: 'target_count') int targetCount,@JsonKey(name: 'start_date') String startDate,@JsonKey(name: 'last_checkin_at') String? lastCheckinAt,@JsonKey(name: 'last_auto_advance_at') String? lastAutoAdvanceAt,@JsonKey(name: 'auto_advance_signal') String? autoAdvanceSignal,@JsonKey(name: 'is_active') bool isActive,@JsonKey(name: 'completed_at') String? completedAt,@JsonKey(name: 'days_since_start') int daysSinceStart,@JsonKey(name: 'display_reason') String displayReason,@JsonKey(name: 'display_icon') String displayIcon,@JsonKey(name: 'created_at') String createdAt,@JsonKey(name: 'updated_at') String updatedAt, String visibility, String direction,@JsonKey(name: 'highest_count') int highestCount,@JsonKey(name: 'checkin_count') int checkinCount,@JsonKey(name: 'resets_count') int resetsCount,@JsonKey(name: 'next_checkin_at') String? nextCheckinAt,@JsonKey(name: 'seeking_partner') bool seekingPartner,@JsonKey(name: 'is_owner') bool isOwner,@JsonKey(name: 'partners_count') int partnersCount
 });
 
 
@@ -612,7 +624,7 @@ class __$UserCountdownCopyWithImpl<$Res>
 
 /// Create a copy of UserCountdown
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,Object? visibility = null,Object? direction = null,Object? highestCount = null,Object? checkinCount = null,Object? resetsCount = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? templateId = freezed,Object? templateDetail = freezed,Object? customReason = null,Object? countdownType = null,Object? unit = null,Object? currentCount = null,Object? targetCount = null,Object? startDate = null,Object? lastCheckinAt = freezed,Object? lastAutoAdvanceAt = freezed,Object? autoAdvanceSignal = freezed,Object? isActive = null,Object? completedAt = freezed,Object? daysSinceStart = null,Object? displayReason = null,Object? displayIcon = null,Object? createdAt = null,Object? updatedAt = null,Object? visibility = null,Object? direction = null,Object? highestCount = null,Object? checkinCount = null,Object? resetsCount = null,Object? nextCheckinAt = freezed,Object? seekingPartner = null,Object? isOwner = null,Object? partnersCount = null,}) {
   return _then(_UserCountdown(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,templateId: freezed == templateId ? _self.templateId : templateId // ignore: cast_nullable_to_non_nullable
@@ -638,6 +650,10 @@ as String,direction: null == direction ? _self.direction : direction // ignore: 
 as String,highestCount: null == highestCount ? _self.highestCount : highestCount // ignore: cast_nullable_to_non_nullable
 as int,checkinCount: null == checkinCount ? _self.checkinCount : checkinCount // ignore: cast_nullable_to_non_nullable
 as int,resetsCount: null == resetsCount ? _self.resetsCount : resetsCount // ignore: cast_nullable_to_non_nullable
+as int,nextCheckinAt: freezed == nextCheckinAt ? _self.nextCheckinAt : nextCheckinAt // ignore: cast_nullable_to_non_nullable
+as String?,seekingPartner: null == seekingPartner ? _self.seekingPartner : seekingPartner // ignore: cast_nullable_to_non_nullable
+as bool,isOwner: null == isOwner ? _self.isOwner : isOwner // ignore: cast_nullable_to_non_nullable
+as bool,partnersCount: null == partnersCount ? _self.partnersCount : partnersCount // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }

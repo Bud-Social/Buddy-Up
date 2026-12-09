@@ -127,6 +127,10 @@ class UserCountdown(TimestampedModel):
         help_text='Signal key for automatic advance, e.g. activity_walk, gym_checkin',
     )
     is_active = models.BooleanField(default=True)
+    seeking_partner = models.BooleanField(
+        default=False,
+        help_text='Owner is looking for an accountability partner; countdown can be joined directly.',
+    )
     completed_at = models.DateTimeField(null=True, blank=True)
     # When the current run began. Null means the run started when the
     # countdown was created; a reset moves it forward and the previous run
@@ -329,6 +333,34 @@ class CountdownEvent(TimestampedModel):
 
     def __str__(self):
         return f'{self.countdown_id}: {self.event_type} @ {self.occurred_at}'
+
+
+class CountdownPartner(TimestampedModel):
+    """A confirmed buddy attached to a countdown for shared accountability.
+
+    Mirrors :class:`RoutinePartner` so countdowns get the same invite /
+    accept / missed-alert lifecycle routines already have.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    STATUS_CHOICES = [('pending', 'Pending'), ('accepted', 'Accepted'), ('declined', 'Declined')]
+    countdown = models.ForeignKey(UserCountdown, on_delete=models.CASCADE, related_name='partners')
+    partner = models.ForeignKey(
+        'profiles.Profile', on_delete=models.CASCADE, related_name='accountability_countdowns',
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    notify_on_miss = models.BooleanField(default=True)
+    last_notified_for = models.DateField(null=True, blank=True)
+    joined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'countdowns_countdown_partner'
+        constraints = [
+            models.UniqueConstraint(fields=['countdown', 'partner'], name='unique_countdown_partner'),
+        ]
+        indexes = [
+            models.Index(fields=['partner', 'status'], name='countdowns_cp_partner_idx'),
+        ]
 
 
 class Routine(TimestampedModel):

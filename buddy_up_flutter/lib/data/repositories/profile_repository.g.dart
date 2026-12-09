@@ -223,9 +223,9 @@ class _ProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<dynamic> getUserPosts(String username, int? page) async {
+  Future<dynamic> getUserPosts(String username, int? page, {int? limit}) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{r'page': page};
+    final queryParameters = <String, dynamic>{r'page': page, r'limit': limit};
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
@@ -234,6 +234,32 @@ class _ProfileRepository implements ProfileRepository {
           .compose(
             _dio.options,
             '/profiles/${username}/posts/',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch(_options);
+    final _value = _result.data;
+    return _value;
+  }
+
+  @override
+  Future<dynamic> getUserReposts(
+    String username,
+    int? page, {
+    int? limit,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{r'page': page, r'limit': limit};
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<dynamic>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/profiles/${username}/reposts/',
             queryParameters: queryParameters,
             data: _data,
           )

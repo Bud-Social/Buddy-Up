@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/marketplace_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/marketplace.dart';
+import '../../../features/analytics/models/workout_session.dart';
+import '../../../features/analytics/providers/analytics_provider.dart';
+import '../../../features/analytics/screens/workout_session_screen.dart';
 
 class ProgrammeActivityFocusScreen extends ConsumerStatefulWidget {
   final String programmeId;
@@ -26,8 +29,190 @@ class ProgrammeActivityFocusScreen extends ConsumerStatefulWidget {
 class _ProgrammeActivityFocusScreenState
     extends ConsumerState<ProgrammeActivityFocusScreen> {
   bool _isCompleted = false;
+  bool _savingProgress = false;
   int _currentSection = 0;
   final List<String> _sections = ['Overview', 'Instructions', 'Tips & Cautions', 'Notes'];
+
+  /// Activity resolved from the raw programme payload (the typed model
+  /// carries no schedule), plus the progress key derived from the matched
+  /// schedule keys. Null until the raw fetch lands / when it fails.
+  Map<String, dynamic>? _rawActivity;
+  String? _resolvedKey;
+  final TextEditingController _notesController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadActivityAndProgress();
+  }
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  /// Progress key for this activity: embedded/canonical key when the raw
+  /// schedule matched numerically, else the w{week}_d{day}_a{index} shape.
+  String _activityKey(Map<String, dynamic>? activity) =>
+      _resolvedKey ??
+      programmeActivityKeyFor(
+        weekIndex: widget.weekIndex,
+        day: widget.day,
+        activityIndex: widget.activityIndex,
+        activity: activity,
+      );
+
+  Future<void> _loadActivityAndProgress() async {
+    String? key;
+    try {
+      final dio = ref.read(apiClientProvider12).dio;
+      // Raw programme payload: the typed TrainingProgramme model has no
+      // schedule field, so read schedule defensively from the envelope.
+      try {
+        final res = await dio.get<dynamic>(
+          '/marketplace/programmes/${widget.programmeId}/',
+        );
+        final body = res.data;
+        final data = body is Map ? body['data'] : body;
+        final schedule = data is Map ? data['schedule'] : null;
+        final extracted = _extractFromSchedule(schedule);
+        if (extracted != null) {
+          _rawActivity = extracted.$1;
+          _resolvedKey = extracted.$2;
+          key = extracted.$2;
+        }
+      } catch (_) {
+        // Fall back to the typed-model extraction in build().
+      }
+      key ??= _activityKey(_rawActivity);
+      final rows = await getProgrammeProgress(dio, widget.programmeId);
+      for (final row in rows) {
+        if ((row['activity_key'] ?? '').toString() == key &&
+            (row['status'] ?? '').toString() == 'completed') {
+          if (mounted) setState(() => _isCompleted = true);
+          break;
+        }
+      }
+    } catch (_) {
+      // Progress is best-effort on open: keep the local default and let the
+      // toggle surface failures when the user acts.
+    }
+    if (mounted && _rawActivity != null) {
+      setState(() {});
+    }
+  }
+
+  /// Tries the schedule key shapes the backend/web actually emit
+  /// (`week_1`/`day_1`, plain ints, weekday names). Returns the activity
+  /// plus its canonical `w{week}_d{day}_{idx}` key when numeric schedule
+  /// keys matched.
+  (Map<String, dynamic>, String?)? _extractFromSchedule(dynamic schedule) {
+    if (schedule is! Map) return null;
+    final wi = widget.weekIndex;
+    final dayNum = programmeDayNumber(widget.day);
+    final dayShort = widget.day.length >= 3
+        ? widget.day.substring(0, 3)
+        : widget.day;
+    final weekCandidates = <String>{
+      'week_${wi + 1}',
+      '${wi + 1}',
+      'week_$wi',
+      '$wi',
+    };
+    final dayCandidates = <String>{
+      if (dayNum != null) 'day_$dayNum',
+      if (dayNum != null) '$dayNum',
+      widget.day,
+      widget.day.toLowerCase(),
+      dayShort,
+      dayShort.toLowerCase(),
+    };
+    for (final weekKey in weekCandidates) {
+      final days = schedule[weekKey];
+      if (days is! Map) continue;
+      for (final dayKey in dayCandidates) {
+        final activities = days[dayKey];
+        if (activities is! List ||
+            widget.activityIndex >= activities.length) {
+          continue;
+        }
+        final raw = activities[widget.activityIndex];
+        if (raw is! Map) continue;
+        final activity = Map<String, dynamic>.from(raw);
+        final embedded = (activity['activity_key'] ?? '').toString();
+        final weekNum = int.tryParse(
+          RegExp(r'\d+').firstMatch(weekKey)?.group(0) ?? '',
+        );
+        final resolvedDayNum =
+            int.tryParse(RegExp(r'\d+').firstMatch(dayKey)?.group(0) ?? '') ??
+            dayNum;
+        final key = embedded.isNotEmpty
+            ? embedded
+            : (weekNum != null &&
+                      weekNum > 0 &&
+                      resolvedDayNum != null &&
+                      resolvedDayNum > 0
+                  ? canonicalProgrammeActivityKey(
+                      weekNumber: weekNum,
+                      dayNumber: resolvedDayNum,
+                      activityIndex: widget.activityIndex,
+                    )
+                  : null);
+        return (activity, key);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _toggleComplete(Map<String, dynamic> activity) async {
+    if (_savingProgress) return;
+    final next = !_isCompleted;
+    final key = _activityKey(activity);
+    setState(() {
+      _isCompleted = next;
+      _savingProgress = true;
+    });
+    try {
+      await patchProgrammeProgress(
+        ref.read(apiClientProvider12).dio,
+        widget.programmeId,
+        key,
+        next ? 'completed' : 'in_progress',
+        notes: _notesController.text,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isCompleted = !next);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update progress — change not saved.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _savingProgress = false);
+    }
+  }
+
+  Future<void> _startWorkout(Map<String, dynamic> activity) async {
+    final name =
+        (activity['name'] ?? activity['title'] ?? 'Workout').toString();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkoutSessionScreen(
+          title: name,
+          lineup: lineupFromProgrammeActivity(
+            activity,
+            fallbackTitle: name,
+          ),
+          programmeId: widget.programmeId,
+          programmeActivityKey: _activityKey(activity),
+        ),
+      ),
+    );
+    // The timer patches progress on finish; refresh the toggle state.
+    if (mounted) _loadActivityAndProgress();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +220,7 @@ class _ProgrammeActivityFocusScreenState
 
     return programmeAsync.when(
       data: (programme) {
-        final activity = _extractActivity(programme);
+        final activity = _rawActivity ?? _extractActivity(programme);
         if (activity == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Activity')),
@@ -130,13 +315,15 @@ class _ProgrammeActivityFocusScreenState
                     _buildSection(activity),
 
                     const SizedBox(height: 24),
-                    // Mark complete button
+                    // Mark complete button (persists via programme progress)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: () => setState(() => _isCompleted = !_isCompleted),
+                          onPressed: _savingProgress
+                              ? null
+                              : () => _toggleComplete(activity),
                           style: ElevatedButton.styleFrom(
                             backgroundColor:
                                 _isCompleted ? BuddyColors.surfaceRaised : BuddyColors.green,
@@ -147,8 +334,31 @@ class _ProgrammeActivityFocusScreenState
                                 borderRadius: BorderRadius.circular(14)),
                           ),
                           child: Text(
-                            _isCompleted ? '✓ Completed' : 'Mark as Complete',
+                            _savingProgress
+                                ? 'Saving…'
+                                : (_isCompleted ? '✓ Completed' : 'Mark as Complete'),
                             style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // Guided workout timer for this activity
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _startWorkout(activity),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text(
+                            'Start workout',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
                       ),
@@ -226,7 +436,7 @@ class _ProgrammeActivityFocusScreenState
             _isCompleted ? Icons.check_circle : Icons.check_circle_outline,
             color: _isCompleted ? BuddyColors.green : null,
           ),
-          onPressed: () => setState(() => _isCompleted = !_isCompleted),
+          onPressed: _savingProgress ? null : () => _toggleComplete(activity),
         ),
       ],
     );
@@ -314,6 +524,7 @@ class _ProgrammeActivityFocusScreenState
             const Text('Your Notes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 10),
             TextFormField(
+              controller: _notesController,
               maxLines: 6,
               decoration: InputDecoration(
                 hintText: 'Write your personal notes here...',

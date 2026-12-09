@@ -3,6 +3,14 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'countdown_models.freezed.dart';
 part 'countdown_models.g.dart';
 
+/// The serializer emits the FK as `template` (a pk string); tolerate a
+/// nested `{id,…}` payload and the legacy camelCase key as well.
+String? _readTemplateId(Map<dynamic, dynamic> json, String key) {
+  final value = json['template'] ?? json['template_id'] ?? json['templateId'];
+  if (value is Map) return value['id']?.toString();
+  return value?.toString();
+}
+
 /// A platform template for a countdown reason (sobriety, gym attendance, etc.).
 @freezed
 abstract class CountdownTemplate with _$CountdownTemplate {
@@ -12,11 +20,11 @@ abstract class CountdownTemplate with _$CountdownTemplate {
     @Default('') String title,
     @Default('') String description,
     @Default('days') String unit,
-    @Default(0) int defaultTarget,
+    @JsonKey(name: 'default_target') @Default(0) int defaultTarget,
     @Default('📅') String icon,
     @Default('#6366f1') String color,
-    @Default(true) bool isActive,
-    @Default(0) int sortOrder,
+    @JsonKey(name: 'is_active') @Default(true) bool isActive,
+    @JsonKey(name: 'sort_order') @Default(0) int sortOrder,
   }) = _CountdownTemplate;
 
   factory CountdownTemplate.fromJson(Map<String, dynamic> json) =>
@@ -24,35 +32,54 @@ abstract class CountdownTemplate with _$CountdownTemplate {
 }
 
 /// A user's active countdown instance.
+///
+/// The serializer speaks snake_case (`custom_reason`, …); every multi-word
+/// field carries an explicit `@JsonKey` so the generated parser reads the
+/// wire names instead of silently falling back to defaults.
 @freezed
 abstract class UserCountdown with _$UserCountdown {
   const factory UserCountdown({
     @Default('') String id,
-    @Default(null) String? templateId,
-    @Default(null) CountdownTemplate? templateDetail,
-    @Default('') String customReason,
-    @Default('manual') String countdownType,
+    @JsonKey(name: 'template', readValue: _readTemplateId)
+    @Default(null)
+    String? templateId,
+    @JsonKey(name: 'template_detail')
+    @Default(null)
+    CountdownTemplate? templateDetail,
+    @JsonKey(name: 'custom_reason') @Default('') String customReason,
+    @JsonKey(name: 'countdown_type') @Default('manual') String countdownType,
     @Default('days') String unit,
-    @Default(0) int currentCount,
-    @Default(0) int targetCount,
-    @Default('') String startDate,
-    @Default(null) String? lastCheckinAt,
-    @Default(null) String? lastAutoAdvanceAt,
-    @Default(null) String? autoAdvanceSignal,
-    @Default(true) bool isActive,
-    @Default(null) String? completedAt,
-    @Default(0) int daysSinceStart,
-    @Default('') String displayReason,
-    @Default('📅') String displayIcon,
-    @Default('') String createdAt,
-    @Default('') String updatedAt,
+    @JsonKey(name: 'current_count') @Default(0) int currentCount,
+    @JsonKey(name: 'target_count') @Default(0) int targetCount,
+    @JsonKey(name: 'start_date') @Default('') String startDate,
+    @JsonKey(name: 'last_checkin_at') @Default(null) String? lastCheckinAt,
+    @JsonKey(name: 'last_auto_advance_at')
+    @Default(null)
+    String? lastAutoAdvanceAt,
+    @JsonKey(name: 'auto_advance_signal')
+    @Default(null)
+    String? autoAdvanceSignal,
+    @JsonKey(name: 'is_active') @Default(true) bool isActive,
+    @JsonKey(name: 'completed_at') @Default(null) String? completedAt,
+    @JsonKey(name: 'days_since_start') @Default(0) int daysSinceStart,
+    @JsonKey(name: 'display_reason') @Default('') String displayReason,
+    @JsonKey(name: 'display_icon') @Default('📅') String displayIcon,
+    @JsonKey(name: 'created_at') @Default('') String createdAt,
+    @JsonKey(name: 'updated_at') @Default('') String updatedAt,
     // Backend serializer additions (defensive: older payloads omit them and
     // the generated parser falls back to these defaults).
     @Default('private') String visibility,
     @Default('forward') String direction,
-    @Default(0) int highestCount,
-    @Default(0) int checkinCount,
-    @Default(0) int resetsCount,
+    @JsonKey(name: 'highest_count') @Default(0) int highestCount,
+    @JsonKey(name: 'checkin_count') @Default(0) int checkinCount,
+    @JsonKey(name: 'resets_count') @Default(0) int resetsCount,
+
+    /// When the next manual check-in unlocks (ISO string), or null when it
+    /// is open now. The serializer emits `next_checkin_at` as iso|null.
+    @JsonKey(name: 'next_checkin_at') @Default(null) String? nextCheckinAt,
+    @JsonKey(name: 'seeking_partner') @Default(false) bool seekingPartner,
+    @JsonKey(name: 'is_owner') @Default(true) bool isOwner,
+    @JsonKey(name: 'partners_count') @Default(0) int partnersCount,
   }) = _UserCountdown;
 
   factory UserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -74,7 +101,8 @@ extension UserCountdownExtensions on UserCountdown {
   /// Real advances recorded by the server. Falls back to days tracked only
   /// when the backend hasn't sent `checkin_count` yet (older payloads carry
   /// no such field, so generated parsing yields 0 like a missing field).
-  int get effectiveCheckinCount => checkinCount > 0 ? checkinCount : daysSinceStart;
+  int get effectiveCheckinCount =>
+      checkinCount > 0 ? checkinCount : daysSinceStart;
 
   /// Whether the countdown has reached its target (or is complete).
   bool get isCompleted => completedAt != null;

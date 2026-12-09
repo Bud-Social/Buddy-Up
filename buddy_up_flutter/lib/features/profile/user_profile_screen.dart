@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
+import '../../core/api/envelope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/buddy.dart';
 import '../../data/models/post.dart';
@@ -231,6 +233,22 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   List<Post> _posts = [];
   List<Post> _reposts = [];
   bool _postsLoading = true;
+  bool _repostsLoading = true;
+  String? _postsError;
+  String? _repostsError;
+  int _postsPage = 1;
+  int _repostsPage = 1;
+  bool _postsHasNext = false;
+  bool _repostsHasNext = false;
+  bool _postsLoadingMore = false;
+  bool _repostsLoadingMore = false;
+
+  // Shared-content tabs (Activities / Countdowns / Routines), loaded from
+  // GET /profiles/{username}/shared/?kind=… into raw rows per kind. On
+  // endpoint failure the kind falls back to classifying [_posts] locally.
+  final Map<String, List<Map<String, dynamic>>> _sharedRows = {};
+  final Set<String> _sharedLoading = {};
+  final Set<String> _sharedFallback = {};
 
   late final TabController _tabController;
   late final ProfileRepository _profileRepo;
@@ -241,14 +259,29 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 6, vsync: this);
+    _tabController.addListener(_onTabChanged);
     _profileRepo = ProfileRepository(ApiClient().dio);
     _load();
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     super.dispose();
+  }
+
+  /// Shared-content tabs load lazily on first selection (and eagerly after
+  /// the profile loads, see [_load]); [_loadShared] guards re-entry.
+  void _onTabChanged() {
+    if (_tabController.indexIsChanging) return;
+    final kind = switch (_tabController.index) {
+      2 => 'activity',
+      3 => 'countdown',
+      4 => 'routine',
+      _ => null,
+    };
+    if (kind != null) _loadShared(kind);
   }
 
   // ── Data loading ──────────────────────────────────────────────────────────
@@ -276,7 +309,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         _profile = profile;
         _isLoading = false;
       });
-      if (!locked) _loadPosts();
+      if (!locked) {
+        _loadPosts();
+        _loadReposts();
+        _loadShared('activity');
+        _loadShared('countdown');
+        _loadShared('routine');
+      }
     } catch (_) {
       setState(() {
         _error = 'User not found';
@@ -285,38 +324,120 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     }
   }
 
-  Future<void> _loadPosts() async {
-    setState(() => _postsLoading = true);
+  /// Page 1 replaces; later pages append. Failures surface in [_postsError]
+  /// instead of being swallowed into an empty tab.
+  Future<void> _loadPosts({bool reset = true}) async {
+    final page = reset ? 1 : _postsPage + 1;
+    if (!reset && (_postsLoadingMore || !_postsHasNext)) return;
+    setState(() {
+      if (reset) {
+        _postsLoading = true;
+        _postsError = null;
+      } else {
+        _postsLoadingMore = true;
+      }
+    });
     try {
-      final raw = await _profileRepo.getUserPosts(widget.username, null);
-      final list = _parsePosts(raw);
+      final raw = await _profileRepo.getUserPosts(
+        widget.username,
+        page,
+        limit: 20,
+      );
+      final list = parseProfilePosts(raw).where((p) => !p.isRepost).toList();
+      if (!mounted) return;
       setState(() {
-        _posts = list.where((p) => !p.isRepost).toList();
-        _reposts = list.where((p) => p.isRepost).toList();
+        _posts = reset ? list : [..._posts, ...list];
+        _postsPage = page;
+        _postsHasNext = hasNextPage(raw);
         _postsLoading = false;
+        _postsLoadingMore = false;
+        _postsError = null;
       });
-    } catch (_) {
-      setState(() => _postsLoading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _postsLoading = false;
+        _postsLoadingMore = false;
+        _postsError = apiErrorMessage(e, fallback: 'Could not load posts.');
+      });
     }
   }
 
-  List<Post> _parsePosts(dynamic raw) {
-    if (raw is List) {
-      return raw
-          .whereType<Map<String, dynamic>>()
-          .map((j) => Post.fromJson(j))
-          .toList();
-    }
-    if (raw is Map<String, dynamic>) {
-      final results = raw['results'];
-      if (results is List) {
-        return results
-            .whereType<Map<String, dynamic>>()
-            .map((j) => Post.fromJson(j))
-            .toList();
+  /// Reposts from their own endpoint (`…/reposts/`); rows keep their
+  /// `reposted_by`/`reposted_at`/`gym` extras on the [Post]s.
+  Future<void> _loadReposts({bool reset = true}) async {
+    final page = reset ? 1 : _repostsPage + 1;
+    if (!reset && (_repostsLoadingMore || !_repostsHasNext)) return;
+    setState(() {
+      if (reset) {
+        _repostsLoading = true;
+        _repostsError = null;
+      } else {
+        _repostsLoadingMore = true;
       }
+    });
+    try {
+      final raw = await _profileRepo.getUserReposts(
+        widget.username,
+        page,
+        limit: 20,
+      );
+      final list = parseProfilePosts(raw);
+      if (!mounted) return;
+      setState(() {
+        _reposts = reset ? list : [..._reposts, ...list];
+        _repostsPage = page;
+        _repostsHasNext = hasNextPage(raw);
+        _repostsLoading = false;
+        _repostsLoadingMore = false;
+        _repostsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _repostsLoading = false;
+        _repostsLoadingMore = false;
+        _repostsError = apiErrorMessage(e, fallback: 'Could not load reposts.');
+      });
     }
-    return [];
+  }
+
+  /// Loads one shared-content kind from the backend endpoint, which
+  /// enforces per-object visibility server-side. Any failure marks the
+  /// kind for local classification fallback (see [_buildSharedContentTab]).
+  Future<void> _loadShared(String kind) async {
+    if (_sharedRows.containsKey(kind) || _sharedLoading.contains(kind)) {
+      return;
+    }
+    if (_profileLocked) return;
+    setState(() => _sharedLoading.add(kind));
+    try {
+      final plural = switch (kind) {
+        'activity' => 'activities',
+        'countdown' => 'countdowns',
+        _ => 'routines',
+      };
+      final response = await ref
+          .read(apiClientProvider4)
+          .dio
+          .get(
+            '/profiles/${widget.username}/shared/',
+            queryParameters: {'kind': plural},
+          );
+      final rows = dataList(response.data);
+      if (!mounted) return;
+      setState(() {
+        _sharedRows[kind] = rows;
+        _sharedLoading.remove(kind);
+        _sharedFallback.remove(kind);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _sharedLoading.remove(kind);
+        _sharedFallback.add(kind);
+      });
+    }
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
@@ -486,7 +607,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         icon: LucideIcons.hourglass,
         bg: BuddyColors.surfaceRaised,
         fg: Theme.of(context).colorScheme.onSurfaceVariant,
-        border: BuddyColors.border,
+        border: Theme.of(context).colorScheme.outlineVariant,
         isHighlighted: false,
       );
     }
@@ -652,13 +773,13 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
                 tabAlignment: TabAlignment.start,
                 labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                 indicatorSize: TabBarIndicatorSize.label,
-                tabs: [
-                  Tab(text: 'Posts (${_posts.length})'),
-                  Tab(text: 'Reposts (${_reposts.length})'),
-                  const Tab(text: 'Activities'),
-                  const Tab(text: 'Countdowns'),
-                  const Tab(text: 'Routines'),
-                  const Tab(text: 'Interests & Info'),
+                tabs: const [
+                  Tab(text: 'Posts'),
+                  Tab(text: 'Reposts'),
+                  Tab(text: 'Activities'),
+                  Tab(text: 'Countdowns'),
+                  Tab(text: 'Routines'),
+                  Tab(text: 'Interests & Info'),
                 ],
               ),
             ),
@@ -874,8 +995,11 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     );
   }
 
-  Widget _divider() =>
-      Container(height: 28, width: 1, color: BuddyColors.border);
+  Widget _divider() => Container(
+    height: 28,
+    width: 1,
+    color: Theme.of(context).colorScheme.outlineVariant,
+  );
 
   Widget _statItem(String value, String label, VoidCallback? onTap) {
     final col = Column(
@@ -953,70 +1077,84 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
 
   Widget _buildActions(Profile p) {
     final buddy = _buddyButtonProps(p);
+    final cs = Theme.of(context).colorScheme;
+    final followButton = AnimatedProfileButton(
+      label: p.isFollowing ? 'Following' : 'Follow',
+      icon: p.isFollowing ? LucideIcons.check : LucideIcons.userRoundPlus,
+      backgroundColor: p.isFollowing
+          ? BuddyColors.surfaceRaised
+          : BuddyColors.green,
+      foregroundColor: p.isFollowing ? cs.onSurface : cs.surface,
+      borderColor: p.isFollowing ? cs.outlineVariant : null,
+      onPressed: _handleFollow,
+      isLoading: _followLoading,
+    );
+    final buddyButton = AnimatedProfileButton(
+      label: buddy.label,
+      icon: buddy.icon,
+      backgroundColor: buddy.bg,
+      foregroundColor: buddy.fg,
+      borderColor: buddy.label == 'Pending' ? cs.outlineVariant : buddy.border,
+      onPressed: _handleBuddy,
+      isLoading: _buddyLoading,
+      isHighlighted: buddy.isHighlighted,
+    );
+    final messageButton = AnimatedProfileButton(
+      label: 'Message',
+      icon: LucideIcons.messageCircle,
+      backgroundColor: BuddyColors.surfaceRaised,
+      foregroundColor: cs.onSurface,
+      borderColor: cs.outlineVariant,
+      onPressed: _openMessage,
+    );
+    final storyButton = AnimatedProfileButton(
+      label: 'Story',
+      icon: LucideIcons.sparkles,
+      backgroundColor: BuddyColors.surfaceRaised,
+      foregroundColor: BuddyColors.green,
+      borderColor: cs.outlineVariant,
+      onPressed: _viewStory,
+    );
+    final pingButton = _squareButton(
+      icon: LucideIcons.hand,
+      onTap: _handlePing,
+      tooltip: 'Ping @${p.username}',
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-      child: Row(
-        children: [
-          // Follow / Unfollow Button
-          Expanded(
-            child: AnimatedProfileButton(
-              label: p.isFollowing ? 'Following' : 'Follow',
-              icon: p.isFollowing
-                  ? LucideIcons.check
-                  : LucideIcons.userRoundPlus,
-              backgroundColor: p.isFollowing
-                  ? BuddyColors.surfaceRaised
-                  : BuddyColors.green,
-              foregroundColor: p.isFollowing
-                  ? Theme.of(context).colorScheme.onSurface
-                  : Theme.of(context).colorScheme.surface,
-              borderColor: p.isFollowing ? BuddyColors.border : null,
-              onPressed: _handleFollow,
-              isLoading: _followLoading,
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Buddy Up Button
-          Expanded(
-            child: AnimatedProfileButton(
-              label: buddy.label,
-              icon: buddy.icon,
-              backgroundColor: buddy.bg,
-              foregroundColor: buddy.fg,
-              borderColor: buddy.border,
-              onPressed: _handleBuddy,
-              isLoading: _buddyLoading,
-              isHighlighted: buddy.isHighlighted,
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Message Button
-          AnimatedProfileButton(
-            label: 'Message',
-            icon: LucideIcons.messageCircle,
-            backgroundColor: BuddyColors.surfaceRaised,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            borderColor: BuddyColors.border,
-            onPressed: _openMessage,
-          ),
-          const SizedBox(width: 8),
-          // View Story Button
-          AnimatedProfileButton(
-            label: 'Story',
-            icon: LucideIcons.sparkles,
-            backgroundColor: BuddyColors.surfaceRaised,
-            foregroundColor: BuddyColors.green,
-            borderColor: BuddyColors.border,
-            onPressed: _viewStory,
-          ),
-          const SizedBox(width: 8),
-          // Ping Button
-          _squareButton(
-            icon: LucideIcons.hand,
-            onTap: _handlePing,
-            tooltip: 'Ping @${p.username}',
-          ),
-        ],
+      // Wide screens keep the single stretched Row; narrow screens reflow
+      // into a Wrap instead of overflowing (the old Row squeezed the
+      // Follow/Buddy Expanded buttons past their labels on small phones).
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 420) {
+            return Row(
+              children: [
+                Expanded(child: followButton),
+                const SizedBox(width: 8),
+                Expanded(child: buddyButton),
+                const SizedBox(width: 8),
+                messageButton,
+                const SizedBox(width: 8),
+                storyButton,
+                const SizedBox(width: 8),
+                pingButton,
+              ],
+            );
+          }
+          final half = (constraints.maxWidth - 8) / 2;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SizedBox(width: half, child: followButton),
+              SizedBox(width: half, child: buddyButton),
+              messageButton,
+              storyButton,
+              pingButton,
+            ],
+          );
+        },
       ),
     );
   }
@@ -1040,7 +1178,9 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
           decoration: BoxDecoration(
             color: BuddyColors.surfaceRaised,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: BuddyColors.border),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: Icon(icon, size: 18, color: BuddyColors.gold),
         ),
@@ -1149,13 +1289,14 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     VoidCallback? onTap,
     Color? color,
   }) {
-    final fg = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    final cs = Theme.of(context).colorScheme;
+    final fg = color ?? cs.onSurfaceVariant;
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: BuddyColors.border),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1175,7 +1316,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   void _showMoreOptions(Profile p) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -1188,7 +1329,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: BuddyColors.border,
+                color: Theme.of(context).colorScheme.outlineVariant,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1256,18 +1397,155 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   // ── Posts Tab ─────────────────────────────────────────────────────────────
 
   Widget _buildPostsTab(List<Post> posts, {bool isReposts = false}) {
-    if (_postsLoading) {
+    final loading = isReposts ? _repostsLoading : _postsLoading;
+    final error = isReposts ? _repostsError : _postsError;
+    final hasNext = isReposts ? _repostsHasNext : _postsHasNext;
+    final loadingMore = isReposts ? _repostsLoadingMore : _postsLoadingMore;
+    Future<void> reload({bool reset = true}) =>
+        isReposts ? _loadReposts(reset: reset) : _loadPosts(reset: reset);
+
+    if (loading) {
       return const Center(
         child: CircularProgressIndicator(color: BuddyColors.green),
       );
     }
+    if (error != null && posts.isEmpty) {
+      return ErrorView(message: error, onRetry: () => reload());
+    }
     if (posts.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => reload(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.55,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      isReposts ? LucideIcons.repeat2 : LucideIcons.rss,
+                      size: 48,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.25),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isReposts ? 'No reposts yet' : 'No posts yet',
+                      style: TextStyle(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: () => reload(),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemCount: posts.length + 1,
+        separatorBuilder: (ctx, _) =>
+            Divider(color: Theme.of(ctx).colorScheme.outlineVariant, height: 1),
+        itemBuilder: (ctx, i) {
+          if (i < posts.length) {
+            return PostCard(
+              post: posts[i],
+              // Optional on PostCard and the handler ends in `?.call()` -- without
+              // this the comment button on someone else's profile is a dead control.
+              onComment: (id) {
+                if (id.isNotEmpty) context.push('/feed/$id');
+              },
+              onProfileTap: (username) {
+                if (username != null) context.push('/profile/$username');
+              },
+            );
+          }
+          if (loadingMore) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            );
+          }
+          if (error != null) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                children: [
+                  Text(
+                    error,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => reload(reset: false),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            );
+          }
+          if (!hasNext) return const SizedBox(height: 8);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(
+              child: TextButton(
+                onPressed: () => reload(reset: false),
+                child: const Text('Load more'),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ── Shared activity / countdown / routine tabs ───────────────────────────
+  // Primary source is GET /profiles/{username}/shared/?kind=… (visibility
+  // enforced per object server-side), loaded into [_sharedRows]. When that
+  // endpoint fails, fall back to classifying [_posts] locally — the same
+  // classifier as the own-profile tabs in profile_screen.
+
+  Widget _buildSharedContentTab(String kind) {
+    if (_sharedFallback.contains(kind)) {
+      return _buildLocalSharedContentTab(kind);
+    }
+    final label = switch (kind) {
+      'activity' => 'Activities',
+      'countdown' => 'Countdowns',
+      _ => 'Routines',
+    };
+    final rows = _sharedRows[kind];
+    if (rows == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: BuddyColors.green),
+      );
+    }
+    if (rows.isEmpty) {
       return Center(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              isReposts ? LucideIcons.repeat2 : LucideIcons.rss,
+              kind == 'activity'
+                  ? LucideIcons.activity
+                  : kind == 'countdown'
+                  ? LucideIcons.timer
+                  : LucideIcons.repeat2,
               size: 48,
               color: Theme.of(
                 context,
@@ -1275,7 +1553,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
             ),
             const SizedBox(height: 12),
             Text(
-              isReposts ? 'No reposts yet' : 'No posts yet',
+              'No shared $label yet',
               style: TextStyle(
                 color: Theme.of(
                   context,
@@ -1289,29 +1567,82 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     }
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: posts.length,
-      separatorBuilder: (_, _) =>
-          const Divider(color: BuddyColors.border, height: 1),
-      itemBuilder: (_, i) => PostCard(
-        post: posts[i],
-        // Optional on PostCard and the handler ends in `?.call()` -- without
-        // this the comment button on someone else's profile is a dead control.
-        onComment: (id) {
-          if (id.isNotEmpty) context.push('/feed/$id');
-        },
-        onProfileTap: (username) {
-          if (username != null) context.push('/profile/$username');
-        },
-      ),
+      itemCount: rows.length,
+      separatorBuilder: (ctx, _) =>
+          Divider(color: Theme.of(ctx).colorScheme.outlineVariant, height: 1),
+      itemBuilder: (_, i) => _buildSharedCard(kind, rows[i]),
     );
   }
 
-  // ── Shared activity / countdown / routine tabs ───────────────────────────
-  // Same classifier as the own-profile tabs in profile_screen: the backend
-  // already enforces visibility on the posts response, so this only sorts
-  // what this profile is allowed to show into the three content buckets.
+  /// Simple card for one shared-content row (countdown / routine /
+  /// activity serializer payloads share no single model).
+  Widget _buildSharedCard(String kind, Map<String, dynamic> row) {
+    String textOf(List<String> keys, String fallback) {
+      for (final key in keys) {
+        final value = row[key];
+        if (value != null && '$value'.trim().isNotEmpty) return '$value';
+      }
+      return fallback;
+    }
 
-  Widget _buildSharedContentTab(String kind) {
+    final (icon, title, subtitle) = switch (kind) {
+      'activity' => (
+        LucideIcons.activity,
+        textOf(['activity_type', 'type', 'source'], 'Activity'),
+        [
+          if (row['started_at'] != null)
+            '${row['started_at']}'.split('T').first,
+          if (row['distance_meters'] != null) '${row['distance_meters']} m',
+          if (row['duration_seconds'] != null) '${row['duration_seconds']}s',
+          if (row['steps'] != null) '${row['steps']} steps',
+        ].join(' · '),
+      ),
+      'countdown' => (
+        LucideIcons.timer,
+        textOf(['display_reason', 'custom_reason', 'title'], 'Countdown'),
+        [
+          if (row['current_count'] != null)
+            '${row['current_count']} ${row['unit'] ?? ''}'.trim(),
+          if (row['target_count'] != null && '${row['target_count']}' != '0')
+            'of ${row['target_count']}',
+          if (row['is_active'] == false) 'Completed',
+        ].join(' · '),
+      ),
+      _ => (
+        LucideIcons.repeat2,
+        textOf(['display_name', 'name', 'type_label', 'type'], 'Routine'),
+        [
+          textOf(['type_label', 'type'], ''),
+          if (row['target'] != null)
+            '${row['target']} ${row['unit'] ?? ''}'.trim(),
+          if (row['streak'] != null) '${row['streak']} streak',
+        ].where((s) => s.isNotEmpty).join(' · '),
+      ),
+    };
+    final cs = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: BuddyColors.green.withValues(alpha: 0.15),
+        child: Icon(icon, color: BuddyColors.green, size: 18),
+      ),
+      title: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: cs.onSurface, fontWeight: FontWeight.w600),
+      ),
+      subtitle: subtitle.isEmpty
+          ? null
+          : Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+    );
+  }
+
+  Widget _buildLocalSharedContentTab(String kind) {
     final matches = _posts.where((post) {
       final data = post.workoutLogData ?? const <String, dynamic>{};
       final source = '${data['source_kind'] ?? data['source'] ?? ''}'
@@ -1372,8 +1703,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: matches.length,
-      separatorBuilder: (_, _) =>
-          const Divider(color: BuddyColors.border, height: 1),
+      separatorBuilder: (ctx, _) =>
+          Divider(color: Theme.of(ctx).colorScheme.outlineVariant, height: 1),
       itemBuilder: (_, i) => PostCard(
         post: matches[i],
         onComment: (id) {
@@ -1629,7 +1960,11 @@ class _StickyTabBar extends SliverPersistentHeaderDelegate {
       child: Column(
         children: [
           tabBar,
-          const Divider(color: BuddyColors.border, height: 1, thickness: 1),
+          Divider(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            height: 1,
+            thickness: 1,
+          ),
         ],
       ),
     );

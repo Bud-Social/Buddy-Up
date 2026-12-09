@@ -239,16 +239,48 @@ class RecommendationFeedback(TimestampedModel):
 
 
 class AccountabilityPing(TimestampedModel):
+    TARGET_TYPE_CHOICES = [
+        ('routine', 'Routine'),
+        ('countdown', 'Countdown'),
+        ('activity', 'Activity'),
+        ('workout', 'Workout'),
+        ('programme', 'Programme'),
+        ('session', 'Session'),
+        ('general', 'General'),
+    ]
+    REPLY_STATUS_CHOICES = [
+        ('accepted', 'Accepted'),
+        ('declined', 'Declined'),
+        ('done', 'Done'),
+        ('later', 'Later'),
+    ]
+
     from_user = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='pings_sent')
     to_user = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='pings_received')
     message = models.CharField(max_length=100, default="How's your workout going? 💪")
     responded = models.BooleanField(default=False)
+    target_type = models.CharField(max_length=20, choices=TARGET_TYPE_CHOICES, blank=True, default='')
+    target_id = models.CharField(max_length=64, blank=True, default='')
+    scheduled_at = models.DateTimeField(null=True, blank=True)
+    reply_status = models.CharField(max_length=20, choices=REPLY_STATUS_CHOICES, blank=True, default='')
+    reply_message = models.CharField(max_length=200, blank=True, default='')
+    responded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'profiles_accountability_ping'
         indexes = [
             models.Index(fields=['to_user', '-created_at']),
         ]
+
+    def save(self, *args, **kwargs):
+        # ``responded`` is the legacy boolean clients already read; keep it
+        # in sync with the richer reply_status so the two never disagree.
+        if self.reply_status:
+            self.responded = True
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and self.reply_status and 'responded' not in update_fields:
+            kwargs['update_fields'] = [*update_fields, 'responded']
+        super().save(*args, **kwargs)
 
 
 class SharedGoal(TimestampedModel):

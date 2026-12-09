@@ -220,6 +220,70 @@ class WorkoutLog(TimestampedModel):
         return f'{self.get_workout_type_display()} {self.exercise}'
 
 
+class ActivityHighlight(TimestampedModel):
+    """A photo/voice/video moment captured during one activity.
+
+    ``user`` denormalizes the activity owner so "my recent highlights" and
+    the client-id idempotency check stay single-table queries.
+    """
+
+    KIND_CHOICES = [
+        ('photo', 'Photo'),
+        ('video', 'Video'),
+        ('voice', 'Voice'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    # Exactly one parent: an outdoor ActivityRecord or a timer WorkoutLog.
+    activity = models.ForeignKey(
+        ActivityRecord, null=True, blank=True, on_delete=models.CASCADE,
+        related_name='highlights',
+    )
+    workout = models.ForeignKey(
+        WorkoutLog, null=True, blank=True, on_delete=models.CASCADE,
+        related_name='highlights',
+    )
+    user = models.ForeignKey(
+        'profiles.Profile', on_delete=models.CASCADE, related_name='activity_highlights',
+    )
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    file_url = models.URLField(max_length=1000)
+    thumbnail_url = models.URLField(max_length=1000, blank=True)
+    caption = models.CharField(max_length=200, blank=True)
+    duration_ms = models.PositiveIntegerField(null=True, blank=True)
+    captured_at = models.DateTimeField(default=timezone.now)
+    elapsed_seconds = models.IntegerField(null=True, blank=True)
+    exercise = models.CharField(max_length=120, blank=True)
+    set_number = models.IntegerField(null=True, blank=True)
+    client_id = models.CharField(max_length=120, blank=True, default='')
+
+    class Meta:
+        db_table = 'analytics_activity_highlight'
+        ordering = ['-captured_at', '-created_at']
+        indexes = [
+            models.Index(fields=['activity', '-captured_at']),
+            models.Index(fields=['user', '-created_at']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='analytics_highlight_client_id_unique',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(activity__isnull=False, workout__isnull=True)
+                    | models.Q(activity__isnull=True, workout__isnull=False)
+                ),
+                name='analytics_highlight_one_parent',
+            ),
+        ]
+
+    def __str__(self):
+        parent = self.activity_id or self.workout_id
+        return f'{self.kind} highlight for {parent}'
+
+
 class BodyMetric(TimestampedModel):
     """A weight/body-composition check-in with optional body + scale photos."""
 

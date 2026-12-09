@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_error.dart';
+import '../../../core/api/envelope.dart';
 import '../../../data/models/routine.dart';
 import '../../../data/repositories/routine_repository.dart';
 import '../services/routines_reminder_service.dart';
@@ -23,12 +25,18 @@ class RoutinesState {
   final bool isLoading;
   final String? error;
 
+  /// Rows the last routines parse had to skip (empty id / malformed).
+  /// Debug visibility only — surfaces silently dropped server rows instead
+  /// of letting them look like an empty workspace.
+  final int parseSkipped;
+
   const RoutinesState({
     this.routines = const [],
     this.publicRoutines = const [],
     this.checkIns = const {},
     this.isLoading = false,
     this.error,
+    this.parseSkipped = 0,
   });
 
   RoutinesState copyWith({
@@ -37,6 +45,7 @@ class RoutinesState {
     Map<String, List<RoutineCheckIn>>? checkIns,
     bool? isLoading,
     String? error,
+    int? parseSkipped,
     bool clearError = false,
   }) {
     return RoutinesState(
@@ -45,6 +54,7 @@ class RoutinesState {
       checkIns: checkIns ?? this.checkIns,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      parseSkipped: parseSkipped ?? this.parseSkipped,
     );
   }
 }
@@ -57,32 +67,39 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
 
   RoutineRepository get _repo => ref.read(routineRepositoryProvider);
 
-  static List<Routine> _parse(dynamic raw) {
-    dynamic data = raw;
-    // Retrofit normally returns the decoded body. Accept a Dio Response too
-    // so a valid response can never turn into an empty routine screen.
-    if (raw != null && raw.runtimeType.toString().contains('Response')) {
-      data = raw.data ?? raw;
-    }
-    if (data is Map && data['data'] != null) data = data['data'];
-    if (data is Map && data['data'] != null) data = data['data'];
-    final list = data is List
-        ? data
-        : (data is Map
-              ? (data['results'] ??
-                    data['items'] ??
-                    data['routines'] ??
-                    data['records'])
-              : null);
-    if (list is! List) return const [];
+  /// Parses a routines list payload (envelope, bare list, or DRF page).
+  /// Malformed rows are skipped individually so one legacy record can never
+  /// blank the whole list; [parseRoutinesForTest] exposes this to tests.
+  static List<Routine> parseRoutines(dynamic raw) =>
+      _parseWithSkipped(raw).routines;
+
+  /// Test alias for [parseRoutines].
+  @visibleForTesting
+  static List<Routine> parseRoutinesForTest(dynamic raw) => parseRoutines(raw);
+
+  static ({List<Routine> routines, int skipped}) _parseWithSkipped(
+    dynamic raw,
+  ) {
+    // Envelope unwrap (twice) + results/items/routines/records fallback —
+    // shared with the rest of the app via envelope.dart. A Dio Response is
+    // accepted too, so a valid response can never become an empty screen.
+    final items = dataItems(raw);
     final parsed = <Routine>[];
-    for (final item in list.whereType<Map>()) {
+    var skipped = 0;
+    for (final item in items) {
+      if (item is! Map) {
+        skipped++;
+        continue;
+      }
       try {
         final json = Map<String, dynamic>.from(item);
         // Older deployments returned null for optional text fields. Keep one
         // legacy row from hiding all the valid rows in the response.
         json['id'] = json['id']?.toString() ?? '';
-        if ((json['id'] as String).isEmpty) continue;
+        if ((json['id'] as String).isEmpty) {
+          skipped++;
+          continue;
+        }
         for (final key in const [
           'type',
           'type_label',
@@ -96,6 +113,8 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         ]) {
           json[key] ??= '';
         }
+        json['reminder_mode'] ??= 'ping';
+        if (json['highlights'] is! List) json['highlights'] = <dynamic>[];
         final rawDays = json['days'];
         json['days'] = rawDays is List
             ? rawDays.map((value) => int.tryParse('$value') ?? 0).toList()
@@ -113,13 +132,16 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
           json[key] = int.tryParse('${json[key] ?? 0}') ?? 0;
         }
         // Per-key defaults: a missing/null is_active must default TRUE (a
-        // routine the server didn't flag inactive is active); the other two
-        // default false. '1'/'yes' (and 'true') count as true, anything else
-        // — including an absent key — falls back to the key's default.
+        // routine the server didn't flag inactive is active); the others
+        // default false. Recognised truthy/falsy spellings ('true'/'1'/'yes',
+        // 'false'/'0'/'inactive', …) win; anything unrecognised — including
+        // an absent key — falls back to the key's default.
         const boolDefaults = <String, bool>{
           'is_active': true,
           'completed_today': false,
           'auto_generated': false,
+          'is_owner': true,
+          'seeking_partner': false,
         };
         for (final entry in boolDefaults.entries) {
           final key = entry.key;
@@ -131,32 +153,43 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
               ? value != 0
               : value == null
               ? fallback
-              : const {
-                  'true',
-                  '1',
-                  'yes',
-                }.contains(value.toString().trim().toLowerCase());
+              : _boolFromString(value.toString(), fallback);
         }
         parsed.add(Routine.fromJson(json));
       } catch (_) {
         // Skip malformed legacy records rather than blanking the whole list.
+        skipped++;
       }
     }
-    return parsed..sort((a, b) {
+    parsed.sort((a, b) {
       final byOrder = a.sortOrder.compareTo(b.sortOrder);
       if (byOrder != 0) return byOrder;
       return b.createdAt?.compareTo(a.createdAt ?? '') ?? 0;
     });
+    return (routines: parsed, skipped: skipped);
+  }
+
+  static bool _boolFromString(String value, bool fallback) {
+    final normalized = value.trim().toLowerCase();
+    if (const {'true', '1', 'yes', 'active'}.contains(normalized)) return true;
+    if (const {'false', '0', 'no', 'inactive'}.contains(normalized)) {
+      return false;
+    }
+    return fallback;
   }
 
   Future<void> load() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final raw = await _repo.getRoutines();
+      // State is set before check-in hydration below, so the list renders
+      // even if a logs request hangs or fails.
+      final parsed = _parseWithSkipped(raw);
       state = state.copyWith(
-        routines: _parse(raw),
+        routines: parsed.routines,
         isLoading: false,
         clearError: true,
+        parseSkipped: parsed.skipped,
       );
       // Logs are part of the routine workspace, not a separate analytics
       // screen. Hydrate them immediately so the Logs & notes tab is useful on
@@ -179,7 +212,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   Future<void> loadPublic() async {
     try {
       final raw = await _repo.getPublicRoutines();
-      state = state.copyWith(publicRoutines: _parse(raw));
+      state = state.copyWith(publicRoutines: parseRoutines(raw));
     } catch (_) {
       state = state.copyWith(error: 'Could not load public routines');
     }
@@ -224,6 +257,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     required String activation,
     required String tracking,
     String visibility = 'private',
+    bool seekingPartner = false,
   }) async {
     final payload = <String, dynamic>{
       'type': type,
@@ -236,6 +270,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       'activation': activation,
       'tracking': tracking,
       'visibility': visibility,
+      'seeking_partner': seekingPartner,
       'custom_name': ?customName,
       'target_day': ?targetDay,
       'time_of_day': ?timeOfDay,
@@ -405,12 +440,87 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   Future<bool> invitePartner(String routineId, String username) async {
     try {
       await _repo.inviteRoutinePartner(routineId, {
-        'username': username.trim(),
+        'username': username.trim().replaceFirst('@', ''),
       });
+      state = state.copyWith(clearError: true);
       return true;
-    } catch (_) {
-      state = state.copyWith(error: 'Could not invite that buddy');
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not invite that buddy'),
+      );
       return false;
+    }
+  }
+
+  /// Current accountability partners for a routine (raw rows:
+  /// `{id, profile_id, username, display_name, avatar_url, status, …}`).
+  /// Loaded lazily by the share sheet only — never per card.
+  Future<List<Map<String, dynamic>>> getRoutinePartners(
+    String routineId,
+  ) async {
+    try {
+      final raw = await _repo.getRoutinePartners(routineId);
+      return dataList(raw);
+    } catch (e) {
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not load partners'),
+      );
+      return const [];
+    }
+  }
+
+  /// Invite several accountability buddies at once via the bulk endpoint
+  /// (`POST /countdowns/routines/{id}/partners/bulk/ {usernames}` →
+  /// `{data: {invited, errors}}`). Returns how many were invited and any
+  /// per-user error strings; [state.error] carries the first failure when
+  /// nobody could be invited.
+  Future<({int invited, List<String> errors})> inviteRoutinePartnersBulk(
+    String routineId,
+    List<String> usernames,
+  ) async {
+    final cleaned = <String>[];
+    final seen = <String>{};
+    for (final rawName in usernames) {
+      final name = rawName.trim().replaceFirst('@', '').trim();
+      if (name.isEmpty) continue;
+      if (seen.add(name.toLowerCase())) cleaned.add(name);
+    }
+    if (cleaned.isEmpty) return (invited: 0, errors: const <String>[]);
+    try {
+      final response = await ref
+          .read(routineApiClientProvider)
+          .dio
+          .post(
+            '/countdowns/routines/$routineId/partners/bulk/',
+            data: {'usernames': cleaned},
+          );
+      final data = dataMap(response.data) ?? const <String, dynamic>{};
+      final invitedRaw = data['invited'];
+      final invited = invitedRaw is List
+          ? invitedRaw.length
+          : invitedRaw is num
+          ? invitedRaw.toInt()
+          : 0;
+      final errorsRaw = data['errors'];
+      final errors = <String>[
+        if (errorsRaw is List) ...errorsRaw.map((e) => '$e'),
+        if (errorsRaw is Map)
+          ...errorsRaw.values.map((e) => e is List ? e.join(' ') : '$e'),
+        if (errorsRaw is String && errorsRaw.isNotEmpty) errorsRaw,
+      ];
+      if (errors.isNotEmpty && invited == 0) {
+        state = state.copyWith(error: errors.first);
+      } else {
+        state = state.copyWith(clearError: true);
+      }
+      return (invited: invited, errors: errors);
+    } catch (e) {
+      final message = apiErrorMessage(
+        e,
+        fallback: 'Could not invite those buddies',
+      );
+      state = state.copyWith(error: message);
+      return (invited: 0, errors: [message]);
     }
   }
 }

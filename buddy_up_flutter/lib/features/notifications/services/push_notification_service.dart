@@ -11,7 +11,9 @@ import '../../../router.dart';
 /// and degrade gracefully instead of failing silently.
 enum PushAvailability { unknown, available, unavailable }
 
-final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
+final pushNotificationServiceProvider = Provider<PushNotificationService>((
+  ref,
+) {
   return PushNotificationService(ApiClient());
 });
 
@@ -27,9 +29,9 @@ class PushNotificationService {
   Future<void> initialize() async {
     try {
       await Firebase.initializeApp();
-      
+
       final messaging = FirebaseMessaging.instance;
-      
+
       final settings = await messaging.requestPermission(
         alert: true,
         announcement: false,
@@ -61,7 +63,8 @@ class PushNotificationService {
         });
 
         // Cold start → app was terminated, user tapped notification to open it
-        final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+        final initialMessage = await FirebaseMessaging.instance
+            .getInitialMessage();
         if (initialMessage != null) {
           // Delay until first frame so the router is ready
           Future.delayed(const Duration(milliseconds: 500), () {
@@ -97,64 +100,68 @@ class PushNotificationService {
 
     // Only fall back to the per-type switch when the server sent no destination.
     if (route == null) {
-    switch (type) {
-      case 'live_starting':
-      case 'live_reminder':
-      case 'live_start':
-        final liveId = data['live_id']?.toString() ?? '';
-        if (liveId.isNotEmpty) route = '/lives/$liveId';
+      switch (type) {
+        case 'live_starting':
+        case 'live_reminder':
+        case 'live_start':
+          final liveId = data['live_id']?.toString() ?? '';
+          if (liveId.isNotEmpty) route = '/lives/$liveId';
 
-      case 'event_ticket_purchased':
-        final eventId = data['event_id']?.toString() ?? '';
-        if (eventId.isNotEmpty) route = '/marketplace/events/$eventId';
+        case 'event_ticket_purchased':
+          final eventId = data['event_id']?.toString() ?? '';
+          if (eventId.isNotEmpty) route = '/marketplace/events/$eventId';
 
-      case 'order_status_changed':
-      case 'new_purchase':
-        final orderId = data['order_id']?.toString() ?? '';
-        // `/orders` has never existed; the order routes live under /marketplace.
-        route = orderId.isNotEmpty
-            ? '/marketplace/orders/$orderId'
-            : '/marketplace/orders';
+        case 'order_status_changed':
+        case 'new_purchase':
+          final orderId = data['order_id']?.toString() ?? '';
+          // `/orders` has never existed; the order routes live under /marketplace.
+          route = orderId.isNotEmpty
+              ? '/marketplace/orders/$orderId'
+              : '/marketplace/orders';
 
-      case 'payout_processed':
-      case 'withdrawal_processed':
-      case 'payment_received':
-        route = '/wallet';
+        case 'payout_processed':
+        case 'withdrawal_processed':
+        case 'payment_received':
+          route = '/wallet';
 
-      case 'community_join_approved':
-      case 'community_post':
-      case 'community_comment':
-        final commId = data['community_id']?.toString() ?? '';
-        // `/community/:id` has never existed -- the route is `/communities/:id`.
-        if (commId.isNotEmpty) route = '/communities/$commId';
+        case 'community_join_approved':
+        case 'community_post':
+        case 'community_comment':
+          final commId = data['community_id']?.toString() ?? '';
+          // `/community/:id` has never existed -- the route is `/communities/:id`.
+          if (commId.isNotEmpty) route = '/communities/$commId';
 
-      case 'repost':
-      case 'post_repost':
-      case 'mention':
-      case 'post_reaction':
-      case 'comment':
-      case 'comment_reply':
-        final postId = data['post_id']?.toString() ?? '';
-        // The post detail route is `/feed/:postId`; `/feed/post/:postId` was never
-        // registered, so tapping a post notification went nowhere.
-        if (postId.isNotEmpty) route = '/feed/$postId';
+        case 'repost':
+        case 'post_repost':
+        case 'mention':
+        case 'post_reaction':
+        case 'comment':
+        case 'comment_reply':
+          final postId = data['post_id']?.toString() ?? '';
+          // The post detail route is `/feed/:postId`; `/feed/post/:postId` was never
+          // registered, so tapping a post notification went nowhere.
+          if (postId.isNotEmpty) route = '/feed/$postId';
 
-      case 'session_booked':
-      case 'session_reminder':
-        // `/sessions/my-sessions` was never registered; `/sessions` is the
-        // bookings list this was reaching for.
-        route = '/sessions';
+        case 'accountability_ping':
+          final pingId = data['ping_id']?.toString() ?? '';
+          route = pingId.isEmpty ? '/together' : '/together?ping_id=$pingId';
 
-      case 'follow':
-      case 'new_follower':
-      case 'buddy_request':
-      case 'buddy_accepted':
-        final username = data['username']?.toString() ?? '';
-        if (username.isNotEmpty) route = '/$username';
+        case 'session_booked':
+        case 'session_reminder':
+          // `/sessions/my-sessions` was never registered; `/sessions` is the
+          // bookings list this was reaching for.
+          route = '/sessions';
 
-      default:
-        route = '/notifications';
-    }
+        case 'follow':
+        case 'new_follower':
+        case 'buddy_request':
+        case 'buddy_accepted':
+          final username = data['username']?.toString() ?? '';
+          if (username.isNotEmpty) route = '/$username';
+
+        default:
+          route = '/notifications';
+      }
     }
 
     if (route != null) {
@@ -175,12 +182,14 @@ class PushNotificationService {
       // is `POST /marketplace/push-devices/`, so every registration 404'd inside
       // this bare `catch` and the app silently had no registered device -- no
       // FCM delivery could ever be attempted for this user.
-      await _apiClient.dio.post('/marketplace/push-devices/', data: {
-        'token': token,
-        'platform': 'android', // the only mobile platform this app ships
-        'device_name': 'BuddyUp app',
-      });
+      await _apiClient.dio.post(
+        '/marketplace/push-devices/',
+        data: {
+          'token': token,
+          'platform': 'android', // the only mobile platform this app ships
+          'device_name': 'BuddyUp app',
+        },
+      );
     } catch (_) {}
   }
 }
-

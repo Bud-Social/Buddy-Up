@@ -136,7 +136,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                   if (state.routines.isNotEmpty)
                     _SummaryBar(routines: state.routines)
                   else
-                    const _RoutineEmptyHeader(),
+                    // No routines at all: the quick-add grid IS the empty
+                    // state (previously an empty header stacked on top of
+                    // the "No active routines" empty state below).
+                    const _QuickAdd(),
                   const SizedBox(height: 12),
                   SegmentedButton<String>(
                     segments: const [
@@ -187,11 +190,13 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         onHighlights: () => _showHighlights(routine),
                         onShare: () => _showShare(routine),
                       ),
-                    if (state.routines
-                        .where(
-                          (r) => _view == 'active' ? r.isActive : !r.isActive,
-                        )
-                        .isEmpty)
+                    if (state.routines.isNotEmpty &&
+                        state.routines
+                            .where(
+                              (r) =>
+                                  _view == 'active' ? r.isActive : !r.isActive,
+                            )
+                            .isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 28),
                         child: Column(
@@ -758,6 +763,12 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     var visibility = 'public';
     var busy = false;
     String? message;
+    // Accountability partners: current list (loaded lazily for this sheet
+    // only) plus buddies picked/typed for the next bulk invite.
+    var partners = <Map<String, dynamic>>[];
+    var partnersLoading = false;
+    var partnersLoadStarted = false;
+    final selectedInvitees = <String>[];
     final partnerController = TextEditingController();
     final bodyController = TextEditingController(
       text:
@@ -774,30 +785,55 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          Future<void> loadPartners(StateSetter setSheetState) async {
+            setSheetState(() => partnersLoading = true);
+            final rows = await ref
+                .read(routinesProvider.notifier)
+                .getRoutinePartners(routine.id);
+            if (!ctx.mounted) return;
+            setSheetState(() {
+              partners = rows;
+              partnersLoading = false;
+            });
+          }
+
           Future<void> share() async {
             setSheetState(() {
               busy = true;
               message = null;
             });
 
-            // A typed-but-unsent accountability buddy goes out first (the
-            // field's own invite button clears the text on success, so
-            // this never double-sends). A refused invite stops the share
-            // with the reason on screen instead of silently dropping it.
-            final partner = partnerController.text.trim().replaceFirst('@', '');
-            if (partner.isNotEmpty) {
-              final invited = await ref
+            // Typed/picked-but-unsent accountability buddies go out first
+            // via the bulk endpoint (the field's own invite button clears
+            // them on success, so this never double-sends). A refused
+            // invite stops the share with the reason on screen instead of
+            // silently dropping it.
+            final typedPartner = partnerController.text.trim().replaceFirst(
+              '@',
+              '',
+            );
+            final invitees = <String>{
+              ...selectedInvitees,
+              if (typedPartner.isNotEmpty) typedPartner,
+            }.toList();
+            if (invitees.isNotEmpty) {
+              final bulk = await ref
                   .read(routinesProvider.notifier)
-                  .invitePartner(routine.id, partner);
+                  .inviteRoutinePartnersBulk(routine.id, invitees);
               if (!ctx.mounted) return;
-              if (!invited) {
+              if (bulk.invited == 0) {
                 setSheetState(() {
                   busy = false;
-                  message = 'Could not invite that buddy.';
+                  message = bulk.errors.isNotEmpty
+                      ? bulk.errors.first
+                      : 'Could not invite that buddy.';
                 });
                 return;
               }
+              selectedInvitees.clear();
               partnerController.clear();
+              await loadPartners(setSheetState);
+              if (!ctx.mounted) return;
             }
 
             // Feed shares go through a prepared draft (countdown pattern):
@@ -874,23 +910,38 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
           }
 
           Future<void> invitePartner() async {
-            final username = partnerController.text.trim().replaceFirst(
-              '@',
-              '',
-            );
-            if (username.isEmpty) return;
-            setSheetState(() => busy = true);
-            final ok = await ref
+            final typed = partnerController.text.trim().replaceFirst('@', '');
+            final invitees = <String>{
+              ...selectedInvitees,
+              if (typed.isNotEmpty) typed,
+            }.toList();
+            if (invitees.isEmpty) return;
+            setSheetState(() {
+              busy = true;
+              message = null;
+            });
+            final bulk = await ref
                 .read(routinesProvider.notifier)
-                .invitePartner(routine.id, username);
+                .inviteRoutinePartnersBulk(routine.id, invitees);
             if (!ctx.mounted) return;
+            if (bulk.invited == 0) {
+              setSheetState(() {
+                busy = false;
+                message = bulk.errors.isNotEmpty
+                    ? bulk.errors.first
+                    : 'Could not invite that buddy.';
+              });
+              return;
+            }
+            selectedInvitees.clear();
+            partnerController.clear();
             setSheetState(() {
               busy = false;
-              message = ok
-                  ? 'Accountability invite sent.'
-                  : 'Could not invite that buddy.';
+              message =
+                  'Invited ${bulk.invited} ${bulk.invited == 1 ? 'buddy' : 'buddies'}.'
+                  '${bulk.errors.isEmpty ? '' : ' Could not invite: ${bulk.errors.join('; ')}'}';
             });
-            if (ok) partnerController.clear();
+            await loadPartners(setSheetState);
           }
 
           Future<void> shareCard() async {
@@ -953,6 +1004,11 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             }
           }
 
+          if (!partnersLoadStarted) {
+            partnersLoadStarted = true;
+            Future.microtask(() => loadPartners(setSheetState));
+          }
+
           return SafeArea(
             child: Padding(
               padding: EdgeInsets.only(
@@ -976,7 +1032,10 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      routine.displayName,
+                      partners.isEmpty
+                          ? routine.displayName
+                          : '${routine.displayName} · ${partners.length} '
+                                '${partners.length == 1 ? 'partner' : 'partners'}',
                       style: TextStyle(
                         color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                         fontSize: 12,
@@ -1058,15 +1117,29 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                           onPressed: busy
                               ? null
                               : () async {
+                                  // The picker returns one buddy at a time;
+                                  // collect several as chips and invite them
+                                  // together with the bulk endpoint.
                                   final picked = await _pickBuddyUsername();
-                                  if (picked != null && picked.isNotEmpty) {
-                                    partnerController.text = '@$picked';
+                                  if (!ctx.mounted ||
+                                      picked == null ||
+                                      picked.isEmpty) {
+                                    return;
                                   }
+                                  setSheetState(() {
+                                    if (!selectedInvitees.any(
+                                      (name) =>
+                                          name.toLowerCase() ==
+                                          picked.toLowerCase(),
+                                    )) {
+                                      selectedInvitees.add(picked);
+                                    }
+                                  });
                                 },
                           icon: const Icon(Icons.person_search),
                         ),
                         suffixIcon: IconButton(
-                          tooltip: 'Invite buddy',
+                          tooltip: 'Invite buddies',
                           onPressed: busy ? null : invitePartner,
                           icon: const Icon(Icons.person_add_alt_1),
                         ),
@@ -1074,6 +1147,76 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                       ),
                       onSubmitted: (_) => invitePartner(),
                     ),
+                    if (selectedInvitees.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final name in selectedInvitees)
+                            InputChip(
+                              label: Text('@$name'),
+                              onDeleted: busy
+                                  ? null
+                                  : () => setSheetState(
+                                      () => selectedInvitees.remove(name),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (partnersLoading)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text(
+                          'Loading partners…',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      )
+                    else if (partners.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Partners',
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final partner in partners)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundImage:
+                                '${partner['avatar_url'] ?? ''}'.isNotEmpty
+                                ? NetworkImage('${partner['avatar_url']}')
+                                : null,
+                            child: '${partner['avatar_url'] ?? ''}'.isNotEmpty
+                                ? null
+                                : Text(
+                                    ('${partner['display_name'] ?? partner['username'] ?? '?'}'
+                                            .trim()
+                                            .isEmpty
+                                        ? '?'
+                                        : '${partner['display_name'] ?? partner['username'] ?? '?'}'
+                                              .trim()[0]
+                                              .toUpperCase()),
+                                  ),
+                          ),
+                          title: Text(
+                            '${partner['display_name'] ?? ''}'.isNotEmpty
+                                ? '${partner['display_name']}'
+                                : '@${partner['username'] ?? ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text('@${partner['username'] ?? ''}'),
+                          trailing: Chip(
+                            label: Text('${partner['status'] ?? 'pending'}'),
+                          ),
+                        ),
+                    ],
                     const SizedBox(height: 12),
                     TextField(
                       controller: bodyController,
@@ -1148,23 +1291,6 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     );
     bodyController.dispose();
     partnerController.dispose();
-  }
-}
-
-class _RoutineEmptyHeader extends StatelessWidget {
-  const _RoutineEmptyHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(bottom: 4),
-      child: EmptyState(
-        icon: Icons.repeat_rounded,
-        title: 'No routines yet',
-        subtitle:
-            'Create your first routine — even “10 push-ups every morning” counts.',
-      ),
-    );
   }
 }
 
@@ -1389,7 +1515,7 @@ class _SummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = routines.length;
+    final active = routines.where((r) => r.isActive).length;
     final totalStreak = routines.fold<int>(0, (prev, r) => prev + r.streak);
     final doneToday = routines.where((r) => r.completedToday).length;
     final cs = Theme.of(context).colorScheme;
@@ -1743,223 +1869,232 @@ class _RoutineCard extends ConsumerWidget {
               : cs.outlineVariant,
         ),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 56,
-            height: double.infinity,
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.12),
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(16),
+      // IntrinsicHeight + stretch gives the rail the card's height without
+      // an unbounded `height: double.infinity` (which overflowed in tests
+      // and would layout-crash in an unbounded parent).
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 56,
+              decoration: BoxDecoration(
+                color: cs.primary.withValues(alpha: 0.12),
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(16),
+                ),
+              ),
+              child: Center(
+                child: Icon(
+                  _iconFor(routine.type),
+                  color: cs.primary,
+                  size: 26,
+                ),
               ),
             ),
-            child: Icon(
-              _iconFor(routine.type as String? ?? 'other'),
-              color: cs.primary,
-              size: 26,
-            ),
-          ),
-          Expanded(
-            child: InkWell(
-              // Partner routines are log/read-only: no editor access.
-              onTap: routine.isOwner ? onEdit : null,
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            routine.displayName.isNotEmpty
-                                ? routine.displayName
-                                : (routine.name.isNotEmpty
-                                      ? routine.name
-                                      : 'Other'),
-                            style: TextStyle(
-                              color: cs.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                        if (routine.autoGenerated) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: cs.primary.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
+            Expanded(
+              child: InkWell(
+                // Partner routines are log/read-only: no editor access.
+                onTap: routine.isOwner ? onEdit : null,
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
                             child: Text(
-                              'Auto',
+                              routine.displayName.isNotEmpty
+                                  ? routine.displayName
+                                  : (routine.name.isNotEmpty
+                                        ? routine.name
+                                        : 'Other'),
                               style: TextStyle(
-                                color: cs.primary,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
+                                color: cs.onSurface,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
                               ),
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.local_fire_department_outlined,
-                          size: 13,
-                          color: BuddyColors.gold,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          '${routine.streak} streak',
-                          style: TextStyle(
-                            color: cs.onSurface.withValues(alpha: 0.75),
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          '${routine.target} ${routine.unit}',
-                          style: TextStyle(
-                            color: cs.onSurface.withValues(alpha: 0.6),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        for (var i = 0; i < 7; i++)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              alignment: Alignment.center,
+                          if (routine.autoGenerated) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
                               decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: days.contains(i)
-                                    ? cs.primary.withValues(alpha: 0.2)
-                                    : cs.surfaceContainerHighest,
+                                color: cs.primary.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                _dayShort[i],
+                                'Auto',
                                 style: TextStyle(
+                                  color: cs.primary,
                                   fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: days.contains(i)
-                                      ? cs.primary
-                                      : cs.onSurface.withValues(alpha: 0.4),
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.local_fire_department_outlined,
+                            size: 13,
+                            color: BuddyColors.gold,
                           ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 3),
+                          Text(
+                            '${routine.streak} streak',
+                            style: TextStyle(
+                              color: cs.onSurface.withValues(alpha: 0.75),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${routine.target} ${routine.unit}',
+                            style: TextStyle(
+                              color: cs.onSurface.withValues(alpha: 0.6),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          for (var i = 0; i < 7; i++)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: days.contains(i)
+                                      ? cs.primary.withValues(alpha: 0.2)
+                                      : cs.surfaceContainerHighest,
+                                ),
+                                child: Text(
+                                  _dayShort[i],
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: days.contains(i)
+                                        ? cs.primary
+                                        : cs.onSurface.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FilledButton.icon(
-                  onPressed: completedToday
-                      ? null
-                      : () => _checkIn(context, ref, routine.id),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: cs.primary,
-                    foregroundColor: cs.onPrimary,
-                    disabledBackgroundColor: cs.primary.withValues(alpha: 0.25),
-                    disabledForegroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surface.withValues(alpha: 0.6),
-                    minimumSize: const Size(88, 40),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.icon(
+                    onPressed: completedToday
+                        ? null
+                        : () => _checkIn(context, ref, routine.id),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cs.primary,
+                      foregroundColor: cs.onPrimary,
+                      disabledBackgroundColor: cs.primary.withValues(
+                        alpha: 0.25,
+                      ),
+                      disabledForegroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surface.withValues(alpha: 0.6),
+                      minimumSize: const Size(88, 40),
+                    ),
+                    icon: Icon(
+                      completedToday ? Icons.check_rounded : Icons.check,
+                      size: 18,
+                    ),
+                    label: Text(completedToday ? 'Done' : 'Check in'),
                   ),
-                  icon: Icon(
-                    completedToday ? Icons.check_rounded : Icons.check,
-                    size: 18,
+                  PopupMenuButton<String>(
+                    tooltip: 'Routine options',
+                    icon: const Icon(Icons.more_vert, size: 20),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'edit':
+                          onEdit();
+                        case 'highlights':
+                          onHighlights();
+                        case 'share':
+                          onShare();
+                        case 'delete':
+                          onDelete();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (routine.isOwner)
+                        const PopupMenuItem(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_outlined, size: 16),
+                              SizedBox(width: 8),
+                              Text('Edit'),
+                            ],
+                          ),
+                        ),
+                      if (routine.isOwner)
+                        const PopupMenuItem(
+                          value: 'highlights',
+                          child: Row(
+                            children: [
+                              Icon(Icons.photo_library_outlined, size: 16),
+                              SizedBox(width: 8),
+                              Text('Highlights'),
+                            ],
+                          ),
+                        ),
+                      if (routine.isOwner)
+                        const PopupMenuItem(
+                          value: 'share',
+                          child: Row(
+                            children: [
+                              Icon(Icons.share_outlined, size: 16),
+                              SizedBox(width: 8),
+                              Text('Share'),
+                            ],
+                          ),
+                        ),
+                      if (routine.isOwner)
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline, size: 16),
+                              SizedBox(width: 8),
+                              Text('Delete'),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                  label: Text(completedToday ? 'Done' : 'Check in'),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Routine options',
-                  icon: const Icon(Icons.more_vert, size: 20),
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'edit':
-                        onEdit();
-                      case 'highlights':
-                        onHighlights();
-                      case 'share':
-                        onShare();
-                      case 'delete':
-                        onDelete();
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    if (routine.isOwner)
-                      const PopupMenuItem(
-                        value: 'edit',
-                        child: Row(
-                          children: [
-                            Icon(Icons.edit_outlined, size: 16),
-                            SizedBox(width: 8),
-                            Text('Edit'),
-                          ],
-                        ),
-                      ),
-                    if (routine.isOwner)
-                      const PopupMenuItem(
-                        value: 'highlights',
-                        child: Row(
-                          children: [
-                            Icon(Icons.photo_library_outlined, size: 16),
-                            SizedBox(width: 8),
-                            Text('Highlights'),
-                          ],
-                        ),
-                      ),
-                    if (routine.isOwner)
-                      const PopupMenuItem(
-                        value: 'share',
-                        child: Row(
-                          children: [
-                            Icon(Icons.share_outlined, size: 16),
-                            SizedBox(width: 8),
-                            Text('Share'),
-                          ],
-                        ),
-                      ),
-                    if (routine.isOwner)
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete_outline, size: 16),
-                            SizedBox(width: 8),
-                            Text('Delete'),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

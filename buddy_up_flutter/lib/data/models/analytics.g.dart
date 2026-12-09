@@ -98,6 +98,7 @@ _ActivityRecent _$ActivityRecentFromJson(Map<String, dynamic> json) =>
     _ActivityRecent(
       id: json['id'] as String? ?? '',
       activityType: json['activity_type'] as String? ?? '',
+      source: json['source'] as String? ?? '',
       startedAt: json['started_at'] as String?,
       durationSeconds: (json['duration_seconds'] as num?)?.toInt() ?? 0,
       distanceMeters: (json['distance_meters'] as num?)?.toDouble() ?? 0,
@@ -105,6 +106,9 @@ _ActivityRecent _$ActivityRecentFromJson(Map<String, dynamic> json) =>
       avgPace: (json['avg_pace'] as num?)?.toDouble(),
       caloriesBurned: (json['calories_burned'] as num?)?.toDouble(),
       steps: (json['steps'] as num?)?.toInt() ?? 0,
+      highlightsCount: (json['highlights_count'] as num?)?.toInt() ?? 0,
+      provenance: json['provenance'] as Map<String, dynamic>?,
+      notes: json['notes'] as String? ?? '',
       route: json['route'] as List<dynamic>? ?? const <dynamic>[],
     );
 
@@ -112,6 +116,7 @@ Map<String, dynamic> _$ActivityRecentToJson(_ActivityRecent instance) =>
     <String, dynamic>{
       'id': instance.id,
       'activity_type': instance.activityType,
+      'source': instance.source,
       'started_at': instance.startedAt,
       'duration_seconds': instance.durationSeconds,
       'distance_meters': instance.distanceMeters,
@@ -119,6 +124,9 @@ Map<String, dynamic> _$ActivityRecentToJson(_ActivityRecent instance) =>
       'avg_pace': instance.avgPace,
       'calories_burned': instance.caloriesBurned,
       'steps': instance.steps,
+      'highlights_count': instance.highlightsCount,
+      'provenance': instance.provenance,
+      'notes': instance.notes,
       'route': instance.route,
     };
 

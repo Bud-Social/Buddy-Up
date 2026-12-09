@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
@@ -218,3 +219,91 @@ final analyticsLogProvider =
     NotifierProvider<AnalyticsLogNotifier, AnalyticsHistoryState>(
       AnalyticsLogNotifier.new,
     );
+
+// ---------------------------------------------------------------------------
+// Activities home: today dashboard + recent highlights
+// ---------------------------------------------------------------------------
+
+/// `GET /analytics/today/` — routines due, countdowns ready, programme
+/// today, next booking, today's meal plan and pending pings. Fails soft to
+/// an empty payload so one section never blanks the Activities home.
+final analyticsTodayProvider = FutureProvider<AnalyticsToday>((ref) async {
+  try {
+    final raw = await ref.read(analyticsRepositoryProvider).getToday();
+    final data = raw is Map ? raw['data'] : null;
+    if (data is Map) {
+      return AnalyticsToday.fromJson(Map<String, dynamic>.from(data));
+    }
+    return const AnalyticsToday();
+  } catch (_) {
+    return const AnalyticsToday();
+  }
+});
+
+/// The caller's most recent activity highlights (`GET /analytics/highlights/`).
+final recentActivityHighlightsProvider =
+    FutureProvider<List<ActivityHighlight>>((ref) async {
+      try {
+        final raw = await ref
+            .read(analyticsRepositoryProvider)
+            .getRecentHighlights(limit: 12);
+        return parseActivityHighlights(raw);
+      } catch (_) {
+        return const [];
+      }
+    });
+
+/// One activity's highlights by activity id.
+final activityHighlightsProvider =
+    FutureProvider.family<List<ActivityHighlight>, String>((ref, activityId) async {
+      final raw = await ref
+          .read(analyticsRepositoryProvider)
+          .getActivityHighlights(activityId);
+      return parseActivityHighlights(raw);
+    });
+
+// ---------------------------------------------------------------------------
+// Programme progress (called via the shared dio — the marketplace
+// repository is owned by another slice and has no progress binding yet)
+// ---------------------------------------------------------------------------
+
+/// Reads all progress rows for a purchased programme
+/// (`GET /marketplace/programmes/{id}/progress/`).
+Future<List<Map<String, dynamic>>> getProgrammeProgress(
+  Dio dio,
+  String programmeId,
+) async {
+  final res = await dio.get<dynamic>(
+    '/marketplace/programmes/$programmeId/progress/',
+  );
+  final body = res.data;
+  dynamic data = body is Map ? body['data'] : body;
+  if (data is! List) return const [];
+  return [
+    for (final row in data)
+      if (row is Map) Map<String, dynamic>.from(row),
+  ];
+}
+
+/// Updates one activity's progress
+/// (`PATCH /marketplace/programmes/{id}/progress/`).
+Future<Map<String, dynamic>> patchProgrammeProgress(
+  Dio dio,
+  String programmeId,
+  String activityKey,
+  String status, {
+  String notes = '',
+}) async {
+  final res = await dio.patch<dynamic>(
+    '/marketplace/programmes/$programmeId/progress/',
+    data: <String, dynamic>{
+      'activity_key': activityKey,
+      'status': status,
+      'notes': notes,
+    },
+  );
+  final body = res.data;
+  final data = body is Map ? body['data'] : null;
+  return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+}
+

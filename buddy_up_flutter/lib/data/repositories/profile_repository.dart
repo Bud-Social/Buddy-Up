@@ -1,5 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
+
+import '../../core/api/envelope.dart';
+import '../models/post.dart';
 import '../models/profile.dart';
 import '../models/buddy.dart';
 import '../models/onboarding.dart';
@@ -39,11 +42,25 @@ abstract class ProfileRepository {
   @GET('/profiles/{username}/')
   Future<Profile> getProfile(@Path('username') String username);
 
+  /// Envelope `{data: [...posts], pagination: {count, page, page_size,
+  /// has_next, has_previous}}` — parse with [parseProfilePosts] and page
+  /// with [hasNextPage].
   @GET('/profiles/{username}/posts/')
   Future<dynamic> getUserPosts(
     @Path('username') String username,
-    @Query('page') int? page,
-  );
+    @Query('page') int? page, {
+    @Query('limit') int? limit,
+  });
+
+  /// Posts this user reposted, same envelope. Rows are serialized posts
+  /// plus `reposted_by{username,display_name,avatar_url,user_id}`,
+  /// `reposted_at` and `gym{id,name}|null` (see [Post.repostedByUsername]).
+  @GET('/profiles/{username}/reposts/')
+  Future<dynamic> getUserReposts(
+    @Path('username') String username,
+    @Query('page') int? page, {
+    @Query('limit') int? limit,
+  });
 
   @POST('/profiles/{username}/buddy/')
   Future<void> sendBuddyRequest(@Path('username') String username);
@@ -144,4 +161,36 @@ abstract class ProfileRepository {
     @Query('radius_km') double? radiusKm,
     @Query('now') bool? now,
   });
+}
+
+/// Parses a profile posts/reposts payload into [Post]s.
+///
+/// Accepts the `{success, data: [...]}` envelope, a bare list, and legacy
+/// DRF `{results}` pages (via `envelope.dart`). Rows are parsed one by one:
+/// a malformed legacy row (or a tombstone stub with no author) is skipped
+/// or default-filled instead of blanking the whole tab — the previous
+/// parsers only read `results` and threw the entire list away on any row
+/// error. Reposts rows keep their `reposted_by`/`reposted_at`/`gym` extras
+/// on the resulting [Post].
+List<Post> parseProfilePosts(dynamic raw) {
+  final posts = <Post>[];
+  for (final item in dataItems(raw)) {
+    if (item is! Map) continue;
+    try {
+      final json = Map<String, dynamic>.from(item);
+      json['id'] = json['id']?.toString() ?? '';
+      if ((json['id'] as String).isEmpty) continue;
+      json['author_data'] ??= <String, dynamic>{};
+      json['created_at'] ??= '';
+      final gym = json['gym'];
+      if (gym is Map && json['gym_tag_name'] == null) {
+        json['gym_tag_name'] = gym['name']?.toString();
+      }
+      posts.add(Post.fromJson(json));
+    } catch (_) {
+      // One bad row must never hide the valid ones.
+      continue;
+    }
+  }
+  return posts;
 }

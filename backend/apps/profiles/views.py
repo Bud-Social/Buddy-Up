@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from django.conf import settings
 from django.db import models as db_models
 from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 from django.db.models import Q
 from rest_framework import views, permissions, status, generics
 from rest_framework.response import Response
@@ -1399,12 +1400,154 @@ class NearbyBuddiesView(views.APIView):
         })
 
 
+def _ping_user_payload(profile):
+    return {
+        'username': profile.username,
+        'display_name': profile.display_name,
+        'avatar_url': profile.avatar_url or '',
+    }
+
+
+def _serialize_ping(ping):
+    return {
+        'id': str(ping.id),
+        'from_user': _ping_user_payload(ping.from_user),
+        'to_user': _ping_user_payload(ping.to_user),
+        'message': ping.message,
+        'target_type': ping.target_type,
+        'target_id': ping.target_id,
+        'scheduled_at': ping.scheduled_at.isoformat() if ping.scheduled_at else None,
+        'reply_status': ping.reply_status,
+        'reply_message': ping.reply_message,
+        'responded': bool(ping.responded),
+        'responded_at': ping.responded_at.isoformat() if ping.responded_at else None,
+        'created_at': ping.created_at.isoformat() if ping.created_at else None,
+    }
+
+
+def _parse_ping_datetime(raw):
+    """Parse an ISO date/datetime string; None when unparsable."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if hasattr(raw, 'isoformat') and not isinstance(raw, str):
+        parsed = raw
+    else:
+        text = str(raw).strip()
+        candidates = [text]
+        if text.endswith('Z'):
+            candidates.append(text[:-1] + '+00:00')
+        parsed = None
+        for candidate in candidates:
+            parsed = parse_datetime(candidate)
+            if parsed is not None:
+                break
+        if parsed is None:
+            as_date = parse_date(text)
+            if as_date is not None:
+                from datetime import datetime, time as dt_time
+
+                parsed = datetime.combine(as_date, dt_time.min)
+        if parsed is None:
+            return None
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
+
+
+def _ping_target_error(target_type, target_id, sender_profile):
+    """Existence/access gate for a ping target.
+
+    Returns ``(http_status, message)`` or ``(None, None)`` when the sender
+    may ping about this target. The sender is the viewer for access purposes
+    (mirroring countdowns' ``_routine_accessible``): owner, accepted
+    accountability partner, or a routine/countdown whose visibility allows
+    the sender to see it.
+    """
+    if target_type == 'routine':
+        from apps.countdowns.models import Routine, RoutinePartner
+
+        try:
+            routine = Routine.objects.get(id=target_id)
+        except Exception:  # noqa: BLE001 — bad/missing id is a 404, not a 500
+            return status.HTTP_404_NOT_FOUND, 'Target not found.'
+        partner = RoutinePartner.objects.filter(
+            routine=routine, partner=sender_profile, status='accepted',
+        ).exists()
+        if routine.user_id == sender_profile.pk or partner or routine.visibility == 'public':
+            return None, None
+        return status.HTTP_403_FORBIDDEN, 'Not allowed.'
+    if target_type == 'countdown':
+        from apps.countdowns.models import CountdownPartner, UserCountdown
+
+        try:
+            countdown = UserCountdown.objects.get(id=target_id)
+        except Exception:  # noqa: BLE001
+            return status.HTTP_404_NOT_FOUND, 'Target not found.'
+        if countdown.user_id == sender_profile.pk:
+            return None, None
+        if CountdownPartner.objects.filter(
+            countdown=countdown, partner=sender_profile, status='accepted',
+        ).exists():
+            return None, None
+        owner = countdown.user
+        if countdown.visibility == 'public':
+            return None, None
+        is_buddy = BuddyRelationship.objects.filter(
+            (db_models.Q(from_user=sender_profile, to_user=owner) |
+             db_models.Q(from_user=owner, to_user=sender_profile)),
+            status='confirmed',
+        ).exists()
+        if countdown.visibility == 'buddies' and is_buddy:
+            return None, None
+        if countdown.visibility == 'followers':
+            is_follower = FollowRelationship.objects.filter(
+                follower=sender_profile, followee=owner,
+            ).exists()
+            if is_follower or is_buddy:
+                return None, None
+        return status.HTTP_403_FORBIDDEN, 'Not allowed.'
+    return None, None
+
+
 class SendPingView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, username):
         target = get_object_or_404(Profile, username=username)
         user_profile = request.user.profile
+
+        target_type = str(request.data.get('target_type') or '').strip().lower()
+        valid_target_types = {value for value, _label in AccountabilityPing.TARGET_TYPE_CHOICES}
+        if target_type and target_type not in valid_target_types:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Invalid target_type.',
+                'errors': {'target_type': ['Invalid choice.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        target_id = str(request.data.get('target_id') or '').strip()[:64]
+
+        scheduled_raw = None
+        for key in ('scheduled_at', 'datetime'):
+            if request.data.get(key) not in (None, ''):
+                scheduled_raw = request.data.get(key)
+                break
+        # ``text`` is an alias some clients use: either the message text or
+        # (when message is absent and it parses as a datetime) the schedule.
+        text_raw = request.data.get('text')
+        text_as_datetime = None
+        if scheduled_raw is None and text_raw not in (None, ''):
+            text_as_datetime = _parse_ping_datetime(text_raw)
+            if text_as_datetime is not None and request.data.get('message') is None:
+                scheduled_raw = text_raw
+        scheduled_at = None
+        if scheduled_raw not in (None, ''):
+            scheduled_at = _parse_ping_datetime(scheduled_raw)
+            if scheduled_at is None:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Invalid scheduled_at.',
+                    'errors': {'scheduled_at': ['Invalid datetime.']}, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
 
         is_buddy = BuddyRelationship.objects.filter(
             (db_models.Q(from_user=user_profile, to_user=target) |
@@ -1419,25 +1562,50 @@ class SendPingView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
 
-        today_pings = AccountabilityPing.objects.filter(
+        error_status, error_message = _ping_target_error(
+            target_type, target_id, user_profile,
+        )
+        if error_status is not None:
+            return Response({
+                'success': False, 'data': None,
+                'message': error_message,
+                'errors': None, 'pagination': None,
+            }, status=error_status)
+
+        # Throttle per (from, to, target_type, target_id) per day; a general
+        # ping ('' or 'general', no target id) is still one per buddy per day.
+        today_pings_qs = AccountabilityPing.objects.filter(
             from_user=user_profile,
             to_user=target,
             created_at__date=timezone.now().date(),
-        ).count()
-
-        if today_pings >= 1:
+        )
+        if target_type in ('', 'general'):
+            today_pings_qs = today_pings_qs.filter(
+                db_models.Q(target_type='') | db_models.Q(target_type='general'),
+            )
+        else:
+            today_pings_qs = today_pings_qs.filter(
+                target_type=target_type, target_id=target_id,
+            )
+        if today_pings_qs.count() >= 1:
             return Response({
                 'success': False, 'data': None,
                 'message': 'You can only send 1 accountability ping per buddy per day.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
-        input_serializer = PingMessageSerializer(data=request.data)
+        serializer_data = request.data
+        if request.data.get('message') is None and text_raw not in (None, '') and text_as_datetime is None:
+            serializer_data = {'message': text_raw}
+        input_serializer = PingMessageSerializer(data=serializer_data)
         input_serializer.is_valid(raise_exception=True)
         ping = AccountabilityPing.objects.create(
             from_user=user_profile,
             to_user=target,
             message=input_serializer.validated_data.get('message', "How's your workout going? 💪")[:100],
+            target_type=target_type,
+            target_id=target_id,
+            scheduled_at=scheduled_at,
         )
 
         from apps.notifications.tasks import create_notification
@@ -1450,15 +1618,124 @@ class SendPingView(views.APIView):
                 'from_user_id': str(user_profile.user_id),
                 'from_username': user_profile.username,
                 'ping_id': str(ping.id),
+                'target_type': ping.target_type,
+                'target_id': ping.target_id,
+                'scheduled_at': ping.scheduled_at.isoformat() if ping.scheduled_at else None,
+                'destination': {'route': '/together'},
             },
         )
 
         return Response({
             'success': True,
-            'data': {'ping_id': str(ping.id)},
+            'data': {
+                'ping_id': str(ping.id),
+                'id': str(ping.id),
+                'target_type': ping.target_type,
+                'target_id': ping.target_id,
+                'scheduled_at': ping.scheduled_at.isoformat() if ping.scheduled_at else None,
+            },
             'message': f'Ping sent to @{target.username}!',
             'errors': None,
             'pagination': None,
+        })
+
+
+class MyPingsView(views.APIView):
+    """GET /profiles/me/pings/?direction=received|sent&limit=50"""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        me = request.user.profile
+        direction = str(request.query_params.get('direction') or 'received').strip().lower()
+        try:
+            limit = int(request.query_params.get('limit', 50))
+        except (TypeError, ValueError):
+            limit = 50
+        limit = min(max(1, limit), 100)
+        if direction == 'sent':
+            qs = AccountabilityPing.objects.filter(from_user=me)
+        else:
+            qs = AccountabilityPing.objects.filter(to_user=me)
+        qs = qs.select_related('from_user', 'to_user').order_by('-created_at')[:limit]
+        return Response({
+            'success': True,
+            'data': [_serialize_ping(ping) for ping in qs],
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
+
+
+class PingRespondView(views.APIView):
+    """POST /profiles/pings/<ping_id>/respond/ {status, message?}"""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, ping_id):
+        try:
+            pk = int(str(ping_id))
+        except (TypeError, ValueError):
+            return Response({
+                'success': False, 'data': None, 'message': 'Ping not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        ping = (
+            AccountabilityPing.objects.filter(id=pk)
+            .select_related('from_user', 'to_user')
+            .first()
+        )
+        if ping is None:
+            return Response({
+                'success': False, 'data': None, 'message': 'Ping not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        responder = request.user.profile
+        if ping.to_user_id != responder.pk:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Only the recipient can respond to this ping.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        reply_status = str(
+            request.data.get('status') or request.data.get('reply_status') or '',
+        ).strip().lower()
+        valid_statuses = {value for value, _label in AccountabilityPing.REPLY_STATUS_CHOICES}
+        if reply_status not in valid_statuses:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Invalid status.',
+                'errors': {'status': ['Invalid choice.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        reply_message = request.data.get('message')
+        if reply_message is None:
+            reply_message = request.data.get('reply_message') or ''
+        ping.reply_status = reply_status
+        ping.reply_message = str(reply_message)[:200]
+        ping.responded = True
+        ping.responded_at = timezone.now()
+        ping.save(update_fields=[
+            'reply_status', 'reply_message', 'responded', 'responded_at', 'updated_at',
+        ])
+
+        from apps.notifications.tasks import create_notification
+
+        create_notification.delay(
+            str(ping.from_user.user_id),
+            'accountability_ping',
+            f'{responder.display_name or responder.username} replied to your ping',
+            ping.reply_message,
+            {
+                'event': 'ping_reply',
+                'ping_id': str(ping.id),
+                'reply_status': reply_status,
+            },
+        )
+
+        return Response({
+            'success': True,
+            'data': _serialize_ping(ping),
+            'message': 'Reply sent.', 'errors': None, 'pagination': None,
         })
 
 
@@ -1830,6 +2107,31 @@ class DiscoverTrendingView(views.APIView):
         })
 
 
+def _page_limit_params(request, default_limit=20, max_limit=100):
+    """Parse ?page=&limit= for profile post/repost walls (limit clamped)."""
+    try:
+        page = int(request.query_params.get('page', 1))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        limit = int(request.query_params.get('limit', default_limit))
+    except (TypeError, ValueError):
+        limit = default_limit
+    page = max(1, page)
+    limit = min(max(1, limit), max_limit)
+    return page, limit
+
+
+def _page_limit_payload(total, page, limit):
+    return {
+        'count': total,
+        'page': page,
+        'page_size': limit,
+        'has_next': page * limit < total,
+        'has_previous': page > 1,
+    }
+
+
 class UserPostsView(views.APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -1843,6 +2145,7 @@ class UserPostsView(views.APIView):
 
         viewer = request.user if request.user.is_authenticated else None
         viewer_profile = viewer.profile if viewer else None
+        page, limit = _page_limit_params(request)
 
         # Private account: the whole post wall collapses for non-buddies.
         if profile.privacy_level == 'private' and (
@@ -1860,7 +2163,8 @@ class UserPostsView(views.APIView):
                 return Response({
                     'success': True, 'data': [],
                     'message': 'This profile is private.',
-                    'errors': None, 'pagination': None,
+                    'errors': None,
+                    'pagination': _page_limit_payload(0, page, limit),
                 })
 
         # Apply the same per-post visibility gates as the feed.
@@ -1878,14 +2182,15 @@ class UserPostsView(views.APIView):
         # Now: staff and the author keep seeing it (with the tombstone attached),
         # and everyone else gets an empty row in its place rather than nothing,
         # so a viewer can tell "taken down" from "never existed".
-        page_size = int(request.query_params.get('limit', 20))
-        qs = qs[:page_size]
+        total = qs.count()
+        page_qs = qs[(page - 1) * limit: page * limit]
 
         rows = []
-        if qs:
-            takedowns = takedown_map('feed.post', [p.id for p in qs])
-            serializer = PostSerializer(qs, many=True, context={'request': request})
-            for post, data in zip(qs, serializer.data):
+        if page_qs:
+            page_posts = list(page_qs)
+            takedowns = takedown_map('feed.post', [p.id for p in page_posts])
+            serializer = PostSerializer(page_posts, many=True, context={'request': request})
+            for post, data in zip(page_posts, serializer.data):
                 takedown = takedowns.get(str(post.id))
                 visibility = visibility_for(viewer=viewer, creator=profile, takedown=takedown)
                 if visibility == VIS_HIDDEN:
@@ -1902,7 +2207,123 @@ class UserPostsView(views.APIView):
 
         return Response({
             'success': True, 'data': rows,
-            'message': 'OK', 'errors': None, 'pagination': None,
+            'message': 'OK', 'errors': None,
+            'pagination': _page_limit_payload(total, page, limit),
+        })
+
+
+class UserRepostsView(views.APIView):
+    """GET /profiles/<username>/reposts/?page=&limit=
+
+    The posts ``username`` reposted (PostRepost log rows), newest repost
+    first. Each row is the serialized original post with repost metadata
+    injected; privacy, audience and moderation exactly mirror UserPostsView.
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, username):
+        profile = get_object_or_404(Profile, username=username)
+        from apps.feed.models import Post, PostRepost
+        from apps.feed.serializers import PostSerializer
+        from apps.moderation.visibility import (
+            VIS_HIDDEN, VIS_TOMBSTONE, takedown_map, tombstone_payload, visibility_for,
+        )
+
+        viewer = request.user if request.user.is_authenticated else None
+        viewer_profile = viewer.profile if viewer else None
+        page, limit = _page_limit_params(request)
+
+        # Same private-account gate as the post wall.
+        if profile.privacy_level == 'private' and (
+            viewer_profile is None
+            or viewer_profile.user_id != profile.user_id
+        ):
+            from apps.profiles.models import BuddyRelationship
+            from django.db.models import Q as _Q
+            is_buddy = BuddyRelationship.objects.filter(
+                (_Q(from_user_id=viewer_profile.user_id) & _Q(to_user_id=profile.user_id))
+                | (_Q(from_user_id=profile.user_id) & _Q(to_user_id=viewer_profile.user_id)),
+                status='confirmed',
+            ).exists() if viewer_profile else False
+            if not is_buddy:
+                return Response({
+                    'success': True, 'data': [],
+                    'message': 'This profile is private.',
+                    'errors': None,
+                    'pagination': _page_limit_payload(0, page, limit),
+                })
+
+        qs = (
+            PostRepost.objects.filter(
+                profile=profile, is_deleted=False, post__is_deleted=False,
+            )
+            .select_related('post', 'post__author', 'profile', 'gym')
+            .order_by('-created_at')
+        )
+        if viewer_profile:
+            # _audience_q carries OuterRefs against Post, so intersect on the
+            # (already reposter-bounded) candidate post ids instead of
+            # nesting it as a subquery under PostRepost.
+            from apps.feed.views import _audience_q
+
+            candidate_ids = list(qs.values_list('post_id', flat=True))
+            visible_ids = list(
+                Post.objects.filter(id__in=candidate_ids, is_deleted=False)
+                .filter(_audience_q(viewer_profile))
+                .values_list('id', flat=True)
+            )
+            qs = qs.filter(post_id__in=visible_ids)
+        else:
+            qs = qs.filter(
+                post__visibility='public', post__author__privacy_level='public',
+            )
+
+        total = qs.count()
+        page_rows = list(qs[(page - 1) * limit: page * limit])
+
+        rows = []
+        if page_rows:
+            posts = [row.post for row in page_rows]
+            takedowns = takedown_map('feed.post', [p.id for p in posts])
+            serializer = PostSerializer(posts, many=True, context={'request': request})
+            for repost, post, data in zip(page_rows, posts, serializer.data):
+                takedown = takedowns.get(str(post.id))
+                visibility = visibility_for(viewer=viewer, creator=post.author, takedown=takedown)
+                if visibility == VIS_HIDDEN:
+                    continue
+                reposted_by = {
+                    'username': repost.profile.username,
+                    'display_name': repost.profile.display_name,
+                    'avatar_url': repost.profile.avatar_url or '',
+                    'user_id': str(repost.profile.user_id),
+                }
+                gym_payload = None
+                if repost.gym_id:
+                    gym_payload = {'id': str(repost.gym.id), 'name': repost.gym.name}
+                if visibility == VIS_TOMBSTONE:
+                    rows.append({
+                        'id': str(post.id),
+                        'is_taken_down': True,
+                        'tombstone': tombstone_payload(takedown),
+                        'reposted_by': reposted_by,
+                        'reposted_at': repost.created_at.isoformat() if repost.created_at else None,
+                        'gym': gym_payload,
+                    })
+                else:
+                    row_data = dict(data)
+                    row_data['tombstone'] = tombstone_payload(takedown) if takedown else None
+                    row_data['reposted_by'] = reposted_by
+                    row_data['reposted_at'] = (
+                        repost.created_at.isoformat() if repost.created_at else None
+                    )
+                    row_data['gym'] = gym_payload
+                    rows.append(row_data)
+
+        return Response({
+            'success': True, 'data': rows,
+            'message': 'OK', 'errors': None,
+            'pagination': _page_limit_payload(total, page, limit),
         })
 
 

@@ -17,7 +17,7 @@ from datetime import datetime, time, timedelta
 from celery import shared_task
 from django.utils import timezone
 
-from .models import Routine, RoutinePartner
+from .models import CountdownPartner, Routine, RoutinePartner, UserCountdown
 
 
 def _today_weekday():
@@ -127,6 +127,52 @@ def dispatch_missed_routine_alerts():
                 f'{routine.user.display_name or routine.user.username} has not checked in yet.',
                 {'routine_id': str(routine.id), 'event': 'missed'},
                 f'routine:{routine.id}:missed:{today}:{partner.partner_id}',
+            )
+            partner.last_notified_for = today
+            partner.save(update_fields=['last_notified_for', 'updated_at'])
+            alerted += 1
+    return alerted
+
+
+@shared_task
+def dispatch_missed_countdown_alerts():
+    """Notify countdown partners when the owner has not checked in today.
+
+    A manual, active countdown counts as missed for today when it has no
+    check-in / auto-advance event today (the event stream, not wall-clock
+    elapsed time, is the source of truth — a reset also writes an event but
+    that is not a check-in). Each accepted partner with ``notify_on_miss``
+    is notified once per day, guarded by ``last_notified_for``.
+    """
+    from apps.notifications.tasks import create_notification
+
+    today = timezone.localdate()
+    alerted = 0
+    countdowns = (
+        UserCountdown.objects.filter(
+            is_active=True, countdown_type='manual',
+        )
+        .select_related('user')
+        .prefetch_related('partners')
+    )
+    for countdown in countdowns:
+        checked_in_today = countdown.events.filter(
+            event_type__in=('checkin', 'auto_advance'),
+            occurred_at__date=today,
+        ).exists()
+        if checked_in_today:
+            continue
+        partners = CountdownPartner.objects.filter(
+            countdown=countdown, status='accepted', notify_on_miss=True,
+        ).exclude(last_notified_for=today).select_related('partner')
+        for partner in partners:
+            create_notification.delay(
+                str(partner.partner.user_id),
+                'accountability_ping',
+                f'{countdown.display_reason} missed today',
+                f'{countdown.user.display_name or countdown.user.username} has not checked in yet.',
+                {'countdown_id': str(countdown.id), 'event': 'countdown_missed'},
+                f'countdown:{countdown.id}:missed:{today}:{partner.partner_id}',
             )
             partner.last_notified_for = today
             partner.save(update_fields=['last_notified_for', 'updated_at'])

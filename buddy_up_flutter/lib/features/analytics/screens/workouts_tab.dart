@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
+import '../../../../shared/widgets/post_share_card.dart';
+import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../providers/analytics_provider.dart';
 import '../utils/analytics_format.dart';
@@ -38,7 +41,8 @@ class _WorkoutRow {
 
   factory _WorkoutRow.fromJson(Map<String, dynamic> json) {
     final meters = (json['distance_meters'] as num?)?.toDouble();
-    final km = (json['distance_km'] as num?)?.toDouble() ??
+    final km =
+        (json['distance_km'] as num?)?.toDouble() ??
         (meters != null && meters > 0 ? meters / 1000 : null);
     return _WorkoutRow(
       id: json['id'] as String? ?? '',
@@ -53,14 +57,14 @@ class _WorkoutRow {
   }
 
   factory _WorkoutRow.fromSummary(WorkoutRecent w) => _WorkoutRow(
-        id: '',
-        workoutType: w.workoutType,
-        category: '',
-        exercise: w.exercise,
-        durationMinutes: w.durationMinutes,
-        calories: w.caloriesBurned,
-        performedAt: w.performedAt,
-      );
+    id: '',
+    workoutType: w.workoutType,
+    category: '',
+    exercise: w.exercise,
+    durationMinutes: w.durationMinutes,
+    calories: w.caloriesBurned,
+    performedAt: w.performedAt,
+  );
 }
 
 class WorkoutsTab extends ConsumerStatefulWidget {
@@ -172,7 +176,9 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
     final distanceKm = double.tryParse(_distanceController.text);
     final calories = double.tryParse(_caloriesController.text);
     final duration = int.tryParse(_durationController.text);
-    if (spec.has('exercise') && exercise.isNotEmpty) data['exercise'] = exercise;
+    if (spec.has('exercise') && exercise.isNotEmpty) {
+      data['exercise'] = exercise;
+    }
     if (spec.has('sets') && sets != null) data['sets'] = sets;
     if (spec.has('reps') && reps != null) data['reps'] = reps;
     if (spec.has('weight_kg') && weight != null) data['weight_kg'] = weight;
@@ -233,26 +239,48 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
       ),
     );
     Future<void> shareExternally() => shareAnalyticsItem(
-          context: context,
-          sharePositionOrigin: shareOriginFor(anchor),
-          title: '$label on BuddyUp',
-          text: text,
-        );
+      context: context,
+      sharePositionOrigin: shareOriginFor(anchor),
+      title: '$label on BuddyUp',
+      text: text,
+    );
     if (r.id.isEmpty) {
       await shareExternally();
       return;
     }
-    await showShareDraftSheet(
+    final profile = ref.read(authProvider).profile;
+    await showUnifiedShareSheet(
       context: context,
-      repository: ref.read(analyticsRepositoryProvider),
-      kind: 'workout',
-      objId: r.id,
       title: 'Share workout',
-      preview: text,
-      initialBody: text,
+      previewText: text,
+      initialCaption: text,
       captionHint: 'Say something about this workout…',
-      secondaryLabel: 'Share externally',
-      onSecondary: shareExternally,
+      buildCard: () => PostShareCardRenderer().renderShareCard(
+        authorName: profile?.displayName ?? '',
+        username: profile?.username ?? '',
+        avatarUrl: profile?.avatarUrl.isNotEmpty == true
+            ? profile!.avatarUrl
+            : null,
+        body: text,
+        workout: {
+          'exercise': r.exercise,
+          'duration_minutes': r.durationMinutes,
+          'distance_km': ?r.distanceKm,
+          'calories_burned': ?r.calories,
+          'workout_type': r.workoutType,
+          'category': r.category,
+        },
+        postType: 'workout_log',
+        fileName: 'buddyup_workout_${r.id}.png',
+      ),
+      onBuddyUp: ({required visibility, required caption}) => prepareShareDraft(
+        ref.read(analyticsRepositoryProvider),
+        kind: 'workout',
+        objId: r.id,
+        visibility: visibility,
+        body: caption,
+      ),
+      sharePositionOrigin: shareOriginFor(anchor),
     );
   }
 
@@ -272,9 +300,7 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
     final history = ref.watch(analyticsLogProvider).items;
     // The workouts endpoint is unpaginated — keep the list to a screenful of
     // recent sessions rather than rendering a whole training archive.
-    final rows = [
-      for (final j in history.take(50)) _WorkoutRow.fromJson(j),
-    ];
+    final rows = [for (final j in history.take(50)) _WorkoutRow.fromJson(j)];
     final recent = rows.isEmpty
         ? s.recent.map(_WorkoutRow.fromSummary).toList()
         : rows;
@@ -363,10 +389,7 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
                     label: Text('${titleCase(t.label)} · ${t.count}'),
                     backgroundColor: cs.surface,
                     side: BorderSide(color: cs.outlineVariant),
-                    labelStyle: TextStyle(
-                      color: cs.onSurface,
-                      fontSize: 12,
-                    ),
+                    labelStyle: TextStyle(color: cs.onSurface, fontSize: 12),
                   ),
               ],
             ),
@@ -481,7 +504,10 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
             if (measuredNotice(spec) != null) ...[
               const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: cs.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
@@ -637,7 +663,8 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
                           decoration: const InputDecoration(labelText: 'Km'),
                         ),
                       ),
-                      if (spec.has('calories_burned')) const SizedBox(width: 10),
+                      if (spec.has('calories_burned'))
+                        const SizedBox(width: 10),
                     ],
                     if (spec.has('calories_burned'))
                       Expanded(
@@ -647,7 +674,9 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(labelText: 'Calories'),
+                          decoration: const InputDecoration(
+                            labelText: 'Calories',
+                          ),
                         ),
                       ),
                   ],
@@ -671,9 +700,8 @@ class _WorkoutsTabState extends ConsumerState<WorkoutsTab> {
                   ChoiceChip(
                     label: Text('$m min'),
                     selected: _durationController.text == '$m',
-                    onSelected: (_) => setState(
-                      () => _durationController.text = '$m',
-                    ),
+                    onSelected: (_) =>
+                        setState(() => _durationController.text = '$m'),
                     selectedColor: BuddyColors.green.withValues(alpha: 0.25),
                     labelStyle: TextStyle(
                       color: _durationController.text == '$m'

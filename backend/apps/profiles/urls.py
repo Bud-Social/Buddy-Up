@@ -7,6 +7,11 @@ urlpatterns = [
     path('me/', views.MyProfileView.as_view(), name='my_profile'),
     path('me/avatar/', views.AvatarUploadView.as_view(), name='avatar_upload'),
     path('me/cover/', views.CoverUploadView.as_view(), name='cover_upload'),
+    path('me/pings/', views.MyPingsView.as_view(), name='my_pings'),
+    # AccountabilityPing ids are BigAuto ints today; the uuid route keeps the
+    # documented <uuid:ping_id> contract working alongside the int one.
+    path('pings/<uuid:ping_id>/respond/', views.PingRespondView.as_view(), name='ping_respond_uuid'),
+    path('pings/<int:ping_id>/respond/', views.PingRespondView.as_view(), name='ping_respond'),
     path('search/', views.ProfileSearchView.as_view(), name='search'),
     path('check-username/', views.CheckUsernameView.as_view(), name='check_username'),
     path('change-username/', views.ChangeUsernameView.as_view(), name='change_username'),
@@ -43,5 +48,6 @@ urlpatterns = [
     path('<str:username>/followers/', views.FollowersListView.as_view(), name='followers'),
     path('<str:username>/following/', views.FollowingListView.as_view(), name='following'),
     path('<str:username>/posts/', views.UserPostsView.as_view(), name='user_posts'),
+    path('<str:username>/reposts/', views.UserRepostsView.as_view(), name='user_reposts'),
     path('<str:username>/shared/', views.UserSharedContentView.as_view(), name='user_shared'),
 ]

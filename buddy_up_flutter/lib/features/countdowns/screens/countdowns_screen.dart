@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/auth/auth_provider.dart';
 import '../../../shared/navigation/main_header.dart';
+import '../../../shared/widgets/post_share_card.dart';
+import '../../../shared/widgets/unified_share_sheet.dart';
 import '../../analytics/providers/analytics_provider.dart';
-import '../../feed/providers/feed_provider.dart'
-    show composerExpandRequestProvider;
+import '../../together/buddy_multi_picker.dart';
 import '../models/countdown_models.dart';
 import '../providers/countdown_provider.dart';
 
@@ -89,9 +90,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
   String? _creatingTemplateId;
   final TextEditingController _customReasonController = TextEditingController();
   int _targetCount = 0;
-  bool _shareBusy = false;
-  String _shareVisibility = 'public';
-  final TextEditingController _shareCaptionController = TextEditingController();
+  final Set<String> _expandedIds = {};
   _CountdownFilter _filter = _CountdownFilter.all;
   String? _historyId;
   List<CountdownEvent> _history = const [];
@@ -106,7 +105,6 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
   @override
   void dispose() {
     _customReasonController.dispose();
-    _shareCaptionController.dispose();
     super.dispose();
   }
 
@@ -584,6 +582,10 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           const CountdownTemplate(code: '', title: '', color: '#6B7280'),
     );
     final progress = c.progressPercent;
+    final expanded = _expandedIds.contains(c.id);
+    final nextCheckin = DateTime.tryParse(c.nextCheckinAt ?? '')?.toLocal();
+    final checkinLocked =
+        nextCheckin != null && nextCheckin.isAfter(DateTime.now());
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -601,318 +603,509 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    c.displayIcon,
-                    style: const TextStyle(fontSize: 20),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Spacer(),
-                if (isCompleted)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'Completed',
-                      style: TextStyle(
-                        color: cs.primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+            // Collapsed card: title + the big day counter only. Everything
+            // else lives behind the dropdown.
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() {
+                if (expanded) {
+                  _expandedIds.remove(c.id);
+                } else {
+                  _expandedIds.add(c.id);
+                }
+              }),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        c.displayReason,
+                        style: TextStyle(
+                          color: cs.onSurface,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            // Hero count — the number is the card. Title sits underneath it.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  '${c.currentCount}',
-                  style: GoogleFonts.syne(
-                    color: color,
-                    fontSize: 40,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  c.direction == 'backward' ? '${c.unit} to go' : c.unit,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              c.displayReason,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (c.templateDetail != null &&
-                c.templateDetail!.description.isNotEmpty)
-              Text(
-                c.templateDetail!.description,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _CountdownMetric(
-                      label: 'Streak',
-                      value: '${c.currentCount}',
-                      detail: 'current ${c.unit}',
-                      color: cs.primary,
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${c.currentCount}',
+                          style: GoogleFonts.syne(
+                            color: color,
+                            fontSize: 40,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        Text(
+                          c.direction == 'backward'
+                              ? '${c.unit} to go'
+                              : c.unit,
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  _metricDivider(cs),
-                  Expanded(
-                    child: _CountdownMetric(
-                      label: 'Check-ins',
-                      value: '${c.effectiveCheckinCount}',
-                      detail: 'real advances',
-                      color: cs.onSurface,
+                    const SizedBox(width: 4),
+                    Icon(
+                      expanded ? Icons.expand_less : Icons.expand_more,
+                      color: cs.onSurfaceVariant,
                     ),
-                  ),
-                  _metricDivider(cs),
-                  Expanded(
-                    child: _CountdownMetric(
-                      label: 'Resets',
-                      value: '${c.resetsCount}',
-                      detail: 'restarts',
-                      color: cs.onSurface,
-                    ),
-                  ),
-                  _metricDivider(cs),
-                  Expanded(
-                    child: _CountdownMetric(
-                      label: 'Highest',
-                      value: '${c.highestCount}',
-                      detail: 'best ${c.unit}',
-                      color: cs.tertiary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (c.targetCount > 0) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: progress / 100,
-                  minHeight: 6,
-                  backgroundColor: cs.outlineVariant,
-                  valueColor: AlwaysStoppedAnimation(color),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${c.currentCount} ${c.unit}${c.currentCount != 1 ? 's' : ''}',
+            ),
+            if (expanded) ...[
+              if (isCompleted)
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'Completed',
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 14,
+                      color: cs.primary,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Text(
-                    'of ${c.targetCount} · ${progress.toStringAsFixed(0)}%',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 13,
-                    ),
+                ),
+              if (c.templateDetail != null &&
+                  c.templateDetail!.description.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    c.templateDetail!.description,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
                   ),
-                ],
-              ),
-            ] else
+                ),
+              const SizedBox(height: 16),
               Container(
-                width: double.infinity,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 8,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(
-                  'No target set',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _CountdownMetric(
+                        label: 'Streak',
+                        value: '${c.currentCount}',
+                        detail: 'current ${c.unit}',
+                        color: cs.primary,
+                      ),
+                    ),
+                    _metricDivider(cs),
+                    Expanded(
+                      child: _CountdownMetric(
+                        label: 'Check-ins',
+                        value: '${c.effectiveCheckinCount}',
+                        detail: 'real advances',
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    _metricDivider(cs),
+                    Expanded(
+                      child: _CountdownMetric(
+                        label: 'Resets',
+                        value: '${c.resetsCount}',
+                        detail: 'restarts',
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    _metricDivider(cs),
+                    Expanded(
+                      child: _CountdownMetric(
+                        label: 'Highest',
+                        value: '${c.highestCount}',
+                        detail: 'best ${c.unit}',
+                        color: cs.tertiary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (!isCompleted && c.countdownType == 'manual') ...[
+              const SizedBox(height: 14),
+              if (c.targetCount > 0) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress / 100,
+                    minHeight: 6,
+                    backgroundColor: cs.outlineVariant,
+                    valueColor: AlwaysStoppedAnimation(color),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${c.currentCount} ${c.unit}${c.currentCount != 1 ? 's' : ''}',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'of ${c.targetCount} · ${progress.toStringAsFixed(0)}%',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'No target set',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  if (!isCompleted && c.countdownType == 'manual') ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            ref.watch(countdownsProvider).isLoading ||
+                                checkinLocked
+                            ? null
+                            : () => _checkIn(c),
+                        icon: const Icon(Icons.check_circle, size: 16),
+                        label: Text(
+                          checkinLocked
+                              ? 'Next ${DateFormat('MMM d, HH:mm').format(nextCheckin)}'
+                              : 'Check in',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: cs.primary,
+                          side: BorderSide(color: cs.primary),
+                          minimumSize: const Size(double.infinity, 36),
+                          padding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: ref.watch(countdownsProvider).isLoading
                           ? null
-                          : () => _checkIn(c),
-                      icon: const Icon(Icons.check_circle, size: 16),
-                      label: const Text('Check in'),
+                          : () => _edit(c),
+                      icon: const Icon(Icons.edit, size: 16),
+                      label: const Text('Edit'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: cs.primary,
-                        side: BorderSide(color: cs.primary),
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant,
+                        side: BorderSide(color: cs.outlineVariant),
                         minimumSize: const Size(double.infinity, 36),
                         padding: EdgeInsets.zero,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: ref.watch(countdownsProvider).isLoading
+                          ? null
+                          : () => _reset(c),
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Reset'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
+                        minimumSize: const Size(double.infinity, 36),
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
                 ],
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: ref.watch(countdownsProvider).isLoading
-                        ? null
-                        : () => _edit(c),
-                    icon: const Icon(Icons.edit, size: 16),
-                    label: const Text('Edit'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant,
-                      side: BorderSide(color: cs.outlineVariant),
-                      minimumSize: const Size(double.infinity, 36),
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: ref.watch(countdownsProvider).isLoading
-                        ? null
-                        : () => _reset(c),
-                    icon: const Icon(Icons.refresh, size: 16),
-                    label: const Text('Reset'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red,
-                      side: const BorderSide(color: Colors.red),
-                      minimumSize: const Size(double.infinity, 36),
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (isCompleted)
-                  TextButton.icon(
-                    onPressed: ref.watch(countdownsProvider).isLoading
-                        ? null
-                        : () => _recreate(c),
-                    icon: const Icon(Icons.replay, size: 14),
-                    label: const Text('Recreate'),
-                    style: TextButton.styleFrom(
-                      textStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: cs.primary,
-                      ),
-                    ),
-                  ),
-                TextButton.icon(
-                  onPressed: () => _toggleHistory(c),
-                  icon: const Icon(Icons.history, size: 14),
-                  label: Text(_historyId == c.id ? 'Hide history' : 'History'),
-                  style: TextButton.styleFrom(
-                    textStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: ref.watch(countdownsProvider).isLoading
-                      ? null
-                      : () => _delete(c),
-                  icon: const Icon(Icons.delete_outline, size: 14),
-                  label: const Text('Delete'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.red,
-                    textStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (isCompleted || c.countdownType == 'manual')
-                  TextButton.icon(
-                    onPressed: ref.watch(countdownsProvider).isLoading
-                        ? null
-                        : () => _shareCountdown(c),
-                    icon: const Icon(Icons.share, size: 14),
-                    label: const Text('Share'),
-                    style: TextButton.styleFrom(
-                      textStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: cs.primary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            if (_historyId == c.id) _historyPanel(c),
-            const SizedBox(height: 8),
-            Text(
-              'Started ${_formatDate(c.startDate)}',
-              style: TextStyle(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                fontSize: 11,
               ),
-            ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (isCompleted)
+                    TextButton.icon(
+                      onPressed: ref.watch(countdownsProvider).isLoading
+                          ? null
+                          : () => _recreate(c),
+                      icon: const Icon(Icons.replay, size: 14),
+                      label: const Text('Recreate'),
+                      style: TextButton.styleFrom(
+                        textStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => _toggleHistory(c),
+                    icon: const Icon(Icons.history, size: 14),
+                    label: Text(
+                      _historyId == c.id ? 'Hide history' : 'History',
+                    ),
+                    style: TextButton.styleFrom(
+                      textStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: ref.watch(countdownsProvider).isLoading
+                        ? null
+                        : () => _delete(c),
+                    icon: const Icon(Icons.delete_outline, size: 14),
+                    label: const Text('Delete'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.red,
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (isCompleted || c.countdownType == 'manual')
+                    TextButton.icon(
+                      onPressed: ref.watch(countdownsProvider).isLoading
+                          ? null
+                          : () => _shareCountdown(c),
+                      icon: const Icon(Icons.share, size: 14),
+                      label: const Text('Share'),
+                      style: TextButton.styleFrom(
+                        textStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (_historyId == c.id) _historyPanel(c),
+              const SizedBox(height: 8),
+              _partnersRow(c),
+              const SizedBox(height: 8),
+              Text(
+                'Started ${_formatDate(c.startDate)}',
+                style: TextStyle(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  fontSize: 11,
+                ),
+              ),
+            ], // expanded details
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _partnersRow(UserCountdown c) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(Icons.handshake_outlined, size: 16, color: cs.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            c.partnersCount > 0
+                ? '${c.partnersCount} accountability ${c.partnersCount == 1 ? 'buddy' : 'buddies'}'
+                : 'No accountability buddies yet',
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+          ),
+        ),
+        TextButton(
+          onPressed: () => _showCountdownPartners(c),
+          child: const Text('Buddies together'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showCountdownPartners(UserCountdown c) async {
+    final notifier = ref.read(countdownsProvider.notifier);
+    final dio = ref.read(countdownApiClientProvider).dio;
+    var partners = await notifier.getCountdownPartners(c.id);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          Future<void> reload() async {
+            final fresh = await notifier.getCountdownPartners(c.id);
+            if (sheetContext.mounted) setSheetState(() => partners = fresh);
+          }
+
+          Future<void> invite() async {
+            final picked = await showBuddyMultiPicker(
+              context: sheetContext,
+              ref: ref,
+              title: 'Invite buddies to this countdown',
+            );
+            if (picked.isEmpty || !sheetContext.mounted) return;
+            final result = await notifier.inviteCountdownPartnersBulk(
+              c.id,
+              picked,
+            );
+            if (!sheetContext.mounted) return;
+            ScaffoldMessenger.of(sheetContext).showSnackBar(
+              SnackBar(
+                content: Text(
+                  result.invited > 0
+                      ? 'Invited ${result.invited} ${result.invited == 1 ? 'buddy' : 'buddies'}.'
+                      : (result.errors.isNotEmpty
+                            ? result.errors.first
+                            : 'Could not invite those buddies.'),
+                ),
+              ),
+            );
+            await reload();
+          }
+
+          Future<void> pingPartner(String username) async {
+            try {
+              await dio.post(
+                '/profiles/$username/ping/',
+                data: {
+                  'message':
+                      'Join me on ${c.displayReason} — ${_formatDate(DateTime.now().toIso8601String())} check-in?',
+                  'target_type': 'countdown',
+                  'target_id': c.id,
+                },
+              );
+              if (sheetContext.mounted) {
+                ScaffoldMessenger.of(
+                  sheetContext,
+                ).showSnackBar(SnackBar(content: Text('Pinged @$username.')));
+              }
+            } catch (_) {
+              if (sheetContext.mounted) {
+                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                  SnackBar(content: Text('Could not ping @$username.')),
+                );
+              }
+            }
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Buddies together',
+                    style: Theme.of(sheetContext).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    c.displayReason,
+                    style: TextStyle(
+                      color: Theme.of(
+                        sheetContext,
+                      ).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (partners.isEmpty)
+                    const Text(
+                      'No accountability buddies yet. Invite one or more.',
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final p in partners)
+                            ListTile(
+                              leading: CircleAvatar(
+                                child: Text(
+                                  '${p['display_name'] ?? p['username'] ?? '?'}'
+                                      .characters
+                                      .first
+                                      .toUpperCase(),
+                                ),
+                              ),
+                              title: Text(
+                                '${p['display_name'] ?? p['username'] ?? 'Buddy'}',
+                              ),
+                              subtitle: Text(
+                                '@${p['username'] ?? ''} · ${p['status'] ?? ''}',
+                              ),
+                              trailing: p['status'] == 'accepted'
+                                  ? IconButton(
+                                      tooltip: 'Ping',
+                                      icon: const Icon(Icons.bolt_outlined),
+                                      onPressed: () =>
+                                          pingPartner('${p['username'] ?? ''}'),
+                                    )
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: invite,
+                    icon: const Icon(Icons.person_add_outlined, size: 18),
+                    label: const Text('Invite buddies'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1236,13 +1429,14 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     }
   }
 
-  /// Share a countdown back into the feed — mirrors the web composer hand-off:
-  /// prepare a share draft, then drop the user on the inline composer with it.
+  /// Share a countdown: generated card first, then a destination selector —
+  /// BuddyUp Fit (prepared draft finished in the composer) or social apps
+  /// (card image via the OS share sheet). Same flow as activities.
   Future<void> _shareCountdown(UserCountdown c) async {
+    final profile = ref.read(authProvider).profile;
     final pct = c.progressPercent;
     final target = c.targetCount;
-    _shareVisibility = 'public';
-    _shareCaptionController.text = [
+    final preview = [
       c.displayReason,
       target > 0
           ? '${c.currentCount} / $target ${c.unit}'
@@ -1250,148 +1444,51 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       if (target > 0) 'Progress: ${pct.toStringAsFixed(0)}%',
       '#BuddyUp #Countdown #Streak',
     ].join('\n');
-    setState(() {});
-
-    await showModalBottomSheet<void>(
+    final anchorContext = context;
+    // iOS needs the button's rect to present the share sheet from.
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    final shareOrigin = box != null && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    await showUnifiedShareSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      title: 'Share countdown',
+      previewText: preview,
+      initialCaption: preview,
+      captionHint: 'Say something about this countdown…',
+      buildCard: () => PostShareCardRenderer().renderShareCard(
+        authorName: profile?.displayName ?? '',
+        username: profile?.username ?? '',
+        avatarUrl: profile?.avatarUrl.isNotEmpty == true
+            ? profile!.avatarUrl
+            : null,
+        body: preview,
+        workout: {
+          'countdown_reason': c.displayReason,
+          'count': c.currentCount,
+          'target_count': c.targetCount,
+          'countdown_unit': c.unit,
+          'elapsed_units': c.daysSinceStart,
+          'highest_count': c.highestCount,
+          'countdown_type': c.countdownType,
+        },
+        postType: 'countdown',
+        fileName: 'buddyup_countdown_${c.id}.png',
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Share countdown',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                c.displayReason,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final v in const [
-                    'public',
-                    'followers',
-                    'buddies',
-                    'private',
-                  ])
-                    OutlinedButton(
-                      onPressed: _shareBusy
-                          ? null
-                          : () => setState(() => _shareVisibility = v),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(
-                          color: _shareVisibility == v
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context).colorScheme.outlineVariant,
-                        ),
-                        foregroundColor: _shareVisibility == v
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      child: Text(
-                        v == 'public'
-                            ? 'Public'
-                            : v == 'followers'
-                            ? 'Followers'
-                            : v == 'buddies'
-                            ? 'Buddies'
-                            : 'Private',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _shareCaptionController,
-                decoration: const InputDecoration(
-                  labelText: 'Caption',
-                  hintText: 'Say something about this countdown…',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _shareBusy
-                    ? null
-                    : () async {
-                        setState(() => _shareBusy = true);
-                        try {
-                          final prepared = await ref
-                              .read(analyticsRepositoryProvider)
-                              .sharePrepare({
-                                'kind': 'countdown',
-                                'obj_id': c.id,
-                                'visibility': _shareVisibility,
-                                'body': _shareCaptionController.text,
-                              });
-                          if (!mounted) return;
-                          Navigator.of(context).pop<void>();
-                          // Open the composer on this exact draft (caption,
-                          // visibility and destination are finished there)
-                          // instead of landing on the feed and hunting for
-                          // the latest server draft.
-                          final data = prepared is Map
-                              ? prepared['data']
-                              : null;
-                          final draftId = data is Map
-                              ? data['draft_id']?.toString()
-                              : null;
-                          if (draftId != null && draftId.isNotEmpty) {
-                            context.go('/create?draft=$draftId');
-                          } else {
-                            ref
-                                .read(composerExpandRequestProvider.notifier)
-                                .bump();
-                            context.go('/feed');
-                          }
-                        } catch (_) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Could not prepare that countdown for sharing.',
-                                ),
-                              ),
-                            );
-                          }
-                        } finally {
-                          if (mounted) setState(() => _shareBusy = false);
-                        }
-                      },
-                child: _shareBusy
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Theme.of(ctx).colorScheme.onPrimary,
-                        ),
-                      )
-                    : const Text('Share'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      onBuddyUp: ({required visibility, required caption}) async {
+        final prepared = await ref
+            .read(analyticsRepositoryProvider)
+            .sharePrepare({
+              'kind': 'countdown',
+              'obj_id': c.id,
+              'visibility': visibility,
+              'body': caption,
+            });
+        final data = prepared is Map ? prepared['data'] : null;
+        final draftId = data is Map ? data['draft_id']?.toString() : null;
+        return draftId != null && draftId.isNotEmpty ? draftId : null;
+      },
+      sharePositionOrigin: shareOrigin,
     );
   }
 

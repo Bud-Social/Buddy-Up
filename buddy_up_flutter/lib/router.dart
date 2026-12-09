@@ -73,6 +73,7 @@ import 'features/marketplace/screens/create_shop_screen.dart';
 import 'features/marketplace/screens/programme_activity_focus_screen.dart';
 import 'features/wallet/screens/wallet_screen.dart';
 import 'features/notifications/screens/notifications_screen.dart';
+import 'features/together/together_screen.dart';
 import 'features/verification/screens/verification_screen.dart';
 import 'features/verification/screens/category_application_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
@@ -823,6 +824,12 @@ GoRouter buildRouter(WidgetRef ref) {
           GoRoute(
             path: '/notifications',
             builder: (_, _) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: '/together',
+            builder: (_, state) => TogetherScreen(
+              initialPingId: state.uri.queryParameters['ping_id'],
+            ),
           ),
           // Settings sub-screens (hub lives in the shell at /settings)
           GoRoute(

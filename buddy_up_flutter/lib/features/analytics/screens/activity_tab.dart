@@ -10,18 +10,20 @@ import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
 import '../utils/activity_share_card.dart';
 import '../utils/share_draft_sheet.dart';
+import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../widgets/analytics_widgets.dart';
-import '../widgets/activity_route_map.dart';
+import '../widgets/activity_detail_sheet.dart';
+import '../widgets/activity_tile.dart';
 import '../widgets/activity_queue_banner.dart';
 import 'gps_tracker_screen.dart';
 
-const List<({String key, String label, IconData icon})> _activityTypes = [
-  (key: 'walk', label: 'Walk', icon: Icons.directions_walk),
-  (key: 'run', label: 'Run', icon: Icons.directions_run),
-  (key: 'hike', label: 'Hike', icon: Icons.terrain),
-  (key: 'cycle', label: 'Cycle', icon: Icons.directions_bike),
-];
-
+/// Activity overview tab: summary stats, GPS entry, per-type metrics and
+/// recent/saved/highlighted activities.
+///
+/// Manual logging lives in the guided workout timer now — this tab no
+/// longer carries a log form. Highlights are real captured media
+/// (`highlights_count > 0` from the server), not a local toggle; tapping
+/// an activity opens its detail sheet with the highlights grid.
 class ActivityTab extends ConsumerStatefulWidget {
   final ActivitySummary? summary;
 
@@ -32,14 +34,7 @@ class ActivityTab extends ConsumerStatefulWidget {
 }
 
 class _ActivityTabState extends ConsumerState<ActivityTab> {
-  final _formKey = GlobalKey<FormState>();
-  final _durationController = TextEditingController();
-  final _distanceController = TextEditingController();
-  final _caloriesController = TextEditingController();
-  String _activityType = 'walk';
-  bool _isSubmitting = false;
   Set<String> _savedIds = {};
-  Set<String> _highlightIds = {};
   String _activityView = 'recent';
 
   String _activityId(ActivityRecent a) => a.id.isNotEmpty
@@ -49,7 +44,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
   @override
   void initState() {
     super.initState();
-    _loadActivityCollections();
+    _loadSavedIds();
     if (widget.summary == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(analyticsSummaryProvider.notifier).load();
@@ -57,95 +52,29 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
     }
   }
 
-  Future<void> _loadActivityCollections() async {
+  Future<void> _loadSavedIds() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
       _savedIds = (prefs.getStringList('activity_saved_ids') ?? []).toSet();
-      _highlightIds = (prefs.getStringList('activity_highlight_ids') ?? [])
-          .toSet();
     });
   }
 
-  Future<void> _toggleActivityCollection(
-    ActivityRecent a, {
-    required bool highlight,
-  }) async {
+  Future<void> _toggleSaved(ActivityRecent a) async {
     final prefs = await SharedPreferences.getInstance();
     final id = _activityId(a);
-    final next = Set<String>.from(highlight ? _highlightIds : _savedIds);
+    final next = Set<String>.from(_savedIds);
     next.contains(id) ? next.remove(id) : next.add(id);
-    await prefs.setStringList(
-      highlight ? 'activity_highlight_ids' : 'activity_saved_ids',
-      next.toList(),
-    );
+    await prefs.setStringList('activity_saved_ids', next.toList());
     if (!mounted) return;
-    setState(() {
-      if (highlight) {
-        _highlightIds = next;
-      } else {
-        _savedIds = next;
-      }
-    });
+    setState(() => _savedIds = next);
   }
 
-  @override
-  void dispose() {
-    _durationController.dispose();
-    _distanceController.dispose();
-    _caloriesController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _isSubmitting = true);
-    final durationMinutes = int.tryParse(_durationController.text) ?? 0;
-    final duration = durationMinutes * 60;
-    final distanceMeters =
-        (double.tryParse(_distanceController.text) ?? 0) * 1000;
-    final calories = double.tryParse(_caloriesController.text);
-    final avgPace = duration > 0 && distanceMeters > 0
-        ? duration / (distanceMeters / 1000)
-        : null;
-
-    final data = <String, dynamic>{
-      'activity_type': _activityType,
-      'source': 'manual',
-      'duration_seconds': duration,
-      'distance_meters': distanceMeters,
-      'avg_pace': avgPace,
-      'calories_burned': ?calories,
-    };
-
-    final created = await ref
-        .read(analyticsLogProvider.notifier)
-        .logActivity(data);
-    setState(() => _isSubmitting = false);
-    if (!mounted) return;
-    if (created != null) {
-      _formKey.currentState!.reset();
-      _durationController.clear();
-      _distanceController.clear();
-      _caloriesController.clear();
-      await ref.read(analyticsSummaryProvider.notifier).refresh();
-      if (created['queued'] == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Saved on this device — it uploads when you reconnect.',
-            ),
-          ),
-        );
-      }
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not log activity. Please try again.'),
-        ),
-      );
-    }
-  }
+  bool _matchesView(ActivityRecent a) => switch (_activityView) {
+    'saved' => _savedIds.contains(_activityId(a)),
+    'highlights' => a.highlightsCount > 0,
+    _ => true,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -212,8 +141,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
             child: FilledButton.icon(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<bool>(
-                  builder: (_) =>
-                      GpsTrackerScreen(initialActivityType: _activityType),
+                  builder: (_) => const GpsTrackerScreen(),
                 ),
               ),
               style: FilledButton.styleFrom(
@@ -270,13 +198,6 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
               icon: Icons.speed,
             ),
           ],
-          const SizedBox(height: 16),
-          const SectionHeader(
-            title: 'Log Activity',
-            icon: Icons.add_circle_outline,
-          ),
-          const SizedBox(height: 12),
-          _buildLogForm(),
           if (s.byType.isNotEmpty) ...[
             const SizedBox(height: 16),
             const SectionHeader(
@@ -302,12 +223,27 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
             ),
             const SizedBox(height: 8),
             for (final a in s.recent)
-              if (_activityView == 'recent' ||
-                  (_activityView == 'saved' &&
-                      _savedIds.contains(_activityId(a))) ||
-                  (_activityView == 'highlights' &&
-                      _highlightIds.contains(_activityId(a))))
-                _activityTile(a),
+              if (_matchesView(a))
+                ActivityTile(
+                  activity: a,
+                  saved: _savedIds.contains(_activityId(a)),
+                  onToggleSaved: () => _toggleSaved(a),
+                  onShare: (anchor) =>
+                      _share(a, activityTypeLabel(a.activityType), anchor),
+                  onTap: () => showActivityDetailSheet(context, a),
+                  showRoute: true,
+                ),
+            if (s.recent.where(_matchesView).isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(switch (_activityView) {
+                  'saved' =>
+                    'No saved activities yet — save one from its menu.',
+                  'highlights' =>
+                    'No highlighted activities yet — capture a moment during an activity.',
+                  _ => 'No activities yet.',
+                }, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+              ),
           ],
         ],
       ),
@@ -335,7 +271,7 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: BuddyColors.green.withValues(alpha: 0.14),
-          child: Icon(_iconForActivity(key), color: BuddyColors.green),
+          child: Icon(activityTypeIcon(key), color: BuddyColors.green),
         ),
         title: Text(
           metric.label,
@@ -346,214 +282,6 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
           '${metric.count}×',
           style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700),
         ),
-      ),
-    );
-  }
-
-  IconData _iconForActivity(String type) => switch (type) {
-    'walk' || 'walking' => Icons.directions_walk,
-    'run' || 'running' => Icons.directions_run,
-    'cycle' || 'cycling' => Icons.directions_bike,
-    'hike' || 'hiking' => Icons.terrain,
-    _ => Icons.fitness_center,
-  };
-
-  Widget _buildLogForm() {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                for (final t in _activityTypes)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: ChoiceChip(
-                        label: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(t.icon, size: 16),
-                            const SizedBox(width: 4),
-                            Text(t.label),
-                          ],
-                        ),
-                        selected: _activityType == t.key,
-                        onSelected: (_) =>
-                            setState(() => _activityType = t.key),
-                        selectedColor: BuddyColors.green.withValues(
-                          alpha: 0.25,
-                        ),
-                        labelStyle: TextStyle(
-                          color: _activityType == t.key
-                              ? BuddyColors.green
-                              : cs.onSurface,
-                          fontSize: 12,
-                        ),
-                        backgroundColor: cs.surfaceContainerHighest,
-                        side: BorderSide(color: cs.outlineVariant),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _durationController,
-                    style: TextStyle(color: cs.onSurface),
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Minutes'),
-                    validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Required' : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _distanceController,
-                    style: TextStyle(color: cs.onSurface),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(labelText: 'Km'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _caloriesController,
-              style: TextStyle(color: cs.onSurface),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Calories (optional)',
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                child: Text(_isSubmitting ? 'Logging…' : 'Log Activity'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _activityTile(ActivityRecent a) {
-    final cs = Theme.of(context).colorScheme;
-    final type = _activityTypes.firstWhere(
-      (t) => t.key == a.activityType,
-      orElse: () => (
-        key: a.activityType,
-        label: titleCase(a.activityType),
-        icon: Icons.directions_run,
-      ),
-    );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(type.icon, size: 18, color: BuddyColors.green),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      type.label,
-                      style: TextStyle(
-                        color: cs.onSurface,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${formatNumber(a.distanceKm, decimals: 1)} km · ${formatDuration(a.durationSeconds)}'
-                      '${a.steps > 0 ? ' · ${a.steps} steps' : ''}'
-                      '${a.avgPace != null ? ' · ${formatPace(a.avgPace)}' : ''}',
-                      style: TextStyle(
-                        color: cs.onSurface.withValues(alpha: 0.6),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                formatDate(a.startedAt),
-                style: TextStyle(
-                  color: cs.onSurface.withValues(alpha: 0.6),
-                  fontSize: 12,
-                ),
-              ),
-              Builder(
-                builder: (anchor) => IconButton(
-                  icon: const Icon(Icons.share_outlined, size: 18),
-                  tooltip: 'Share activity',
-                  color: BuddyColors.green,
-                  onPressed: () => _share(a, type.label, anchor),
-                ),
-              ),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_horiz, size: 18),
-                onSelected: (value) => _toggleActivityCollection(
-                  a,
-                  highlight: value == 'highlight',
-                ),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'saved',
-                    child: Text(
-                      _savedIds.contains(_activityId(a))
-                          ? 'Remove from saved'
-                          : 'Save activity',
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'highlight',
-                    child: Text(
-                      _highlightIds.contains(_activityId(a))
-                          ? 'Remove highlight'
-                          : 'Add to highlights',
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          if (a.route.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            ActivityRouteMap(route: a.route, height: 140),
-          ],
-        ],
       ),
     );
   }
@@ -580,17 +308,21 @@ class _ActivityTabState extends ConsumerState<ActivityTab> {
       await _shareExternally(a, label, anchor, preview);
       return;
     }
-    await showShareDraftSheet(
+    await showUnifiedShareSheet(
       context: context,
-      repository: ref.read(analyticsRepositoryProvider),
-      kind: 'activity',
-      objId: a.id,
       title: 'Share activity',
-      preview: preview,
-      initialBody: preview,
+      previewText: preview,
+      initialCaption: preview,
       captionHint: 'Say something about this activity…',
-      secondaryLabel: 'Save/Share image',
-      onSecondary: () => _shareExternally(a, label, anchor, preview),
+      buildCard: () => ActivityShareCardRenderer().render(a, label),
+      onBuddyUp: ({required visibility, required caption}) => prepareShareDraft(
+        ref.read(analyticsRepositoryProvider),
+        kind: 'activity',
+        objId: a.id,
+        visibility: visibility,
+        body: caption,
+      ),
+      sharePositionOrigin: shareOriginFor(anchor),
     );
   }
 

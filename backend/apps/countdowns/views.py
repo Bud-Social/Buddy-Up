@@ -12,8 +12,8 @@ from django.utils.dateparse import parse_datetime
 from common.upload_security import inspect_upload
 
 from .models import (
-    CountdownTemplate, UserCountdown, Routine, RoutineCheckIn, RoutineHighlight,
-    RoutinePartner,
+    CountdownPartner, CountdownTemplate, UserCountdown, Routine, RoutineCheckIn,
+    RoutineHighlight, RoutinePartner,
 )
 from .serializers import (
     CountdownEventSerializer, CountdownTemplateSerializer,
@@ -39,6 +39,162 @@ def _routine_accessible(pk, profile):
     if routine.user_id == profile.pk or partner or routine.visibility == 'public':
         return routine, partner
     return None, None
+
+
+def _accepted_countdown_partner(countdown, profile):
+    return CountdownPartner.objects.filter(
+        countdown=countdown, partner=profile, status='accepted',
+    ).first()
+
+
+def _is_confirmed_buddy(owner_profile, partner_profile):
+    from apps.profiles.models import BuddyRelationship
+
+    return BuddyRelationship.objects.filter(
+        Q(from_user=owner_profile, to_user=partner_profile) |
+        Q(from_user=partner_profile, to_user=owner_profile),
+        status='confirmed',
+    ).exists()
+
+
+def _resolve_profile(identifier, by_profile_id=False):
+    """Resolve a Profile by user/profile id or username; None if absent/invalid."""
+    from apps.profiles.models import Profile
+
+    if identifier is None or (isinstance(identifier, str) and not identifier.strip()):
+        return None
+    identifier = str(identifier).strip()
+    try:
+        if by_profile_id:
+            return Profile.objects.get(user_id=identifier)
+        return Profile.objects.get(username=identifier)
+    except (Profile.DoesNotExist, ValueError, TypeError):
+        # A malformed UUID against a UUID pk raises ValidationError (a
+        # ValueError subclass in practice) rather than DoesNotExist.
+        return None
+    except Exception:  # noqa: BLE001 — bulk invite must survive one bad identifier
+        return None
+
+
+def _invite_accountability_partner(
+    *,
+    partner_model,
+    fk_name,
+    fk_obj,
+    owner_profile,
+    partner_profile,
+    notify_on_miss=True,
+    notification_title='',
+    notification_body='',
+    notification_metadata=None,
+    dedupe_key='',
+):
+    """Invite ``partner_profile`` to a routine/countdown; shared by single+bulk.
+
+    Returns ``(row, error_message, error_status)`` — exactly one of row /
+    error_message is set. Mirrors the original RoutinePartnerView.post rules:
+    confirmed buddies only, already-accepted is a conflict.
+    """
+    if partner_profile.pk == owner_profile.pk or not _is_confirmed_buddy(owner_profile, partner_profile):
+        return None, 'Only a confirmed buddy can be invited.', status.HTTP_400_BAD_REQUEST
+    row, created = partner_model.objects.get_or_create(
+        **{fk_name: fk_obj, 'partner': partner_profile},
+    )
+    if not created and row.status == 'accepted':
+        return None, 'Already joined.', status.HTTP_409_CONFLICT
+    row.status = 'pending'
+    row.notify_on_miss = bool(notify_on_miss)
+    row.save(update_fields=['status', 'notify_on_miss', 'updated_at'])
+    from apps.notifications.tasks import create_notification
+
+    create_notification.delay(
+        str(partner_profile.user_id), 'accountability_ping',
+        notification_title,
+        notification_body,
+        notification_metadata or {},
+        dedupe_key,
+    )
+    return row, None, None
+
+
+def _bulk_invite_partners(
+    *,
+    request,
+    partner_model,
+    fk_name,
+    fk_obj,
+    owner_profile,
+    build_notification,
+):
+    """Invite every identifier in a bulk payload; never fails on one bad row.
+
+    ``build_notification(partner_profile)`` returns
+    ``(title, body, metadata, dedupe_key)``. Returns
+    ``(invited_profile_ids, errors)`` where errors are
+    ``{'identifier': ..., 'message': ...}`` dicts.
+    """
+    data = request.data if isinstance(request.data, dict) else {}
+    profile_ids = data.get('profile_ids') or []
+    usernames = data.get('usernames') or []
+    if not isinstance(profile_ids, list):
+        profile_ids = [profile_ids]
+    if not isinstance(usernames, list):
+        usernames = [usernames]
+    notify_on_miss = data.get('notify_on_miss', True)
+
+    invited = []
+    errors = []
+    seen_partner_ids = set()
+
+    def _attempt(identifier, by_profile_id):
+        partner = _resolve_profile(identifier, by_profile_id=by_profile_id)
+        if partner is None:
+            errors.append({'identifier': str(identifier), 'message': 'Buddy not found.'})
+            return
+        if partner.pk in seen_partner_ids:
+            return
+        seen_partner_ids.add(partner.pk)
+        title, body, metadata, dedupe_key = build_notification(partner)
+        row, error_message, _error_status = _invite_accountability_partner(
+            partner_model=partner_model,
+            fk_name=fk_name,
+            fk_obj=fk_obj,
+            owner_profile=owner_profile,
+            partner_profile=partner,
+            notify_on_miss=notify_on_miss,
+            notification_title=title,
+            notification_body=body,
+            notification_metadata=metadata,
+            dedupe_key=dedupe_key,
+        )
+        if error_message:
+            errors.append({'identifier': str(identifier), 'message': error_message})
+            return
+        invited.append(str(partner.pk))
+
+    for raw in profile_ids:
+        _attempt(raw, by_profile_id=True)
+    for raw in usernames:
+        _attempt(raw, by_profile_id=False)
+    return invited, errors
+
+
+def _notify_countdown_partners(countdown, actor_profile, event, title, body):
+    """Notify accepted countdown partners about a check-in/reset (not actor)."""
+    from apps.notifications.tasks import create_notification
+
+    for partner in CountdownPartner.objects.filter(
+        countdown=countdown, status='accepted',
+    ).select_related('partner'):
+        if partner.partner_id == actor_profile.pk:
+            continue
+        create_notification.delay(
+            str(partner.partner.user_id), 'accountability_ping',
+            title,
+            body,
+            {'countdown_id': str(countdown.id), 'event': event},
+            f'countdown:{countdown.id}:{event}:{timezone.localdate()}:{partner.partner_id}',
+        )
 
 
 def _format_remaining(delta: timedelta) -> str:
@@ -228,6 +384,12 @@ class CountdownCheckInView(views.APIView):
             }, status=status.HTTP_409_CONFLICT)
 
         obj.advance(amount=1, note=(request.data.get('note') or '').strip()[:200])
+        actor = request.user.profile
+        _notify_countdown_partners(
+            obj, actor, 'countdown_checkin',
+            f'{obj.display_reason} check-in',
+            f'{actor.display_name or actor.username} checked in.',
+        )
         return Response({
             'success': True,
             'data': UserCountdownSerializer(obj).data,
@@ -242,11 +404,195 @@ class CountdownResetView(views.APIView):
     def post(self, request, pk):
         obj = get_object_or_404(UserCountdown, id=pk, user=request.user.profile)
         obj.reset(note=(request.data.get('note') or '').strip()[:200])
+        actor = request.user.profile
+        _notify_countdown_partners(
+            obj, actor, 'countdown_reset',
+            f'{obj.display_reason} reset',
+            f'{actor.display_name or actor.username} reset their countdown.',
+        )
         return Response({
             'success': True,
             'data': UserCountdownSerializer(obj).data,
             'message': 'Reset.', 'errors': None, 'pagination': None,
         })
+
+
+class CountdownPartnerView(views.APIView):
+    """List, invite, accept, or decline countdown accountability partners."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        countdown = get_object_or_404(UserCountdown, id=pk)
+        viewer = request.user.profile
+        if countdown.user_id != viewer.pk and not CountdownPartner.objects.filter(
+            countdown=countdown, partner=viewer, status='accepted',
+        ).exists():
+            return Response({
+                'success': False, 'data': None, 'message': 'Not allowed.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        rows = CountdownPartner.objects.filter(countdown=countdown).select_related('partner')
+        return Response({'success': True, 'data': [
+            {
+                'id': str(row.id), 'profile_id': str(row.partner.pk),
+                'username': row.partner.username,
+                'display_name': row.partner.display_name,
+                'avatar_url': row.partner.avatar_url or '',
+                'status': row.status, 'notify_on_miss': row.notify_on_miss,
+                'joined_at': row.joined_at.isoformat() if row.joined_at else None,
+            }
+            for row in rows
+        ], 'message': 'Partners.', 'errors': None, 'pagination': None})
+
+    def post(self, request, pk):
+        countdown = get_object_or_404(UserCountdown, id=pk, user=request.user.profile)
+        by_profile_id = bool(request.data.get('profile_id'))
+        identifier = request.data.get('profile_id') or request.data.get('username')
+        partner = _resolve_profile(identifier, by_profile_id=by_profile_id)
+        if partner is None:
+            return Response({
+                'success': False, 'data': None, 'message': 'Buddy not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        actor = request.user.profile
+        row, error_message, error_status = _invite_accountability_partner(
+            partner_model=CountdownPartner,
+            fk_name='countdown',
+            fk_obj=countdown,
+            owner_profile=countdown.user,
+            partner_profile=partner,
+            notify_on_miss=request.data.get('notify_on_miss', True),
+            notification_title='Countdown accountability invite',
+            notification_body=(
+                f'{actor.display_name or actor.username} invited you to '
+                f'{countdown.display_reason}.'
+            ),
+            notification_metadata={'countdown_id': str(countdown.id), 'event': 'invite'},
+            dedupe_key=f'countdown:{countdown.id}:invite:{partner.pk}',
+        )
+        if error_message:
+            return Response({
+                'success': False, 'data': None, 'message': error_message,
+                'errors': None, 'pagination': None,
+            }, status=error_status)
+        return Response({
+            'success': True,
+            'data': {
+                'id': str(row.id), 'status': row.status,
+                'profile_id': str(partner.pk),
+            },
+            'message': 'Invite sent.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
+
+    def patch(self, request, pk):
+        row = get_object_or_404(
+            CountdownPartner, countdown_id=pk, partner=request.user.profile,
+        )
+        status_value = request.data.get('status')
+        if not status_value:
+            action = str(request.data.get('action') or '').strip().lower()
+            status_value = {'accept': 'accepted', 'decline': 'declined'}.get(action)
+        elif status_value == 'accept':
+            status_value = 'accepted'
+        elif status_value == 'decline':
+            status_value = 'declined'
+        if status_value not in ('accepted', 'declined'):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'status must be accepted or declined.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        row.status = status_value
+        row.joined_at = timezone.now() if status_value == 'accepted' else None
+        row.save(update_fields=['status', 'joined_at', 'updated_at'])
+        return Response({
+            'success': True, 'data': {'status': row.status},
+            'message': 'Updated.', 'errors': None, 'pagination': None,
+        })
+
+
+class CountdownPartnerBulkView(views.APIView):
+    """Invite many buddies to a countdown partner role in one call."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        countdown = get_object_or_404(UserCountdown, id=pk, user=request.user.profile)
+        actor = request.user.profile
+
+        def build_notification(partner):
+            return (
+                'Countdown accountability invite',
+                f'{actor.display_name or actor.username} invited you to '
+                f'{countdown.display_reason}.',
+                {'countdown_id': str(countdown.id), 'event': 'invite'},
+                f'countdown:{countdown.id}:invite:{partner.pk}',
+            )
+
+        invited, errors = _bulk_invite_partners(
+            request=request,
+            partner_model=CountdownPartner,
+            fk_name='countdown',
+            fk_obj=countdown,
+            owner_profile=countdown.user,
+            build_notification=build_notification,
+        )
+        return Response({
+            'success': True,
+            'data': {'invited': invited, 'errors': errors},
+            'message': 'Bulk invite processed.', 'errors': None, 'pagination': None,
+        })
+
+
+class CountdownJoinView(views.APIView):
+    """Join a public / partner-seeking countdown as an accountability partner.
+
+    Mirrors RoutineJoinView: direct join (accepted immediately) is the point
+    of seeking_partner / public visibility; anything else goes through the
+    owner's invite flow.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        countdown = get_object_or_404(UserCountdown, id=pk)
+        viewer = request.user.profile
+        if countdown.user_id == viewer.pk:
+            return Response({
+                'success': False, 'data': None, 'message': 'You own this countdown.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if countdown.visibility != 'public' and not countdown.seeking_partner:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'This countdown is not open for joining.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        row, created = CountdownPartner.objects.get_or_create(countdown=countdown, partner=viewer)
+        if row.status == 'accepted' and not created:
+            return Response({
+                'success': True,
+                'data': {'status': 'accepted', 'already_joined': True},
+                'message': 'Already joined.', 'errors': None, 'pagination': None,
+            })
+        row.status = 'accepted'
+        row.joined_at = timezone.now()
+        row.save(update_fields=['status', 'joined_at', 'updated_at'])
+        from apps.notifications.tasks import create_notification
+
+        create_notification.delay(
+            str(countdown.user.user_id), 'accountability_ping',
+            'New accountability partner',
+            f'{viewer.display_name or viewer.username} joined {countdown.display_reason}.',
+            {'countdown_id': str(countdown.id), 'event': 'partner_joined'},
+            f'countdown:{countdown.id}:joined:{viewer.pk}',
+        )
+        return Response({
+            'success': True,
+            'data': {'status': 'accepted', 'partner_id': str(row.id)},
+            'message': 'Joined as accountability partner.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
 
 
 class CountdownAutoAdvanceView(views.APIView):
@@ -564,33 +910,28 @@ class RoutinePartnerView(views.APIView):
 
     def post(self, request, pk):
         routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
-        from apps.profiles.models import BuddyRelationship, Profile
+        by_profile_id = bool(request.data.get('profile_id'))
         identifier = request.data.get('profile_id') or request.data.get('username')
-        try:
-            partner = Profile.objects.get(user_id=identifier) if request.data.get('profile_id') else Profile.objects.get(username=identifier)
-        except Profile.DoesNotExist:
+        partner = _resolve_profile(identifier, by_profile_id=by_profile_id)
+        if partner is None:
             return Response({'detail': 'Buddy not found.'}, status=status.HTTP_404_NOT_FOUND)
-        confirmed = BuddyRelationship.objects.filter(
-            Q(from_user=routine.user, to_user=partner) |
-            Q(from_user=partner, to_user=routine.user),
-            status='confirmed',
-        ).exists()
-        if partner.pk == routine.user_id or not confirmed:
-            return Response({'detail': 'Only a confirmed buddy can be invited.'}, status=status.HTTP_400_BAD_REQUEST)
-        row, created = RoutinePartner.objects.get_or_create(routine=routine, partner=partner)
-        if not created and row.status == 'accepted':
-            return Response({'detail': 'Already joined.'}, status=status.HTTP_409_CONFLICT)
-        row.status = 'pending'
-        row.notify_on_miss = bool(request.data.get('notify_on_miss', True))
-        row.save(update_fields=['status', 'notify_on_miss', 'updated_at'])
-        from apps.notifications.tasks import create_notification
-        create_notification.delay(
-            str(partner.user_id), 'accountability_ping',
-            'Routine accountability invite',
-            f'{request.user.profile.display_name or request.user.profile.username} invited you to {routine.display_name}.',
-            {'routine_id': str(routine.id), 'event': 'invite'},
-            f'routine:{routine.id}:invite:{partner.pk}',
+        row, error_message, error_status = _invite_accountability_partner(
+            partner_model=RoutinePartner,
+            fk_name='routine',
+            fk_obj=routine,
+            owner_profile=routine.user,
+            partner_profile=partner,
+            notify_on_miss=request.data.get('notify_on_miss', True),
+            notification_title='Routine accountability invite',
+            notification_body=(
+                f'{request.user.profile.display_name or request.user.profile.username} '
+                f'invited you to {routine.display_name}.'
+            ),
+            notification_metadata={'routine_id': str(routine.id), 'event': 'invite'},
+            dedupe_key=f'routine:{routine.id}:invite:{partner.pk}',
         )
+        if error_message:
+            return Response({'detail': error_message}, status=error_status)
         return Response({'success': True, 'data': {'id': str(row.id), 'status': row.status}, 'message': 'Invite sent.'}, status=status.HTTP_201_CREATED)
 
     def patch(self, request, pk):
@@ -602,6 +943,38 @@ class RoutinePartnerView(views.APIView):
         row.joined_at = timezone.now() if status_value == 'accepted' else None
         row.save(update_fields=['status', 'joined_at', 'updated_at'])
         return Response({'success': True, 'data': {'status': row.status}, 'message': 'Updated.'})
+
+
+class RoutinePartnerBulkView(views.APIView):
+    """Invite many buddies to a routine partner role in one call."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        actor = request.user.profile
+
+        def build_notification(partner):
+            return (
+                'Routine accountability invite',
+                f'{actor.display_name or actor.username} invited you to {routine.display_name}.',
+                {'routine_id': str(routine.id), 'event': 'invite'},
+                f'routine:{routine.id}:invite:{partner.pk}',
+            )
+
+        invited, errors = _bulk_invite_partners(
+            request=request,
+            partner_model=RoutinePartner,
+            fk_name='routine',
+            fk_obj=routine,
+            owner_profile=routine.user,
+            build_notification=build_notification,
+        )
+        return Response({
+            'success': True,
+            'data': {'invited': invited, 'errors': errors},
+            'message': 'Bulk invite processed.', 'errors': None, 'pagination': None,
+        })
 
 
 class RoutineCheckInListView(views.APIView):

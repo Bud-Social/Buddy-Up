@@ -283,6 +283,10 @@ _Post _$PostFromJson(Map<String, dynamic> json) => _Post(
       : OriginalPostData.fromJson(
           json['original_post_data'] as Map<String, dynamic>,
         ),
+  repostedByUsername:
+      _readRepostedByUsername(json, 'repostedByUsername') as String?,
+  repostedAt: json['reposted_at'] as String?,
+  repostGym: json['gym'] as Map<String, dynamic>?,
   createdAt: json['created_at'] as String,
   updatedAt: json['updated_at'] as String?,
 );
@@ -322,6 +326,9 @@ Map<String, dynamic> _$PostToJson(_Post instance) => <String, dynamic>{
   'gym_tag_name': instance.gymTagName,
   'poll': instance.poll,
   'original_post_data': instance.originalPostData,
+  'repostedByUsername': instance.repostedByUsername,
+  'reposted_at': instance.repostedAt,
+  'gym': instance.repostGym,
   'created_at': instance.createdAt,
   'updated_at': instance.updatedAt,
 };

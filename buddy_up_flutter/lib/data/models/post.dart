@@ -15,6 +15,21 @@ bool _readCommentsDisabled(Map<dynamic, dynamic> json, String key) {
   return value == true || value == 'true' || value == 1 || value == '1';
 }
 
+/// `GET /profiles/{username}/reposts/` rows carry the original post plus
+/// `reposted_by {username, …}` / `reposted_at` / `gym {id, name}`. The
+/// username is flattened here; the raw nested map may also be read through
+/// [repostGym]-style fields by callers that need the whole row.
+String? _readRepostedByUsername(Map<dynamic, dynamic> json, String key) {
+  final direct = json['reposted_by_username'];
+  if (direct is String && direct.isNotEmpty) return direct;
+  final nested = json['reposted_by'];
+  if (nested is Map) {
+    final username = nested['username'];
+    if (username is String && username.isNotEmpty) return username;
+  }
+  return null;
+}
+
 /// Normalises backend keys so generated parsers can stay camelCase while the
 /// API contract uses snake_case (`media_type`, `poster_url`, `duration_ms`…).
 Map<String, dynamic> _normalizeMediaJson(Map<dynamic, dynamic> json) {
@@ -246,6 +261,11 @@ abstract class Post with _$Post {
     @JsonKey(name: 'gym_tag_name') String? gymTagName,
     Poll? poll,
     @JsonKey(name: 'original_post_data') OriginalPostData? originalPostData,
+    // Reposts-endpoint extras: who reposted this post, when, and the gym
+    // context `{id, name}` the row was served under (null on normal posts).
+    @JsonKey(readValue: _readRepostedByUsername) String? repostedByUsername,
+    @JsonKey(name: 'reposted_at') String? repostedAt,
+    @JsonKey(name: 'gym') Map<String, dynamic>? repostGym,
     @JsonKey(name: 'created_at') required String createdAt,
     @JsonKey(name: 'updated_at') String? updatedAt,
   }) = _Post;
