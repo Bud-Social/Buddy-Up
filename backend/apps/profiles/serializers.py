@@ -251,23 +251,39 @@ class OnboardingSerializer(serializers.Serializer):
     preferred_time = serializers.ChoiceField(choices=[
         'early_morning', 'morning', 'afternoon', 'evening', 'night', 'flexible',
     ])
-    discovery_source = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    # Optional fields accept explicit null: the Flutter client serializes
+    # untouched optional fields as null (freezed toJson includes nulls),
+    # which previously failed validation ("may not be null") whenever the
+    # user left city/bio blank — i.e. almost every onboarding submit.
+    discovery_source = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, allow_null=True,
+    )
     # Consent — required; recorded on the profile with a version + timestamp.
     terms_version = serializers.CharField(max_length=20, min_length=3)
     marketing_consent = serializers.BooleanField(required=False, default=False)
     # Profile essentials collected during onboarding.
-    display_name = serializers.CharField(min_length=2, max_length=50, required=False)
+    display_name = serializers.CharField(
+        min_length=2, max_length=50, required=False, allow_null=True,
+    )
     username = serializers.RegexField(
-        r'^[a-zA-Z0-9_]{3,30}$', required=False,
+        r'^[a-zA-Z0-9_]{3,30}$', required=False, allow_null=True,
         error_messages={'invalid': '3–30 characters; letters, numbers and underscores only.'},
     )
-    location_city = serializers.CharField(max_length=100, required=False, allow_blank=True)
-    bio = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    location_city = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, allow_null=True,
+    )
+    bio = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, allow_null=True,
+    )
     # Free-text interests ("Other" categories). Persisted inside preferences.
-    custom_interests = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    custom_interests = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, allow_null=True,
+    )
     # Optional password setup — lets Google/Apple sign-ups also log in with
     # email + password. Only applied when the account has no password yet.
-    new_password = serializers.CharField(min_length=8, write_only=True, required=False, allow_blank=True)
+    new_password = serializers.CharField(
+        min_length=8, write_only=True, required=False, allow_blank=True, allow_null=True,
+    )
 
     def validate_new_password(self, value):
         if not value:

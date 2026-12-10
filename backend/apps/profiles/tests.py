@@ -242,6 +242,29 @@ class OnboardingNormalizationTests(TestCase):
         self.assertEqual(prefs['dietary_preference'], 'other')
         self.assertEqual(prefs['preferred_time'], 'night')
 
+    def test_flutter_null_optional_fields_accepted(self):
+        # The Flutter freezed payload serializes untouched optional fields
+        # as explicit nulls (location_city/bio/discovery_source). Those
+        # must validate and leave the stored profile fields unchanged,
+        # not 400 with "may not be null" on every submit.
+        payload = self._canonical_payload()
+        payload.update({
+            'display_name': 'Flutter User',
+            'username': 'flutteruser',
+            'location_city': None,
+            'bio': None,
+            'discovery_source': None,
+            'custom_interests': None,
+            'new_password': None,
+        })
+        response = self._post(payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.username, 'flutteruser')
+        self.assertEqual(self.profile.location_city, '')
+        self.assertEqual(self.profile.bio, '')
+        self.assertNotIn('discovery_source', self.user.preferences)
+
     def test_truly_unknown_value_still_rejected(self):
         payload = self._canonical_payload()
         payload['activity_level'] = 'couch_potato'

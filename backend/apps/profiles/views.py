@@ -186,13 +186,16 @@ class OnboardingView(views.APIView):
         user = request.user
 
         # Profile essentials (validated above); username uniqueness enforced by DB.
-        for field in ('display_name', 'username', 'location_city', 'bio'):
-            if field in data:
-                setattr(profile, field, data[field])
+        # Nulls (clients serializing untouched optional fields) mean
+        # "leave unchanged", never "write NULL into a NOT NULL column".
+        profile_fields = [
+            f for f in ('display_name', 'username', 'location_city', 'bio')
+            if data.get(f) is not None
+        ]
+        for field in profile_fields:
+            setattr(profile, field, data[field])
         try:
-            profile.save(update_fields=[
-                f for f in ('display_name', 'username', 'location_city', 'bio') if f in data
-            ] or None)
+            profile.save(update_fields=profile_fields or None)
         except Exception:
             return Response({
                 'success': False, 'data': None,
@@ -200,7 +203,11 @@ class OnboardingView(views.APIView):
                 'errors': {'username': ['Already taken.']}, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        user.preferences = {k: v for k, v in data.items() if k not in ('display_name', 'username', 'location_city', 'bio')}
+        user.preferences = {
+            k: v for k, v in data.items()
+            if v is not None
+            and k not in ('display_name', 'username', 'location_city', 'bio')
+        }
         user.save(update_fields=['preferences'])
 
         from django.utils import timezone

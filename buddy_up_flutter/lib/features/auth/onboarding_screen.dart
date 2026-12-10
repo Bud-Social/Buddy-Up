@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/env/env.dart';
 import '../../core/theme/app_theme.dart';
@@ -298,22 +299,42 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       }
       final planJson = data['onboarding_plan'];
       if (planJson is Map<String, dynamic>) {
-        if (mounted) {
-          setState(() {
-            _plan = OnboardingPlan.fromJson(planJson);
-            _step = 8 + _offset;
-          });
+        try {
+          final plan = OnboardingPlan.fromJson(planJson);
+          if (mounted) {
+            setState(() {
+              _plan = plan;
+              _step = 8 + _offset;
+            });
+          }
+          return;
+        } catch (_) {
+          // The plan is a nicety: onboarding already saved server-side, so
+          // a malformed plan payload must never fail the whole setup.
         }
-        return;
       }
       if (mounted) context.go('/feed?walkthrough=1');
     } catch (e) {
       if (mounted) {
-        // Web returns to the profile step with the server's field error.
-        if (_logicalStep == 7) setState(() => _step = 1 + _offset);
+        // Surface the server's actual field error instead of a generic
+        // failure, and only bounce back to the profile step when the
+        // error belongs to a profile field (username/display name).
+        Object? rawData;
+        if (e is DioException) rawData = e.response?.data;
+        final serverErrors = rawData is Map ? rawData['errors'] : null;
+        final profileFieldError =
+            serverErrors is Map &&
+            (serverErrors.containsKey('username') ||
+                serverErrors.containsKey('display_name'));
+        if (_logicalStep == 7 && profileFieldError) {
+          setState(() => _step = 1 + _offset);
+        }
         showToast(
           context,
-          'Something went wrong. Please try again.',
+          apiErrorMessage(
+            e,
+            fallback: 'Could not finish setup. Please try again.',
+          ),
           type: ToastType.error,
         );
       }
