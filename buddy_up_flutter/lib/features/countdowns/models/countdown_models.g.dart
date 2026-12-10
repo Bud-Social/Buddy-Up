@@ -18,6 +18,7 @@ _CountdownTemplate _$CountdownTemplateFromJson(Map<String, dynamic> json) =>
       color: json['color'] as String? ?? '#6366f1',
       isActive: json['is_active'] as bool? ?? true,
       sortOrder: (json['sort_order'] as num?)?.toInt() ?? 0,
+      category: json['category'] as String? ?? 'habits',
     );
 
 Map<String, dynamic> _$CountdownTemplateToJson(_CountdownTemplate instance) =>
@@ -32,6 +33,7 @@ Map<String, dynamic> _$CountdownTemplateToJson(_CountdownTemplate instance) =>
       'color': instance.color,
       'is_active': instance.isActive,
       'sort_order': instance.sortOrder,
+      'category': instance.category,
     };
 
 _UserCountdown _$UserCountdownFromJson(Map<String, dynamic> json) =>
@@ -70,6 +72,8 @@ _UserCountdown _$UserCountdownFromJson(Map<String, dynamic> json) =>
       seekingPartner: json['seeking_partner'] as bool? ?? false,
       isOwner: json['is_owner'] as bool? ?? true,
       partnersCount: (json['partners_count'] as num?)?.toInt() ?? 0,
+      targetDate: json['target_date'] as String? ?? null,
+      targetMode: json['target_mode'] as String? ?? 'none',
     );
 
 Map<String, dynamic> _$UserCountdownToJson(_UserCountdown instance) =>
@@ -104,6 +108,8 @@ Map<String, dynamic> _$UserCountdownToJson(_UserCountdown instance) =>
       'seeking_partner': instance.seekingPartner,
       'is_owner': instance.isOwner,
       'partners_count': instance.partnersCount,
+      'target_date': instance.targetDate,
+      'target_mode': instance.targetMode,
     };
 
 _CreateUserCountdown _$CreateUserCountdownFromJson(Map<String, dynamic> json) =>
@@ -117,6 +123,8 @@ _CreateUserCountdown _$CreateUserCountdownFromJson(Map<String, dynamic> json) =>
       visibility: json['visibility'] as String? ?? null,
       direction: json['direction'] as String? ?? null,
       autoAdvanceSignal: json['auto_advance_signal'] as String? ?? null,
+      targetDate: json['target_date'] as String? ?? null,
+      targetMode: json['target_mode'] as String? ?? null,
     );
 
 Map<String, dynamic> _$CreateUserCountdownToJson(
@@ -131,6 +139,8 @@ Map<String, dynamic> _$CreateUserCountdownToJson(
   'visibility': instance.visibility,
   'direction': instance.direction,
   'auto_advance_signal': instance.autoAdvanceSignal,
+  'target_date': instance.targetDate,
+  'target_mode': instance.targetMode,
 };
 
 _UpdateUserCountdown _$UpdateUserCountdownFromJson(Map<String, dynamic> json) =>
@@ -142,6 +152,9 @@ _UpdateUserCountdown _$UpdateUserCountdownFromJson(Map<String, dynamic> json) =>
       startDate: json['startDate'] as String? ?? null,
       isActive: json['isActive'] as bool? ?? null,
       autoAdvanceSignal: json['auto_advance_signal'] as String? ?? null,
+      direction: json['direction'] as String? ?? null,
+      targetDate: json['target_date'] as String? ?? null,
+      targetMode: json['target_mode'] as String? ?? null,
     );
 
 Map<String, dynamic> _$UpdateUserCountdownToJson(
@@ -154,4 +167,7 @@ Map<String, dynamic> _$UpdateUserCountdownToJson(
   'startDate': instance.startDate,
   'isActive': instance.isActive,
   'auto_advance_signal': instance.autoAdvanceSignal,
+  'direction': instance.direction,
+  'target_date': instance.targetDate,
+  'target_mode': instance.targetMode,
 };

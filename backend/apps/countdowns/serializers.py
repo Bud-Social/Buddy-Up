@@ -1,5 +1,9 @@
+import math
 import re
 from datetime import date as date_cls
+from datetime import datetime, time
+
+from django.utils import timezone
 
 from rest_framework import serializers
 from .models import (
@@ -14,7 +18,7 @@ class CountdownTemplateSerializer(serializers.ModelSerializer):
         model = CountdownTemplate
         fields = [
             'id', 'code', 'title', 'description', 'unit', 'default_target',
-            'icon', 'color', 'is_active', 'sort_order', 'created_at', 'updated_at',
+            'category', 'icon', 'color', 'is_active', 'sort_order', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 
@@ -46,12 +50,13 @@ class UserCountdownSerializer(serializers.ModelSerializer):
     resets_count = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
     partners_count = serializers.SerializerMethodField()
+    target_mode = serializers.SerializerMethodField()
 
     class Meta:
         model = UserCountdown
         fields = [
             'id', 'template', 'template_detail', 'custom_reason', 'countdown_type',
-            'unit', 'current_count', 'target_count', 'highest_count',
+            'unit', 'current_count', 'target_count', 'target_date', 'target_mode', 'highest_count',
             'visibility', 'direction', 'start_date',
             'last_checkin_at', 'last_auto_advance_at', 'auto_advance_signal',
             'is_active', 'seeking_partner', 'completed_at', 'days_since_start', 'display_reason',
@@ -65,6 +70,7 @@ class UserCountdownSerializer(serializers.ModelSerializer):
             'is_owner', 'partners_count',
         ]
         read_only_fields = [
+            'target_mode',
             'id', 'current_count', 'highest_count', 'last_checkin_at', 'last_auto_advance_at',
             'completed_at', 'days_since_start',
             'display_reason', 'display_icon', 'created_at', 'updated_at',
@@ -87,6 +93,9 @@ class UserCountdownSerializer(serializers.ModelSerializer):
 
     def get_partners_count(self, obj):
         return obj.partners.filter(status='accepted').count()
+
+    def get_target_mode(self, obj):
+        return obj.target_mode
 
     def _current_run_checkins(self, obj):
         started = obj.run_started_at
@@ -179,6 +188,67 @@ class UserCountdownSerializer(serializers.ModelSerializer):
                             raise serializers.ValidationError({
                                 'custom_reason': 'You already have an active countdown with this reason.',
                             })
+
+        # ── target_date: future only, and date wins over target_count ───
+        if 'target_date' in attrs and attrs.get('target_date') is not None:
+            target = attrs['target_date']
+            now = timezone.now()
+            if timezone.is_naive(target):
+                target = timezone.make_aware(target, timezone.get_current_timezone())
+                attrs['target_date'] = target
+            if target <= now:
+                raise serializers.ValidationError({
+                    'target_date': 'Target date must be in the future.',
+                })
+
+            unit = attrs.get('unit') or getattr(self.instance, 'unit', 'days')
+            profile = None
+            request = self.context.get('request')
+            if request is not None and getattr(request, 'user', None) is not None and request.user.is_authenticated:
+                profile = getattr(request.user, 'profile', None)
+            if profile is None and self.instance is not None:
+                profile = self.instance.user
+            try:
+                from zoneinfo import ZoneInfo
+
+                tz = ZoneInfo((getattr(profile, 'timezone', '') or '').strip() or 'UTC')
+            except Exception:  # noqa: BLE001
+                tz = timezone.get_current_timezone()
+
+            initial = self.initial_data if isinstance(self.initial_data, dict) else {}
+            try:
+                start_date_explicit = 'start_date' in self.initial_data
+            except Exception:  # noqa: BLE001
+                start_date_explicit = 'start_date' in initial
+            if self.instance is not None and not start_date_explicit and self.instance.run_started_at:
+                start_dt = self.instance.run_started_at
+            elif start_date_explicit:
+                explicit_start = attrs.get('start_date') or getattr(self.instance, 'start_date', None)
+                if explicit_start is None:
+                    start_dt = now
+                else:
+                    start_dt = timezone.make_aware(
+                        datetime.combine(explicit_start, time.min), tz,
+                    )
+            elif self.instance is not None and self.instance.run_started_at:
+                start_dt = self.instance.run_started_at
+            else:
+                # A brand-new run starts now (its created_at/run_started_at);
+                # this keeps now+N-units targets deriving to exactly N.
+                start_dt = now
+
+            unit_seconds = 3600 if unit == 'hours' else 24 * 3600
+            delta_seconds = (target - start_dt).total_seconds()
+            if delta_seconds <= 0:
+                raise serializers.ValidationError({
+                    'target_date': 'Target date must be after the countdown start.',
+                })
+            # Ceil, with a few seconds of tolerance so a target generated as
+            # exactly start+N units (plus test/transport milliseconds)
+            # derives to N rather than N+1.
+            attrs['target_count'] = max(
+                1, int(math.ceil((delta_seconds - 10) / unit_seconds)),
+            )
 
         return attrs
 

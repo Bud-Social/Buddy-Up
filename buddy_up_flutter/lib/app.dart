@@ -102,7 +102,12 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final biometric = ref.read(biometricProvider.notifier);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      biometric.onAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
+      biometric.onAppResumed();
       _syncPendingActivities();
     }
   }
@@ -185,7 +190,7 @@ class _BiometricLock extends ConsumerWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Unlock with your fingerprint or face',
+                'Verify it\'s you to continue — you\'re still signed in.',
                 style: TextStyle(
                   color: BuddyColors.textSecondary,
                   fontSize: 13,

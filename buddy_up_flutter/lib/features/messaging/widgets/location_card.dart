@@ -10,10 +10,11 @@ class LocationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -24,7 +25,7 @@ class LocationCard extends StatelessWidget {
           Flexible(
             child: Text(
               label ?? 'Location',
-              style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14),
+              style: TextStyle(color: cs.onSurface, fontSize: 14),
             ),
           ),
         ],

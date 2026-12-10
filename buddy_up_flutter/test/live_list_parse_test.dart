@@ -5,6 +5,9 @@ import 'package:buddy_up_flutter/data/models/live.dart';
 import 'package:buddy_up_flutter/features/live/providers/live_parse.dart';
 import 'package:buddy_up_flutter/features/live/widgets/live_card.dart';
 
+/// A row shaped exactly like the server's `BuddyLiveSerializer` output:
+/// snake_case keys, null timestamps for a not-yet-started live, int counts,
+/// explicit nulls for unset optionals.
 Map<String, dynamic> liveJson(
   String id, {
   Map<String, dynamic> overrides = const {},
@@ -16,13 +19,47 @@ Map<String, dynamic> liveJson(
       'username': 'host',
       'display_name': 'Host',
       'avatar_url': '',
+      'verification_status': 'none',
     },
     'title': 'Live $id',
-    'liveType': 'open_sweat',
+    'audience_note': '',
+    'live_type': 'open_sweat',
     'category': 'yoga',
+    'content_rating': 'general',
+    'access': 'public',
+    'artifact_fee': null,
+    'member_fee_artifacts': null,
+    'non_member_fee_artifacts': null,
+    'linked_event_id': null,
+    'gym_id': null,
+    'community_id': null,
+    'community_name': '',
     'status': 'live',
-    'viewerCount': 7,
-    'createdAt': '2026-01-01T00:00:00Z',
+    'started_at': null,
+    'ended_at': null,
+    'scheduled_for': null,
+    'viewer_peak': 12,
+    'unique_viewers': 3,
+    'replay_views': 1,
+    'replay_url': '',
+    'replay_saved': false,
+    'mux_status': 'not_created',
+    'mux_playback_id': '',
+    'co_hosts': <String>[],
+    'is_recurring': false,
+    'recurrence_rule': '',
+    'equipment_list': <String>[],
+    'recording_consent': 'auto_record',
+    'recording_status': 'not_recorded',
+    'watermark_status': '',
+    'watermarked_replay_url': '',
+    'viewer_count': 7,
+    'is_joined': false,
+    'has_rsvped': false,
+    'rsvp_reminder_minutes': null,
+    'rsvp_count': 2,
+    'created_at': '2026-01-01T00:00:00Z',
+    'updated_at': '2026-01-01T00:00:00Z',
     ...overrides,
   };
 }
@@ -126,6 +163,85 @@ void main() {
     test('detail parser unwraps envelope', () {
       final parsed = parseLiveDetailForTest({'data': liveJson('d1')});
       expect(parsed.id, 'd1');
+    });
+
+    // Regression: the server sends snake_case; the model must map every
+    // wire key or parseLiveList silently skips every row.
+    test('serializer-shaped snake_case payload parses fully', () {
+      final parsed = parseLiveListForTest({
+        'data': [
+          liveJson(
+            'snake1',
+            overrides: {
+              'status': 'ended',
+              'live_type': 'gym_live',
+              'started_at': '2026-03-09T10:00:00Z',
+              'ended_at': '2026-03-09T10:45:00Z',
+              'scheduled_for': '2026-03-09T09:00:00Z',
+              'gym_id': 'gym-9',
+              'equipment_list': ['mat', 'band'],
+              'viewer_peak': 42,
+              'viewer_count': 17,
+              'replay_url': 'https://example.com/replay.mp4',
+              'replay_saved': true,
+              'mux_playback_id': 'mux123',
+              'has_rsvped': true,
+              'rsvp_count': 5,
+              'is_recurring': true,
+              'recording_status': 'ready',
+              'watermark_status': 'ready',
+              'watermarked_replay_url': 'https://example.com/wm.mp4',
+            },
+          ),
+          liveJson('snake2'), // null timestamps / counts stay sane
+        ],
+      });
+      expect(parsed.map((l) => l.id), ['snake1', 'snake2']);
+      final first = parsed.first;
+      expect(first.liveType, 'gym_live');
+      expect(first.host.username, 'host');
+      expect(first.scheduledFor, '2026-03-09T09:00:00Z');
+      expect(first.startedAt, '2026-03-09T10:00:00Z');
+      expect(first.endedAt, '2026-03-09T10:45:00Z');
+      expect(first.viewerPeak, 42);
+      expect(first.viewerCount, 17);
+      expect(first.replayUrl, 'https://example.com/replay.mp4');
+      expect(first.replaySaved, isTrue);
+      expect(first.muxPlaybackId, 'mux123');
+      expect(first.gymId, 'gym-9');
+      expect(first.equipmentList, ['mat', 'band']);
+      expect(first.hasRsvped, isTrue);
+      expect(first.rsvpCount, 5);
+      expect(first.isRecurring, isTrue);
+      expect(first.recordingStatus, 'ready');
+      expect(first.watermarkStatus, 'ready');
+      expect(first.watermarkedReplayUrl, 'https://example.com/wm.mp4');
+      expect(first.createdAt, '2026-01-01T00:00:00Z');
+
+      final second = parsed[1];
+      expect(second.startedAt, isNull);
+      expect(second.endedAt, isNull);
+      expect(second.scheduledFor, isNull);
+      expect(second.gymId, isNull);
+      expect(second.viewerCount, 7);
+      expect(second.watermarkedReplayUrl, '');
+    });
+
+    test('watermark chip labels', () {
+      BuddyLive withWm(String status, String url) => live(
+        status: 'ended',
+        replaySaved: true,
+        replayUrl: 'https://x/r.mp4',
+      ).copyWith(watermarkStatus: status, watermarkedReplayUrl: url);
+      expect(
+        watermarkChipLabel(withWm('processing', '')),
+        'Watermark processing',
+      );
+      expect(
+        watermarkChipLabel(withWm('ready', 'https://x/wm.mp4')),
+        'Watermark ready',
+      );
+      expect(watermarkChipLabel(withWm('', '')), isNull);
     });
   });
 

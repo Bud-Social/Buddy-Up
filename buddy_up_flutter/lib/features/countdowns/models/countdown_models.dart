@@ -25,6 +25,9 @@ abstract class CountdownTemplate with _$CountdownTemplate {
     @Default('#6366f1') String color,
     @JsonKey(name: 'is_active') @Default(true) bool isActive,
     @JsonKey(name: 'sort_order') @Default(0) int sortOrder,
+    /// Template grouping (`health`/`habits`/`challenges`/`events`/…).
+    /// Older payloads omit it; the server default is `habits`.
+    @Default('habits') String category,
   }) = _CountdownTemplate;
 
   factory CountdownTemplate.fromJson(Map<String, dynamic> json) =>
@@ -82,6 +85,11 @@ abstract class UserCountdown with _$UserCountdown {
     @JsonKey(name: 'seeking_partner') @Default(false) bool seekingPartner,
     @JsonKey(name: 'is_owner') @Default(true) bool isOwner,
     @JsonKey(name: 'partners_count') @Default(0) int partnersCount,
+    /// Future target date (ISO) when `targetMode == 'date'`; the server
+    /// derives `target_count` from it. Null for count/no-target countdowns.
+    @JsonKey(name: 'target_date') @Default(null) String? targetDate,
+    /// `date` | `count` | `none` — how the target was specified.
+    @JsonKey(name: 'target_mode') @Default('none') String targetMode,
   }) = _UserCountdown;
 
   factory UserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -125,6 +133,8 @@ abstract class CreateUserCountdown with _$CreateUserCountdown {
     @JsonKey(name: 'auto_advance_signal')
     @Default(null)
     String? autoAdvanceSignal,
+    @JsonKey(name: 'target_date') @Default(null) String? targetDate,
+    @JsonKey(name: 'target_mode') @Default(null) String? targetMode,
   }) = _CreateUserCountdown;
 
   factory CreateUserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -142,8 +152,18 @@ extension CreateUserCountdownRequest on CreateUserCountdown {
     if (customReason != null && customReason!.isNotEmpty) {
       map['custom_reason'] = customReason;
     }
-    if (targetCount > 0) {
+    // Date mode: send target_count 0 explicitly — the backend derives the
+    // real count from target_date. Count mode sends the entered count.
+    if (targetMode == 'date') {
+      map['target_count'] = 0;
+    } else if (targetCount > 0) {
       map['target_count'] = targetCount;
+    }
+    if (targetDate != null && targetDate!.isNotEmpty) {
+      map['target_date'] = targetDate;
+    }
+    if (targetMode != null && targetMode!.isNotEmpty) {
+      map['target_mode'] = targetMode;
     }
     if (startDate != null && startDate!.isNotEmpty) {
       map['start_date'] = startDate;
@@ -174,6 +194,9 @@ abstract class UpdateUserCountdown with _$UpdateUserCountdown {
     @JsonKey(name: 'auto_advance_signal')
     @Default(null)
     String? autoAdvanceSignal,
+    @Default(null) String? direction,
+    @JsonKey(name: 'target_date') @Default(null) String? targetDate,
+    @JsonKey(name: 'target_mode') @Default(null) String? targetMode,
   }) = _UpdateUserCountdown;
 
   factory UpdateUserCountdown.fromJson(Map<String, dynamic> json) =>
@@ -247,6 +270,15 @@ extension UpdateUserCountdownRequest on UpdateUserCountdown {
     // backend requires (manual countdowns must not carry a signal).
     if (autoAdvanceSignal != null) {
       map['auto_advance_signal'] = autoAdvanceSignal;
+    }
+    if (direction != null && direction!.isNotEmpty) {
+      map['direction'] = direction;
+    }
+    if (targetDate != null && targetDate!.isNotEmpty) {
+      map['target_date'] = targetDate;
+    }
+    if (targetMode != null && targetMode!.isNotEmpty) {
+      map['target_mode'] = targetMode;
     }
     return map;
   }

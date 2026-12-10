@@ -15,8 +15,16 @@ abstract class LiveRepository {
     @Query('mine') bool? mine,
   });
 
+  @GET('/lives/categories/')
+  Future<dynamic> getCategories();
+
   @GET('/lives/{id}/')
   Future<dynamic> getLive(@Path('id') String liveId);
+
+  /// Asks the server to render the watermarked replay (host/co-host). 202
+  /// while it renders; poll [getLive] until `watermarked_replay_url` lands.
+  @POST('/lives/{id}/watermarked-replay/')
+  Future<dynamic> requestWatermarkedReplay(@Path('id') String liveId);
 
   @POST('/lives/start/')
   Future<dynamic> startLive(@Body() Map<String, dynamic> data);

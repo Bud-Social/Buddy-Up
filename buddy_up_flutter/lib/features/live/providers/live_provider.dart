@@ -261,6 +261,21 @@ final userLivesProvider = FutureProvider.family<List<BuddyLive>, String>((
   return parseLiveList(raw);
 });
 
+/// Canonical live categories from `GET /lives/categories/`. Any failure (or
+/// an empty list) falls back to the bundled const list so pickers and the
+/// browser chips keep working offline.
+final liveCategoriesProvider = FutureProvider<List<LiveCategory>>((ref) async {
+  try {
+    final repo = ref.watch(liveRepositoryProvider);
+    final raw = await repo.getCategories();
+    final parsed = parseLiveCategories(raw);
+    if (parsed.isNotEmpty) return parsed;
+  } catch (_) {
+    // Offline / older server: fall through to the bundled fallback.
+  }
+  return fallbackLiveCategories();
+});
+
 final gymScheduleLivesProvider = FutureProvider.family<List<BuddyLive>, String>(
   (ref, gymId) async {
     final repo = ref.watch(liveRepositoryProvider);

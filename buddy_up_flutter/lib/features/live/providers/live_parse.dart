@@ -1,4 +1,7 @@
+import 'package:dio/dio.dart';
+
 import '../../../core/api/envelope.dart';
+import '../../../core/utils/constants.dart';
 import '../../../data/models/live.dart';
 
 /// Parses any live-list payload shape (envelope `{data: [...]}` incl.
@@ -36,3 +39,95 @@ BuddyLive parseLiveDetailForTest(dynamic raw) => parseLiveDetail(raw);
 /// the browser notifier polls the detail endpoint until the URL lands.
 bool isReplayProcessing(BuddyLive live) =>
     live.status == 'ended' && live.replaySaved && live.replayUrl.isEmpty;
+
+/// Human label for a wire category value (`nutrition_talk` → `Nutrition talk`).
+String liveCategoryLabel(String value) {
+  final pretty = value.replaceAll('_', ' ');
+  if (pretty.isEmpty) return pretty;
+  return pretty[0].toUpperCase() + pretty.substring(1);
+}
+
+/// The offline fallback category list (mirrors the `liveCategories` consts).
+List<LiveCategory> fallbackLiveCategories() => [
+  for (final v in liveCategories)
+    LiveCategory(value: v, label: liveCategoryLabel(v)),
+];
+
+/// Parses `GET /lives/categories/` → `{data: [{value,label,icon,color}]}`.
+/// Bare string rows are accepted too (older/fake payloads). Rows without a
+/// value are skipped; callers fall back to [fallbackLiveCategories] when
+/// the result is empty.
+List<LiveCategory> parseLiveCategories(dynamic raw) {
+  final categories = <LiveCategory>[];
+  for (final row in dataItems(raw)) {
+    try {
+      if (row is String) {
+        if (row.isEmpty) continue;
+        categories.add(LiveCategory(value: row, label: liveCategoryLabel(row)));
+        continue;
+      }
+      if (row is! Map) continue;
+      final category = LiveCategory.fromJson(Map<String, dynamic>.from(row));
+      if (category.value.isEmpty) continue;
+      categories.add(
+        category.label.isEmpty
+            ? category.copyWith(label: liveCategoryLabel(category.value))
+            : category,
+      );
+    } catch (_) {
+      continue;
+    }
+  }
+  return categories;
+}
+
+/// Test-facing alias for [parseLiveCategories].
+List<LiveCategory> parseLiveCategoriesForTest(dynamic raw) =>
+    parseLiveCategories(raw);
+
+/// Pulls a live id out of a start-live conflict payload, when the server
+/// carries one: `{data: {live_id}}`, `{data: {live: {id}}}`, or a bare
+/// `{live_id}` / `{id}` at the top level. Null when absent.
+String? liveIdFromStartError(Object? error) {
+  dynamic body;
+  if (error is DioException) body = error.response?.data;
+  if (error is Map) body = error;
+  final candidates = <dynamic>[body];
+  if (body is Map) {
+    candidates.add(body['data']);
+    candidates.add(body['live']);
+    if (body['data'] is Map) {
+      candidates.add((body['data'] as Map)['live']);
+    }
+  }
+  for (final candidate in candidates) {
+    if (candidate is! Map) continue;
+    for (final key in const ['live_id', 'id']) {
+      final value = candidate[key];
+      if (value != null && value.toString().isNotEmpty) {
+        return value.toString();
+      }
+    }
+  }
+  return null;
+}
+
+/// Display chip for an ended live's watermark render: `Watermark processing`
+/// while rendering, `Watermark ready` once the watermarked URL is usable.
+/// Null when no watermark was ever requested.
+String? watermarkChipLabel(BuddyLive live) {
+  if (live.watermarkedReplayUrl.isNotEmpty) return 'Watermark ready';
+  switch (live.watermarkStatus.trim().toLowerCase()) {
+    case 'processing':
+    case 'pending':
+    case 'requested':
+    case 'queued':
+      return 'Watermark processing';
+    case 'ready':
+      return 'Watermark ready';
+    case 'failed':
+      return 'Watermark failed';
+    default:
+      return null;
+  }
+}

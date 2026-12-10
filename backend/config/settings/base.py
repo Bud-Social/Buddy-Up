@@ -255,6 +255,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.verification.tasks.purge_expired_verification_documents',
         'schedule': 86400.0,
     },
+    'advance-calendar-countdowns': {
+        'task': 'apps.countdowns.tasks.advance_all_calendar_countdowns',
+        'schedule': 900.0,  # every 15 minutes
+    },
     # The only thing that deletes moderated content. A takedown hides; this is
     # what destroys it once the appeal window has closed unappealed.
     'moderation-takedown-purge': {
@@ -425,9 +429,9 @@ SIMPLE_JWT = {
     # Access tokens are bearer credentials and must be short lived. Refresh
     # tokens are bound to a DeviceSession and are rotated on use.
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
-    # Unchecked sessions are intentionally limited to seven days. The login
-    # opt-in marks the device token as durable (revocable, but long-lived).
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    # Refresh tokens live 180 days; rotation + blacklist-after-rotation
+    # (below) still apply on every use.
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=180),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
     'AUTH_HEADER_TYPES': ('Bearer',),

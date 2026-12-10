@@ -56,8 +56,8 @@ class AutomaticCadenceTests(TestCase):
 class DuplicateCountdownTests(TestCase):
     def setUp(self):
         self.user, self.profile = _make('dup@example.com', 'dupuser')
-        self.template = CountdownTemplate.objects.create(
-            code='sobriety', title='Sobriety', unit='days',
+        self.template, _ = CountdownTemplate.objects.update_or_create(
+            code='sobriety', defaults={'title': 'Sobriety', 'unit': 'days'},
         )
         self.client = APIClient()
         self.client.force_authenticate(self.user)

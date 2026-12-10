@@ -13,7 +13,7 @@ from apps.moderation.visibility import hide_taken_down
 # Safe at module scope: apps.moderation.visibility imports no models, only
 # django.utils, so it cannot close an app-load cycle.
 from common.age_gating import gate_mature_queryset, can_view_content
-from .models import BuddyLive, LiveAttendee, LiveReplayView
+from .models import BuddyLive, LiveAttendee, LiveReplayView, LIVE_CATEGORIES
 from .serializers import (
     BuddyLiveSerializer, CreateLiveSerializer, RandomDropRequestSerializer,
     LiveAttendeeSerializer, EndLiveInputSerializer, CoHostInputSerializer,
@@ -33,6 +33,21 @@ def get_live_viewer_count(live_id):
         return cache.scard(f'live_viewers:{live_id}')
     except (AttributeError, TypeError):
         return 0
+
+
+class LiveCategoriesView(views.APIView):
+    """GET /api/v1/lives/categories/ — canonical live categories for pickers."""
+
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get(self, request):
+        return Response({
+            'success': True,
+            'data': LIVE_CATEGORIES,
+            'message': 'Live categories.',
+            'errors': None,
+            'pagination': None,
+        })
 
 
 class LiveBrowserView(views.APIView):
@@ -1262,6 +1277,52 @@ class ReplayViewRecordView(views.APIView):
             'message': 'Replay view recorded.' if created else 'Replay view already counted.',
             'errors': None, 'pagination': None,
         })
+
+
+class WatermarkedReplayView(views.APIView):
+    """POST /api/v1/lives/<id>/watermarked-replay/ — render the watermarked replay.
+
+    Host/co-host only, on an ended live that has a master recording or a
+    public replay. Idempotent while ``processing`` or ``ready``.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, live_id):
+        live = get_object_or_404(BuddyLive, id=live_id)
+        profile = getattr(request.user, 'profile', None)
+        from .access import is_host_or_cohost
+        if profile is None or not is_host_or_cohost(live, profile):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Only the host or a co-host can render the watermarked replay.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        if live.status != 'ended' or not (live.recording_archive_key or live.replay_url):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'A watermarked replay needs an ended live with a recording.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if live.watermark_status in ('processing', 'ready'):
+            return Response({
+                'success': True,
+                'data': {'status': live.watermark_status},
+                'message': 'Watermarked replay already ' + (
+                    'rendering.' if live.watermark_status == 'processing' else 'ready.'
+                ),
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_202_ACCEPTED)
+
+        BuddyLive.objects.filter(pk=live.pk).update(watermark_status='processing')
+        from .tasks import render_watermarked_replay
+        render_watermarked_replay.delay(str(live.id))
+        return Response({
+            'success': True,
+            'data': {'status': 'processing'},
+            'message': 'Watermarked replay rendering started.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_202_ACCEPTED)
 
 
 class LiveRecordingView(views.APIView):

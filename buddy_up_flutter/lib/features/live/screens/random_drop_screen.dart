@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'dart:async';
 import '../providers/live_provider.dart';
+import '../../../core/api/api_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/navigation/main_header.dart';
 
@@ -54,7 +55,7 @@ class _RandomDropScreenState extends ConsumerState<RandomDropScreen>
     } catch (e) {
       setState(() {
         _isSearching = false;
-        _statusMessage = 'Failed: $e';
+        _statusMessage = apiErrorMessage(e, fallback: 'Could not start the search.');
       });
       _pulseController?.stop();
     }

@@ -82,6 +82,9 @@ class _FakeCountdownsNotifier extends CountdownsNotifier {
     String? startDate,
     String? autoAdvanceSignal,
     String? visibility,
+    String direction = 'forward',
+    String? targetDate,
+    String? targetMode,
   }) async {
     capturedTemplateId = templateId;
     capturedCustomReason = customReason;

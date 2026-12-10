@@ -1,6 +1,7 @@
 from datetime import timedelta
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from common.models import TimestampedModel
@@ -57,6 +58,9 @@ class Profile(TimestampedModel):
     avatar_url = models.URLField(blank=True)
     cover_url = models.URLField(blank=True)
     pronouns = models.CharField(max_length=30, blank=True)
+    # IANA timezone name (e.g. "Africa/Nairobi") used for calendar-day
+    # countdowns. Defaults to the server timezone.
+    timezone = models.CharField(max_length=64, blank=True, default=settings.TIME_ZONE)
     location_city = models.CharField(max_length=100, blank=True)
     location_country = models.CharField(max_length=100, blank=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='user')

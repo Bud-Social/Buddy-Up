@@ -182,6 +182,93 @@ Map<String, dynamic> _$VerificationSubmissionToJson(
   'pending_approval': instance.pendingApproval,
 };
 
+_ApplicationTimelineEntry _$ApplicationTimelineEntryFromJson(
+  Map<String, dynamic> json,
+) => _ApplicationTimelineEntry(
+  status: json['status'] as String? ?? '',
+  label: json['label'] as String? ?? '',
+  at: json['at'] as String?,
+);
+
+Map<String, dynamic> _$ApplicationTimelineEntryToJson(
+  _ApplicationTimelineEntry instance,
+) => <String, dynamic>{
+  'status': instance.status,
+  'label': instance.label,
+  'at': instance.at,
+};
+
+_VerificationRequiredField _$VerificationRequiredFieldFromJson(
+  Map<String, dynamic> json,
+) => _VerificationRequiredField(
+  field: json['field'] as String? ?? '',
+  label: json['label'] as String? ?? '',
+  help: json['help'] as String? ?? '',
+);
+
+Map<String, dynamic> _$VerificationRequiredFieldToJson(
+  _VerificationRequiredField instance,
+) => <String, dynamic>{
+  'field': instance.field,
+  'label': instance.label,
+  'help': instance.help,
+};
+
+_VerificationRequiredDocument _$VerificationRequiredDocumentFromJson(
+  Map<String, dynamic> json,
+) => _VerificationRequiredDocument(
+  type: json['type'] as String? ?? '',
+  label: json['label'] as String? ?? '',
+  help: json['help'] as String? ?? '',
+);
+
+Map<String, dynamic> _$VerificationRequiredDocumentToJson(
+  _VerificationRequiredDocument instance,
+) => <String, dynamic>{
+  'type': instance.type,
+  'label': instance.label,
+  'help': instance.help,
+};
+
+_VerificationRequirement _$VerificationRequirementFromJson(
+  Map<String, dynamic> json,
+) => _VerificationRequirement(
+  category: json['category'] as String? ?? '',
+  label: json['label'] as String? ?? '',
+  why: json['why'] as String? ?? '',
+  requiredFields:
+      (json['required_fields'] as List<dynamic>?)
+          ?.map(
+            (e) =>
+                VerificationRequiredField.fromJson(e as Map<String, dynamic>),
+          )
+          .toList() ??
+      const <VerificationRequiredField>[],
+  requiredDocuments:
+      (json['required_documents'] as List<dynamic>?)
+          ?.map(
+            (e) => VerificationRequiredDocument.fromJson(
+              e as Map<String, dynamic>,
+            ),
+          )
+          .toList() ??
+      const <VerificationRequiredDocument>[],
+  reviewSteps: json['review_steps'] == null
+      ? const <String>[]
+      : _stringList(json['review_steps']),
+);
+
+Map<String, dynamic> _$VerificationRequirementToJson(
+  _VerificationRequirement instance,
+) => <String, dynamic>{
+  'category': instance.category,
+  'label': instance.label,
+  'why': instance.why,
+  'required_fields': instance.requiredFields,
+  'required_documents': instance.requiredDocuments,
+  'review_steps': instance.reviewSteps,
+};
+
 _MyApplication _$MyApplicationFromJson(Map<String, dynamic> json) =>
     _MyApplication(
       id: json['id'] as String? ?? '',
@@ -198,6 +285,15 @@ _MyApplication _$MyApplicationFromJson(Map<String, dynamic> json) =>
               json['approval_state'] as Map<String, dynamic>,
             ),
       documentCount: (json['document_count'] as num?)?.toInt() ?? 0,
+      timeline:
+          (json['timeline'] as List<dynamic>?)
+              ?.map(
+                (e) => ApplicationTimelineEntry.fromJson(
+                  e as Map<String, dynamic>,
+                ),
+              )
+              .toList() ??
+          const <ApplicationTimelineEntry>[],
     );
 
 Map<String, dynamic> _$MyApplicationToJson(_MyApplication instance) =>
@@ -212,4 +308,5 @@ Map<String, dynamic> _$MyApplicationToJson(_MyApplication instance) =>
       'reviewer_note': instance.reviewerNote,
       'approval_state': instance.approvalState,
       'document_count': instance.documentCount,
+      'timeline': instance.timeline,
     };

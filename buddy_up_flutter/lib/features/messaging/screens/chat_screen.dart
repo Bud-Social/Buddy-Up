@@ -153,6 +153,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   StreamSubscription<ChatEvent>? _socketSub;
 
+  /// Re-fetches the thread when a view-once broadcast arrives for a message
+  /// that was not in the loaded state (see handleViewOnceOpenedEvent).
+  ProviderSubscription<Map<String, int>>? _viewOnceSignalSub;
+
   /// Both ids that mean "me" (auth user id + profile `user_id`). The old
   /// code compared `senderId` against `user?.id` alone; before the profile
   /// fetch lands that is null and every bubble flipped to the other side.
@@ -594,6 +598,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ref.read(messagesProvider(widget.conversationId).notifier).loadMessages();
       _ensureConversation();
       _connectSocket();
+      _viewOnceSignalSub = ref.listenManual<Map<String, int>>(
+        viewOnceOpenedSignalProvider,
+        (prev, next) {
+          if (next[widget.conversationId] !=
+              prev?[widget.conversationId]) {
+            ref
+                .read(messagesProvider(widget.conversationId).notifier)
+                .loadMessages();
+          }
+        },
+      );
       if (widget.autoStartCall != null) {
         // One-shot: the Rejoin pill's deep link. Small delay lets the
         // socket/notification listener wire up before the join dialog-free.
@@ -690,7 +705,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
         title: Text(
           'Call again?',
           style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -717,7 +732,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             label: Text(isVideo ? 'Video' : 'Voice'),
             style: FilledButton.styleFrom(
               backgroundColor: BuddyColors.green,
-              foregroundColor: Theme.of(context).colorScheme.surface,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
             ),
           ),
         ],
@@ -798,6 +813,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    _viewOnceSignalSub?.close();
     _socketSub?.cancel();
     _textController.removeListener(_onComposerTextChanged);
     _textController.dispose();
@@ -914,7 +930,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _showThemePicker() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1013,7 +1029,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final form = FormData.fromMap({
         'file': await MultipartFile.fromFile(path, filename: fileName),
       });
-      final response = await dio.post('/messaging/upload/', data: form);
+      final response = await dio.post(
+        '/messaging/upload/',
+        data: form,
+        onSendProgress: (sent, total) {
+          if (total > 0) {
+            ref
+                .read(messagesProvider(widget.conversationId).notifier)
+                .setUploadProgress(tempId, sent / total);
+          }
+        },
+      );
       final data = response.data['data'] as Map<String, dynamic>;
       final mime = (data['mime'] as String?) ?? '';
       final kind = mediaKindForMime(mime);
@@ -1154,7 +1180,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           filename: path.split('/').last,
         ),
       });
-      final response = await dio.post('/messaging/upload/', data: form);
+      final response = await dio.post(
+        '/messaging/upload/',
+        data: form,
+        onSendProgress: (sent, total) {
+          if (total > 0) {
+            ref
+                .read(messagesProvider(widget.conversationId).notifier)
+                .setUploadProgress(tempId, sent / total);
+          }
+        },
+      );
       final data = response.data['data'] as Map<String, dynamic>;
       final mime = (data['mime'] as String?)?.isNotEmpty == true
           ? data['mime'] as String
@@ -1326,7 +1362,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               },
               child: CircleAvatar(
                 radius: 18,
-                backgroundColor: BuddyColors.surfaceRaised,
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest,
                 backgroundImage: identity.avatarUrl.isNotEmpty
                     ? NetworkImage(identity.avatarUrl)
                     : null,
@@ -1520,9 +1558,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           // Pending attachment preview — send with the send button.
           if (_pendingMedia != null)
             Container(
-              decoration: const BoxDecoration(
-                color: BuddyColors.surface,
-                border: Border(top: BorderSide(color: BuddyColors.border)),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                border: Border(
+                  top: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
               ),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Row(
@@ -1581,11 +1623,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         decoration: BoxDecoration(
                           color: _viewOncePending
                               ? BuddyColors.green
-                              : Theme.of(context).colorScheme.surface,
+                              : Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(14),
                           border: _viewOncePending
                               ? null
-                              : Border.all(color: BuddyColors.border),
+                              : Border.all(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.outlineVariant,
+                                ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1594,7 +1642,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               Icons.visibility_outlined,
                               size: 12,
                               color: _viewOncePending
-                                  ? Theme.of(context).colorScheme.surface
+                                  ? Theme.of(context).colorScheme.onPrimary
                                   : Theme.of(
                                       context,
                                     ).colorScheme.onSurfaceVariant,
@@ -1606,7 +1654,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
                                 color: _viewOncePending
-                                    ? Theme.of(context).colorScheme.surface
+                                    ? Theme.of(context).colorScheme.onPrimary
                                     : Theme.of(
                                         context,
                                       ).colorScheme.onSurfaceVariant,
@@ -1658,9 +1706,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 : const SizedBox.shrink(),
           ),
           Container(
-            decoration: const BoxDecoration(
-              color: BuddyColors.surface,
-              border: Border(top: BorderSide(color: BuddyColors.border)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
             ),
             child: SafeArea(
               child: Padding(
@@ -1770,7 +1822,7 @@ class _AttachmentThumbIcon extends StatelessWidget {
       width: 52,
       height: 52,
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Icon(
@@ -2027,13 +2079,12 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
     // so the sheet never shows illegible preview text.
     final cs = Theme.of(context).colorScheme;
     final previewBg = _bg ?? cs.surface;
-    final previewSenderFill = compositeOver(
-      _sender ?? BuddyColors.green.withValues(alpha: 0.15),
-      previewBg,
-    );
+    // Default preview fills mirror MessageBubble's defaults: brand green
+    // for own bubbles, the raised surface for theirs.
+    final previewSenderFill = compositeOver(_sender ?? BuddyColors.green, previewBg);
     final previewSenderText = contrastingColor(previewSenderFill, cs.onSurface);
     final previewReceiverFill = compositeOver(
-      _receiver ?? cs.surface,
+      _receiver ?? cs.surfaceContainerHighest,
       previewBg,
     );
     final previewReceiverText = contrastingColor(
@@ -2155,7 +2206,7 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                             border: Border.all(
                               color: selected
                                   ? BuddyColors.green
-                                  : BuddyColors.surfaceRaised,
+                                  : cs.outlineVariant,
                               width: selected ? 2.5 : 1,
                             ),
                           ),
@@ -2199,13 +2250,12 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color:
-                                c ?? BuddyColors.green.withValues(alpha: 0.15),
+                            color: c ?? BuddyColors.green,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: selected
                                   ? BuddyColors.green
-                                  : BuddyColors.surfaceRaised,
+                                  : cs.outlineVariant,
                               width: selected ? 2.5 : 1,
                             ),
                           ),
@@ -2243,12 +2293,12 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: c ?? BuddyColors.surface,
+                            color: c ?? cs.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: selected
                                   ? BuddyColors.green
-                                  : BuddyColors.surfaceRaised,
+                                  : cs.outlineVariant,
                               width: selected ? 2.5 : 1,
                             ),
                           ),
@@ -2272,7 +2322,7 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                       onPressed: () => widget.onApply(_bg, _sender, _receiver),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: BuddyColors.green,
-                        foregroundColor: Theme.of(context).colorScheme.surface,
+                        foregroundColor: cs.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),

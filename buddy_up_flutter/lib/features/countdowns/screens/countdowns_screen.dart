@@ -148,6 +148,31 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     }
   }
 
+  /// Pick a future target date+time: from tomorrow for day countdowns, from
+  /// the next hour for hour countdowns (the server revalidates either way).
+  Future<DateTime?> _pickTargetDateTime(BuildContext context, String unit) async {
+    final now = DateTime.now();
+    final isDays = unit != 'hours';
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = isDays ? today.add(const Duration(days: 1)) : today;
+    final initial = isDays
+        ? firstDate
+        : now.add(const Duration(hours: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(firstDate) ? firstDate : initial,
+      firstDate: firstDate,
+      lastDate: DateTime(now.year + 10),
+    );
+    if (date == null || !context.mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null) return null;
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
   /// Show the "new countdown" bottom sheet.
   Future<void> _showCreateSheet() async {
     _customReasonController.clear();
@@ -165,7 +190,13 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     String? selectedSignal;
     var selectedStartDate = DateTime.now();
     var selectedVisibility = 'private';
+    var selectedDirection = 'forward';
+    var selectedTargetType = 'count';
+    DateTime? selectedTargetDate;
+    List<({String key, String label})> knownSignals =
+        fallbackCountdownSignals;
     final signalsFuture = ref.read(countdownsProvider.notifier).fetchSignals();
+    signalsFuture.then((s) => knownSignals = s);
 
     await showModalBottomSheet(
       context: context,
@@ -335,8 +366,14 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           ButtonSegment(value: 'hours', label: Text('Hours')),
                         ],
                         selected: {selectedUnit},
-                        onSelectionChanged: (selection) =>
-                            setSheetState(() => selectedUnit = selection.first),
+                        onSelectionChanged: (selection) => setSheetState(() {
+                          selectedUnit = selection.first;
+                          selectedSignal = resolveCompatibleSignal(
+                            knownSignals,
+                            selectedUnit,
+                            selectedSignal,
+                          );
+                        }),
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -378,16 +415,62 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                               ],
                             );
                           }
-                          final signals =
+                          final allSignals =
                               snapshot.data ?? fallbackCountdownSignals;
-                          final selectedLabel = selectedSignal == null
+                          knownSignals = allSignals;
+                          var signals = compatibleSignals(
+                            allSignals,
+                            selectedUnit,
+                          );
+                          if (signals.isEmpty && selectedUnit == 'hours') {
+                            signals = const [
+                              (
+                                key: 'calendar_hour',
+                                label: 'Time passing — each hour',
+                              ),
+                            ];
+                          }
+                          final effectiveSignal = resolveCompatibleSignal(
+                            allSignals,
+                            selectedUnit,
+                            selectedSignal,
+                          );
+                          final selectedLabel = effectiveSignal == null
                               ? null
-                              : _signalLabel(signals, selectedSignal);
+                              : _signalLabel(allSignals, effectiveSignal);
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              SegmentedButton<String>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(
+                                    value: 'days',
+                                    label: Text('Days'),
+                                  ),
+                                  ButtonSegment(
+                                    value: 'hours',
+                                    label: Text('Hours'),
+                                  ),
+                                ],
+                                selected: {selectedUnit},
+                                onSelectionChanged: (selection) =>
+                                    setSheetState(() {
+                                      selectedUnit = selection.first;
+                                      selectedSignal =
+                                          resolveCompatibleSignal(
+                                            allSignals,
+                                            selectedUnit,
+                                            selectedSignal,
+                                          );
+                                    }),
+                              ),
+                              const SizedBox(height: 8),
                               DropdownButtonFormField<String>(
-                                initialValue: selectedSignal,
+                                key: ValueKey(
+                                  'create-signal-$selectedUnit-$effectiveSignal',
+                                ),
+                                initialValue: effectiveSignal,
                                 decoration: const InputDecoration(
                                   labelText: 'Advance signal',
                                   hintText: 'Choose a signal',
@@ -397,12 +480,26 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                   for (final signal in signals)
                                     DropdownMenuItem(
                                       value: signal.key,
+                                      // Cadence suffix is labelled under the
+                                      // dropdown via automaticCadenceLabel.
                                       child: Text(signal.label),
                                     ),
                                 ],
                                 onChanged: (value) =>
                                     setSheetState(() => selectedSignal = value),
                               ),
+                              if (selectedUnit == 'hours') ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Hourly countdowns advance on time passing only — activities advance day countdowns.',
+                                  style: TextStyle(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 8),
                               Text(
                                 selectedLabel == null
@@ -434,6 +531,54 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       ),
                     ],
                     const SizedBox(height: 16),
+                    Text(
+                      'Direction',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: 'forward',
+                          label: Text('Count up'),
+                        ),
+                        ButtonSegment(
+                          value: 'backward',
+                          label: Text('Count down'),
+                        ),
+                      ],
+                      selected: {selectedDirection},
+                      onSelectionChanged: (selection) =>
+                          setSheetState(() => selectedDirection = selection.first),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Target type',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 'count', label: Text('Number')),
+                        ButtonSegment(
+                          value: 'date',
+                          label: Text('Future date'),
+                        ),
+                      ],
+                      selected: {selectedTargetType},
+                      onSelectionChanged: (selection) =>
+                          setSheetState(() => selectedTargetType = selection.first),
+                    ),
+                    const SizedBox(height: 16),
+                    if (selectedTargetType == 'count')
                     Row(
                       children: [
                         Expanded(
@@ -501,6 +646,58 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         ),
                       ],
                     ),
+                    if (selectedTargetType == 'date') ...[
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await _pickTargetDateTime(
+                            sheetCtx,
+                            selectedUnit,
+                          );
+                          if (picked != null) {
+                            setSheetState(() => selectedTargetDate = picked);
+                          }
+                        },
+                        icon: const Icon(Icons.calendar_today, size: 16),
+                        label: Text(
+                          selectedTargetDate == null
+                              ? 'Pick a future date'
+                              : DateFormat(
+                                  'MMM d, yyyy HH:mm',
+                                ).format(selectedTargetDate!),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (selectedTargetDate != null &&
+                          targetDatePreview(
+                                selectedTargetDate!,
+                                selectedUnit,
+                                DateTime.now(),
+                              ) !=
+                              null)
+                        Text(
+                          targetDatePreview(
+                            selectedTargetDate!,
+                            selectedUnit,
+                            DateTime.now(),
+                          )!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        )
+                      else
+                        Text(
+                          selectedUnit == 'hours'
+                              ? 'Pick a time at least an hour from now.'
+                              : 'Pick a date from tomorrow onwards.',
+                          style: TextStyle(
+                            color: selectedTargetDate == null
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : Theme.of(context).colorScheme.error,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
                     const SizedBox(height: 16),
                     Row(
                       children: [
@@ -593,6 +790,14 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                         _creatingTemplateId == null) ||
                                     isLoading ||
                                     customDuplicate ||
+                                    (selectedTargetType == 'date' &&
+                                        (selectedTargetDate == null ||
+                                            targetDatePreview(
+                                                  selectedTargetDate!,
+                                                  selectedUnit,
+                                                  DateTime.now(),
+                                                ) ==
+                                                null)) ||
                                     (selectedCountdownType == 'automatic' &&
                                         (selectedSignal == null ||
                                             selectedSignal!.isEmpty))
@@ -639,7 +844,20 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                           customReason: custom,
                                           countdownType: selectedCountdownType,
                                           unit: selectedUnit,
-                                          targetCount: _targetCount,
+                                          direction: selectedDirection,
+                                          targetDate:
+                                              selectedTargetType == 'date'
+                                              ? selectedTargetDate!
+                                                    .toIso8601String()
+                                              : null,
+                                          targetMode: selectedTargetType == 'date'
+                                              ? 'date'
+                                              : (_targetCount > 0
+                                                    ? 'count'
+                                                    : 'none'),
+                                          targetCount: selectedTargetType == 'date'
+                                              ? 0
+                                              : _targetCount,
                                           startDate: DateFormat(
                                             'yyyy-MM-dd',
                                           ).format(selectedStartDate),
@@ -707,7 +925,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     required VoidCallback onSelectOther,
   }) {
     final cs = Theme.of(context).colorScheme;
-    const rowHeight = 104.0;
+    const rowHeight = 124.0;
 
     if (isLoading && templates.isEmpty && !hasAnyTemplates) {
       return SizedBox(
@@ -756,6 +974,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       required VoidCallback? onTap,
       double width = 96,
       bool showActiveRibbon = true,
+      String? chipLabel,
     }) {
       return SizedBox(
         width: width,
@@ -802,6 +1021,27 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                             ),
                           ),
                         ),
+                        if (chipLabel != null) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              chipLabel,
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -836,9 +1076,27 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       );
     }
 
-    final cards = <Widget>[];
+    Widget cardRow(List<Widget> cards) => SizedBox(
+      height: rowHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: cards.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) => cards[i],
+      ),
+    );
+
+    final otherCard = templateCard(
+      icon: '➕',
+      title: 'Other',
+      accent: cs.primary,
+      selected: isOtherSelected,
+      disabled: false,
+      onTap: onSelectOther,
+    );
+
     if (templates.isEmpty && !hasAnyTemplates) {
-      cards.add(
+      return cardRow([
         templateCard(
           icon: '📭',
           title: 'No templates available',
@@ -849,40 +1107,47 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           width: 120,
           showActiveRibbon: false,
         ),
-      );
+        otherCard,
+      ]);
     }
-    for (final t in templates) {
-      final disabled = activeTemplateIds.contains(t.id);
-      cards.add(
-        templateCard(
-          icon: t.icon,
-          title: t.title,
-          accent: _colorFor(t),
-          selected: !isOtherSelected && selectedTemplateId == t.id,
-          disabled: disabled,
-          onTap: disabled ? null : () => onSelectTemplate(t.id),
-        ),
-      );
-    }
-    cards.add(
-      templateCard(
-        icon: '➕',
-        title: 'Other',
-        accent: cs.primary,
-        selected: isOtherSelected,
-        disabled: false,
-        onTap: onSelectOther,
-      ),
-    );
 
-    return SizedBox(
-      height: rowHeight,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: cards.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, i) => cards[i],
-      ),
+    Widget templateCardFor(CountdownTemplate t) {
+      final disabled = activeTemplateIds.contains(t.id);
+      return templateCard(
+        icon: t.icon,
+        title: t.title,
+        accent: _colorFor(t),
+        selected: !isOtherSelected && selectedTemplateId == t.id,
+        disabled: disabled,
+        onTap: disabled ? null : () => onSelectTemplate(t.id),
+        chipLabel: t.defaultTarget > 0
+            ? 'Target ${t.defaultTarget} ${t.unit}'
+            : null,
+      );
+    }
+
+    final groups = groupTemplatesByCategory(templates);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final group in groups) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              group.label,
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          cardRow([for (final t in group.templates) templateCardFor(t)]),
+          const SizedBox(height: 12),
+        ],
+        cardRow([otherCard]),
+      ],
     );
   }
 
@@ -1502,6 +1767,24 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   fontSize: 11,
                 ),
               ),
+              if (c.targetDate != null &&
+                  DateTime.tryParse(c.targetDate!) != null &&
+                  targetDatePreview(
+                        DateTime.parse(c.targetDate!),
+                        c.unit,
+                        DateTime.now(),
+                      ) !=
+                      null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Target: ${targetDatePreview(DateTime.parse(c.targetDate!), c.unit, DateTime.now())}',
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
             ], // expanded details
           ],
         ),
@@ -2138,7 +2421,16 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
               ? c.autoAdvanceSignal
               : null)
         : null;
+    var editUnit = c.unit == 'hours' ? 'hours' : 'days';
+    var editDirection = c.direction == 'backward' ? 'backward' : 'forward';
+    final parsedTargetDate = DateTime.tryParse(c.targetDate ?? '');
+    var editTargetType =
+        (c.targetMode == 'date' && parsedTargetDate != null) ? 'date' : 'count';
+    DateTime? editTargetDate = parsedTargetDate;
+    List<({String key, String label})> editKnownSignals =
+        fallbackCountdownSignals;
     final signalsFuture = ref.read(countdownsProvider.notifier).fetchSignals();
+    signalsFuture.then((s) => editKnownSignals = s);
 
     await showModalBottomSheet(
       context: context,
@@ -2248,22 +2540,52 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           ],
                         );
                       }
-                      final signals = snapshot.data ?? fallbackCountdownSignals;
-                      final known = signals.any((s) => s.key == editSignal);
-                      final items = (editSignal != null && !known)
-                          ? [
-                              (
-                                key: editSignal!,
-                                label: _signalLabel(signals, editSignal),
-                              ),
-                              ...signals,
-                            ]
-                          : signals;
+                      final allSignals =
+                          snapshot.data ?? fallbackCountdownSignals;
+                      editKnownSignals = allSignals;
+                      var items = compatibleSignals(allSignals, editUnit);
+                      if (items.isEmpty && editUnit == 'hours') {
+                        items = const [
+                          (
+                            key: 'calendar_hour',
+                            label: 'Time passing — each hour',
+                          ),
+                        ];
+                      }
+                      final effectiveEditSignal = resolveCompatibleSignal(
+                        allSignals,
+                        editUnit,
+                        editSignal,
+                      );
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          SegmentedButton<String>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(value: 'days', label: Text('Days')),
+                              ButtonSegment(
+                                value: 'hours',
+                                label: Text('Hours'),
+                              ),
+                            ],
+                            selected: {editUnit},
+                            onSelectionChanged: (selection) =>
+                                setSheetState(() {
+                                  editUnit = selection.first;
+                                  editSignal = resolveCompatibleSignal(
+                                    allSignals,
+                                    editUnit,
+                                    editSignal,
+                                  );
+                                }),
+                          ),
+                          const SizedBox(height: 8),
                           DropdownButtonFormField<String>(
-                            initialValue: editSignal,
+                            key: ValueKey(
+                              'edit-signal-$editUnit-$effectiveEditSignal',
+                            ),
+                            initialValue: effectiveEditSignal,
                             decoration: const InputDecoration(
                               labelText: 'Advance signal',
                               hintText: 'Choose a signal',
@@ -2279,13 +2601,25 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                             onChanged: (value) =>
                                 setSheetState(() => editSignal = value),
                           ),
+                          if (editUnit == 'hours') ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Hourly countdowns advance on time passing only — activities advance day countdowns.',
+                              style: TextStyle(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Text(
-                            editSignal == null
+                            effectiveEditSignal == null
                                 ? 'Pick what should advance this countdown.'
-                                : 'Advances automatically on ${_signalLabel(signals, editSignal)} — no manual check-ins needed.',
+                                : 'Advances automatically on ${_signalLabel(allSignals, effectiveEditSignal)} — no manual check-ins needed.',
                             style: TextStyle(
-                              color: editSignal == null
+                              color: effectiveEditSignal == null
                                   ? Theme.of(context).colorScheme.error
                                   : Theme.of(
                                       context,
@@ -2295,7 +2629,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            automaticCadenceLabel(c.unit),
+                            automaticCadenceLabel(editUnit),
                             style: TextStyle(
                               color: Theme.of(
                                 context,
@@ -2308,7 +2642,24 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       );
                     },
                   )
-                else
+                else ...[
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'days', label: Text('Days')),
+                      ButtonSegment(value: 'hours', label: Text('Hours')),
+                    ],
+                    selected: {editUnit},
+                    onSelectionChanged: (selection) => setSheetState(() {
+                      editUnit = selection.first;
+                      editSignal = resolveCompatibleSignal(
+                        editKnownSignals,
+                        editUnit,
+                        editSignal,
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
                     'You check in manually to advance this countdown.',
                     style: TextStyle(
@@ -2316,7 +2667,47 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       fontSize: 12,
                     ),
                   ),
+                ],
                 const SizedBox(height: 16),
+                Text(
+                  'Direction',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'forward', label: Text('Count up')),
+                    ButtonSegment(value: 'backward', label: Text('Count down')),
+                  ],
+                  selected: {editDirection},
+                  onSelectionChanged: (selection) =>
+                      setSheetState(() => editDirection = selection.first),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Target type',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'count', label: Text('Number')),
+                    ButtonSegment(value: 'date', label: Text('Future date')),
+                  ],
+                  selected: {editTargetType},
+                  onSelectionChanged: (selection) =>
+                      setSheetState(() => editTargetType = selection.first),
+                ),
+                const SizedBox(height: 16),
+                if (editTargetType == 'count')
                 Row(
                   children: [
                     Expanded(
@@ -2378,6 +2769,55 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                     ),
                   ],
                 ),
+                if (editTargetType == 'date') ...[
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await _pickTargetDateTime(ctx, editUnit);
+                      if (picked != null) {
+                        setSheetState(() => editTargetDate = picked);
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today, size: 16),
+                    label: Text(
+                      editTargetDate == null
+                          ? 'Pick a future date'
+                          : DateFormat(
+                              'MMM d, yyyy HH:mm',
+                            ).format(editTargetDate!),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (editTargetDate != null &&
+                      targetDatePreview(
+                            editTargetDate!,
+                            editUnit,
+                            DateTime.now(),
+                          ) !=
+                          null)
+                    Text(
+                      targetDatePreview(
+                        editTargetDate!,
+                        editUnit,
+                        DateTime.now(),
+                      )!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    )
+                  else
+                    Text(
+                      editUnit == 'hours'
+                          ? 'Pick a time at least an hour from now.'
+                          : 'Pick a date from tomorrow onwards.',
+                      style: TextStyle(
+                        color: editTargetDate == null
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 20),
                 Row(
                   children: [
@@ -2401,6 +2841,14 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       child: FilledButton(
                         onPressed:
                             ref.watch(countdownsProvider).isLoading ||
+                                (editTargetType == 'date' &&
+                                    (editTargetDate == null ||
+                                        targetDatePreview(
+                                              editTargetDate!,
+                                              editUnit,
+                                              DateTime.now(),
+                                            ) ==
+                                            null)) ||
                                 (editCountdownType == 'automatic' &&
                                     (editSignal == null || editSignal!.isEmpty))
                             ? null
@@ -2416,15 +2864,27 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                             ? reason
                                             : null,
                                         countdownType: editCountdownType,
+                                        unit: editUnit,
+                                        direction: editDirection,
+                                        targetDate: editTargetType == 'date'
+                                            ? editTargetDate!.toIso8601String()
+                                            : null,
+                                        targetMode: editTargetType == 'date'
+                                            ? 'date'
+                                            : (_targetCount > 0
+                                                  ? 'count'
+                                                  : 'none'),
                                         // '' clears the signal when switching to
                                         // manual (backend forbids manual+signal).
                                         autoAdvanceSignal:
                                             editCountdownType == 'automatic'
                                             ? editSignal
                                             : '',
-                                        targetCount: _targetCount > 0
-                                            ? _targetCount
-                                            : null,
+                                        targetCount: editTargetType == 'date'
+                                            ? 0
+                                            : (_targetCount > 0
+                                                  ? _targetCount
+                                                  : null),
                                       ),
                                     );
                                 if (ctx.mounted) Navigator.pop(ctx);

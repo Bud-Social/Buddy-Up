@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/api/api_error.dart';
+import '../../../data/models/live.dart';
 import '../providers/live_provider.dart';
+import '../widgets/instant_live_sheet.dart';
 import '../widgets/live_card.dart';
 import '../widgets/live_prejoin_sheet.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/widgets/error_view.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/constants.dart';
 import '../../../shared/navigation/main_header.dart';
 
 class LiveBrowserScreen extends ConsumerStatefulWidget {
@@ -60,8 +61,8 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
         actions: [
           IconButton(
             icon: const Icon(LucideIcons.video),
-            onPressed: () => context.push('/lives/create'),
-            tooltip: 'Go live',
+            onPressed: () => showInstantLiveSheet(context),
+            tooltip: 'Go live instantly',
           ),
           IconButton(
             icon: const Icon(LucideIcons.shuffle),
@@ -72,12 +73,68 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
       ),
       body: Column(
         children: [
+          _buildInstantCard(context),
           _buildTabBar(state, notifier),
           if (state.activeTab == 'replays')
             _buildReplayScopeSwitcher(state, notifier),
           _buildCategoryChips(state, notifier),
           Expanded(child: _buildBody(state)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildInstantCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      child: Material(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => showInstantLiveSheet(context),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: cs.primary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(LucideIcons.video, color: cs.onPrimary, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Go live instantly',
+                        style: TextStyle(
+                          color: cs.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'No title needed — camera, mic and you are on.',
+                        style: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(LucideIcons.chevronRight, color: cs.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -127,7 +184,9 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isActive ? BuddyColors.green : Colors.transparent,
+            color: isActive
+                ? Theme.of(context).colorScheme.primary
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
           alignment: Alignment.center,
@@ -137,7 +196,7 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: isActive
-                  ? Theme.of(context).colorScheme.surface
+                  ? Theme.of(context).colorScheme.onPrimary
                   : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
@@ -150,59 +209,15 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
     LiveBrowserState state,
     LiveBrowserNotifier notifier,
   ) {
-    final selected = state.category;
+    final categories =
+        ref.watch(liveCategoriesProvider).value ?? fallbackLiveCategories();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _categoryChip(
-            'All',
-            null,
-            selected == null,
-            () => notifier.setCategory(null),
-          ),
-          ...liveCategories.map(
-            (c) => _categoryChip(
-              c.replaceAll('_', ' '),
-              c,
-              selected == c,
-              () => notifier.setCategory(c),
-            ),
-          ),
-        ],
+      child: LiveCategoryChips(
+        categories: categories,
+        selected: state.category,
+        onSelected: notifier.setCategory,
       ),
-    );
-  }
-
-  Widget _categoryChip(
-    String label,
-    String? value,
-    bool isActive,
-    VoidCallback onTap,
-  ) {
-    return ChoiceChip(
-      label: Text(
-        label[0].toUpperCase() + label.substring(1),
-        style: TextStyle(
-          fontSize: 12,
-          color: isActive
-              ? Theme.of(context).colorScheme.surface
-              : Theme.of(context).colorScheme.onSurfaceVariant,
-          fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-        ),
-      ),
-      selected: isActive,
-      onSelected: (_) => onTap(),
-      selectedColor: BuddyColors.green,
-      backgroundColor: BuddyColors.surface,
-      side: BorderSide(
-        color: isActive ? BuddyColors.green : BuddyColors.surfaceRaised,
-      ),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 
@@ -225,7 +240,9 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: isActive ? BuddyColors.green : Colors.transparent,
+                      color: isActive
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.transparent,
                       width: 2,
                     ),
                   ),
@@ -237,7 +254,7 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
                       tabs[i].icon,
                       size: 14,
                       color: isActive
-                          ? BuddyColors.green
+                          ? Theme.of(context).colorScheme.primary
                           : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 6),
@@ -322,7 +339,7 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
         if (state.error != null) _buildErrorBanner(state),
         Expanded(
           child: RefreshIndicator(
-            color: BuddyColors.green,
+            color: Theme.of(context).colorScheme.primary,
             onRefresh: () => ref.read(liveBrowserProvider.notifier).browse(),
             child: ListView.builder(
               controller: _scrollController,
@@ -401,9 +418,7 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
       ).showSnackBar(const SnackBar(content: Text('RSVP confirmed!')));
       ref.read(liveBrowserProvider.notifier).browse();
     } on DioException catch (e) {
-      final message =
-          (e.response?.data as Map<String, dynamic>?)?['message'] as String? ??
-          (e.response?.statusMessage ?? 'Failed to RSVP.');
+      final message = apiErrorMessage(e, fallback: 'Failed to RSVP.');
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -414,5 +429,72 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
         context,
       ).showSnackBar(const SnackBar(content: Text('Failed to RSVP.')));
     }
+  }
+}
+
+/// Category filter row. Colors come ONLY from [ColorScheme] tokens so the
+/// chips stay legible in light and dark themes: selected = primary/
+/// onPrimary, unselected = surfaceContainerHighest with an outlineVariant
+/// border and onSurfaceVariant text.
+class LiveCategoryChips extends StatelessWidget {
+  final List<LiveCategory> categories;
+  final String? selected;
+  final ValueChanged<String?> onSelected;
+
+  const LiveCategoryChips({
+    super.key,
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _chip(context, cs, 'All', null, selected == null),
+        for (final c in categories)
+          _chip(
+            context,
+            cs,
+            c.label.isNotEmpty ? c.label : liveCategoryLabel(c.value),
+            c.value,
+            selected == c.value,
+          ),
+      ],
+    );
+  }
+
+  Widget _chip(
+    BuildContext context,
+    ColorScheme cs,
+    String label,
+    String? value,
+    bool isActive,
+  ) {
+    final display = label.isEmpty
+        ? label
+        : label[0].toUpperCase() + label.substring(1);
+    return ChoiceChip(
+      label: Text(
+        display,
+        style: TextStyle(
+          fontSize: 12,
+          color: isActive ? cs.onPrimary : cs.onSurfaceVariant,
+          fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+        ),
+      ),
+      selected: isActive,
+      onSelected: (_) => onSelected(value),
+      selectedColor: cs.primary,
+      backgroundColor: cs.surfaceContainerHighest,
+      side: BorderSide(color: isActive ? cs.primary : cs.outlineVariant),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
   }
 }

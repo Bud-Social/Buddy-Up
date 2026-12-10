@@ -22,6 +22,8 @@ const List<String> postTypes = [
 
 const List<String> feedTabs = ['for_you', 'following', 'videos'];
 
+/// Offline/loading fallback for `GET /lives/categories/` — the server list
+/// (value/label/icon/color) replaces these when it loads.
 const List<String> liveCategories = [
   'strength',
   'cardio',

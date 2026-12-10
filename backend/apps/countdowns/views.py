@@ -20,7 +20,7 @@ from .serializers import (
     DayLogSerializer, UserCountdownSerializer, RoutineSerializer, RoutineCheckInSerializer,
     RoutineHighlightSerializer, RoutineReorderSerializer,
 )
-from .services import advance_matching_countdowns
+from .services import advance_calendar_countdowns, advance_matching_countdowns
 
 import os
 import uuid
@@ -262,6 +262,12 @@ class UserCountdownListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        # Wall-clock countdowns catch up on read (bounded to this profile's
+        # calendar-signal countdowns) so the list never shows stale counts.
+        try:
+            advance_calendar_countdowns(request.user.profile)
+        except Exception:  # noqa: BLE001 — a failed catch-up must not break the list
+            pass
         qs = UserCountdown.objects.filter(user=request.user.profile)
         is_active = request.query_params.get('is_active')
         if is_active is not None:
@@ -337,6 +343,8 @@ class CountdownSignalListView(views.APIView):
         {'key': 'activity_hike', 'label': 'A logged hike', 'unit': 'days'},
         {'key': 'gym_checkin', 'label': 'A gym check-in', 'unit': 'days'},
         {'key': 'workout_logged', 'label': 'A logged workout', 'unit': 'days'},
+        {'key': 'calendar_day', 'label': 'Time passing — each day', 'unit': 'days'},
+        {'key': 'calendar_hour', 'label': 'Time passing — each hour', 'unit': 'hours'},
     ]
 
     def get(self, request):
@@ -671,42 +679,92 @@ class CountdownSeedTemplatesView(views.APIView):
         {
             'code': 'sobriety', 'title': 'Sobriety', 'unit': 'days',
             'description': 'Days since last drink.', 'icon': '🍻', 'color': '#ef4444',
-            'default_target': 0, 'sort_order': 1,
+            'default_target': 90, 'category': 'health', 'sort_order': 1,
         },
         {
             'code': 'no_artificial_sugars', 'title': 'No Artificial Sugars', 'unit': 'days',
             'description': 'Days without artificial sweeteners.', 'icon': '🍬', 'color': '#f59e0b',
-            'default_target': 0, 'sort_order': 2,
+            'default_target': 0, 'category': 'health', 'sort_order': 2,
         },
         {
             'code': 'no_animal_proteins', 'title': 'No Animal Proteins', 'unit': 'days',
             'description': 'Days without meat, fish, eggs, or dairy.', 'icon': '🌱', 'color': '#22c55e',
-            'default_target': 0, 'sort_order': 3,
+            'default_target': 0, 'category': 'health', 'sort_order': 3,
         },
         {
             'code': 'gym_attendance', 'title': 'Gym Attendance', 'unit': 'days',
             'description': 'Consecutive days with a gym visit.', 'icon': '🏋️', 'color': '#3b82f6',
-            'default_target': 0, 'sort_order': 4,
+            'default_target': 0, 'category': 'habits', 'sort_order': 4,
         },
         {
             'code': 'walking_days', 'title': 'Walking Days', 'unit': 'days',
             'description': 'Days with a logged walk.', 'icon': '🚶', 'color': '#10b981',
-            'default_target': 0, 'sort_order': 5,
+            'default_target': 0, 'category': 'habits', 'sort_order': 5,
         },
         {
             'code': 'no_drugs', 'title': 'No Drugs', 'unit': 'days',
             'description': 'Days drug-free.', 'icon': '💊', 'color': '#dc2626',
-            'default_target': 0, 'sort_order': 6,
+            'default_target': 0, 'category': 'health', 'sort_order': 6,
         },
         {
             'code': 'no_nut_month', "title": "No Nut Month", 'unit': 'days',
             'description': 'Days without nuts.', 'icon': '🥜', 'color': '#a855f7',
-            'default_target': 30, 'sort_order': 7,
+            'default_target': 30, 'category': 'habits', 'sort_order': 7,
+        },
+        {
+            'code': 'dry_january', 'title': 'Dry January', 'unit': 'days',
+            'description': '31 days alcohol-free in January.', 'icon': '🍸', 'color': '#0ea5e9',
+            'default_target': 31, 'category': 'health', 'sort_order': 8,
+        },
+        {
+            'code': 'sober_october', 'title': 'Sober October', 'unit': 'days',
+            'description': '31 days alcohol-free in October.', 'icon': '🎃', 'color': '#f97316',
+            'default_target': 31, 'category': 'health', 'sort_order': 9,
+        },
+        {
+            'code': '75_hard', 'title': '75 Hard', 'unit': 'days',
+            'description': '75 days of workouts, diet, reading and discipline.', 'icon': '🔥', 'color': '#dc2626',
+            'default_target': 75, 'category': 'challenge', 'sort_order': 10,
+        },
+        {
+            'code': 'no_sugar', 'title': 'No Sugar', 'unit': 'days',
+            'description': 'Days without added sugar.', 'icon': '🍭', 'color': '#f59e0b',
+            'default_target': 30, 'category': 'health', 'sort_order': 11,
+        },
+        {
+            'code': 'caffeine_free', 'title': 'Caffeine Free', 'unit': 'days',
+            'description': 'Days without caffeine.', 'icon': '☕', 'color': '#92400e',
+            'default_target': 30, 'category': 'health', 'sort_order': 12,
+        },
+        {
+            'code': 'alcohol_free', 'title': 'Alcohol Free', 'unit': 'days',
+            'description': 'Days without alcohol.', 'icon': '🍺', 'color': '#ef4444',
+            'default_target': 30, 'category': 'health', 'sort_order': 13,
+        },
+        {
+            'code': 'smoke_free', 'title': 'Smoke Free', 'unit': 'days',
+            'description': 'Days without smoking.', 'icon': '🚭', 'color': '#64748b',
+            'default_target': 30, 'category': 'health', 'sort_order': 14,
+        },
+        {
+            'code': 'nofap', 'title': 'NoFap', 'unit': 'days',
+            'description': 'Days of sexual abstinence / self-control.', 'icon': '⚡', 'color': '#8b5cf6',
+            'default_target': 30, 'category': 'habits', 'sort_order': 15,
+        },
+        {
+            'code': 'weight_journey', 'title': 'Weight Journey', 'unit': 'days',
+            'description': 'Days on your weight journey.', 'icon': '⚖️', 'color': '#06b6d4',
+            'default_target': 0, 'category': 'health', 'sort_order': 16,
+        },
+        {
+            'code': 'marathon_build', 'title': 'Marathon Build', 'unit': 'days',
+            'description': '12-week marathon training build.', 'icon': '🏃', 'color': '#22c55e',
+            'default_target': 84, 'category': 'challenge', 'sort_order': 17,
         },
         {
             'code': 'custom', 'title': 'Custom Reason', 'unit': 'days',
             'description': 'Your own countdown reason.', 'icon': '📅', 'color': '#6b7280',
-            'default_target': 0, 'sort_order': 99,
+            'default_target': 0, 'category': 'habits', 'sort_order': 99,
         },
     ]
 

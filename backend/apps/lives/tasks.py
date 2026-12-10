@@ -1,6 +1,14 @@
 import json
 import logging
+import os
+import shutil
+import subprocess
+import tempfile
+
+import requests
 from celery import shared_task
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.utils import timezone
 from django.core.cache import cache
 from django.conf import settings
@@ -9,6 +17,102 @@ from .models import BuddyLive
 from .provider_service import generate_agora_token, generate_livekit_token, generate_live_channel_id, get_livekit_url
 
 logger = logging.getLogger(__name__)
+
+
+# ── Watermarked replay render ──────────────────────────────────────────
+
+_WATERMARK_FONT_CANDIDATES = (
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+    '/usr/share/fonts/truetype/DejaVuSans-Bold.ttf',
+)
+
+
+def _escape_drawtext(text) -> str:
+    """Escape text for an ffmpeg ``drawtext`` filter value."""
+    value = str(text or '').replace('\r', ' ').replace('\n', ' ')
+    value = value.replace('\\', '\\\\')
+    for char in (':', "'", '%', ';', ',', '[', ']'):
+        value = value.replace(char, '\\' + char)
+    return value
+
+
+def _watermark_fontfile() -> str | None:
+    for candidate in _WATERMARK_FONT_CANDIDATES:
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def _build_watermark_filter(host_name: str, title: str) -> str:
+    font = _watermark_fontfile()
+    font_opt = f'fontfile={font}:' if font else ''
+    bottom_text = _escape_drawtext(f'{host_name} — {title}')
+    site_text = _escape_drawtext('www.buddyupfit.com')
+    top = (
+        f"drawtext={font_opt}text='BuddyUp Fit Live':x=24:y=24:"
+        'fontsize=28:fontcolor=white:borderw=2:bordercolor=black@0.45'
+    )
+    bar = 'drawbox=x=0:y=h-96:w=iw:h=96:color=black@0.45:t=fill'
+    line1 = (
+        f"drawtext={font_opt}text='{bottom_text}':x=24:y=h-72:"
+        'fontsize=24:fontcolor=white'
+    )
+    line2 = (
+        f"drawtext={font_opt}text='{site_text}':x=24:y=h-38:"
+        'fontsize=20:fontcolor=white@0.85'
+    )
+    scale = 'scale=w=min(1280\\,iw):h=-2'
+    return ','.join([scale, top, bar, line1, line2])
+
+
+def _write_response_to_file(resp, dest_path: str) -> bool:
+    content = getattr(resp, 'content', None)
+    if isinstance(content, (bytes, bytearray)) and content:
+        with open(dest_path, 'wb') as fh:
+            fh.write(bytes(content))
+        return True
+    chunks = []
+    for chunk in resp.iter_content(chunk_size=1024 * 1024):
+        if chunk:
+            chunks.append(chunk)
+    if chunks:
+        with open(dest_path, 'wb') as fh:
+            for chunk in chunks:
+                fh.write(chunk)
+        return True
+    return False
+
+
+def _download_watermark_source(live, dest_path: str) -> bool:
+    """Fetch the master recording to ``dest_path``.
+
+    Preferred source is ``recording_archive_key`` read from
+    ``default_storage``; falls back to downloading ``replay_url`` (or an
+    archive key that is itself an http(s) URL, as client-stitched masters are).
+    """
+    key = (live.recording_archive_key or '').strip()
+    if key and not key.startswith(('http://', 'https://')):
+        try:
+            with default_storage.open(key, 'rb') as src:
+                data = src.read()
+            if isinstance(data, (bytes, bytearray)) and data:
+                with open(dest_path, 'wb') as fh:
+                    fh.write(bytes(data))
+                return True
+            # Streamed/chunked file-like without a bulk read.
+            with default_storage.open(key, 'rb') as src, open(dest_path, 'wb') as fh:
+                shutil.copyfileobj(src, fh)
+            if os.path.exists(dest_path) and os.path.getsize(dest_path) > 0:
+                return True
+        except Exception:  # noqa: BLE001 — fall through to the replay URL
+            logger.warning('watermark source not readable from storage key=%s', key, exc_info=True)
+    url = key if key.startswith(('http://', 'https://')) else (live.replay_url or '')
+    if url:
+        resp = requests.get(url, stream=True, timeout=300)
+        resp.raise_for_status()
+        return _write_response_to_file(resp, dest_path)
+    return False
 
 
 @shared_task
@@ -107,6 +211,67 @@ def start_livekit_recording(live_id: str):
     if egress_id:
         live.livekit_egress_id = egress_id
         live.save(update_fields=['livekit_egress_id'])
+
+
+@shared_task
+def render_watermarked_replay(live_id: str):
+    """Render the watermarked derivative of a finished live's recording.
+
+    Idempotent once ``ready``: a repeat call returns without re-encoding.
+    The endpoint guards ``processing`` duplicates (it does not enqueue a
+    second render while one is in flight); this task itself proceeds from
+    ``processing`` because that is the state the endpoint stamped before
+    enqueueing it.
+    """
+    try:
+        live = BuddyLive.objects.select_related('host').get(id=live_id)
+    except BuddyLive.DoesNotExist:
+        return None
+
+    if live.watermark_status == 'ready' and live.watermarked_replay_key:
+        return live.watermarked_replay_key
+
+    BuddyLive.objects.filter(pk=live_id).update(watermark_status='processing')
+    tmp_dir = tempfile.mkdtemp(prefix='watermark_')
+    try:
+        source_path = os.path.join(tmp_dir, 'source.mp4')
+        output_path = os.path.join(tmp_dir, 'watermarked.mp4')
+        if not _download_watermark_source(live, source_path):
+            raise RuntimeError('No master recording available to watermark')
+
+        host = live.host
+        host_name = (host.display_name or host.username or '') if host else ''
+        filter_str = _build_watermark_filter(host_name, live.title or '')
+        subprocess.run(
+            [
+                'ffmpeg', '-y', '-i', source_path,
+                '-vf', filter_str,
+                '-c:v', 'libx264', '-preset', 'veryfast',
+                '-c:a', 'copy',
+                '-movflags', '+faststart',
+                output_path,
+            ],
+            check=True, capture_output=True, timeout=3600,
+        )
+        if not os.path.exists(output_path):
+            raise RuntimeError('ffmpeg produced no output')
+
+        with open(output_path, 'rb') as fh:
+            payload = fh.read()
+        key = f'lives/watermarked/{live.id}.mp4'
+        saved = default_storage.save(key, ContentFile(payload))
+        saved_key = saved or key
+        BuddyLive.objects.filter(pk=live_id).update(
+            watermarked_replay_key=saved_key,
+            watermark_status='ready',
+        )
+        return saved_key
+    except Exception:  # noqa: BLE001 — any render failure is recorded, not raised
+        logger.exception('watermarked replay render failed for live %s', live_id)
+        BuddyLive.objects.filter(pk=live_id).update(watermark_status='failed')
+        return None
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 @shared_task

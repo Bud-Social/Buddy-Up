@@ -1555,9 +1555,1112 @@ $VerificationApprovalStateCopyWith<$Res>? get pendingApproval {
 
 
 /// @nodoc
+mixin _$ApplicationTimelineEntry {
+
+ String get status; String get label; String? get at;
+/// Create a copy of ApplicationTimelineEntry
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ApplicationTimelineEntryCopyWith<ApplicationTimelineEntry> get copyWith => _$ApplicationTimelineEntryCopyWithImpl<ApplicationTimelineEntry>(this as ApplicationTimelineEntry, _$identity);
+
+  /// Serializes this ApplicationTimelineEntry to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ApplicationTimelineEntry&&(identical(other.status, status) || other.status == status)&&(identical(other.label, label) || other.label == label)&&(identical(other.at, at) || other.at == at));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,status,label,at);
+
+@override
+String toString() {
+  return 'ApplicationTimelineEntry(status: $status, label: $label, at: $at)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ApplicationTimelineEntryCopyWith<$Res>  {
+  factory $ApplicationTimelineEntryCopyWith(ApplicationTimelineEntry value, $Res Function(ApplicationTimelineEntry) _then) = _$ApplicationTimelineEntryCopyWithImpl;
+@useResult
+$Res call({
+ String status, String label, String? at
+});
+
+
+
+
+}
+/// @nodoc
+class _$ApplicationTimelineEntryCopyWithImpl<$Res>
+    implements $ApplicationTimelineEntryCopyWith<$Res> {
+  _$ApplicationTimelineEntryCopyWithImpl(this._self, this._then);
+
+  final ApplicationTimelineEntry _self;
+  final $Res Function(ApplicationTimelineEntry) _then;
+
+/// Create a copy of ApplicationTimelineEntry
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? status = null,Object? label = null,Object? at = freezed,}) {
+  return _then(_self.copyWith(
+status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,at: freezed == at ? _self.at : at // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ApplicationTimelineEntry].
+extension ApplicationTimelineEntryPatterns on ApplicationTimelineEntry {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ApplicationTimelineEntry value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ApplicationTimelineEntry() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ApplicationTimelineEntry value)  $default,){
+final _that = this;
+switch (_that) {
+case _ApplicationTimelineEntry():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ApplicationTimelineEntry value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ApplicationTimelineEntry() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String status,  String label,  String? at)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ApplicationTimelineEntry() when $default != null:
+return $default(_that.status,_that.label,_that.at);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String status,  String label,  String? at)  $default,) {final _that = this;
+switch (_that) {
+case _ApplicationTimelineEntry():
+return $default(_that.status,_that.label,_that.at);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String status,  String label,  String? at)?  $default,) {final _that = this;
+switch (_that) {
+case _ApplicationTimelineEntry() when $default != null:
+return $default(_that.status,_that.label,_that.at);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ApplicationTimelineEntry implements ApplicationTimelineEntry {
+  const _ApplicationTimelineEntry({this.status = '', this.label = '', this.at});
+  factory _ApplicationTimelineEntry.fromJson(Map<String, dynamic> json) => _$ApplicationTimelineEntryFromJson(json);
+
+@override@JsonKey() final  String status;
+@override@JsonKey() final  String label;
+@override final  String? at;
+
+/// Create a copy of ApplicationTimelineEntry
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ApplicationTimelineEntryCopyWith<_ApplicationTimelineEntry> get copyWith => __$ApplicationTimelineEntryCopyWithImpl<_ApplicationTimelineEntry>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ApplicationTimelineEntryToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ApplicationTimelineEntry&&(identical(other.status, status) || other.status == status)&&(identical(other.label, label) || other.label == label)&&(identical(other.at, at) || other.at == at));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,status,label,at);
+
+@override
+String toString() {
+  return 'ApplicationTimelineEntry(status: $status, label: $label, at: $at)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ApplicationTimelineEntryCopyWith<$Res> implements $ApplicationTimelineEntryCopyWith<$Res> {
+  factory _$ApplicationTimelineEntryCopyWith(_ApplicationTimelineEntry value, $Res Function(_ApplicationTimelineEntry) _then) = __$ApplicationTimelineEntryCopyWithImpl;
+@override @useResult
+$Res call({
+ String status, String label, String? at
+});
+
+
+
+
+}
+/// @nodoc
+class __$ApplicationTimelineEntryCopyWithImpl<$Res>
+    implements _$ApplicationTimelineEntryCopyWith<$Res> {
+  __$ApplicationTimelineEntryCopyWithImpl(this._self, this._then);
+
+  final _ApplicationTimelineEntry _self;
+  final $Res Function(_ApplicationTimelineEntry) _then;
+
+/// Create a copy of ApplicationTimelineEntry
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? status = null,Object? label = null,Object? at = freezed,}) {
+  return _then(_ApplicationTimelineEntry(
+status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,at: freezed == at ? _self.at : at // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$VerificationRequiredField {
+
+ String get field; String get label; String get help;
+/// Create a copy of VerificationRequiredField
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$VerificationRequiredFieldCopyWith<VerificationRequiredField> get copyWith => _$VerificationRequiredFieldCopyWithImpl<VerificationRequiredField>(this as VerificationRequiredField, _$identity);
+
+  /// Serializes this VerificationRequiredField to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VerificationRequiredField&&(identical(other.field, field) || other.field == field)&&(identical(other.label, label) || other.label == label)&&(identical(other.help, help) || other.help == help));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,field,label,help);
+
+@override
+String toString() {
+  return 'VerificationRequiredField(field: $field, label: $label, help: $help)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $VerificationRequiredFieldCopyWith<$Res>  {
+  factory $VerificationRequiredFieldCopyWith(VerificationRequiredField value, $Res Function(VerificationRequiredField) _then) = _$VerificationRequiredFieldCopyWithImpl;
+@useResult
+$Res call({
+ String field, String label, String help
+});
+
+
+
+
+}
+/// @nodoc
+class _$VerificationRequiredFieldCopyWithImpl<$Res>
+    implements $VerificationRequiredFieldCopyWith<$Res> {
+  _$VerificationRequiredFieldCopyWithImpl(this._self, this._then);
+
+  final VerificationRequiredField _self;
+  final $Res Function(VerificationRequiredField) _then;
+
+/// Create a copy of VerificationRequiredField
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? field = null,Object? label = null,Object? help = null,}) {
+  return _then(_self.copyWith(
+field: null == field ? _self.field : field // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,help: null == help ? _self.help : help // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [VerificationRequiredField].
+extension VerificationRequiredFieldPatterns on VerificationRequiredField {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _VerificationRequiredField value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _VerificationRequiredField() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _VerificationRequiredField value)  $default,){
+final _that = this;
+switch (_that) {
+case _VerificationRequiredField():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _VerificationRequiredField value)?  $default,){
+final _that = this;
+switch (_that) {
+case _VerificationRequiredField() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String field,  String label,  String help)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _VerificationRequiredField() when $default != null:
+return $default(_that.field,_that.label,_that.help);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String field,  String label,  String help)  $default,) {final _that = this;
+switch (_that) {
+case _VerificationRequiredField():
+return $default(_that.field,_that.label,_that.help);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String field,  String label,  String help)?  $default,) {final _that = this;
+switch (_that) {
+case _VerificationRequiredField() when $default != null:
+return $default(_that.field,_that.label,_that.help);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _VerificationRequiredField implements VerificationRequiredField {
+  const _VerificationRequiredField({this.field = '', this.label = '', this.help = ''});
+  factory _VerificationRequiredField.fromJson(Map<String, dynamic> json) => _$VerificationRequiredFieldFromJson(json);
+
+@override@JsonKey() final  String field;
+@override@JsonKey() final  String label;
+@override@JsonKey() final  String help;
+
+/// Create a copy of VerificationRequiredField
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$VerificationRequiredFieldCopyWith<_VerificationRequiredField> get copyWith => __$VerificationRequiredFieldCopyWithImpl<_VerificationRequiredField>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$VerificationRequiredFieldToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _VerificationRequiredField&&(identical(other.field, field) || other.field == field)&&(identical(other.label, label) || other.label == label)&&(identical(other.help, help) || other.help == help));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,field,label,help);
+
+@override
+String toString() {
+  return 'VerificationRequiredField(field: $field, label: $label, help: $help)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$VerificationRequiredFieldCopyWith<$Res> implements $VerificationRequiredFieldCopyWith<$Res> {
+  factory _$VerificationRequiredFieldCopyWith(_VerificationRequiredField value, $Res Function(_VerificationRequiredField) _then) = __$VerificationRequiredFieldCopyWithImpl;
+@override @useResult
+$Res call({
+ String field, String label, String help
+});
+
+
+
+
+}
+/// @nodoc
+class __$VerificationRequiredFieldCopyWithImpl<$Res>
+    implements _$VerificationRequiredFieldCopyWith<$Res> {
+  __$VerificationRequiredFieldCopyWithImpl(this._self, this._then);
+
+  final _VerificationRequiredField _self;
+  final $Res Function(_VerificationRequiredField) _then;
+
+/// Create a copy of VerificationRequiredField
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? field = null,Object? label = null,Object? help = null,}) {
+  return _then(_VerificationRequiredField(
+field: null == field ? _self.field : field // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,help: null == help ? _self.help : help // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$VerificationRequiredDocument {
+
+ String get type; String get label; String get help;
+/// Create a copy of VerificationRequiredDocument
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$VerificationRequiredDocumentCopyWith<VerificationRequiredDocument> get copyWith => _$VerificationRequiredDocumentCopyWithImpl<VerificationRequiredDocument>(this as VerificationRequiredDocument, _$identity);
+
+  /// Serializes this VerificationRequiredDocument to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VerificationRequiredDocument&&(identical(other.type, type) || other.type == type)&&(identical(other.label, label) || other.label == label)&&(identical(other.help, help) || other.help == help));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,type,label,help);
+
+@override
+String toString() {
+  return 'VerificationRequiredDocument(type: $type, label: $label, help: $help)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $VerificationRequiredDocumentCopyWith<$Res>  {
+  factory $VerificationRequiredDocumentCopyWith(VerificationRequiredDocument value, $Res Function(VerificationRequiredDocument) _then) = _$VerificationRequiredDocumentCopyWithImpl;
+@useResult
+$Res call({
+ String type, String label, String help
+});
+
+
+
+
+}
+/// @nodoc
+class _$VerificationRequiredDocumentCopyWithImpl<$Res>
+    implements $VerificationRequiredDocumentCopyWith<$Res> {
+  _$VerificationRequiredDocumentCopyWithImpl(this._self, this._then);
+
+  final VerificationRequiredDocument _self;
+  final $Res Function(VerificationRequiredDocument) _then;
+
+/// Create a copy of VerificationRequiredDocument
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? label = null,Object? help = null,}) {
+  return _then(_self.copyWith(
+type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,help: null == help ? _self.help : help // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [VerificationRequiredDocument].
+extension VerificationRequiredDocumentPatterns on VerificationRequiredDocument {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _VerificationRequiredDocument value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _VerificationRequiredDocument() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _VerificationRequiredDocument value)  $default,){
+final _that = this;
+switch (_that) {
+case _VerificationRequiredDocument():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _VerificationRequiredDocument value)?  $default,){
+final _that = this;
+switch (_that) {
+case _VerificationRequiredDocument() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String type,  String label,  String help)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _VerificationRequiredDocument() when $default != null:
+return $default(_that.type,_that.label,_that.help);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String type,  String label,  String help)  $default,) {final _that = this;
+switch (_that) {
+case _VerificationRequiredDocument():
+return $default(_that.type,_that.label,_that.help);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String type,  String label,  String help)?  $default,) {final _that = this;
+switch (_that) {
+case _VerificationRequiredDocument() when $default != null:
+return $default(_that.type,_that.label,_that.help);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _VerificationRequiredDocument implements VerificationRequiredDocument {
+  const _VerificationRequiredDocument({this.type = '', this.label = '', this.help = ''});
+  factory _VerificationRequiredDocument.fromJson(Map<String, dynamic> json) => _$VerificationRequiredDocumentFromJson(json);
+
+@override@JsonKey() final  String type;
+@override@JsonKey() final  String label;
+@override@JsonKey() final  String help;
+
+/// Create a copy of VerificationRequiredDocument
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$VerificationRequiredDocumentCopyWith<_VerificationRequiredDocument> get copyWith => __$VerificationRequiredDocumentCopyWithImpl<_VerificationRequiredDocument>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$VerificationRequiredDocumentToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _VerificationRequiredDocument&&(identical(other.type, type) || other.type == type)&&(identical(other.label, label) || other.label == label)&&(identical(other.help, help) || other.help == help));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,type,label,help);
+
+@override
+String toString() {
+  return 'VerificationRequiredDocument(type: $type, label: $label, help: $help)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$VerificationRequiredDocumentCopyWith<$Res> implements $VerificationRequiredDocumentCopyWith<$Res> {
+  factory _$VerificationRequiredDocumentCopyWith(_VerificationRequiredDocument value, $Res Function(_VerificationRequiredDocument) _then) = __$VerificationRequiredDocumentCopyWithImpl;
+@override @useResult
+$Res call({
+ String type, String label, String help
+});
+
+
+
+
+}
+/// @nodoc
+class __$VerificationRequiredDocumentCopyWithImpl<$Res>
+    implements _$VerificationRequiredDocumentCopyWith<$Res> {
+  __$VerificationRequiredDocumentCopyWithImpl(this._self, this._then);
+
+  final _VerificationRequiredDocument _self;
+  final $Res Function(_VerificationRequiredDocument) _then;
+
+/// Create a copy of VerificationRequiredDocument
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? type = null,Object? label = null,Object? help = null,}) {
+  return _then(_VerificationRequiredDocument(
+type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,help: null == help ? _self.help : help // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$VerificationRequirement {
+
+ String get category; String get label; String get why;@JsonKey(name: 'required_fields') List<VerificationRequiredField> get requiredFields;@JsonKey(name: 'required_documents') List<VerificationRequiredDocument> get requiredDocuments;@JsonKey(name: 'review_steps', fromJson: _stringList) List<String> get reviewSteps;
+/// Create a copy of VerificationRequirement
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$VerificationRequirementCopyWith<VerificationRequirement> get copyWith => _$VerificationRequirementCopyWithImpl<VerificationRequirement>(this as VerificationRequirement, _$identity);
+
+  /// Serializes this VerificationRequirement to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VerificationRequirement&&(identical(other.category, category) || other.category == category)&&(identical(other.label, label) || other.label == label)&&(identical(other.why, why) || other.why == why)&&const DeepCollectionEquality().equals(other.requiredFields, requiredFields)&&const DeepCollectionEquality().equals(other.requiredDocuments, requiredDocuments)&&const DeepCollectionEquality().equals(other.reviewSteps, reviewSteps));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,category,label,why,const DeepCollectionEquality().hash(requiredFields),const DeepCollectionEquality().hash(requiredDocuments),const DeepCollectionEquality().hash(reviewSteps));
+
+@override
+String toString() {
+  return 'VerificationRequirement(category: $category, label: $label, why: $why, requiredFields: $requiredFields, requiredDocuments: $requiredDocuments, reviewSteps: $reviewSteps)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $VerificationRequirementCopyWith<$Res>  {
+  factory $VerificationRequirementCopyWith(VerificationRequirement value, $Res Function(VerificationRequirement) _then) = _$VerificationRequirementCopyWithImpl;
+@useResult
+$Res call({
+ String category, String label, String why,@JsonKey(name: 'required_fields') List<VerificationRequiredField> requiredFields,@JsonKey(name: 'required_documents') List<VerificationRequiredDocument> requiredDocuments,@JsonKey(name: 'review_steps', fromJson: _stringList) List<String> reviewSteps
+});
+
+
+
+
+}
+/// @nodoc
+class _$VerificationRequirementCopyWithImpl<$Res>
+    implements $VerificationRequirementCopyWith<$Res> {
+  _$VerificationRequirementCopyWithImpl(this._self, this._then);
+
+  final VerificationRequirement _self;
+  final $Res Function(VerificationRequirement) _then;
+
+/// Create a copy of VerificationRequirement
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? category = null,Object? label = null,Object? why = null,Object? requiredFields = null,Object? requiredDocuments = null,Object? reviewSteps = null,}) {
+  return _then(_self.copyWith(
+category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,why: null == why ? _self.why : why // ignore: cast_nullable_to_non_nullable
+as String,requiredFields: null == requiredFields ? _self.requiredFields : requiredFields // ignore: cast_nullable_to_non_nullable
+as List<VerificationRequiredField>,requiredDocuments: null == requiredDocuments ? _self.requiredDocuments : requiredDocuments // ignore: cast_nullable_to_non_nullable
+as List<VerificationRequiredDocument>,reviewSteps: null == reviewSteps ? _self.reviewSteps : reviewSteps // ignore: cast_nullable_to_non_nullable
+as List<String>,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [VerificationRequirement].
+extension VerificationRequirementPatterns on VerificationRequirement {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _VerificationRequirement value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _VerificationRequirement() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _VerificationRequirement value)  $default,){
+final _that = this;
+switch (_that) {
+case _VerificationRequirement():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _VerificationRequirement value)?  $default,){
+final _that = this;
+switch (_that) {
+case _VerificationRequirement() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String category,  String label,  String why, @JsonKey(name: 'required_fields')  List<VerificationRequiredField> requiredFields, @JsonKey(name: 'required_documents')  List<VerificationRequiredDocument> requiredDocuments, @JsonKey(name: 'review_steps', fromJson: _stringList)  List<String> reviewSteps)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _VerificationRequirement() when $default != null:
+return $default(_that.category,_that.label,_that.why,_that.requiredFields,_that.requiredDocuments,_that.reviewSteps);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String category,  String label,  String why, @JsonKey(name: 'required_fields')  List<VerificationRequiredField> requiredFields, @JsonKey(name: 'required_documents')  List<VerificationRequiredDocument> requiredDocuments, @JsonKey(name: 'review_steps', fromJson: _stringList)  List<String> reviewSteps)  $default,) {final _that = this;
+switch (_that) {
+case _VerificationRequirement():
+return $default(_that.category,_that.label,_that.why,_that.requiredFields,_that.requiredDocuments,_that.reviewSteps);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String category,  String label,  String why, @JsonKey(name: 'required_fields')  List<VerificationRequiredField> requiredFields, @JsonKey(name: 'required_documents')  List<VerificationRequiredDocument> requiredDocuments, @JsonKey(name: 'review_steps', fromJson: _stringList)  List<String> reviewSteps)?  $default,) {final _that = this;
+switch (_that) {
+case _VerificationRequirement() when $default != null:
+return $default(_that.category,_that.label,_that.why,_that.requiredFields,_that.requiredDocuments,_that.reviewSteps);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _VerificationRequirement implements VerificationRequirement {
+  const _VerificationRequirement({this.category = '', this.label = '', this.why = '', @JsonKey(name: 'required_fields') final  List<VerificationRequiredField> requiredFields = const <VerificationRequiredField>[], @JsonKey(name: 'required_documents') final  List<VerificationRequiredDocument> requiredDocuments = const <VerificationRequiredDocument>[], @JsonKey(name: 'review_steps', fromJson: _stringList) final  List<String> reviewSteps = const <String>[]}): _requiredFields = requiredFields,_requiredDocuments = requiredDocuments,_reviewSteps = reviewSteps;
+  factory _VerificationRequirement.fromJson(Map<String, dynamic> json) => _$VerificationRequirementFromJson(json);
+
+@override@JsonKey() final  String category;
+@override@JsonKey() final  String label;
+@override@JsonKey() final  String why;
+ final  List<VerificationRequiredField> _requiredFields;
+@override@JsonKey(name: 'required_fields') List<VerificationRequiredField> get requiredFields {
+  if (_requiredFields is EqualUnmodifiableListView) return _requiredFields;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_requiredFields);
+}
+
+ final  List<VerificationRequiredDocument> _requiredDocuments;
+@override@JsonKey(name: 'required_documents') List<VerificationRequiredDocument> get requiredDocuments {
+  if (_requiredDocuments is EqualUnmodifiableListView) return _requiredDocuments;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_requiredDocuments);
+}
+
+ final  List<String> _reviewSteps;
+@override@JsonKey(name: 'review_steps', fromJson: _stringList) List<String> get reviewSteps {
+  if (_reviewSteps is EqualUnmodifiableListView) return _reviewSteps;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_reviewSteps);
+}
+
+
+/// Create a copy of VerificationRequirement
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$VerificationRequirementCopyWith<_VerificationRequirement> get copyWith => __$VerificationRequirementCopyWithImpl<_VerificationRequirement>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$VerificationRequirementToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _VerificationRequirement&&(identical(other.category, category) || other.category == category)&&(identical(other.label, label) || other.label == label)&&(identical(other.why, why) || other.why == why)&&const DeepCollectionEquality().equals(other._requiredFields, _requiredFields)&&const DeepCollectionEquality().equals(other._requiredDocuments, _requiredDocuments)&&const DeepCollectionEquality().equals(other._reviewSteps, _reviewSteps));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,category,label,why,const DeepCollectionEquality().hash(_requiredFields),const DeepCollectionEquality().hash(_requiredDocuments),const DeepCollectionEquality().hash(_reviewSteps));
+
+@override
+String toString() {
+  return 'VerificationRequirement(category: $category, label: $label, why: $why, requiredFields: $requiredFields, requiredDocuments: $requiredDocuments, reviewSteps: $reviewSteps)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$VerificationRequirementCopyWith<$Res> implements $VerificationRequirementCopyWith<$Res> {
+  factory _$VerificationRequirementCopyWith(_VerificationRequirement value, $Res Function(_VerificationRequirement) _then) = __$VerificationRequirementCopyWithImpl;
+@override @useResult
+$Res call({
+ String category, String label, String why,@JsonKey(name: 'required_fields') List<VerificationRequiredField> requiredFields,@JsonKey(name: 'required_documents') List<VerificationRequiredDocument> requiredDocuments,@JsonKey(name: 'review_steps', fromJson: _stringList) List<String> reviewSteps
+});
+
+
+
+
+}
+/// @nodoc
+class __$VerificationRequirementCopyWithImpl<$Res>
+    implements _$VerificationRequirementCopyWith<$Res> {
+  __$VerificationRequirementCopyWithImpl(this._self, this._then);
+
+  final _VerificationRequirement _self;
+  final $Res Function(_VerificationRequirement) _then;
+
+/// Create a copy of VerificationRequirement
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? category = null,Object? label = null,Object? why = null,Object? requiredFields = null,Object? requiredDocuments = null,Object? reviewSteps = null,}) {
+  return _then(_VerificationRequirement(
+category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
+as String,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,why: null == why ? _self.why : why // ignore: cast_nullable_to_non_nullable
+as String,requiredFields: null == requiredFields ? _self._requiredFields : requiredFields // ignore: cast_nullable_to_non_nullable
+as List<VerificationRequiredField>,requiredDocuments: null == requiredDocuments ? _self._requiredDocuments : requiredDocuments // ignore: cast_nullable_to_non_nullable
+as List<VerificationRequiredDocument>,reviewSteps: null == reviewSteps ? _self._reviewSteps : reviewSteps // ignore: cast_nullable_to_non_nullable
+as List<String>,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$MyApplication {
 
- String get id;@JsonKey(name: 'verification_type') String get category; String get status;@JsonKey(name: 'created_at') String? get createdAt;@JsonKey(name: 'submitted_at') String? get submittedAt;@JsonKey(name: 'decided_at') String? get decidedAt;@JsonKey(name: 'reviewed_at') String? get reviewedAt;@JsonKey(name: 'reviewer_note') String get reviewerNote;@JsonKey(name: 'approval_state') VerificationApprovalState? get approvalState;@JsonKey(name: 'document_count') int get documentCount;
+ String get id;@JsonKey(name: 'verification_type') String get category; String get status;@JsonKey(name: 'created_at') String? get createdAt;@JsonKey(name: 'submitted_at') String? get submittedAt;@JsonKey(name: 'decided_at') String? get decidedAt;@JsonKey(name: 'reviewed_at') String? get reviewedAt;@JsonKey(name: 'reviewer_note') String get reviewerNote;@JsonKey(name: 'approval_state') VerificationApprovalState? get approvalState;@JsonKey(name: 'document_count') int get documentCount; List<ApplicationTimelineEntry> get timeline;
 /// Create a copy of MyApplication
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1570,16 +2673,16 @@ $MyApplicationCopyWith<MyApplication> get copyWith => _$MyApplicationCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MyApplication&&(identical(other.id, id) || other.id == id)&&(identical(other.category, category) || other.category == category)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.submittedAt, submittedAt) || other.submittedAt == submittedAt)&&(identical(other.decidedAt, decidedAt) || other.decidedAt == decidedAt)&&(identical(other.reviewedAt, reviewedAt) || other.reviewedAt == reviewedAt)&&(identical(other.reviewerNote, reviewerNote) || other.reviewerNote == reviewerNote)&&(identical(other.approvalState, approvalState) || other.approvalState == approvalState)&&(identical(other.documentCount, documentCount) || other.documentCount == documentCount));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MyApplication&&(identical(other.id, id) || other.id == id)&&(identical(other.category, category) || other.category == category)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.submittedAt, submittedAt) || other.submittedAt == submittedAt)&&(identical(other.decidedAt, decidedAt) || other.decidedAt == decidedAt)&&(identical(other.reviewedAt, reviewedAt) || other.reviewedAt == reviewedAt)&&(identical(other.reviewerNote, reviewerNote) || other.reviewerNote == reviewerNote)&&(identical(other.approvalState, approvalState) || other.approvalState == approvalState)&&(identical(other.documentCount, documentCount) || other.documentCount == documentCount)&&const DeepCollectionEquality().equals(other.timeline, timeline));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,category,status,createdAt,submittedAt,decidedAt,reviewedAt,reviewerNote,approvalState,documentCount);
+int get hashCode => Object.hash(runtimeType,id,category,status,createdAt,submittedAt,decidedAt,reviewedAt,reviewerNote,approvalState,documentCount,const DeepCollectionEquality().hash(timeline));
 
 @override
 String toString() {
-  return 'MyApplication(id: $id, category: $category, status: $status, createdAt: $createdAt, submittedAt: $submittedAt, decidedAt: $decidedAt, reviewedAt: $reviewedAt, reviewerNote: $reviewerNote, approvalState: $approvalState, documentCount: $documentCount)';
+  return 'MyApplication(id: $id, category: $category, status: $status, createdAt: $createdAt, submittedAt: $submittedAt, decidedAt: $decidedAt, reviewedAt: $reviewedAt, reviewerNote: $reviewerNote, approvalState: $approvalState, documentCount: $documentCount, timeline: $timeline)';
 }
 
 
@@ -1590,7 +2693,7 @@ abstract mixin class $MyApplicationCopyWith<$Res>  {
   factory $MyApplicationCopyWith(MyApplication value, $Res Function(MyApplication) _then) = _$MyApplicationCopyWithImpl;
 @useResult
 $Res call({
- String id,@JsonKey(name: 'verification_type') String category, String status,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'submitted_at') String? submittedAt,@JsonKey(name: 'decided_at') String? decidedAt,@JsonKey(name: 'reviewed_at') String? reviewedAt,@JsonKey(name: 'reviewer_note') String reviewerNote,@JsonKey(name: 'approval_state') VerificationApprovalState? approvalState,@JsonKey(name: 'document_count') int documentCount
+ String id,@JsonKey(name: 'verification_type') String category, String status,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'submitted_at') String? submittedAt,@JsonKey(name: 'decided_at') String? decidedAt,@JsonKey(name: 'reviewed_at') String? reviewedAt,@JsonKey(name: 'reviewer_note') String reviewerNote,@JsonKey(name: 'approval_state') VerificationApprovalState? approvalState,@JsonKey(name: 'document_count') int documentCount, List<ApplicationTimelineEntry> timeline
 });
 
 
@@ -1607,7 +2710,7 @@ class _$MyApplicationCopyWithImpl<$Res>
 
 /// Create a copy of MyApplication
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? category = null,Object? status = null,Object? createdAt = freezed,Object? submittedAt = freezed,Object? decidedAt = freezed,Object? reviewedAt = freezed,Object? reviewerNote = null,Object? approvalState = freezed,Object? documentCount = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? category = null,Object? status = null,Object? createdAt = freezed,Object? submittedAt = freezed,Object? decidedAt = freezed,Object? reviewedAt = freezed,Object? reviewerNote = null,Object? approvalState = freezed,Object? documentCount = null,Object? timeline = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
@@ -1619,7 +2722,8 @@ as String?,reviewedAt: freezed == reviewedAt ? _self.reviewedAt : reviewedAt // 
 as String?,reviewerNote: null == reviewerNote ? _self.reviewerNote : reviewerNote // ignore: cast_nullable_to_non_nullable
 as String,approvalState: freezed == approvalState ? _self.approvalState : approvalState // ignore: cast_nullable_to_non_nullable
 as VerificationApprovalState?,documentCount: null == documentCount ? _self.documentCount : documentCount // ignore: cast_nullable_to_non_nullable
-as int,
+as int,timeline: null == timeline ? _self.timeline : timeline // ignore: cast_nullable_to_non_nullable
+as List<ApplicationTimelineEntry>,
   ));
 }
 /// Create a copy of MyApplication
@@ -1716,10 +2820,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'verification_type')  String category,  String status, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'submitted_at')  String? submittedAt, @JsonKey(name: 'decided_at')  String? decidedAt, @JsonKey(name: 'reviewed_at')  String? reviewedAt, @JsonKey(name: 'reviewer_note')  String reviewerNote, @JsonKey(name: 'approval_state')  VerificationApprovalState? approvalState, @JsonKey(name: 'document_count')  int documentCount)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'verification_type')  String category,  String status, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'submitted_at')  String? submittedAt, @JsonKey(name: 'decided_at')  String? decidedAt, @JsonKey(name: 'reviewed_at')  String? reviewedAt, @JsonKey(name: 'reviewer_note')  String reviewerNote, @JsonKey(name: 'approval_state')  VerificationApprovalState? approvalState, @JsonKey(name: 'document_count')  int documentCount,  List<ApplicationTimelineEntry> timeline)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MyApplication() when $default != null:
-return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submittedAt,_that.decidedAt,_that.reviewedAt,_that.reviewerNote,_that.approvalState,_that.documentCount);case _:
+return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submittedAt,_that.decidedAt,_that.reviewedAt,_that.reviewerNote,_that.approvalState,_that.documentCount,_that.timeline);case _:
   return orElse();
 
 }
@@ -1737,10 +2841,10 @@ return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submi
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'verification_type')  String category,  String status, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'submitted_at')  String? submittedAt, @JsonKey(name: 'decided_at')  String? decidedAt, @JsonKey(name: 'reviewed_at')  String? reviewedAt, @JsonKey(name: 'reviewer_note')  String reviewerNote, @JsonKey(name: 'approval_state')  VerificationApprovalState? approvalState, @JsonKey(name: 'document_count')  int documentCount)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'verification_type')  String category,  String status, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'submitted_at')  String? submittedAt, @JsonKey(name: 'decided_at')  String? decidedAt, @JsonKey(name: 'reviewed_at')  String? reviewedAt, @JsonKey(name: 'reviewer_note')  String reviewerNote, @JsonKey(name: 'approval_state')  VerificationApprovalState? approvalState, @JsonKey(name: 'document_count')  int documentCount,  List<ApplicationTimelineEntry> timeline)  $default,) {final _that = this;
 switch (_that) {
 case _MyApplication():
-return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submittedAt,_that.decidedAt,_that.reviewedAt,_that.reviewerNote,_that.approvalState,_that.documentCount);case _:
+return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submittedAt,_that.decidedAt,_that.reviewedAt,_that.reviewerNote,_that.approvalState,_that.documentCount,_that.timeline);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1757,10 +2861,10 @@ return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submi
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'verification_type')  String category,  String status, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'submitted_at')  String? submittedAt, @JsonKey(name: 'decided_at')  String? decidedAt, @JsonKey(name: 'reviewed_at')  String? reviewedAt, @JsonKey(name: 'reviewer_note')  String reviewerNote, @JsonKey(name: 'approval_state')  VerificationApprovalState? approvalState, @JsonKey(name: 'document_count')  int documentCount)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'verification_type')  String category,  String status, @JsonKey(name: 'created_at')  String? createdAt, @JsonKey(name: 'submitted_at')  String? submittedAt, @JsonKey(name: 'decided_at')  String? decidedAt, @JsonKey(name: 'reviewed_at')  String? reviewedAt, @JsonKey(name: 'reviewer_note')  String reviewerNote, @JsonKey(name: 'approval_state')  VerificationApprovalState? approvalState, @JsonKey(name: 'document_count')  int documentCount,  List<ApplicationTimelineEntry> timeline)?  $default,) {final _that = this;
 switch (_that) {
 case _MyApplication() when $default != null:
-return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submittedAt,_that.decidedAt,_that.reviewedAt,_that.reviewerNote,_that.approvalState,_that.documentCount);case _:
+return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submittedAt,_that.decidedAt,_that.reviewedAt,_that.reviewerNote,_that.approvalState,_that.documentCount,_that.timeline);case _:
   return null;
 
 }
@@ -1772,7 +2876,7 @@ return $default(_that.id,_that.category,_that.status,_that.createdAt,_that.submi
 @JsonSerializable()
 
 class _MyApplication implements MyApplication {
-  const _MyApplication({this.id = '', @JsonKey(name: 'verification_type') this.category = '', this.status = '', @JsonKey(name: 'created_at') this.createdAt, @JsonKey(name: 'submitted_at') this.submittedAt, @JsonKey(name: 'decided_at') this.decidedAt, @JsonKey(name: 'reviewed_at') this.reviewedAt, @JsonKey(name: 'reviewer_note') this.reviewerNote = '', @JsonKey(name: 'approval_state') this.approvalState, @JsonKey(name: 'document_count') this.documentCount = 0});
+  const _MyApplication({this.id = '', @JsonKey(name: 'verification_type') this.category = '', this.status = '', @JsonKey(name: 'created_at') this.createdAt, @JsonKey(name: 'submitted_at') this.submittedAt, @JsonKey(name: 'decided_at') this.decidedAt, @JsonKey(name: 'reviewed_at') this.reviewedAt, @JsonKey(name: 'reviewer_note') this.reviewerNote = '', @JsonKey(name: 'approval_state') this.approvalState, @JsonKey(name: 'document_count') this.documentCount = 0, final  List<ApplicationTimelineEntry> timeline = const <ApplicationTimelineEntry>[]}): _timeline = timeline;
   factory _MyApplication.fromJson(Map<String, dynamic> json) => _$MyApplicationFromJson(json);
 
 @override@JsonKey() final  String id;
@@ -1785,6 +2889,13 @@ class _MyApplication implements MyApplication {
 @override@JsonKey(name: 'reviewer_note') final  String reviewerNote;
 @override@JsonKey(name: 'approval_state') final  VerificationApprovalState? approvalState;
 @override@JsonKey(name: 'document_count') final  int documentCount;
+ final  List<ApplicationTimelineEntry> _timeline;
+@override@JsonKey() List<ApplicationTimelineEntry> get timeline {
+  if (_timeline is EqualUnmodifiableListView) return _timeline;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_timeline);
+}
+
 
 /// Create a copy of MyApplication
 /// with the given fields replaced by the non-null parameter values.
@@ -1799,16 +2910,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MyApplication&&(identical(other.id, id) || other.id == id)&&(identical(other.category, category) || other.category == category)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.submittedAt, submittedAt) || other.submittedAt == submittedAt)&&(identical(other.decidedAt, decidedAt) || other.decidedAt == decidedAt)&&(identical(other.reviewedAt, reviewedAt) || other.reviewedAt == reviewedAt)&&(identical(other.reviewerNote, reviewerNote) || other.reviewerNote == reviewerNote)&&(identical(other.approvalState, approvalState) || other.approvalState == approvalState)&&(identical(other.documentCount, documentCount) || other.documentCount == documentCount));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MyApplication&&(identical(other.id, id) || other.id == id)&&(identical(other.category, category) || other.category == category)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.submittedAt, submittedAt) || other.submittedAt == submittedAt)&&(identical(other.decidedAt, decidedAt) || other.decidedAt == decidedAt)&&(identical(other.reviewedAt, reviewedAt) || other.reviewedAt == reviewedAt)&&(identical(other.reviewerNote, reviewerNote) || other.reviewerNote == reviewerNote)&&(identical(other.approvalState, approvalState) || other.approvalState == approvalState)&&(identical(other.documentCount, documentCount) || other.documentCount == documentCount)&&const DeepCollectionEquality().equals(other._timeline, _timeline));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,category,status,createdAt,submittedAt,decidedAt,reviewedAt,reviewerNote,approvalState,documentCount);
+int get hashCode => Object.hash(runtimeType,id,category,status,createdAt,submittedAt,decidedAt,reviewedAt,reviewerNote,approvalState,documentCount,const DeepCollectionEquality().hash(_timeline));
 
 @override
 String toString() {
-  return 'MyApplication(id: $id, category: $category, status: $status, createdAt: $createdAt, submittedAt: $submittedAt, decidedAt: $decidedAt, reviewedAt: $reviewedAt, reviewerNote: $reviewerNote, approvalState: $approvalState, documentCount: $documentCount)';
+  return 'MyApplication(id: $id, category: $category, status: $status, createdAt: $createdAt, submittedAt: $submittedAt, decidedAt: $decidedAt, reviewedAt: $reviewedAt, reviewerNote: $reviewerNote, approvalState: $approvalState, documentCount: $documentCount, timeline: $timeline)';
 }
 
 
@@ -1819,7 +2930,7 @@ abstract mixin class _$MyApplicationCopyWith<$Res> implements $MyApplicationCopy
   factory _$MyApplicationCopyWith(_MyApplication value, $Res Function(_MyApplication) _then) = __$MyApplicationCopyWithImpl;
 @override @useResult
 $Res call({
- String id,@JsonKey(name: 'verification_type') String category, String status,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'submitted_at') String? submittedAt,@JsonKey(name: 'decided_at') String? decidedAt,@JsonKey(name: 'reviewed_at') String? reviewedAt,@JsonKey(name: 'reviewer_note') String reviewerNote,@JsonKey(name: 'approval_state') VerificationApprovalState? approvalState,@JsonKey(name: 'document_count') int documentCount
+ String id,@JsonKey(name: 'verification_type') String category, String status,@JsonKey(name: 'created_at') String? createdAt,@JsonKey(name: 'submitted_at') String? submittedAt,@JsonKey(name: 'decided_at') String? decidedAt,@JsonKey(name: 'reviewed_at') String? reviewedAt,@JsonKey(name: 'reviewer_note') String reviewerNote,@JsonKey(name: 'approval_state') VerificationApprovalState? approvalState,@JsonKey(name: 'document_count') int documentCount, List<ApplicationTimelineEntry> timeline
 });
 
 
@@ -1836,7 +2947,7 @@ class __$MyApplicationCopyWithImpl<$Res>
 
 /// Create a copy of MyApplication
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? category = null,Object? status = null,Object? createdAt = freezed,Object? submittedAt = freezed,Object? decidedAt = freezed,Object? reviewedAt = freezed,Object? reviewerNote = null,Object? approvalState = freezed,Object? documentCount = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? category = null,Object? status = null,Object? createdAt = freezed,Object? submittedAt = freezed,Object? decidedAt = freezed,Object? reviewedAt = freezed,Object? reviewerNote = null,Object? approvalState = freezed,Object? documentCount = null,Object? timeline = null,}) {
   return _then(_MyApplication(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
@@ -1848,7 +2959,8 @@ as String?,reviewedAt: freezed == reviewedAt ? _self.reviewedAt : reviewedAt // 
 as String?,reviewerNote: null == reviewerNote ? _self.reviewerNote : reviewerNote // ignore: cast_nullable_to_non_nullable
 as String,approvalState: freezed == approvalState ? _self.approvalState : approvalState // ignore: cast_nullable_to_non_nullable
 as VerificationApprovalState?,documentCount: null == documentCount ? _self.documentCount : documentCount // ignore: cast_nullable_to_non_nullable
-as int,
+as int,timeline: null == timeline ? _self._timeline : timeline // ignore: cast_nullable_to_non_nullable
+as List<ApplicationTimelineEntry>,
   ));
 }
 

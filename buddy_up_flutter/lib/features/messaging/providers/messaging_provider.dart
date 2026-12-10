@@ -204,6 +204,11 @@ const String kPendingUploadKey = 'pending_upload';
 const String kUploadFailedKey = 'upload_failed';
 const String kLocalPathKey = 'local_path';
 
+/// Optimistic-upload progress (0..1) for a pending voice/media bubble,
+/// fed by dio `onSendProgress` and throttled to whole percents by
+/// [MessagesNotifier.setUploadProgress]. Absent = no progress reported yet.
+const String kUploadProgressKey = 'upload_progress';
+
 class MessagesState {
   final List<Message> messages;
   final bool isLoading;
@@ -441,6 +446,7 @@ class MessagesNotifier extends Notifier<MessagesState> {
   /// its position if [addMessage]'s echo matching has not already run.
   void replaceOptimisticMessage(String tempId, Message serverMessage) {
     _ackWatchdogs.remove(tempId)?.cancel();
+    _lastProgressPercent.remove(tempId);
     final idx = state.messages.indexWhere((m) => m.id == tempId);
     if (idx < 0) {
       addMessage(serverMessage);
@@ -451,12 +457,36 @@ class MessagesNotifier extends Notifier<MessagesState> {
     state = state.copyWith(messages: next);
   }
 
+  /// Last whole-percent reported per temp id, so dio's per-chunk progress
+  /// callbacks rebuild the thread at most ~100 times per upload.
+  final Map<String, int> _lastProgressPercent = {};
+
+  /// Record upload progress (0..1) on an optimistic bubble, throttled to
+  /// whole-percent changes. No-op for unknown ids or unchanged percents.
+  void setUploadProgress(String tempId, double progress) {
+    final clamped = progress.clamp(0.0, 1.0);
+    final percent = (clamped * 100).round();
+    if (_lastProgressPercent[tempId] == percent) return;
+    _lastProgressPercent[tempId] = percent;
+    state = state.copyWith(
+      messages: state.messages.map((m) {
+        if (m.id != tempId) return m;
+        return m.copyWith(
+          metadata: {...m.metadata, kUploadProgressKey: clamped},
+        );
+      }).toList(),
+    );
+  }
+
   /// Flip an optimistic bubble between uploading and failed (retry).
+  /// Restarting an upload also forgets its last reported percent so the
+  /// retry's first progress callback always lands.
   void setMessageUploadState(
     String tempId, {
     required bool uploading,
     required bool failed,
   }) {
+    if (uploading && !failed) _lastProgressPercent.remove(tempId);
     state = state.copyWith(
       messages: state.messages.map((m) {
         if (m.id != tempId) return m;
@@ -482,6 +512,7 @@ class MessagesNotifier extends Notifier<MessagesState> {
 
   void removeMessage(String msgId) {
     _ackWatchdogs.remove(msgId)?.cancel();
+    _lastProgressPercent.remove(msgId);
     state = state.copyWith(
       messages: state.messages.where((m) => m.id != msgId).toList(),
     );
@@ -501,15 +532,18 @@ class MessagesNotifier extends Notifier<MessagesState> {
     state = state.copyWith(replyToId: msg?.id, replyToMessage: msg);
   }
 
-  /// Recipient tapped "open" on a view-once message: flip the local copy to
-  /// opened right away; the caller fires the endpoint best effort.
-  void markViewOnceOpened(String messageId) {
+  /// Flip the local copy of a view-once message to opened. Used both when
+  /// the recipient taps "open" (they call with no timestamp, we stamp now)
+  /// and when the socket broadcast lands ([openedAt] carries the server's
+  /// own timestamp, so sender and recipient agree exactly).
+  void markViewOnceOpened(String messageId, {String? openedAt}) {
+    final stamp = (openedAt != null && openedAt.isNotEmpty)
+        ? openedAt
+        : DateTime.now().toUtc().toIso8601String();
     state = state.copyWith(
       messages: state.messages.map((m) {
         if (m.id == messageId && m.viewOnceOpenedAt == null) {
-          return m.copyWith(
-            viewOnceOpenedAt: DateTime.now().toUtc().toIso8601String(),
-          );
+          return m.copyWith(viewOnceOpenedAt: stamp);
         }
         return m;
       }).toList(),
@@ -543,6 +577,55 @@ final messagesProvider =
     NotifierProvider.family<MessagesNotifier, MessagesState, String>(
       MessagesNotifier.new,
     );
+
+/// Monotonic per-conversation counter bumped when a `view_once_opened`
+/// broadcast arrives for a message that is NOT in the loaded family state
+/// (chat closed, or paginated out). ChatScreen listens and re-fetches; the
+/// conversations list reloads alongside (see [handleViewOnceOpenedEvent]).
+class ViewOnceOpenedSignalNotifier extends Notifier<Map<String, int>> {
+  @override
+  Map<String, int> build() => const {};
+
+  void bump(String conversationId) {
+    state = {
+      ...state,
+      conversationId: (state[conversationId] ?? 0) + 1,
+    };
+  }
+}
+
+final viewOnceOpenedSignalProvider =
+    NotifierProvider<ViewOnceOpenedSignalNotifier, Map<String, int>>(
+      ViewOnceOpenedSignalNotifier.new,
+    );
+
+/// Apply a backend `view_once_opened` broadcast
+/// (`{conversation_id, message_id, view_once_opened_at}`) to local state.
+///
+/// The conversation-socket copy of this event is dropped by the core
+/// ChatEvent parser (unknown type), so the user-channel socket — which
+/// receives the same broadcast for every participant — routes here instead.
+/// When the message is in the loaded thread the sender sees "Opened"
+/// immediately; when it is not loaded (chat closed) the signal + a
+/// conversations reload make the tombstone appear on next open.
+void handleViewOnceOpenedEvent(
+  Ref ref,
+  String conversationId,
+  String messageId, {
+  String? openedAt,
+}) {
+  if (conversationId.isEmpty || messageId.isEmpty) return;
+  final notifier = ref.read(messagesProvider(conversationId).notifier);
+  final wasLoaded = ref
+      .read(messagesProvider(conversationId))
+      .messages
+      .any((m) => m.id == messageId);
+  notifier.markViewOnceOpened(messageId, openedAt: openedAt);
+  if (!wasLoaded) {
+    ref.read(viewOnceOpenedSignalProvider.notifier).bump(conversationId);
+    ref.read(conversationsProvider.notifier).load();
+  }
+}
 
 final chatSocketProvider = Provider.family<ChatSocket?, String>((
   ref,
@@ -614,6 +697,14 @@ final userChannelSocketProvider = Provider.family<UserChannelSocket?, String>((
       if (invite != null && invite.conversationId == conversationId) {
         ref.read(pendingInviteProvider.notifier).set(null);
       }
+    },
+    onViewOnceOpened: (conversationId, messageId, openedAt) {
+      handleViewOnceOpenedEvent(
+        ref,
+        conversationId,
+        messageId,
+        openedAt: openedAt,
+      );
     },
   );
   ref.onDispose(socket.dispose);

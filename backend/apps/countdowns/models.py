@@ -38,6 +38,10 @@ class CountdownTemplate(TimestampedModel):
     default_target = models.PositiveIntegerField(
         default=0, help_text='Target value (0 = indefinite streak / days since)'
     )
+    category = models.CharField(
+        max_length=20, default='habits',
+        help_text='Grouping for template pickers: health, habits, challenge, ...',
+    )
     icon = models.CharField(max_length=40, default='📅', help_text='Emoji icon')
     color = models.CharField(max_length=20, default='#6366f1', help_text='Hex color for UI')
     is_active = models.BooleanField(default=True)
@@ -106,6 +110,10 @@ class UserCountdown(TimestampedModel):
     unit = models.CharField(max_length=20, choices=UNIT_CHOICES, default='days')
     current_count = models.PositiveIntegerField(default=0, help_text='Current streak / days counter')
     target_count = models.PositiveIntegerField(default=0, help_text='Goal target (0 = no fixed target)')
+    target_date = models.DateTimeField(
+        null=True, blank=True,
+        help_text='Optional calendar target date; when set it wins over target_count.',
+    )
     highest_count = models.PositiveIntegerField(
         default=0, help_text='Highest counter value ever reached (survives resets)',
     )
@@ -163,6 +171,15 @@ class UserCountdown(TimestampedModel):
     @property
     def display_icon(self):
         return self.template.icon if self.template else '📅'
+
+    @property
+    def target_mode(self):
+        """'date' when a target_date is set, else 'count'/'none' from target_count."""
+        if self.target_date:
+            return 'date'
+        if self.target_count:
+            return 'count'
+        return 'none'
 
     @property
     def days_since_start(self):

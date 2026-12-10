@@ -13,6 +13,11 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
+    <!-- Legacy gallery saves (pre-Android 10 MediaStore inserts need it;
+         Android 10+ inserts into Pictures/ need no permission). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28"/>
 
     <!-- Location: gym discovery / nearby buddies (google_maps_flutter) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>

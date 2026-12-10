@@ -332,6 +332,77 @@ extension VerificationSubmissionX on VerificationSubmission {
   }
 }
 
+/// One step of a `MyApplication`'s `timeline` (`{status, label, at}`).
+///
+/// The server now emits the applicant-facing tracker directly; older
+/// deployments omit it and [MyApplicationX.effectiveTimeline] derives an
+/// equivalent from `status` + dates instead.
+@freezed
+abstract class ApplicationTimelineEntry with _$ApplicationTimelineEntry {
+  const factory ApplicationTimelineEntry({
+    @Default('') String status,
+    @Default('') String label,
+    String? at,
+  }) = _ApplicationTimelineEntry;
+
+  factory ApplicationTimelineEntry.fromJson(Map<String, dynamic> json) =>
+      _$ApplicationTimelineEntryFromJson(json);
+}
+
+/// One `required_fields` entry of a `VerificationRequirement`.
+@freezed
+abstract class VerificationRequiredField with _$VerificationRequiredField {
+  const factory VerificationRequiredField({
+    @Default('') String field,
+    @Default('') String label,
+    @Default('') String help,
+  }) = _VerificationRequiredField;
+
+  factory VerificationRequiredField.fromJson(Map<String, dynamic> json) =>
+      _$VerificationRequiredFieldFromJson(json);
+}
+
+/// One `required_documents` entry of a `VerificationRequirement`.
+@freezed
+abstract class VerificationRequiredDocument
+    with _$VerificationRequiredDocument {
+  const factory VerificationRequiredDocument({
+    @Default('') String type,
+    @Default('') String label,
+    @Default('') String help,
+  }) = _VerificationRequiredDocument;
+
+  factory VerificationRequiredDocument.fromJson(Map<String, dynamic> json) =>
+      _$VerificationRequiredDocumentFromJson(json);
+}
+
+/// One row of `GET /verification/requirements/`
+/// (`{category, label, why, required_fields, required_documents, review_steps}`).
+///
+/// Drives the "Why we ask for this" clarity copy in both the new-request
+/// sheet and the category-application form. Every member is defaulted so a
+/// partial row still renders its label.
+@freezed
+abstract class VerificationRequirement with _$VerificationRequirement {
+  const factory VerificationRequirement({
+    @Default('') String category,
+    @Default('') String label,
+    @Default('') String why,
+    @JsonKey(name: 'required_fields')
+    @Default(<VerificationRequiredField>[])
+    List<VerificationRequiredField> requiredFields,
+    @JsonKey(name: 'required_documents')
+    @Default(<VerificationRequiredDocument>[])
+    List<VerificationRequiredDocument> requiredDocuments,
+    @JsonKey(name: 'review_steps', fromJson: _stringList)
+    @Default(<String>[])
+    List<String> reviewSteps,
+  }) = _VerificationRequirement;
+
+  factory VerificationRequirement.fromJson(Map<String, dynamic> json) =>
+      _$VerificationRequirementFromJson(json);
+}
+
 /// One row of `GET /verification/my-applications/`.
 ///
 /// The applicant must be able to see, per application: is it still open, and
@@ -359,6 +430,7 @@ abstract class MyApplication with _$MyApplication {
     @JsonKey(name: 'reviewer_note') @Default('') String reviewerNote,
     @JsonKey(name: 'approval_state') VerificationApprovalState? approvalState,
     @JsonKey(name: 'document_count') @Default(0) int documentCount,
+    @Default(<ApplicationTimelineEntry>[]) List<ApplicationTimelineEntry> timeline,
   }) = _MyApplication;
 
   factory MyApplication.fromJson(Map<String, dynamic> json) =>
@@ -418,6 +490,71 @@ extension MyApplicationX on MyApplication {
   /// A rejection with no note is the one thing the applicant must be told
   /// about, because without it there is nothing to act on.
   bool get isRejectedWithoutReason => isRejected && note.isEmpty;
+
+  /// The tracker steps to render: the server's `timeline` when present,
+  /// otherwise derived from `status` + dates so older deployments still get
+  /// a stepper (filed → with reviewer → decided).
+  List<ApplicationTimelineEntry> get effectiveTimeline {
+    if (timeline.isNotEmpty) return timeline;
+    final filedAt = submittedAt ?? createdAt;
+    final steps = <ApplicationTimelineEntry>[
+      ApplicationTimelineEntry(
+        status: 'submitted',
+        label: status == 'draft' ? 'Application started' : 'Application filed',
+        at: filedAt,
+      ),
+    ];
+    if (status == 'under_review' || awaitingSecondApprover && !isDecided) {
+      steps.add(
+        ApplicationTimelineEntry(
+          status: 'under_review',
+          label: 'With a reviewer',
+          at: approvalState?.requestedAt ?? reviewedAt,
+        ),
+      );
+    }
+    if (isDecided) {
+      if (status == 'under_review') {
+        steps.add(
+          const ApplicationTimelineEntry(
+            status: 'under_review',
+            label: 'With a reviewer',
+          ),
+        );
+      }
+      steps.add(
+        ApplicationTimelineEntry(
+          status: status,
+          label: isApproved ? 'Approved' : 'Not approved',
+          at: decidedOn,
+        ),
+      );
+    }
+    return steps;
+  }
+
+  /// The one thing the applicant should do (or wait for) next, in words.
+  ///
+  /// Priority: approved CTA > rejected fix-up > awaiting a second approver >
+  /// missing evidence > waiting for a first reviewer.
+  String get nextActionLabel {
+    if (isApproved) {
+      return 'Approved — view your profile to see your new role.';
+    }
+    if (isRejected) {
+      return category == 'gym_owner' || note.toLowerCase().contains('gym')
+          ? 'Fix your gym selection, upload a replacement document and reapply.'
+          : 'Read the reviewer note above, upload a replacement document if '
+                'needed, and reapply.';
+    }
+    if (awaitingSecondApprover) {
+      return 'Awaiting a second approver — nothing for you to do right now.';
+    }
+    if (status == 'draft' || documentCount == 0) {
+      return 'Upload your supporting documents, then submit for review.';
+    }
+    return 'Waiting for a reviewer to look at your documents.';
+  }
 }
 
 /// A list of strings, tolerant of a null or a wrong-shaped body.

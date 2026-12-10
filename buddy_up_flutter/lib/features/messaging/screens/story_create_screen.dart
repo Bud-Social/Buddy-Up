@@ -106,17 +106,18 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
   }
 
   void _showVisibilityPicker() {
+    final cs = Theme.of(context).colorScheme;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: cs.surface,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
+            Padding(
+              padding: const EdgeInsets.all(16),
               child: Text('Who can see this story?',
-                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                  style: TextStyle(color: cs.onSurface, fontSize: 16, fontWeight: FontWeight.w600)),
             ),
             for (final entry in _visibilityOptions.entries)
               ListTile(
@@ -124,7 +125,7 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
                   entry.key == 'private' ? Icons.lock_outline : Icons.visibility_outlined,
                   color: BuddyColors.green,
                 ),
-                title: Text(entry.value, style: const TextStyle(color: Colors.white)),
+                title: Text(entry.value, style: TextStyle(color: cs.onSurface)),
                 trailing: _visibility == entry.key
                     ? const Icon(Icons.check, color: BuddyColors.green)
                     : null,
@@ -271,18 +272,19 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.camera_alt_outlined, size: 64, color: Colors.white24),
+          Icon(Icons.camera_alt_outlined, size: 64, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
           const SizedBox(height: 16),
-          const Text('Share a moment',
-              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+          Text('Share a moment',
+              style: TextStyle(color: cs.onSurface, fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
-          const Text('Your story disappears after 24 hours.',
-              style: TextStyle(color: Colors.white54, fontSize: 13)),
+          Text('Your story disappears after 24 hours.',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
           const SizedBox(height: 28),
           ElevatedButton.icon(
             onPressed: onPickCamera,
@@ -290,7 +292,7 @@ class _EmptyState extends StatelessWidget {
             label: const Text('Take photo / video'),
             style: ElevatedButton.styleFrom(
               backgroundColor: BuddyColors.green,
-              foregroundColor: Theme.of(context).colorScheme.surface,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               minimumSize: const Size(0, 48),
             ),
           ),
@@ -353,8 +355,8 @@ class _PublishButton extends StatelessWidget {
         backgroundColor: BuddyColors.green,
         onPressed: busy ? null : onTap,
         child: busy
-            ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).colorScheme.surface))
-            : Icon(Icons.check, color: Theme.of(context).colorScheme.surface),
+            ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).colorScheme.onPrimary))
+            : Icon(Icons.check, color: Theme.of(context).colorScheme.onPrimary),
       ),
     );
   }

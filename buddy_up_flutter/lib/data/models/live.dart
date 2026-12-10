@@ -52,34 +52,56 @@ abstract class BuddyLiveHost with _$BuddyLiveHost {
       _$BuddyLiveHostFromJson(json);
 }
 
+/// A live category row from `GET /lives/categories/` (`{value,label,icon,color}`).
+@freezed
+abstract class LiveCategory with _$LiveCategory {
+  const factory LiveCategory({
+    @Default('') String value,
+    @Default('') String label,
+    @Default('') String icon,
+    @Default('') String color,
+  }) = _LiveCategory;
+
+  factory LiveCategory.fromJson(Map<String, dynamic> json) =>
+      _$LiveCategoryFromJson(json);
+}
+
 @freezed
 abstract class BuddyLive with _$BuddyLive {
   const factory BuddyLive({
     required String id,
     required BuddyLiveHost host,
-    required String title,
+    @Default('') String title,
     @JsonKey(name: 'audience_note') @Default('') String audienceNote,
-    @Default('open_sweat') String liveType,
+    @JsonKey(name: 'live_type') @Default('open_sweat') String liveType,
     @Default('') String category,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
     @Default('public') String access,
     @Default('scheduled') String status,
-    String? startedAt,
-    String? endedAt,
-    @Default(0) int viewerPeak,
-    @Default(0) int viewerCount,
-    @Default('') String replayUrl,
-    @Default(false) bool replaySaved,
-    String? muxPlaybackId,
-    String? scheduledFor,
-    @Default(false) bool isRecurring,
-    @Default(<String>[]) List<String> equipmentList,
-    @Default(false) bool hasRsvped,
-    @Default(0) int rsvpCount,
+    @JsonKey(name: 'started_at') String? startedAt,
+    @JsonKey(name: 'ended_at') String? endedAt,
+    @JsonKey(name: 'viewer_peak') @Default(0) int viewerPeak,
+    @JsonKey(name: 'viewer_count') @Default(0) int viewerCount,
+    @JsonKey(name: 'replay_url') @Default('') String replayUrl,
+    @JsonKey(name: 'replay_saved') @Default(false) bool replaySaved,
+    @JsonKey(name: 'mux_playback_id') String? muxPlaybackId,
+    @JsonKey(name: 'scheduled_for') String? scheduledFor,
+    @JsonKey(name: 'is_recurring') @Default(false) bool isRecurring,
+    @JsonKey(name: 'equipment_list')
+    @Default(<String>[])
+    List<String> equipmentList,
+    @JsonKey(name: 'has_rsvped') @Default(false) bool hasRsvped,
+    @JsonKey(name: 'rsvp_count') @Default(0) int rsvpCount,
     @JsonKey(name: 'artifact_fee') Map<String, dynamic>? artifactFee,
     @JsonKey(name: 'recording_consent') String? recordingConsent,
-    String? gymId,
-    required String createdAt,
+    @JsonKey(name: 'recording_status') @Default('') String recordingStatus,
+    @JsonKey(name: 'mux_status') @Default('') String muxStatus,
+    @JsonKey(name: 'watermarked_replay_url')
+    @Default('')
+    String watermarkedReplayUrl,
+    @JsonKey(name: 'watermark_status') @Default('') String watermarkStatus,
+    @JsonKey(name: 'gym_id') String? gymId,
+    @JsonKey(name: 'created_at') @Default('') String createdAt,
   }) = _BuddyLive;
 
   factory BuddyLive.fromJson(Map<String, dynamic> json) =>
@@ -89,9 +111,9 @@ abstract class BuddyLive with _$BuddyLive {
 @freezed
 abstract class CoHost with _$CoHost {
   const factory CoHost({
-    required String userId,
-    required String displayName,
-    required String avatarUrl,
+    @JsonKey(name: 'user_id') @Default('') String userId,
+    @JsonKey(name: 'display_name') @Default('') String displayName,
+    @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
   }) = _CoHost;
 
   factory CoHost.fromJson(Map<String, dynamic> json) => _$CoHostFromJson(json);
@@ -116,8 +138,8 @@ abstract class GiftInfo with _$GiftInfo {
 abstract class AttendeeInfo with _$AttendeeInfo {
   const factory AttendeeInfo({
     required String id,
-    required String displayName,
-    required String avatarUrl,
+    @JsonKey(name: 'display_name') required String displayName,
+    @JsonKey(name: 'avatar_url') required String avatarUrl,
     @Default(false) bool isSpeaking,
     @Default(true) bool hasMicOn,
     @Default(true) bool hasVideoOn,
@@ -133,14 +155,15 @@ abstract class AttendeeInfo with _$AttendeeInfo {
 abstract class LiveRoomData with _$LiveRoomData {
   const factory LiveRoomData({
     required LiveCredentials credentials,
-    @Default('') String liveType,
+    @JsonKey(name: 'live_type') @Default('') String liveType,
     @Default('') String title,
-    @Default('') String hostName,
-    @Default('') String hostUserId,
-    @Default('') String hostAvatar,
+    @JsonKey(name: 'host_name') @Default('') String hostName,
+    @JsonKey(name: 'host_user_id') @Default('') String hostUserId,
+    @JsonKey(name: 'host_avatar') @Default('') String hostAvatar,
     @Default('') String status,
-    @Default(0) int viewerCount,
-    @Default(<CoHost>[]) List<CoHost> coHosts,
+    @JsonKey(name: 'viewer_count') @Default(0) int viewerCount,
+    @JsonKey(name: 'recording_status') @Default('') String recordingStatus,
+    @JsonKey(name: 'co_hosts') @Default(<CoHost>[]) List<CoHost> coHosts,
   }) = _LiveRoomData;
 
   factory LiveRoomData.fromJson(Map<String, dynamic> json) =>
@@ -150,16 +173,19 @@ abstract class LiveRoomData with _$LiveRoomData {
 @freezed
 abstract class StartLivePayload with _$StartLivePayload {
   const factory StartLivePayload({
-    required String title,
-    required String liveType,
-    required String category,
+    @Default('') String title,
+    @JsonKey(name: 'live_type') @Default('open_sweat') String liveType,
+    @Default('strength') String category,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
     @Default('public') String access,
-    String? gymId,
-    String? scheduledFor,
-    @Default(false) bool isRecurring,
-    @Default(<String>[]) List<String> equipmentList,
-    @Default(<String>[]) List<String> coHosts,
+    @JsonKey(name: 'gym_id') String? gymId,
+    @JsonKey(name: 'scheduled_for') String? scheduledFor,
+    @JsonKey(name: 'is_recurring') @Default(false) bool isRecurring,
+    @JsonKey(name: 'equipment_list')
+    @Default(<String>[])
+    List<String> equipmentList,
+    @JsonKey(name: 'co_hosts') @Default(<String>[]) List<String> coHosts,
+    @JsonKey(name: 'recording_consent') String? recordingConsent,
   }) = _StartLivePayload;
 
   factory StartLivePayload.fromJson(Map<String, dynamic> json) =>
@@ -182,8 +208,8 @@ abstract class RandomDropPayload with _$RandomDropPayload {
 abstract class RandomDropStatus with _$RandomDropStatus {
   const factory RandomDropStatus({
     @Default('not_searching') String status,
-    @Default(0) int timeoutSeconds,
-    String? liveId,
+    @JsonKey(name: 'timeout_seconds') @Default(0) int timeoutSeconds,
+    @JsonKey(name: 'live_id') String? liveId,
     LiveCredentials? credentials,
   }) = _RandomDropStatus;
 

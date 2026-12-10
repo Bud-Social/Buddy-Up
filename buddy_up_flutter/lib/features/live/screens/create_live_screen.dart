@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/live_provider.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/constants.dart';
-import '../../../core/api/api_error.dart';
+import '../widgets/start_live_error.dart';
 import '../../../shared/widgets/input.dart';
 import '../../../shared/navigation/main_header.dart';
 
@@ -131,9 +130,17 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
             ],
             const SizedBox(height: 16),
             BuddyInput(
-              label: 'Title',
+              label: 'Title (optional)',
               controller: _titleController,
-              hint: 'Give your live a title...',
+              hint: 'Leave blank — Instant Live',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Leave it blank and we will label this “Instant Live”.',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 11,
+              ),
             ),
             const SizedBox(height: 12),
             BuddyInput(
@@ -186,10 +193,10 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
                       ),
                       selected: _category == c,
                       onSelected: (_) => setState(() => _category = c),
-                      selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                      selectedColor: Theme.of(context).colorScheme.primary,
                       labelStyle: TextStyle(
                         color: _category == c
-                            ? BuddyColors.green
+                            ? Theme.of(context).colorScheme.onPrimary
                             : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -216,10 +223,10 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
                       label: Text(t[0].toUpperCase() + t.substring(1)),
                       selected: isActive,
                       onSelected: (_) => setState(() => _access = t),
-                      selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                      selectedColor: Theme.of(context).colorScheme.primary,
                       labelStyle: TextStyle(
                         color: isActive
-                            ? BuddyColors.green
+                            ? Theme.of(context).colorScheme.onPrimary
                             : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -289,7 +296,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
             const SizedBox(height: 8),
             _consentOption(
               'opt_out',
-              'Staff archive only',
+              'Private master',
               'No public replay is published. Moderators keep a private recording to review this live — it is never shown to anyone.',
             ),
           ],
@@ -299,6 +306,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
   }
 
   Widget _consentOption(String value, String title, String subtitle) {
+    final cs = Theme.of(context).colorScheme;
     final isActive = _recordingConsent == value;
     return InkWell(
       onTap: () => setState(() => _recordingConsent = value),
@@ -308,11 +316,11 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isActive
-              ? BuddyColors.green.withValues(alpha: 0.1)
-              : BuddyColors.surface,
+              ? cs.primary.withValues(alpha: 0.1)
+              : cs.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isActive ? BuddyColors.green : BuddyColors.surfaceRaised,
+            color: isActive ? cs.primary : cs.outlineVariant,
             width: 2,
           ),
         ),
@@ -322,9 +330,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
             Text(
               title,
               style: TextStyle(
-                color: isActive
-                    ? BuddyColors.green
-                    : Theme.of(context).colorScheme.onSurface,
+                color: isActive ? cs.primary : cs.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               ),
@@ -349,17 +355,17 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
       label: Text(label, style: const TextStyle(fontSize: 12)),
       selected: isActive,
       onSelected: (_) => setState(() => _liveType = value),
-      selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+      selectedColor: Theme.of(context).colorScheme.primary,
       labelStyle: TextStyle(
         color: isActive
-            ? BuddyColors.green
+            ? Theme.of(context).colorScheme.onPrimary
             : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }
 
   Future<void> _submit() async {
-    if (_titleController.text.trim().isEmpty) return;
+    // Title is optional: a blank title is an Instant Live (server default).
     DateTime? scheduledFor;
     if (_scheduled) {
       if (_scheduleDate == null || _scheduleTime == null) {
@@ -419,12 +425,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
       }
     } catch (e) {
       if (mounted) {
-        final message = apiStatusCode(e) == 409
-            ? 'You already have an active live. End it before starting another.'
-            : apiErrorMessage(e, fallback: 'Could not start this live.');
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        showStartLiveError(context, e, fallback: 'Could not start this live.');
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

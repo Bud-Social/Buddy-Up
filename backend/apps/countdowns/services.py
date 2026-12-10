@@ -12,6 +12,7 @@ import logging
 from datetime import date as date_cls
 from datetime import datetime, time, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -35,7 +36,13 @@ KNOWN_SIGNALS = (
     'activity_hike',
     'gym_checkin',
     'workout_logged',
+    'calendar_day',
+    'calendar_hour',
 )
+
+#: Signals that advance purely from the wall clock (see
+#: :func:`advance_calendar_countdowns`) rather than from a logged activity.
+CALENDAR_SIGNALS = ('calendar_day', 'calendar_hour')
 
 
 def _weekday_set(values) -> set[int]:
@@ -137,6 +144,100 @@ def advance_matching_countdowns(profile, signal: str, amount: int = 1) -> list[s
                 logger.warning('could not advance countdown %s for %s', obj.id, signal, exc_info=True)
                 continue
             advanced.append(str(obj.id))
+    return advanced
+
+
+def _profile_timezone(profile):
+    """The profile's IANA timezone, falling back to the server timezone."""
+    tz_name = (getattr(profile, 'timezone', '') or '').strip() or getattr(settings, 'TIME_ZONE', 'UTC')
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(tz_name)
+    except Exception:  # noqa: BLE001 — an unknown stored name must not break lists
+        return timezone.get_current_timezone()
+
+
+def _complete_if_target_date_passed(obj, now) -> bool:
+    """Complete ``obj`` when its target_date has passed. Idempotent."""
+    if not obj.target_date or obj.completed_at or now < obj.target_date:
+        return False
+    obj.completed_at = now
+    obj.save(update_fields=['completed_at', 'updated_at'])
+    if not obj.events.filter(event_type='complete').exists():
+        obj._write_event('complete', now=now)
+    return True
+
+
+def advance_calendar_countdowns(profile, now=None) -> list[str]:
+    """Advance ``profile``'s wall-clock (calendar) countdowns to ``now``.
+
+    For each active automatic countdown bound to ``calendar_day`` /
+    ``calendar_hour`` the expected count is derived from the run start
+    (``run_started_at``): local-date difference in the profile timezone for
+    days, floored elapsed hours for hours. Any positive delta over
+    ``current_count`` is applied in one ``advance`` call, so a profile that
+    was away for a week catches up in a single pass and a repeat call is a
+    no-op. A passed ``target_date`` completes the countdown exactly once
+    (``completed_at`` + a single ``complete`` event).
+    """
+    if profile is None:
+        return []
+    now = now or timezone.now()
+    tz = _profile_timezone(profile)
+
+    advanced: list[str] = []
+    qs = UserCountdown.objects.filter(
+        user=profile,
+        is_active=True,
+        countdown_type='automatic',
+        auto_advance_signal__in=CALENDAR_SIGNALS,
+    ).select_related('template')
+
+    with transaction.atomic():
+        for obj in qs:
+            try:
+                started = obj.run_started_at
+                if started:
+                    if obj.auto_advance_signal == 'calendar_day':
+                        expected = (
+                            now.astimezone(tz).date() - started.astimezone(tz).date()
+                        ).days
+                    else:
+                        expected = int((now - started).total_seconds() // 3600)
+                    expected = max(0, expected)
+                    delta = expected - (obj.current_count or 0)
+                    if delta > 0:
+                        before = obj.current_count or 0
+                        # The expected-vs-current delta already encodes the
+                        # cadence for a calendar signal, so a wall-clock
+                        # catch-up must not be blocked by advance()'s
+                        # activity cadence window.
+                        obj.last_auto_advance_at = None
+                        obj.advance(amount=delta, signal=obj.auto_advance_signal)
+                        if (obj.current_count or 0) != before:
+                            advanced.append(str(obj.id))
+                obj.refresh_from_db()
+                _complete_if_target_date_passed(obj, now)
+            except Exception:  # noqa: BLE001 — one bad countdown must not stop the rest
+                logger.warning('could not calendar-advance countdown %s', obj.id, exc_info=True)
+                continue
+
+        # Date-target completion is not signal-specific: a countdown whose
+        # target_date has passed is complete even if it is manual.
+        due = UserCountdown.objects.filter(
+            user=profile,
+            is_active=True,
+            target_date__isnull=False,
+            target_date__lte=now,
+            completed_at__isnull=True,
+        )
+        for obj in due:
+            try:
+                _complete_if_target_date_passed(obj, now)
+            except Exception:  # noqa: BLE001
+                logger.warning('could not complete past-target countdown %s', obj.id, exc_info=True)
+
     return advanced
 
 

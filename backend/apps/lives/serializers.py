@@ -1,3 +1,5 @@
+from django.core.files.storage import default_storage
+
 from rest_framework import serializers
 from apps.gyms.models import Gym
 from .models import BuddyLive, LiveAttendee
@@ -26,6 +28,7 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
     unique_viewers = serializers.SerializerMethodField()
     replay_views = serializers.SerializerMethodField()
     community_name = serializers.SerializerMethodField()
+    watermarked_replay_url = serializers.SerializerMethodField()
 
     class Meta:
         model = BuddyLive
@@ -40,10 +43,11 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
             'is_recurring', 'recurrence_rule', 'equipment_list',
             'recording_consent',
             'recording_status', 'mux_status',
+            'watermark_status', 'watermarked_replay_url',
             'host', 'viewer_count', 'is_joined', 'has_rsvped', 'rsvp_reminder_minutes', 'rsvp_count',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'status', 'started_at', 'ended_at', 'viewer_peak', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'status', 'started_at', 'ended_at', 'viewer_peak', 'created_at', 'updated_at', 'watermark_status', 'watermarked_replay_url']
 
     def get_community_name(self, obj):
         if not obj.community_id:
@@ -70,6 +74,14 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
             data['recording_status'] = 'not_recorded'
             data['mux_status'] = 'not_created'
         return data
+
+    def get_watermarked_replay_url(self, obj):
+        if getattr(obj, 'watermark_status', '') != 'ready' or not getattr(obj, 'watermarked_replay_key', ''):
+            return ''
+        try:
+            return default_storage.url(obj.watermarked_replay_key)
+        except Exception:  # noqa: BLE001 — a broken storage url must not 500 reads
+            return ''
 
     def get_viewer_count(self, obj):
         return getattr(obj, 'viewer_count_cache', obj.viewer_peak)

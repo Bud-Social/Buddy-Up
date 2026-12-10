@@ -27,8 +27,12 @@ UserCountdown parseUserCountdown(dynamic raw, {String fallbackId = ''}) {
 /// Signals an automatic countdown can advance on, mirroring the backend's
 /// `KNOWN_SIGNALS` / `GET /countdowns/signals/` labels. Used as the offline
 /// fallback when [CountdownsNotifier.fetchSignals] cannot reach the server,
-/// so the create/edit sheets still offer the known six.
+/// so the create/edit sheets still offer the known signals — including the
+/// time-passing calendar signals (`calendar_day` for days, `calendar_hour`
+/// for hours).
 const List<({String key, String label})> fallbackCountdownSignals = [
+  (key: 'calendar_day', label: 'Time passing — each day'),
+  (key: 'calendar_hour', label: 'Time passing — each hour'),
   (key: 'activity_walk', label: 'A logged walk'),
   (key: 'activity_run', label: 'A logged run'),
   (key: 'activity_cycle', label: 'A logged cycle'),
@@ -114,7 +118,7 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
 
   /// Fetch the signals an automatic countdown can advance on. Any failure
   /// (offline, test environment with no Dio backend, empty payload) returns
-  /// [fallbackCountdownSignals] so callers always have the known six.
+  /// [fallbackCountdownSignals] so callers always have the known signals.
   Future<List<({String key, String label})>> fetchSignals() async {
     try {
       final raw = await _repository.listSignals();
@@ -163,6 +167,9 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
     String? startDate,
     String? autoAdvanceSignal,
     String? visibility,
+    String direction = 'forward',
+    String? targetDate,
+    String? targetMode,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -173,6 +180,9 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
           countdownType: countdownType,
           unit: unit,
           targetCount: targetCount,
+          targetDate: targetDate,
+          targetMode: targetMode,
+          direction: direction,
           startDate: startDate,
           // Manual countdowns must not carry a signal (backend 400s);
           // toRequestJson already omits null/empty, this keeps intent clear.

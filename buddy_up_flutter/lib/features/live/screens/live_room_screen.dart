@@ -9,7 +9,10 @@ import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/api/api_error.dart';
 import '../providers/live_provider.dart';
+import '../providers/live_session_provider.dart';
+import '../services/live_capture_service.dart';
 import '../services/live_socket.dart';
 import '../widgets/live_chat_overlay.dart';
 import '../widgets/reaction_overlay.dart';
@@ -45,10 +48,15 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       GlobalKey<ReactionOverlayState>();
   final GlobalKey<GiftBurstOverlayState> _giftBurstKey =
       GlobalKey<GiftBurstOverlayState>();
+  final GlobalKey _stageKey = GlobalKey();
 
-  // LiveKit
-  Room? _liveKitRoom;
+  // LiveKit — the room itself is owned by liveSessionProvider; this mirror
+  // only tracks whether THIS screen has attached/joined it.
   bool _isUsingLiveKit = false;
+  bool _joinStarted = false;
+  bool _sessionAttached = false;
+  bool _reattachScheduled = false;
+  String? _lastMetaSignature;
 
   // Room data cache for PiP
   LiveRoomData? _roomData;
@@ -64,10 +72,20 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   Player? _replayPlayer;
   VideoController? _replayController;
 
-  bool get _isHost =>
-      _roomData != null &&
-      (_roomData!.hostUserId.isNotEmpty) &&
-      ref.read(authProvider).user?.id == _roomData!.hostUserId;
+  bool get _isHost {
+    final session = ref.read(liveSessionProvider);
+    if (session.hasSession && session.liveId == widget.liveId) {
+      return session.isHost;
+    }
+    return _roomData != null &&
+        _roomData!.hostUserId.isNotEmpty &&
+        ref.read(authProvider).user?.id == _roomData!.hostUserId;
+  }
+
+  bool get _isCohostNow {
+    final myId = ref.read(authProvider).user?.id;
+    return _roomData?.coHosts.any((c) => c.userId == myId) ?? false;
+  }
 
   @override
   void initState() {
@@ -79,7 +97,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _replayPlayer?.dispose();
-    _cleanup();
+    _detachFromRoom();
     super.dispose();
   }
 
@@ -87,52 +105,125 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused && _roomData != null) {
       _activatePip();
-    } else if (state == AppLifecycleState.resumed) {
-      if (PipLiveOverlayManager.isShowing) {
-        PipLiveOverlayManager.hide();
-      }
     }
+    // Resumed: deliberately do NOT hide the PiP card or touch the session.
+    // The room screen (if still mounted) is under the card; expanding is
+    // the user's call.
   }
 
   void _activatePip() {
-    if (_roomData == null) return;
+    final session = ref.read(liveSessionProvider);
+    if (_roomData == null && !session.hasSession) return;
     final overlayContext = rootNavigatorKey.currentContext;
     if (overlayContext == null) return;
+
+    final title = session.title.isNotEmpty
+        ? session.title
+        : (_roomData?.title ?? '');
+    final hostName = session.hostName.isNotEmpty
+        ? session.hostName
+        : (_roomData?.hostName ?? '');
+    final hostAvatar = session.hostAvatarUrl.isNotEmpty
+        ? session.hostAvatarUrl
+        : (_roomData?.hostAvatar ?? '');
 
     PipLiveOverlayManager.show(
       overlayContext,
       PipSessionData(
         liveId: widget.liveId,
-        title: _roomData!.title,
-        hostName: _roomData!.hostName,
-        hostAvatarUrl: _roomData!.hostAvatar,
-        viewerCount: _roomData!.viewerCount,
-        isAudioOnly: _roomData!.liveType == 'audio',
-        onClose: () {
-          _cleanup();
+        title: title,
+        hostName: hostName,
+        hostAvatarUrl: hostAvatar,
+        viewerCount: session.hasSession
+            ? session.viewerCount
+            : (_roomData?.viewerCount ?? 0),
+        lastChatMessage: session.lastChatMessage,
+        isAudioOnly: _roomData?.liveType == 'audio',
+        isMuted: session.isMuted,
+        videoTrack: session.primaryVideoTrack,
+        // Hiding the card (✕) keeps the session running behind the mini
+        // bar — the manager handles that; there is nothing to clean up.
+        onToggleMute: () => ref.read(liveSessionProvider.notifier).toggleMute(),
+        // If this room screen is still in the stack (PiP came from app
+        // pause), expanding just hides the card over it. If this screen
+        // was popped (minimized), push a fresh room that reattaches to
+        // the provider-owned session without reconnecting.
+        onExpand: () {
+          if (!mounted) {
+            rootNavigatorKey.currentContext?.push('/lives/${widget.liveId}');
+          }
         },
       ),
     );
   }
 
-  Future<void> _cleanup() async {
-    if (_liveKitRoom != null) {
-      await _liveKitRoom!.disconnect();
-      _liveKitRoom!.dispose();
-    }
+  /// This screen is going away — detach only. The session (and its LiveKit
+  /// room) keep running in the provider so PiP/expand can reattach.
+  void _detachFromRoom() {
+    _sessionAttached = false;
+    _joinStarted = false;
+    _isUsingLiveKit = false;
+    ref.read(liveSessionProvider.notifier).detachScreen();
+  }
+
+  /// Explicit end/leave — the only screen-driven path that disconnects.
+  Future<void> _disconnectSession() async {
+    PipLiveOverlayManager.hide();
+    await ref.read(liveSessionProvider.notifier).endSession();
+    _sessionAttached = false;
+    _joinStarted = false;
+    _isUsingLiveKit = false;
+  }
+
+  void _minimizeToPip() {
+    _activatePip();
+    Navigator.of(context).pop();
   }
 
   Future<void> _joinWithCredentials(LiveRoomData roomData) async {
+    if (_joinStarted) return;
+    // Re-entering via PiP expand: a session room already exists for this
+    // live — reattach to it instead of connecting a second room.
+    final session = ref.read(liveSessionProvider);
+    if (session.hasSession &&
+        session.liveId == widget.liveId &&
+        session.room != null) {
+      _reattachToSessionRoom(session.room!, roomData);
+      return;
+    }
+    _joinStarted = true;
     final creds = roomData.credentials;
-
     if (creds.livekit.url.isNotEmpty && creds.livekit.room.isNotEmpty) {
-      await _joinLiveKit(creds.livekit);
+      await _joinLiveKit(creds.livekit, roomData);
     }
   }
 
-  Future<void> _joinLiveKit(LiveKitCredentials creds) async {
+  void _reattachToSessionRoom(Room room, LiveRoomData roomData) {
+    _sessionAttached = true;
+    _joinStarted = true;
+    ref
+        .read(liveSessionProvider.notifier)
+        .registerRoom(
+          room: room,
+          liveId: widget.liveId,
+          isHost: _roomData?.hostUserId.isNotEmpty == true
+              ? ref.read(authProvider).user?.id == _roomData!.hostUserId
+              : null,
+          title: roomData.title,
+          hostName: roomData.hostName,
+          hostUserId: roomData.hostUserId,
+          hostAvatarUrl: roomData.hostAvatar,
+          recordingStatus: roomData.recordingStatus,
+          viewerCount: roomData.viewerCount,
+        );
+    if (mounted) setState(() => _isUsingLiveKit = true);
+  }
+
+  Future<void> _joinLiveKit(
+    LiveKitCredentials creds,
+    LiveRoomData roomData,
+  ) async {
     final room = Room();
-    _liveKitRoom = room;
 
     await room.connect(creds.url, creds.token);
 
@@ -141,7 +232,64 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       await room.localParticipant?.setMicrophoneEnabled(true);
     }
 
-    setState(() => _isUsingLiveKit = true);
+    // Hand ownership to the session provider: from here the room outlives
+    // this screen (PiP, minimize, app pause) until explicit end/leave.
+    _sessionAttached = true;
+    ref
+        .read(liveSessionProvider.notifier)
+        .registerRoom(
+          room: room,
+          liveId: widget.liveId,
+          isHost:
+              roomData.hostUserId.isNotEmpty &&
+              ref.read(authProvider).user?.id == roomData.hostUserId,
+          title: roomData.title,
+          hostName: roomData.hostName,
+          hostUserId: roomData.hostUserId,
+          hostAvatarUrl: roomData.hostAvatar,
+          recordingStatus: roomData.recordingStatus,
+          viewerCount: roomData.viewerCount,
+        );
+
+    if (mounted) setState(() => _isUsingLiveKit = true);
+  }
+
+  /// Pushes detail-derived metadata (title/host/recording) into the
+  /// session once per distinct snapshot — the join payload alone has no
+  /// title, and PiP falls back to these fields.
+  void _syncSessionMeta(BuddyLive live) {
+    final signature =
+        '${live.title}|${live.host.displayName}|${live.host.avatarUrl}|${live.recordingStatus}|${live.viewerCount}|${live.host.userId}';
+    if (signature == _lastMetaSignature) return;
+    _lastMetaSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(liveSessionProvider.notifier)
+          .updateMeta(
+            title: live.title,
+            hostName: live.host.displayName,
+            hostAvatarUrl: live.host.avatarUrl,
+            recordingStatus: live.recordingStatus,
+            viewerCount: live.viewerCount,
+          );
+      // Host identity from the detail is authoritative when the join
+      // payload carried none.
+      if (live.host.userId.isNotEmpty &&
+          ref.read(authProvider).user?.id == live.host.userId) {
+        final session = ref.read(liveSessionProvider);
+        if (session.hasSession && !session.isHost) {
+          ref
+              .read(liveSessionProvider.notifier)
+              .registerRoom(
+                room: session.room!,
+                liveId: widget.liveId,
+                isHost: true,
+                hostUserId: live.host.userId,
+              );
+        }
+      }
+    });
   }
 
   void _markReplayViewed() {
@@ -220,7 +368,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           'Co-host invite',
           style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -273,7 +421,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   void _showCoHostPanel() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -351,6 +499,29 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               }
             });
           });
+          // Re-entry (PiP expand): the room provider value is already
+          // cached so the listener above may never fire — reattach to the
+          // provider-owned room instead of joining a second one.
+          final cachedRoomData = ref.watch(liveRoomProvider(liveId)).value;
+          if (cachedRoomData != null) {
+            _roomData ??= cachedRoomData;
+            final session = ref.read(liveSessionProvider);
+            if (!_sessionAttached &&
+                !_reattachScheduled &&
+                session.hasSession &&
+                session.liveId == liveId &&
+                session.room != null) {
+              _reattachScheduled = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                _reattachScheduled = false;
+                if (mounted) {
+                  _reattachToSessionRoom(session.room!, cachedRoomData);
+                }
+              });
+            }
+          }
+
+          _syncSessionMeta(live);
 
           // Ended live with a replay → replay player instead of the room.
           if (live.status != 'live' &&
@@ -381,7 +552,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         key: _reactionKey,
                         child: Stack(
                           children: [
-                            _buildVideoView(live),
+                            RepaintBoundary(
+                              key: _stageKey,
+                              child: _buildVideoView(live),
+                            ),
                             if (live.status == 'scheduled' &&
                                 live.host.userId ==
                                     ref.read(authProvider).user?.id)
@@ -432,9 +606,13 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not start the live: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            apiErrorMessage(e, fallback: 'Could not start the live.'),
+          ),
+        ),
+      );
     }
   }
 
@@ -446,7 +624,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: BuddyColors.surface,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: BuddyColors.gold.withValues(alpha: 0.4)),
         ),
@@ -523,19 +701,48 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   Widget _buildVideoView(BuddyLive live) {
-    if (_isUsingLiveKit && _liveKitRoom != null) {
-      return Stack(
-        children: [
-          Container(
-            color: Theme.of(context).colorScheme.surface,
-            child: const Center(
-              child: Text(
-                'LiveKit Stream',
-                style: TextStyle(color: Colors.white54),
+    final session = ref.watch(liveSessionProvider);
+    final track = session.primaryVideoTrack;
+    if (track != null) {
+      // Video scrim: black behind video in both themes.
+      return Container(
+        color: Colors.black,
+        child: VideoTrackRenderer(track, fit: VideoViewFit.cover),
+      );
+    }
+    if (_isUsingLiveKit || session.hasSession) {
+      // Connected but no video track published (audio-only host or muted
+      // camera): avatar fallback over the theme surface.
+      return Container(
+        color: Theme.of(context).colorScheme.surface,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Avatar(
+                src: live.host.avatarUrl,
+                alt: live.host.displayName,
+                size: AvatarSize.xl,
               ),
-            ),
+              const SizedBox(height: 16),
+              Text(
+                live.title,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '@${live.host.displayName}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
@@ -575,12 +782,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   final roomData = LiveRoomData.fromJson(
                     raw['data'] as Map<String, dynamic>,
                   );
+                  _roomData ??= roomData;
+                  _joinStarted = false;
                   await _joinWithCredentials(roomData);
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text('Join failed: $e')));
+                    _toast(
+                      apiErrorMessage(e, fallback: 'Could not join this live.'),
+                    );
                   }
                 }
               },
@@ -630,6 +839,27 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                       ),
                     ),
                   ),
+                  if (watermarkChipLabel(live) != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        watermarkChipLabel(live)!,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -649,8 +879,16 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                       onPressed: () => _showVisibilitySheet(live),
                     ),
                   IconButton(
+                    icon: const Icon(
+                      Icons.download_outlined,
+                      color: Colors.white,
+                    ),
+                    tooltip: 'Download replay',
+                    onPressed: () => _downloadReplay(live),
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.share_outlined, color: Colors.white),
-                    tooltip: 'Share as a post',
+                    tooltip: 'Share replay',
                     onPressed: () => _shareReplay(live),
                   ),
                 ],
@@ -665,6 +903,28 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                       ),
               ),
               if (mux != null && mux.isNotEmpty) const SizedBox.shrink(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _downloadReplay(live),
+                        icon: const Icon(Icons.download_outlined, size: 18),
+                        label: const Text('Download'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => _shareReplay(live),
+                        icon: const Icon(Icons.share_outlined, size: 18),
+                        label: const Text('Share replay'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -672,11 +932,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     );
   }
 
-  /// Host path mirrors the web: prepare a long_video draft server-side, then
-  /// land on /feed with the inline composer open and the replay inside it.
-  /// Audience path stays a plain share link.
+  /// Host/co-host share path: render the watermarked replay, wait for it,
+  /// download it, then let the user share the file to social apps or post
+  /// it to BuddyUp. Viewers get a plain link share.
   Future<void> _shareReplay(BuddyLive live) async {
-    if (!_isHost) {
+    if (!_isHost && !_isCohostNow) {
       await SharePlus.instance.share(
         ShareParams(
           text: 'Watch this live replay on Buddy Up: ${live.replayUrl}',
@@ -684,6 +944,203 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       );
       return;
     }
+    await _watermarkedShareFlow(live);
+  }
+
+  Future<BuddyLive> _fetchLiveDetail(String liveId) async {
+    final raw = await ref.read(liveRepositoryProvider).getLive(liveId);
+    return parseLiveDetail(raw);
+  }
+
+  /// Snap: capture the stage [RepaintBoundary] to a PNG in
+  /// `BuddyUp Fit/Lives` and offer a Share action on the confirmation.
+  Future<void> _snapStage() async {
+    try {
+      final file = await saveLiveSnapshot(_stageKey);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Snapshot saved to your gallery · BuddyUp Fit'),
+          action: SnackBarAction(
+            label: 'Share',
+            onPressed: () {
+              SharePlus.instance
+                  .share(
+                    ShareParams(
+                      files: [XFile(file.path, mimeType: 'image/png')],
+                      text: 'My live on Buddy Up',
+                    ),
+                  )
+                  .ignore();
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        _toast(apiErrorMessage(e, fallback: 'Could not save the snapshot.'));
+      }
+    }
+  }
+
+  /// Downloads the best available replay file (watermarked first) into
+  /// `BuddyUp Fit/Lives` with a progress snackbar.
+  Future<void> _downloadReplay(BuddyLive live) async {
+    final url = live.watermarkedReplayUrl.isNotEmpty
+        ? live.watermarkedReplayUrl
+        : live.replayUrl;
+    if (url.isEmpty) {
+      _toast('Replay is not ready to download yet.');
+      return;
+    }
+    final progress = ValueNotifier<double?>(null);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(minutes: 5),
+        content: ValueListenableBuilder<double?>(
+          valueListenable: progress,
+          builder: (_, value, _) => Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  value == null
+                      ? 'Saving replay…'
+                      : 'Saving replay… ${(value * 100).round()}%',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    try {
+      final dio = ref.read(apiClientProvider3).dio;
+      await downloadLiveFile(
+        dio,
+        url,
+        onProgress: (received, total) {
+          progress.value = total > 0 ? received / total : null;
+        },
+      );
+      messenger.hideCurrentSnackBar();
+      if (mounted) _toast('Replay saved to your gallery · BuddyUp Fit');
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      if (mounted) {
+        _toast(apiErrorMessage(e, fallback: 'Could not download the replay.'));
+      }
+    }
+    // Note: `progress` is intentionally not disposed — the closing
+    // snackbar may still rebuild once after hideCurrentSnackBar.
+  }
+
+  /// Host/co-host "Save replay" from inside the room: refresh the detail
+  /// first so the freshest replay URL is used.
+  Future<void> _saveReplayFromRoom() async {
+    try {
+      final live = await _fetchLiveDetail(widget.liveId);
+      if (mounted) await _downloadReplay(live);
+    } catch (e) {
+      if (mounted) {
+        _toast(apiErrorMessage(e, fallback: 'Could not load the replay.'));
+      }
+    }
+  }
+
+  /// Triggers the watermarked render, polls the detail (5s, ~2min max)
+  /// until `watermarked_replay_url` lands, downloads that file, then
+  /// offers Share-file / Post-to-BuddyUp choices.
+  Future<void> _watermarkedShareFlow(BuddyLive live) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(liveRepositoryProvider).requestWatermarkedReplay(live.id);
+    } catch (e) {
+      // 202/ready races and "not ready" rejections both fall through: the
+      // poll below is the source of truth, with the plain replay as
+      // fallback when no watermark ever lands.
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              apiErrorMessage(e, fallback: 'Preparing the watermarked replay…'),
+            ),
+          ),
+        );
+      }
+    }
+    if (!mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Preparing watermarked replay…')),
+    );
+    final fresh = await pollWatermarkedReplay(() => _fetchLiveDetail(live.id));
+    messenger.hideCurrentSnackBar();
+    if (!mounted) return;
+    final watermarkedUrl = fresh?.watermarkedReplayUrl ?? '';
+    final fallbackUrl = watermarkedUrl.isEmpty
+        ? live.replayUrl
+        : watermarkedUrl;
+    if (watermarkedUrl.isEmpty) {
+      _toast('Watermarked replay is still processing — try again shortly.');
+      if (fallbackUrl.isNotEmpty) {
+        await SharePlus.instance.share(
+          ShareParams(text: 'Watch this live replay on Buddy Up: $fallbackUrl'),
+        );
+      }
+      return;
+    }
+    final file = await downloadLiveFile(
+      ref.read(apiClientProvider3).dio,
+      watermarkedUrl,
+    );
+    if (!mounted) return;
+    final target = fresh ?? live;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Share file'),
+              subtitle: const Text('Send the watermarked replay anywhere'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                SharePlus.instance
+                    .share(
+                      ShareParams(
+                        files: [XFile(file.path, mimeType: 'video/mp4')],
+                        text: 'Watch this live replay on Buddy Up',
+                      ),
+                    )
+                    .ignore();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.post_add_outlined),
+              title: const Text('Post to BuddyUp'),
+              subtitle: const Text('Finish it as a feed post'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _postReplayToFeed(target);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Host path mirrors the web: prepare a long_video draft server-side, then
+  /// land on /feed with the inline composer open and the replay inside it.
+  Future<void> _postReplayToFeed(BuddyLive live) async {
     try {
       await ref.read(analyticsRepositoryProvider).sharePrepare({
         'kind': 'live',
@@ -691,8 +1148,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       });
       ref.read(composerExpandRequestProvider.notifier).bump();
       if (mounted) context.go('/feed');
-    } catch (_) {
-      if (mounted) _toast('Could not prepare the replay post');
+    } catch (e) {
+      if (mounted) {
+        _toast(
+          apiErrorMessage(e, fallback: 'Could not prepare the replay post'),
+        );
+      }
     }
   }
 
@@ -705,7 +1166,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     ];
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -768,7 +1229,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Could not change visibility: $e'),
+                            content: Text(
+                              apiErrorMessage(
+                                e,
+                                fallback: 'Could not change visibility.',
+                              ),
+                            ),
                           ),
                         );
                       }
@@ -783,6 +1249,46 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   // ── Top overlay: host row + viewer count + menu ─────────────────────────
+
+  /// Host-only recording lifecycle chip (session value wins over the
+  /// possibly-stale detail snapshot). Over-video scrim: black/white.
+  Widget _recordingChip(BuddyLive live) {
+    final sessionStatus = ref.read(liveSessionProvider).recordingStatus;
+    final status = sessionStatus.isNotEmpty
+        ? sessionStatus
+        : live.recordingStatus;
+    final label = switch (status.trim().toLowerCase()) {
+      'recording' => 'Recording',
+      'processing' => 'Processing recording',
+      'ready' => 'Recording ready',
+      'stopped' => 'Recording stopped',
+      'failed' => 'Recording failed',
+      _ => '',
+    };
+    if (label.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.fiber_manual_record, size: 8, color: Colors.red),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildOverlay(BuddyLive live) {
     final viewerCount = ref.watch(
@@ -801,10 +1307,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () {
-                  _cleanup();
-                  Navigator.of(context).pop();
-                },
+                tooltip: 'Minimize — live keeps running',
+                onPressed: _minimizeToPip,
               ),
               Avatar(
                 src: live.host.avatarUrl,
@@ -856,6 +1360,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                     ),
                   ),
                 ),
+              if (_isHost) ...[const SizedBox(width: 4), _recordingChip(live)],
               const SizedBox(width: 4),
               IconButton(
                 icon: const Icon(Icons.more_vert, color: Colors.white),
@@ -877,7 +1382,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -973,6 +1478,29 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                     }
                   },
                 ),
+                ListTile(
+                  leading: Icon(
+                    Icons.logout,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  title: Text(
+                    'Leave live',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Disconnects you from this live',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _confirmLeave();
+                  },
+                ),
               ] else ...[
                 ListTile(
                   leading: Icon(
@@ -1047,6 +1575,31 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     );
   }
 
+  /// Viewer explicit leave: disconnects the LiveKit room and exits.
+  /// (Minimizing via back keeps the session alive in PiP instead.)
+  Future<void> _confirmLeave() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave this live?'),
+        content: const Text('You will disconnect from the live room.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Stay'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _disconnectSession();
+    if (mounted) Navigator.of(context).pop();
+  }
+
   /// The host decides at the end what happens to the replay. Publishing is
   /// gated server-side on the recording consent set at go-live; the
   /// staff-only path also forces the visibility private so nothing public
@@ -1066,6 +1619,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           // when consent is off; log-and-forget is honest here.
         }
       }
+      // Explicit end: the LiveKit session disconnects now (PiP/mini gone).
+      await _disconnectSession();
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1079,7 +1634,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         );
       }
     } catch (e) {
-      _toast('Could not end the live: $e');
+      if (mounted) {
+        _toast(apiErrorMessage(e, fallback: 'Could not end this live.'));
+      }
     }
   }
 
@@ -1087,7 +1644,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           'End this live?',
           style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -1132,7 +1689,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     const reasons = ['spam', 'harassment', 'nsfw', 'misinformation'];
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -1207,7 +1764,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1338,7 +1895,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: BuddyColors.surface.withValues(alpha: 0.92),
+        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: BuddyColors.green.withValues(alpha: 0.35)),
       ),
@@ -1414,7 +1971,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -1501,7 +2058,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   const SizedBox(width: 8),
                   DropdownButton<int>(
                     value: duration,
-                    dropdownColor: BuddyColors.surfaceRaised,
+                    dropdownColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
                     items: const [30, 60, 120, 300]
                         .map(
                           (d) => DropdownMenuItem(
@@ -1543,7 +2102,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         });
                     _toast('Poll sent to the audience');
                   } catch (e) {
-                    _toast('Could not create the poll: $e');
+                    _toast(
+                      apiErrorMessage(
+                        e,
+                        fallback: 'Could not create the poll.',
+                      ),
+                    );
                   }
                 },
                 icon: const Icon(Icons.how_to_vote_outlined),
@@ -1683,6 +2247,49 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (_isHost || isCohost) ...[
+            FloatingActionButton.small(
+              heroTag: 'snap',
+              backgroundColor: BuddyColors.black.withValues(alpha: 0.55),
+              foregroundColor: Colors.white,
+              onPressed: _snapStage,
+              tooltip: 'Snap a photo',
+              child: const Icon(Icons.camera_alt_outlined),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton.small(
+              heroTag: 'save-replay',
+              backgroundColor: BuddyColors.black.withValues(alpha: 0.55),
+              foregroundColor: Colors.white,
+              onPressed: _saveReplayFromRoom,
+              tooltip: 'Save replay',
+              child: const Icon(Icons.download_outlined),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton.small(
+              heroTag: 'share-replay',
+              backgroundColor: BuddyColors.black.withValues(alpha: 0.55),
+              foregroundColor: Colors.white,
+              onPressed: () async {
+                try {
+                  final live = await _fetchLiveDetail(widget.liveId);
+                  if (mounted) await _shareReplay(live);
+                } catch (e) {
+                  if (mounted) {
+                    _toast(
+                      apiErrorMessage(
+                        e,
+                        fallback: 'Could not load the replay.',
+                      ),
+                    );
+                  }
+                }
+              },
+              tooltip: 'Share replay',
+              child: const Icon(Icons.share_outlined),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (_isHost) ...[
             _CrownFab(count: _speakerRequestCount, onTap: _showCoHostPanel),
             const SizedBox(height: 10),
@@ -1691,7 +2298,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               heroTag: 'ask-cohost',
               backgroundColor: _hasRequestedToSpeak
                   ? BuddyColors.green
-                  : BuddyColors.surfaceRaised,
+                  : Theme.of(context).colorScheme.surfaceContainerHighest,
               foregroundColor: _hasRequestedToSpeak
                   ? Theme.of(context).colorScheme.surface
                   : Colors.white,
@@ -1829,7 +2436,7 @@ class _PollOption extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected
               ? BuddyColors.green.withValues(alpha: 0.22)
-              : BuddyColors.surfaceRaised,
+              : Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? BuddyColors.green : Colors.transparent,

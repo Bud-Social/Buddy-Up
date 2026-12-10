@@ -71,10 +71,13 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
                 ),
               ),
               const SizedBox(height: 6),
+              // On-photo scrim: this overlay is a fixed near-black wash in
+              // both themes, so the subtitle stays white-based (documented
+              // exception to the colorScheme-token rule).
               Text(
                 'Incoming ${invite.callType == 'video' ? 'video' : 'audio'} call...',
-                style: const TextStyle(
-                  color: BuddyColors.textSecondary,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
                   fontSize: 14,
                 ),
               ),

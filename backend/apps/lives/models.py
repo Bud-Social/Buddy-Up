@@ -5,6 +5,22 @@ from common.models import TimestampedModel
 from common.age_gating import CONTENT_RATING_CHOICES, CONTENT_RATING_DEFAULT
 
 
+# Canonical live categories returned by GET /api/v1/lives/categories/.
+# ``icon`` values are Lucide icon names (kebab-case) for the Flutter client.
+LIVE_CATEGORIES = [
+    {'value': 'strength', 'label': 'Strength', 'icon': 'dumbbell', 'color': '#ef4444'},
+    {'value': 'cardio', 'label': 'Cardio', 'icon': 'heart-pulse', 'color': '#ec4899'},
+    {'value': 'hiit', 'label': 'HIIT', 'icon': 'zap', 'color': '#f97316'},
+    {'value': 'yoga', 'label': 'Yoga', 'icon': 'flower-2', 'color': '#8b5cf6'},
+    {'value': 'pilates', 'label': 'Pilates', 'icon': 'circle-dot', 'color': '#06b6d4'},
+    {'value': 'stretching', 'label': 'Stretching', 'icon': 'stretch-horizontal', 'color': '#14b8a6'},
+    {'value': 'nutrition_talk', 'label': 'Nutrition Talk', 'icon': 'salad', 'color': '#22c55e'},
+    {'value': 'q&a', 'label': 'Q&A', 'icon': 'message-circle-question', 'color': '#3b82f6'},
+    {'value': 'challenge', 'label': 'Challenge', 'icon': 'trophy', 'color': '#eab308'},
+    {'value': 'other', 'label': 'Other', 'icon': 'layout-grid', 'color': '#6b7280'},
+]
+
+
 class BuddyLive(TimestampedModel):
     LIVE_TYPES = [
         ('open_sweat', 'Open Sweat'),
@@ -100,6 +116,18 @@ class BuddyLive(TimestampedModel):
     # `replay_url` may be a short-lived presigned link; this key lets staff
     # always mint a fresh one for review regardless of link expiry.
     recording_archive_key = models.CharField(max_length=255, blank=True)
+    # Watermarked derivative of the master recording (ffmpeg render; see
+    # tasks.render_watermarked_replay). '' = never requested.
+    WATERMARK_STATUS_CHOICES = [
+        ('', 'Not Requested'),
+        ('processing', 'Processing'),
+        ('ready', 'Ready'),
+        ('failed', 'Failed'),
+    ]
+    watermarked_replay_key = models.CharField(max_length=255, blank=True)
+    watermark_status = models.CharField(
+        max_length=15, choices=WATERMARK_STATUS_CHOICES, blank=True, default='',
+    )
     co_hosts = models.ManyToManyField('profiles.Profile', blank=True, related_name='co_hosted_lives')
     scheduled_for = models.DateTimeField(null=True, blank=True)
     is_recurring = models.BooleanField(default=False)

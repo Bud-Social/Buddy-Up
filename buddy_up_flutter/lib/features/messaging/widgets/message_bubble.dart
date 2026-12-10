@@ -9,7 +9,11 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/contrast_helper.dart';
 import '../providers/messaging_provider.dart'
-    show kPendingUploadKey, kUploadFailedKey, kLocalPathKey;
+    show
+        kPendingUploadKey,
+        kUploadFailedKey,
+        kLocalPathKey,
+        kUploadProgressKey;
 import 'message_reaction_bar.dart';
 
 /// Colours resolved once per bubble from its *effective* fill (custom
@@ -19,6 +23,11 @@ import 'message_reaction_bar.dart';
 /// the dark theme (or vice versa) never renders white-on-white.
 class _BubblePalette {
   final Color fill;
+
+  /// Non-null only for the default (no custom appearance) own bubble:
+  /// the green gradient. [fill] then holds the gradient's base green,
+  /// which is what every contrast computation runs against.
+  final Gradient? fillGradient;
   final Color text;
   final Color secondary;
   final Color accent;
@@ -32,6 +41,7 @@ class _BubblePalette {
 
   const _BubblePalette({
     required this.fill,
+    this.fillGradient,
     required this.text,
     required this.secondary,
     required this.accent,
@@ -52,10 +62,25 @@ class _BubblePalette {
     required Color conversationBackground,
   }) {
     final cs = theme.colorScheme;
-    final rawFill = isMine
-        ? (senderBubbleColor ?? BuddyColors.green.withValues(alpha: 0.15))
-        : (receiverBubbleColor ?? cs.surface);
-    final fill = compositeOver(rawFill, conversationBackground);
+    // Defaults (no custom appearance): own bubbles are the brand green
+    // gradient on the right; theirs are the raised surface on the left.
+    // A custom appearance colour still wins and stays contrast-derived.
+    final useDefaultMineGradient = isMine && senderBubbleColor == null;
+    final rawFill = useDefaultMineGradient
+        ? BuddyColors.green
+        : isMine
+        ? senderBubbleColor!
+        : (receiverBubbleColor ?? cs.surfaceContainerHighest);
+    final fill = useDefaultMineGradient
+        ? rawFill
+        : compositeOver(rawFill, conversationBackground);
+    final fillGradient = useDefaultMineGradient
+        ? const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [BuddyColors.green, BuddyColors.greenDeep],
+          )
+        : null;
     final text = contrastingColor(fill, cs.onSurface);
     final secondary = contrastingColor(
       fill,
@@ -80,6 +105,7 @@ class _BubblePalette {
     );
     return _BubblePalette(
       fill: fill,
+      fillGradient: fillGradient,
       text: text,
       secondary: secondary,
       accent: accent,
@@ -215,7 +241,8 @@ class MessageBubble extends StatelessWidget {
                     key: const ValueKey('message-bubble-container'),
                     padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                     decoration: BoxDecoration(
-                      color: palette.fill,
+                      color: palette.fillGradient == null ? palette.fill : null,
+                      gradient: palette.fillGradient,
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(18),
                         topRight: const Radius.circular(18),
@@ -437,6 +464,14 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  /// Upload progress percent (0..100) for a pending bubble, or null when
+  /// dio has not reported progress yet.
+  int? get _uploadPercent {
+    final raw = message.metadata[kUploadProgressKey];
+    if (raw is! num) return null;
+    return (raw.toDouble().clamp(0.0, 1.0) * 100).round();
+  }
+
   /// Local file for an optimistic (still uploading) bubble, if any.
   File? get _localFile {
     final path = message.metadata[kLocalPathKey] as String?;
@@ -602,6 +637,14 @@ class MessageBubble extends StatelessWidget {
           formatted,
           style: TextStyle(color: palette.secondary, fontSize: 12),
         ),
+        if (_uploadPercent != null) ...[
+          const SizedBox(width: 6),
+          Text(
+            '· $_uploadPercent%',
+            key: const ValueKey('voice-upload-progress'),
+            style: TextStyle(color: palette.secondary, fontSize: 12),
+          ),
+        ],
       ],
     );
   }
@@ -634,7 +677,11 @@ class MessageBubble extends StatelessWidget {
             ),
           const SizedBox(width: 6),
           Text(
-            failed ? 'Failed · tap retry' : 'Sending…',
+            failed
+                ? 'Failed · tap retry'
+                : _uploadPercent != null
+                ? 'Sending · $_uploadPercent%'
+                : 'Sending…',
             key: ValueKey(failed ? 'media-upload-failed' : 'media-uploading'),
             style: const TextStyle(color: Colors.white, fontSize: 11),
           ),

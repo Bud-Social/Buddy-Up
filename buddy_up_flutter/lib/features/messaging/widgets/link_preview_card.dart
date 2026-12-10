@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../data/models/messaging.dart';
-import '../../../core/theme/app_theme.dart';
 
 class LinkPreviewCard extends StatelessWidget {
   final LinkPreviewData preview;
@@ -10,13 +9,14 @@ class LinkPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(top: 4),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: BuddyColors.border),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -30,18 +30,36 @@ class LinkPreviewCard extends StatelessWidget {
                 height: 120,
                 width: double.infinity,
                 fit: BoxFit.cover,
-                errorWidget: (_, _, _) => Container(height: 120, color: BuddyColors.surface),
+                errorWidget: (_, _, _) =>
+                    Container(height: 120, color: cs.surface),
               ),
             ),
           const SizedBox(height: 6),
           if (preview.title.isNotEmpty)
-            Text(preview.title, style: const TextStyle(color: BuddyColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
+            Text(
+              preview.title,
+              style: TextStyle(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           if (preview.description.isNotEmpty)
-            Text(preview.description, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
+            Text(
+              preview.description,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           if (preview.domain.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text(preview.domain, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 10)),
+              child: Text(
+                preview.domain,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 10),
+              ),
             ),
         ],
       ),

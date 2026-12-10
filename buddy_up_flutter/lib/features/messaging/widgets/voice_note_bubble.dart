@@ -9,6 +9,7 @@ class VoiceNoteBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final seconds = (durationMs / 1000).floor();
     final formatted = '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
 
@@ -23,12 +24,12 @@ class VoiceNoteBubble extends StatelessWidget {
         Container(
           width: 100, height: 30,
           decoration: BoxDecoration(
-            color: BuddyColors.surfaceRaised,
+            color: cs.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(15),
           ),
         ),
         const SizedBox(width: 8),
-        Text(formatted, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11)),
+        Text(formatted, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)),
       ],
     );
   }

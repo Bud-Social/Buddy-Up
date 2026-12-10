@@ -10,6 +10,7 @@ class CallLogTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final isAudio = log.callType == 'audio';
     final isMissed = log.status == 'missed';
 
@@ -30,21 +31,21 @@ class CallLogTile extends StatelessWidget {
                 Text(
                   isMissed ? 'Missed ${isAudio ? "call" : "video call"}' : isAudio ? 'Call' : 'Video call',
                   style: TextStyle(
-                    color: isMissed ? BuddyColors.red : BuddyColors.textPrimary,
+                    color: isMissed ? BuddyColors.red : cs.onSurface,
                     fontWeight: FontWeight.w500,
                     fontSize: 14,
                   ),
                 ),
                 Text(
                   _formatDuration(log.durationSeconds),
-                  style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
                 ),
               ],
             ),
           ),
           Text(
             _formatTime(log.createdAt),
-            style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11),
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
           ),
         ],
       ),

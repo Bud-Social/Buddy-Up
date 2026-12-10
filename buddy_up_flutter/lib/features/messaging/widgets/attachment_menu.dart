@@ -18,11 +18,12 @@ class AttachmentMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(
-        color: BuddyColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -31,7 +32,7 @@ class AttachmentMenu extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: BuddyColors.textSecondary.withValues(alpha: 0.3),
+              color: cs.onSurfaceVariant.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -58,7 +59,7 @@ class AttachmentMenu extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: BuddyColors.surfaceRaised,
+                        color: cs.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Icon(
@@ -70,8 +71,8 @@ class AttachmentMenu extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       item['label'] as String,
-                      style: const TextStyle(
-                        color: BuddyColors.textSecondary,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
                         fontSize: 11,
                       ),
                     ),

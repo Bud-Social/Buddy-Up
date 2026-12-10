@@ -89,6 +89,10 @@ class CallTile {
   final bool isVideoEnabled;
   final bool isScreenSharing;
 
+  /// Live microphone level (0..1-ish) from LiveKit's active-speaker
+  /// analysis; the stage draws the speaking ring above 0.05.
+  final double audioLevel;
+
   /// Active video track to render (screen share wins over camera), if any.
   final lk.VideoTrack? videoTrack;
 
@@ -99,6 +103,7 @@ class CallTile {
     required this.isAudioEnabled,
     required this.isVideoEnabled,
     required this.isScreenSharing,
+    this.audioLevel = 0,
     this.videoTrack,
   });
 }
@@ -131,6 +136,13 @@ class LiveKitCallState {
   final String conversationId;
   final List<CallChatEvent> callMessages;
 
+  /// Voice→video switch handshake state. The provider owns both halves so
+  /// the controls and the request banner can never disagree with the
+  /// room: [videoSwitchPending] = we asked, awaiting their answer;
+  /// [videoSwitchRequestFrom] = they asked us (display name, banner shown).
+  final bool videoSwitchPending;
+  final String? videoSwitchRequestFrom;
+
   const LiveKitCallState({
     this.phase = LkCallPhase.idle,
     this.callType = 'audio',
@@ -139,6 +151,8 @@ class LiveKitCallState {
     this.sessionId,
     this.conversationId = '',
     this.callMessages = const [],
+    this.videoSwitchPending = false,
+    this.videoSwitchRequestFrom,
   });
 
   LiveKitCallState copyWith({
@@ -150,6 +164,9 @@ class LiveKitCallState {
     String? sessionId,
     String? conversationId,
     List<CallChatEvent>? callMessages,
+    bool? videoSwitchPending,
+    String? videoSwitchRequestFrom,
+    bool clearVideoSwitchRequest = false,
   }) {
     return LiveKitCallState(
       phase: phase ?? this.phase,
@@ -159,6 +176,10 @@ class LiveKitCallState {
       sessionId: sessionId ?? this.sessionId,
       conversationId: conversationId ?? this.conversationId,
       callMessages: callMessages ?? this.callMessages,
+      videoSwitchPending: videoSwitchPending ?? this.videoSwitchPending,
+      videoSwitchRequestFrom: clearVideoSwitchRequest
+          ? null
+          : (videoSwitchRequestFrom ?? this.videoSwitchRequestFrom),
     );
   }
 
@@ -178,6 +199,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   lk.CancelListenFunc? _cancelEvents;
   int _attempt = 0;
   int _chatId = 0;
+  Timer? _videoSwitchTimer;
 
   @override
   LiveKitCallState build() {
@@ -228,6 +250,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
       isAudioEnabled: p.isMicrophoneEnabled(),
       isVideoEnabled: p.isCameraEnabled(),
       isScreenSharing: p.isScreenShareEnabled(),
+      audioLevel: p.audioLevel,
       videoTrack: video,
     );
   }
@@ -255,11 +278,14 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   }) async {
     if (state.isActive) return false;
     final attempt = ++_attempt;
+    _videoSwitchTimer?.cancel();
     state = state.copyWith(
       phase: isIncoming ? LkCallPhase.connecting : LkCallPhase.calling,
       callType: callType,
       conversationId: conversationId,
       clearCameraError: true,
+      videoSwitchPending: false,
+      clearVideoSwitchRequest: true,
     );
 
     Map<String, dynamic> creds;
@@ -330,6 +356,13 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
           event is lk.LocalTrackUnpublishedEvent ||
           event is lk.TrackPublishedEvent ||
           event is lk.TrackUnpublishedEvent) {
+        // Our own camera track actually publishing is ground truth that
+        // the call is video now — flip callType even if the switch
+        // handshake timer already expired (the controls key off it).
+        if (event is lk.LocalTrackPublishedEvent &&
+            event.publication.source == lk.TrackSource.camera) {
+          _onLocalCameraPublished();
+        }
         _rebuildTiles();
       } else if (event is lk.DataReceivedEvent) {
         if (attempt == _attempt) _onDataEvent(event);
@@ -485,6 +518,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     try {
       await lp.setCameraEnabled(!lp.isCameraEnabled());
     } catch (_) {}
+    if (lp.isCameraEnabled()) {
+      state = state.copyWith(callType: 'video', videoSwitchPending: false);
+    }
     _rebuildTiles();
   }
 
@@ -514,6 +550,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   }
 
   Future<void> _teardown() async {
+    _videoSwitchTimer?.cancel();
     _attempt++;
     try {
       _cancelEvents?.call();
@@ -527,13 +564,85 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
 
   /// Force the camera on/off — used by the accepted voice→video switch.
   /// [toggleCamera] flips whatever the current state is; this sets it.
+  /// Turning the camera on also flips [LiveKitCallState.callType] to
+  /// `'video'` immediately — the old code only published the track, so
+  /// the controls kept treating the call as audio-only forever.
   Future<void> setCamera(bool enabled) async {
+    if (enabled) {
+      _videoSwitchTimer?.cancel();
+      state = state.copyWith(callType: 'video', videoSwitchPending: false);
+    }
     final lp = _room?.localParticipant;
     if (lp == null) return;
     try {
       await lp.setCameraEnabled(enabled);
     } catch (_) {}
     _rebuildTiles();
+  }
+
+  // ── Voice→video switch handshake (provider-owned) ──────────────────────
+
+  /// We tapped "Go video": mark the outgoing request pending and arm the
+  /// 20s expiry. The caller still sends the socket signal. Expiry rolls
+  /// back only the pending flag — unless the camera actually published
+  /// in the meantime, in which case the call is video for real.
+  void requestVideoSwitch({
+    Duration timeout = const Duration(seconds: 20),
+  }) {
+    if (state.callType == 'video' || state.videoSwitchPending) return;
+    state = state.copyWith(videoSwitchPending: true);
+    _videoSwitchTimer?.cancel();
+    _videoSwitchTimer = Timer(timeout, _expireVideoSwitchRequest);
+  }
+
+  void _expireVideoSwitchRequest() {
+    if (!state.videoSwitchPending) return;
+    final cameraPublished = state.tiles.any(
+      (t) => t.isLocal && t.isVideoEnabled,
+    );
+    state = state.copyWith(
+      videoSwitchPending: false,
+      callType: cameraPublished ? 'video' : state.callType,
+    );
+  }
+
+  /// They asked us to switch: surface the banner (state, not screen-local).
+  void offerVideoSwitch(String fromName) {
+    state = state.copyWith(videoSwitchRequestFrom: fromName);
+  }
+
+  /// Accept (ours or theirs): callType flips to video synchronously and
+  /// the camera publishes — atomically, so the controls switch instantly.
+  void acceptVideoSwitch() {
+    _videoSwitchTimer?.cancel();
+    state = state.copyWith(
+      callType: 'video',
+      videoSwitchPending: false,
+      clearVideoSwitchRequest: true,
+    );
+    unawaited(setCamera(true));
+  }
+
+  /// We declined their offer: banner goes, call stays audio.
+  void declineVideoSwitchOffer() {
+    state = state.copyWith(clearVideoSwitchRequest: true);
+  }
+
+  /// They answered our outgoing request.
+  void resolveVideoSwitchResponse(bool accepted) {
+    if (accepted) {
+      acceptVideoSwitch();
+    } else {
+      _videoSwitchTimer?.cancel();
+      state = state.copyWith(videoSwitchPending: false);
+    }
+  }
+
+  void _onLocalCameraPublished() {
+    _videoSwitchTimer?.cancel();
+    if (state.callType != 'video' || state.videoSwitchPending) {
+      state = state.copyWith(callType: 'video', videoSwitchPending: false);
+    }
   }
 
   /// Flip between the front and rear camera, or cycle webcams on a desktop

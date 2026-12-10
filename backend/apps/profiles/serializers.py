@@ -55,7 +55,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = Profile
         fields = [
             'user_id', 'username', 'display_name', 'bio', 'avatar_url', 'cover_url',
-            'pronouns', 'location_city', 'location_country', 'role',
+            'pronouns', 'timezone', 'location_city', 'location_country', 'role',
             'verification_status', 'privacy_level', 'streak_days',
             'artifact_balance', 'external_link', 'content_rating',
             'workout_schedule', 'preferences',
@@ -196,7 +196,7 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Profile
         fields = [
-            'display_name', 'bio', 'avatar_url', 'cover_url', 'pronouns',
+            'display_name', 'bio', 'avatar_url', 'cover_url', 'pronouns', 'timezone',
             'location_city', 'location_country', 'external_link',
             'content_rating',
             'workout_schedule', 'show_active_status', 'is_anonymous_posting',

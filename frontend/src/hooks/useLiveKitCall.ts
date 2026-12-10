@@ -47,6 +47,36 @@ export interface CallTile {
   isScreenSharing: boolean;
 }
 
+/** How long a video-switch request stays "pending" before it clears itself. */
+export const VIDEO_SWITCH_PENDING_TIMEOUT_MS = 30_000;
+
+/** Minimal shape of a LiveKit track publication we inspect for the switch. */
+export interface LocalTrackPublicationLike {
+  source?: string;
+  kind?: string;
+  track?: { kind?: string } | null;
+}
+
+/**
+ * True when a *local* publication is a camera video track. Screen-share
+ * publications also carry kind "video", so the source wins when present:
+ * only the camera flips an audio call into a video call.
+ */
+export function isLocalVideoPublication(pub: LocalTrackPublicationLike | null | undefined): boolean {
+  if (!pub) return false;
+  if (pub.source === 'camera') return true;
+  if (pub.source === 'screen_share' || pub.source === 'screen_share_audio') return false;
+  return pub.kind === 'video' || pub.track?.kind === 'video';
+}
+
+/** The call type after a local track publishes: a camera track promotes to video. */
+export function nextCallTypeAfterLocalTrack(
+  current: 'audio' | 'video',
+  pub: LocalTrackPublicationLike | null | undefined,
+): 'audio' | 'video' {
+  return isLocalVideoPublication(pub) ? 'video' : current;
+}
+
 function flagsOf(participant: any): Pick<CallTile, 'isAudioEnabled' | 'isVideoEnabled' | 'isScreenSharing'> {
   const p = participant as {
     isMicrophoneEnabled?: boolean;
@@ -70,8 +100,10 @@ export function useLiveKitCall(conversationId: string | null) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [remoteCallEvent, setRemoteCallEvent] = useState<RemoteCallEvent | null>(null);
+  const [switchPending, setSwitchPending] = useState(false);
 
   const roomRef = useRef<any>(null);
+  const switchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef(0);
   const convoRef = useRef<string | null>(conversationId);
   convoRef.current = conversationId;
@@ -101,6 +133,36 @@ export function useLiveKitCall(conversationId: string | null) {
     setTiles(next);
   }, []);
 
+  /** Clear a pending video-switch request (answered, declined, or timed out). */
+  const clearVideoSwitchPending = useCallback(() => {
+    if (switchTimeoutRef.current) {
+      clearTimeout(switchTimeoutRef.current);
+      switchTimeoutRef.current = null;
+    }
+    setSwitchPending(false);
+  }, []);
+
+  /** Mark a video switch as awaiting the other side; auto-clears on timeout. */
+  const beginVideoSwitch = useCallback(() => {
+    setSwitchPending(true);
+    if (switchTimeoutRef.current) clearTimeout(switchTimeoutRef.current);
+    switchTimeoutRef.current = setTimeout(() => {
+      switchTimeoutRef.current = null;
+      setSwitchPending(false);
+    }, VIDEO_SWITCH_PENDING_TIMEOUT_MS);
+  }, []);
+
+  /**
+   * Flip the call to video immediately. The call state is left untouched —
+   * an in-progress call stays `in_call`; only the type (and therefore the
+   * controls/layout derived from it) changes.
+   */
+  const promoteToVideoCall = useCallback(() => {
+    setCallType('video');
+    setCallState((s) => (s === 'in_call' ? 'in_call' : s));
+    clearVideoSwitchPending();
+  }, [clearVideoSwitchPending]);
+
   const cleanupRoom = useCallback(() => {
     attemptRef.current += 1;
     try {
@@ -108,7 +170,8 @@ export function useLiveKitCall(conversationId: string | null) {
     } catch { /* noop */ }
     roomRef.current = null;
     setTiles([]);
-  }, []);
+    clearVideoSwitchPending();
+  }, [clearVideoSwitchPending]);
 
   // Leave (server-side) when unmounting mid-call.
   useEffect(() => () => {
@@ -128,6 +191,7 @@ export function useLiveKitCall(conversationId: string | null) {
     const convo = convoRef.current;
     if (!convo || roomRef.current) return false;
     setCallType(type);
+    clearVideoSwitchPending();
     setCameraError(null);
     setCallState(opts?.isIncoming ? 'connecting' : 'calling');
     const attempt = ++attemptRef.current;
@@ -164,12 +228,22 @@ export function useLiveKitCall(conversationId: string | null) {
         setCallState((s) => (s === 'calling' ? 'connecting' : s));
       }
     };
+    const onLocalTrackPublished = (publication: LocalTrackPublicationLike) => {
+      onChange();
+      // Our camera publishing after an accepted voice→video switch flips the
+      // call type right away (state stays in_call) so controls/layout switch
+      // without waiting for a re-render from elsewhere.
+      if (attempt === attemptRef.current && isLocalVideoPublication(publication)) {
+        promoteToVideoCall();
+      }
+    };
     room
       .on('participantConnected', onParticipantConnected)
       .on('participantDisconnected', onChange)
       .on('trackSubscribed', onChange)
       .on('trackUnsubscribed', onChange)
       .on('trackPublished', onChange)
+      .on('localTrackPublished', onLocalTrackPublished)
       .on('trackUnpublished', onChange)
       .on('trackMuted', onChange)
       .on('trackUnmuted', onChange)
@@ -246,7 +320,7 @@ export function useLiveKitCall(conversationId: string | null) {
 
     // Others already in the room see us immediately; ring state resolves there.
     return true;
-  }, [cleanupRoom, rebuildTiles]);
+  }, [cleanupRoom, rebuildTiles, clearVideoSwitchPending, promoteToVideoCall]);
 
   /** Hang up / leave the current call. */
   const leave = useCallback(async () => {
@@ -272,16 +346,31 @@ export function useLiveKitCall(conversationId: string | null) {
     if (!lp) return;
     const next = !(lp.isCameraEnabled ?? false);
     try { await lp.setCameraEnabled(next); } catch { /* noop */ }
+    if (next) promoteToVideoCall();
     rebuildTiles(roomRef.current);
-  }, [rebuildTiles]);
+  }, [rebuildTiles, promoteToVideoCall]);
 
   /** Explicitly enable/disable the camera (used by the voice→video switch). */
   const setCameraEnabled = useCallback(async (enabled: boolean) => {
     const lp = roomRef.current?.localParticipant;
     if (!lp) return;
-    try { await lp.setCameraEnabled(enabled); } catch { /* noop */ }
+    try {
+      await lp.setCameraEnabled(enabled);
+      // Enabling the camera (the accepted-switch path) flips the call type
+      // immediately; the localTrackPublished handler confirms it afterwards.
+      if (enabled) promoteToVideoCall();
+    } catch { /* camera refused — stay in the current call type */ }
     rebuildTiles(roomRef.current);
-  }, [rebuildTiles]);
+  }, [rebuildTiles, promoteToVideoCall]);
+
+  /**
+   * Accept the other side's voice→video switch: enable the camera and flip
+   * `callType` to 'video' straight away, clearing any pending request.
+   */
+  const acceptVideoSwitch = useCallback(async () => {
+    await setCameraEnabled(true);
+    promoteToVideoCall();
+  }, [promoteToVideoCall, setCameraEnabled]);
 
   const toggleScreenShare = useCallback(async () => {
     const lp = roomRef.current?.localParticipant;
@@ -388,6 +477,12 @@ export function useLiveKitCall(conversationId: string | null) {
   return {
     callState,
     callType,
+    setCallType,
+    switchPending,
+    beginVideoSwitch,
+    clearVideoSwitchPending,
+    acceptVideoSwitch,
+    promoteToVideoCall,
     tiles,
     cameraError,
     sessionId,

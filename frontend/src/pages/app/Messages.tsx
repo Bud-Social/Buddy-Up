@@ -153,7 +153,7 @@ function PollCard({ msg, isMine }: { msg: MsgType; isMine: boolean }) {
             }}
             className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold border-2 transition-all mb-2 relative overflow-hidden flex justify-between items-center ${
               hasVotedThis 
-                ? isMine ? 'bg-buddy-black text-white border-buddy-black' : 'bg-buddy-green text-buddy-black border-buddy-green shadow-sm'
+                ? isMine ? 'bg-buddy-black text-buddy-text-primary border-buddy-black' : 'bg-buddy-green text-buddy-black border-buddy-green shadow-sm'
                 : isMine 
                   ? 'bg-buddy-black/5 border-buddy-black/10 hover:border-buddy-black/20 text-buddy-black' 
                   : 'bg-buddy-surface border-buddy-surface-raised hover:border-buddy-text-secondary/20 text-buddy-text-primary'
@@ -163,7 +163,7 @@ function PollCard({ msg, isMine }: { msg: MsgType; isMine: boolean }) {
             {totalVotes > 0 && (
               <div
                 className={`absolute inset-y-0 left-0 transition-all duration-700 ease-out ${
-                  hasVotedThis ? (isMine ? 'bg-white/20' : 'bg-black/10') : isMine ? 'bg-buddy-black/10' : 'bg-buddy-green/20'
+                  hasVotedThis ? (isMine ? 'bg-buddy-text-primary/20' : 'bg-buddy-black/10') : isMine ? 'bg-buddy-black/10' : 'bg-buddy-green/20'
                 }`}
                 style={{ width: `${pct}%` }}
               />
@@ -455,6 +455,8 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeConvoRef = useRef<Conversation | null>(null);
   activeConvoRef.current = activeConvo;
+  const attachmentFilterRef = useRef(attachmentFilter);
+  attachmentFilterRef.current = attachmentFilter;
 
   // ── Derived: "other" participant (1-on-1 chats) ────────────────────────────
   const other = useMemo(() => {
@@ -507,8 +509,10 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
   // ── Multi-party calls (LiveKit SFU) ────────────────────────────────────────
   const {
-    callState, callType, tiles, cameraError, myUserId,
+    callState, callType, tiles, cameraError, myUserId, sessionId,
     remoteCallEvent, publishCallEvent, mediaSnapshot, setCameraEnabled,
+    switchPending: lkSwitchPending, beginVideoSwitch, clearVideoSwitchPending,
+    acceptVideoSwitch: lkAcceptVideoSwitch,
     join: joinCall, leave: leaveCall,
     toggleMute: lkToggleMute, toggleCamera: lkToggleCamera, toggleScreenShare: lkToggleScreenShare,
     switchCamera: lkSwitchCamera, listAudioOutputs, setAudioOutput,
@@ -542,6 +546,32 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
         sendReadRef.current(msg.id);
       }
       return;
+    }
+    // View-once consumed by the recipient: the sender sees "Opened" (and a
+    // tombstone) instantly, without waiting for a refetch. The payload is
+    // flat ({conversation_id, message_id, view_once_opened_at}); a nested
+    // `data` envelope is tolerated.
+    {
+      const raw = event as unknown as {
+        type?: string;
+        conversation_id?: string;
+        message_id?: string;
+        view_once_opened_at?: string | null;
+        data?: { conversation_id?: string; message_id?: string; view_once_opened_at?: string | null };
+      };
+      if (raw.type === 'view_once_opened') {
+        const openedAt = raw.view_once_opened_at ?? raw.data?.view_once_opened_at ?? null;
+        const messageId = raw.message_id ?? raw.data?.message_id;
+        const convoId = raw.conversation_id ?? raw.data?.conversation_id;
+        if (messageId && (!convoId || convoId === activeConvoRef.current?.id)) {
+          setMessages((prev) => prev.map((m) => (
+            m.id === messageId
+              ? { ...m, view_once_opened_at: openedAt ?? new Date().toISOString() }
+              : m
+          )));
+        }
+        return;
+      }
     }
     if (event.type === 'typing_start' && event.user_id !== profile?.user_id) {
       setTypingUsers((prev) => ({ ...prev, [event.user_id]: event.display_name }));
@@ -579,14 +609,21 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     }
     if (event.type === 'call_switch_response') {
       const data = event as unknown as { accepted?: boolean };
-      if (data.accepted) void setCameraEnabled(true);
+      // Accepted: enable the camera and flip callType to 'video' (the hook
+      // does both, clearing its pending timeout); state stays in_call.
+      if (data.accepted) {
+        if (lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
+        else void setCameraEnabled(true);
+      }
+      clearVideoSwitchPending?.();
       setSwitchPending(false);
       return;
     }
     if (event.type === 'call_switched_to_video') {
-      void setCameraEnabled(true);
+      if (lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
+      else void setCameraEnabled(true);
     }
-  }, [profile?.user_id, setCameraEnabled]);
+  }, [profile?.user_id, setCameraEnabled, lkAcceptVideoSwitch, clearVideoSwitchPending]);
 
   const { sendMessage, sendTypingStart, sendTypingStop, sendRead, sendReact, sendCallSignal } = useChatSocket({
     conversationId: activeConvo?.id ?? null,
@@ -597,26 +634,34 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
   const requestVideoSwitch = useCallback(() => {
     setSwitchPending(true);
+    // The hook owns the pending timeout so a stale "waiting…" clears itself.
+    beginVideoSwitch?.();
     sendCallSignal('call_switch_request', {
       from_user_id: profile?.user_id,
       from_username: profile?.username,
       from_display_name: profile?.display_name,
       from_avatar_url: profile?.avatar_url ?? '',
     }, 'audio');
-  }, [profile?.user_id, profile?.username, profile?.display_name, profile?.avatar_url, sendCallSignal]);
+  }, [profile?.user_id, profile?.username, profile?.display_name, profile?.avatar_url, sendCallSignal, beginVideoSwitch]);
 
   const acceptVideoSwitch = useCallback(() => {
     if (activeConvo) void messagingApi.switchCallToVideo(activeConvo.id, true).catch(() => {});
     sendCallSignal('call_switch_response', { accepted: true }, 'audio');
-    void setCameraEnabled(true);
+    // Flip callType to 'video' immediately (camera on), state stays in_call.
+    if (lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
+    else void setCameraEnabled(true);
+    clearVideoSwitchPending?.();
+    setSwitchPending(false);
     setSwitchRequestFrom(null);
-  }, [activeConvo, sendCallSignal, setCameraEnabled]);
+  }, [activeConvo, sendCallSignal, setCameraEnabled, lkAcceptVideoSwitch, clearVideoSwitchPending]);
 
   const declineVideoSwitch = useCallback(() => {
     if (activeConvo) void messagingApi.switchCallToVideo(activeConvo.id, false).catch(() => {});
     sendCallSignal('call_switch_response', { accepted: false }, 'audio');
+    clearVideoSwitchPending?.();
+    setSwitchPending(false);
     setSwitchRequestFrom(null);
-  }, [activeConvo, sendCallSignal]);
+  }, [activeConvo, sendCallSignal, clearVideoSwitchPending]);
 
   const addBuddyToCall = useCallback((buddyUserId: string) => {
     if (!activeConvo) return;
@@ -784,6 +829,28 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     setActiveConvo(null);
     navigate(basePath, { replace: false });
   }, [navigate, basePath]);
+
+  // Returning to the tab/window refetches the open conversation's messages,
+  // so server-side updates made elsewhere (e.g. a view-once being consumed,
+  // which clears its media) land as tombstones instead of stale media.
+  useEffect(() => {
+    const refetchOnReturn = () => {
+      const convo = activeConvoRef.current;
+      if (!convo) return;
+      messagingApi.getMessages(convo.id, undefined, attachmentFilterRef.current || undefined)
+        .then((res) => {
+          if (activeConvoRef.current?.id === convo.id) setMessages(res.data ?? []);
+        })
+        .catch(() => { /* keep the current list */ });
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') refetchOnReturn(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', refetchOnReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', refetchOnReturn);
+    };
+  }, []);
 
   // Auto-open from URL param (:conversationId)
   useEffect(() => {
@@ -1147,11 +1214,12 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
           remoteCallEvent={remoteCallEvent}
           publishCallEvent={publishCallEvent}
           mediaSnapshot={mediaSnapshot}
+          sessionId={sessionId}
           identityName={activeIdentity?.name ?? 'Conversation'}
           identityAvatar={activeIdentity?.avatarUrl ?? ''}
           isCallee={callState === 'ringing'}
           switchRequestFrom={switchRequestFrom}
-          switchPending={switchPending}
+          switchPending={lkSwitchPending ?? switchPending}
           onRequestVideoSwitch={requestVideoSwitch}
           onAcceptSwitch={acceptVideoSwitch}
           onDeclineSwitch={declineVideoSwitch}
@@ -1298,7 +1366,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
           </div>
 
           {/* Tab bar: messages / archived / communities / calls / stories */}
-          <div className="grid grid-cols-5 rounded-2xl bg-buddy-surface p-1 mb-3">
+          <div className="grid grid-cols-5 rounded-full bg-buddy-surface p-1 mb-3">
             {([
               { key: 'messages', label: 'Messages' },
               { key: 'archived', label: 'Archived' },
@@ -1310,8 +1378,8 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 key={key}
                 onClick={() => { setListTab(key); setArchivedOnly(key === 'archived'); }}
                 aria-pressed={listTab === key}
-                className={`text-[11px] font-semibold rounded-xl py-1.5 transition-colors ${
-                  listTab === key ? 'bg-buddy-black text-buddy-green shadow-sm' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+                className={`text-[11px] font-semibold rounded-full py-1.5 transition-colors ${
+                  listTab === key ? 'bg-buddy-green text-buddy-black shadow-sm' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
                 }`}
               >
                 {label}
@@ -1543,7 +1611,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className={`font-semibold text-sm truncate ${convo.unread_count > 0 ? 'text-white' : 'text-buddy-text-primary'}`}>
+                      <span className="font-semibold text-sm truncate text-buddy-text-primary">
                         {name}
                       </span>
                       <span className="text-[10px] text-buddy-text-secondary shrink-0 ml-1">
@@ -1552,7 +1620,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           : ''}
                       </span>
                     </div>
-                    <p className={`text-xs truncate ${convo.unread_count > 0 ? 'text-gray-300 font-medium' : 'text-buddy-text-secondary'}`}>
+                    <p className={`text-xs truncate ${convo.unread_count > 0 ? 'text-buddy-text-primary/80 font-medium' : 'text-buddy-text-secondary'}`}>
                       {convo.last_message
                         ? `${convo.last_message.sender_name === profile?.display_name ? 'You: ' : ''}${convo.last_message.message_type !== 'text' ? `[${convo.last_message.message_type}] ` : ''}${convo.last_message.body || '📎 Attachment'}`
                         : 'Start the conversation'}
@@ -1925,17 +1993,17 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); setShowOptionsId(showOptionsId === msg.id ? null : msg.id); }}
-                              className="p-1 text-buddy-text-secondary hover:text-white rounded-full"
+                              className="p-1 text-buddy-text-secondary hover:text-buddy-text-primary rounded-full"
                             >
                               <MoreVertical size={13} />
                             </button>
                           </div>
                         )}
 
-                        <div className={`rounded-[20px] overflow-hidden text-sm ${
+                        <div className={`rounded-[18px] overflow-hidden text-sm ${
                           isMine
-                            ? `${effectiveSenderColor ? 'text-buddy-black' : 'bg-buddy-green text-buddy-black'} rounded-br-sm`
-                            : `${effectiveReceiverColor ? 'text-buddy-text-primary' : 'bg-buddy-surface text-buddy-text-primary'} rounded-bl-sm`
+                            ? `${effectiveSenderColor ? 'text-buddy-black' : 'bg-gradient-to-br from-buddy-green to-buddy-green-deep text-buddy-white'} rounded-br-[5px]`
+                            : `${effectiveReceiverColor ? 'text-buddy-text-primary' : 'bg-buddy-surface-raised text-buddy-text-primary'} rounded-bl-[5px]`
                         }`} style={{
                           backgroundColor: isMine
                             ? (effectiveSenderColor || undefined)
@@ -2024,16 +2092,15 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           )}
 
                           {/* Media */}
-                          {!isLocation && !isPoll && !isEvent && (msg.view_once && !isMine ? (
-                            msg.view_once_opened_at ? (
-                              <div className="flex items-center gap-2.5 px-3.5 py-3">
+                          {!isLocation && !isPoll && !isEvent && (msg.view_once && msg.view_once_opened_at ? (
+                              <div data-testid="view-once-tombstone" className="flex items-center gap-2.5 px-3.5 py-3">
                                 <EyeOff size={17} className="opacity-60 shrink-0" />
                                 <div>
                                   <p className="text-xs font-semibold text-buddy-text-primary">Opened</p>
                                   <p className="text-[10px] opacity-60">View-once · media no longer available</p>
                                 </div>
                               </div>
-                            ) : (
+                            ) : msg.view_once && !isMine ? (
                               <button onClick={() => openViewOnce(msg)} className="flex items-center gap-2.5 px-3.5 py-3 hover:bg-buddy-surface/60 transition-colors text-left">
                                 <span className="w-9 h-9 rounded-full bg-buddy-green/15 flex items-center justify-center shrink-0">
                                   <Eye size={18} className="text-buddy-green" />
@@ -2044,8 +2111,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                 </span>
                                 <span className="text-[9px] font-bold bg-buddy-green text-buddy-black rounded-full w-5 h-5 flex items-center justify-center shrink-0">1×</span>
                               </button>
-                            )
-                          ) : msg.media_url && (
+                            ) : msg.media_url && (
                             <div className="max-w-full">
                               {msg.message_type === 'photo' ? (
                                 <div className="relative group/media">
@@ -2078,7 +2144,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                     <Download size={14} />
                                   </button>
                                   {msg.view_once && isMine && (
-                                    <span className="absolute bottom-2 left-2 flex items-center gap-0.5 text-[9px] font-bold bg-black/60 text-buddy-green rounded-full px-1.5 py-0.5"><Eye size={9} /> 1×</span>
+                                    <span className="absolute bottom-2 left-2 flex items-center gap-0.5 text-[9px] font-bold bg-buddy-black/60 text-buddy-green rounded-full px-1.5 py-0.5"><Eye size={9} /> 1× · {msg.view_once_opened_at ? 'Opened' : 'Not opened'}</span>
                                   )}
                                 </div>
                               ) : msg.message_type === 'video' ? (
@@ -2108,7 +2174,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                     <Download size={14} />
                                   </button>
                                   {msg.view_once && isMine && (
-                                    <span className="absolute bottom-2 left-2 flex items-center gap-0.5 text-[9px] font-bold bg-black/60 text-buddy-green rounded-full px-1.5 py-0.5"><Eye size={9} /> 1×</span>
+                                    <span className="absolute bottom-2 left-2 flex items-center gap-0.5 text-[9px] font-bold bg-buddy-black/60 text-buddy-green rounded-full px-1.5 py-0.5"><Eye size={9} /> 1× · {msg.view_once_opened_at ? 'Opened' : 'Not opened'}</span>
                                   )}
                                 </div>
                               ) : msg.message_type === 'voice' ? (
@@ -2168,7 +2234,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                         window.open(msg.media_url!, '_blank', 'noopener,noreferrer');
                                       }
                                     }}
-                                    className={`p-2 rounded-full transition-colors shrink-0 ${isMine ? 'hover:bg-buddy-black/10 text-buddy-black' : 'hover:bg-white/10 text-buddy-text-secondary hover:text-white'}`}
+                                    className={`p-2 rounded-full transition-colors shrink-0 ${isMine ? 'hover:bg-buddy-black/10 text-buddy-black' : 'hover:bg-buddy-text-primary/10 text-buddy-text-secondary hover:text-buddy-text-primary'}`}
                                     title="Download"
                                   >
                                     <Download size={16} />
@@ -2180,7 +2246,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
                           {/* Text body */}
                           {!isLocation && !isPoll && msg.body && (
-                            <p className="px-3.5 py-2 whitespace-pre-wrap break-words leading-[1.45]"><RichText text={msg.body} /></p>
+                            <p className="px-3 py-2.5 whitespace-pre-wrap break-words leading-[1.45]"><RichText text={msg.body} /></p>
                           )}
 
                           {/* Link preview */}
@@ -2210,7 +2276,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           })()}
 
                           {/* Timestamp + read receipt */}
-                          <div className={`flex items-center justify-end gap-1 px-2.5 pb-1.5 -mt-1 ${isMine ? 'text-buddy-black/50' : 'text-buddy-text-secondary/50'}`}>
+                          <div className={`flex items-center justify-end gap-1 px-2.5 pb-1.5 -mt-1 ${isMine ? (effectiveSenderColor ? 'text-buddy-black/50' : 'text-buddy-white/70') : 'text-buddy-text-secondary/70'}`}>
                             <span className="text-[9px]">
                               {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
@@ -2218,7 +2284,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                               isTemp
                                 ? <Check size={10} className="opacity-50" />
                                 : msg.is_read
-                                  ? <CheckCheck size={10} className="text-buddy-green/70" />
+                                  ? <CheckCheck size={10} className={effectiveSenderColor ? 'text-buddy-green' : 'text-buddy-white'} />
                                   : <Check size={10} />
                             )}
                           </div>
@@ -2229,7 +2295,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                             <button
                               onClick={(e) => { e.stopPropagation(); setReplyTo(msg); inputRef.current?.focus(); }}
-                              className="p-1 text-buddy-text-secondary hover:text-white rounded-full text-base"
+                              className="p-1 text-buddy-text-secondary hover:text-buddy-text-primary rounded-full text-base"
                             >↩</button>
                             <button
                               onClick={(e) => { e.stopPropagation(); setShowEmojiPickerId(msg.id); }}
@@ -2305,18 +2371,30 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 );
               })}
 
-            {/* Typing indicator */}
-            {typingNames.length > 0 && (
-              <div className="flex justify-start">
-                <div className="bg-buddy-surface rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 bg-buddy-text-secondary rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <span className="w-1.5 h-1.5 bg-buddy-text-secondary rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <span className="w-1.5 h-1.5 bg-buddy-text-secondary rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                </div>
-              </div>
-            )}
-
             <div ref={messagesEndRef} />
+          </div>
+
+          {/* Fixed typing slot directly above the composer: always laid out
+              at h-9 (36px, like Flutter's kTypingIndicatorHeight) so the
+              composer never jumps when someone starts/stops typing. */}
+          <div data-testid="typing-slot" aria-live="polite" className="h-9 shrink-0 bg-buddy-surface px-4 flex items-center gap-2">
+            {typingNames.length > 0 && (
+              <>
+                {(() => {
+                  const typerId = Object.keys(typingUsers)[0];
+                  const typer = activeConvo.participants_data.find((p) => p.user_id === typerId);
+                  return typer ? <Avatar src={typer.avatar_url} alt={typer.display_name} size="xs" className="shrink-0" /> : null;
+                })()}
+                <span className="flex-1 min-w-0 truncate text-xs text-buddy-text-primary">
+                  {typingNames.length === 1 ? `${typingNames[0]} is typing` : `${typingNames.join(', ')} are typing`}
+                </span>
+                <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 bg-buddy-green rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 bg-buddy-green rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 bg-buddy-green rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+              </>
+            )}
           </div>
 
           {/* Input Area */}
@@ -2333,7 +2411,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                   <p className="text-[11px] text-buddy-green font-semibold leading-tight">Replying to {replyTo.sender_data.display_name}</p>
                   <p className="text-xs text-buddy-text-secondary truncate mt-px">{replyTo.body || '📎 Attachment'}</p>
                 </div>
-                <button onClick={() => setReplyTo(null)} className="p-1 text-buddy-text-secondary hover:text-white ml-2 shrink-0">
+                <button onClick={() => setReplyTo(null)} className="p-1 text-buddy-text-secondary hover:text-buddy-text-primary ml-2 shrink-0">
                   <X size={14} />
                 </button>
               </div>
@@ -2424,7 +2502,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 </div>
 
                 {/* Text input — auto-growing, vertically centered */}
-                <div className="flex-1 flex items-center bg-buddy-surface rounded-3xl px-4 py-1.5 relative">
+                <div className="flex-1 flex items-center bg-buddy-surface rounded-full px-4 py-1.5 relative">
                   <textarea
                     ref={inputRef}
                     rows={1}

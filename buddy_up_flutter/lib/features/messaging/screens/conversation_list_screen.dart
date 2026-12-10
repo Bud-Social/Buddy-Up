@@ -14,6 +14,68 @@ import '../../../data/models/messaging.dart';
 import '../../../shared/navigation/main_header.dart';
 import '../../../shared/widgets/avatar.dart';
 
+/// Pill tab bar for the Messages surface. Token-only colours so it reads
+/// identically in light and dark themes: the track is the raised surface
+/// with a hairline outline, the selected pill is the primary fill with
+/// on-primary text (black on the brand green in both themes), unselected
+/// pills are transparent with the variant text colour.
+class ConversationTabBar extends StatelessWidget {
+  final List<(String, String)> tabs;
+  final String selectedKey;
+  final void Function(String key) onSelect;
+
+  const ConversationTabBar({
+    super.key,
+    required this.tabs,
+    required this.selectedKey,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('conversation-tab-bar'),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          for (final (key, label) in tabs)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onSelect(key),
+                child: AnimatedContainer(
+                  key: ValueKey('conversation-tab-$key'),
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selectedKey == key ? cs.primary : Colors.transparent,
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
+                  ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: selectedKey == key
+                          ? cs.onPrimary
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Messages surface — four tabs: Messages (real threads), Community threads,
 /// Calls (history with Rejoin), Stories (buddies + followed moments).
 class ConversationListScreen extends ConsumerStatefulWidget {
@@ -128,47 +190,10 @@ class _ConversationListScreenState
           // Tab bar: messages / communities / calls / stories
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(
-                color: BuddyColors.surface,
-                borderRadius: BorderRadius.all(Radius.circular(16)),
-              ),
-              child: Row(
-                children: [
-                  for (final (key, label) in _tabs)
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => _openTab(key),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: _listTab == key
-                                ? Theme.of(context).colorScheme.surface
-                                : Colors.transparent,
-                            borderRadius: const BorderRadius.all(
-                              Radius.circular(12),
-                            ),
-                          ),
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: _listTab == key
-                                  ? BuddyColors.green
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            child: ConversationTabBar(
+              tabs: _tabs,
+              selectedKey: _listTab,
+              onSelect: _openTab,
             ),
           ),
           if (_listTab != 'stories')
@@ -240,7 +265,7 @@ class _ConversationListScreenState
   void _showNewConversationSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -546,8 +571,10 @@ class _CallsTab extends ConsumerWidget {
       onRefresh: () => ref.read(callHistoryProvider.notifier).load(),
       child: ListView.separated(
         itemCount: entries.length,
-        separatorBuilder: (_, _) =>
-            const Divider(height: 0.5, color: BuddyColors.border),
+        separatorBuilder: (_, _) => Divider(
+          height: 0.5,
+          color: Theme.of(context).colorScheme.outlineVariant,
+        ),
         itemBuilder: (_, i) => _CallRow(entry: entries[i]),
       ),
     );
@@ -645,7 +672,7 @@ class _CallRow extends StatelessWidget {
                                 Icon(
                                   Icons.phone,
                                   size: 11,
-                                  color: Theme.of(context).colorScheme.surface,
+                                  color: Theme.of(context).colorScheme.onPrimary,
                                 ),
                                 const SizedBox(width: 3),
                                 Text(
@@ -653,7 +680,7 @@ class _CallRow extends StatelessWidget {
                                   style: TextStyle(
                                     color: Theme.of(
                                       context,
-                                    ).colorScheme.surface,
+                                    ).colorScheme.onPrimary,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -747,8 +774,8 @@ class _StoriesTab extends ConsumerWidget {
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(
-                color: BuddyColors.surface,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -794,7 +821,9 @@ class _StoriesTab extends ConsumerWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Container(color: BuddyColors.surface),
+                      Container(
+                        color: Theme.of(context).colorScheme.surface,
+                      ),
                       Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -802,8 +831,10 @@ class _StoriesTab extends ConsumerWidget {
                             Container(
                               width: 54,
                               height: 54,
-                              decoration: const BoxDecoration(
-                                color: BuddyColors.surfaceRaised,
+                              decoration: BoxDecoration(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -845,11 +876,14 @@ class _StoriesTab extends ConsumerWidget {
                     CachedNetworkImage(
                       imageUrl: thumb,
                       fit: BoxFit.cover,
-                      errorWidget: (_, _, _) =>
-                          const ColoredBox(color: BuddyColors.surface),
+                      errorWidget: (_, _, _) => ColoredBox(
+                        color: Theme.of(context).colorScheme.surface,
+                      ),
                     )
                   else
-                    const ColoredBox(color: BuddyColors.surface),
+                    ColoredBox(
+                      color: Theme.of(context).colorScheme.surface,
+                    ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(

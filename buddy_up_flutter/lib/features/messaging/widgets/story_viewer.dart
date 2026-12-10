@@ -287,19 +287,20 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
   }
 
   Widget _buildTextCard(Story story) {
+    final cs = Theme.of(context).colorScheme;
     if (story.body.isEmpty) {
-      return const Center(
-        child: Icon(Icons.auto_stories_outlined, color: BuddyColors.textSecondary, size: 56),
+      return Center(
+        child: Icon(Icons.auto_stories_outlined, color: cs.onSurfaceVariant, size: 56),
       );
     }
     return Container(
-      color: BuddyColors.surface,
+      color: cs.surface,
       padding: const EdgeInsets.all(28),
       alignment: Alignment.center,
       child: Text(
         story.body,
         textAlign: TextAlign.center,
-        style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 22, height: 1.4),
+        style: TextStyle(color: cs.onSurface, fontSize: 22, height: 1.4),
       ),
     );
   }

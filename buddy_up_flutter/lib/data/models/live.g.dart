@@ -63,36 +63,56 @@ Map<String, dynamic> _$BuddyLiveHostToJson(_BuddyLiveHost instance) =>
       'avatar_url': instance.avatarUrl,
     };
 
+_LiveCategory _$LiveCategoryFromJson(Map<String, dynamic> json) =>
+    _LiveCategory(
+      value: json['value'] as String? ?? '',
+      label: json['label'] as String? ?? '',
+      icon: json['icon'] as String? ?? '',
+      color: json['color'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$LiveCategoryToJson(_LiveCategory instance) =>
+    <String, dynamic>{
+      'value': instance.value,
+      'label': instance.label,
+      'icon': instance.icon,
+      'color': instance.color,
+    };
+
 _BuddyLive _$BuddyLiveFromJson(Map<String, dynamic> json) => _BuddyLive(
   id: json['id'] as String,
   host: BuddyLiveHost.fromJson(json['host'] as Map<String, dynamic>),
-  title: json['title'] as String,
+  title: json['title'] as String? ?? '',
   audienceNote: json['audience_note'] as String? ?? '',
-  liveType: json['liveType'] as String? ?? 'open_sweat',
+  liveType: json['live_type'] as String? ?? 'open_sweat',
   category: json['category'] as String? ?? '',
   contentRating: json['content_rating'] as String? ?? 'general',
   access: json['access'] as String? ?? 'public',
   status: json['status'] as String? ?? 'scheduled',
-  startedAt: json['startedAt'] as String?,
-  endedAt: json['endedAt'] as String?,
-  viewerPeak: (json['viewerPeak'] as num?)?.toInt() ?? 0,
-  viewerCount: (json['viewerCount'] as num?)?.toInt() ?? 0,
-  replayUrl: json['replayUrl'] as String? ?? '',
-  replaySaved: json['replaySaved'] as bool? ?? false,
-  muxPlaybackId: json['muxPlaybackId'] as String?,
-  scheduledFor: json['scheduledFor'] as String?,
-  isRecurring: json['isRecurring'] as bool? ?? false,
+  startedAt: json['started_at'] as String?,
+  endedAt: json['ended_at'] as String?,
+  viewerPeak: (json['viewer_peak'] as num?)?.toInt() ?? 0,
+  viewerCount: (json['viewer_count'] as num?)?.toInt() ?? 0,
+  replayUrl: json['replay_url'] as String? ?? '',
+  replaySaved: json['replay_saved'] as bool? ?? false,
+  muxPlaybackId: json['mux_playback_id'] as String?,
+  scheduledFor: json['scheduled_for'] as String?,
+  isRecurring: json['is_recurring'] as bool? ?? false,
   equipmentList:
-      (json['equipmentList'] as List<dynamic>?)
+      (json['equipment_list'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const <String>[],
-  hasRsvped: json['hasRsvped'] as bool? ?? false,
-  rsvpCount: (json['rsvpCount'] as num?)?.toInt() ?? 0,
+  hasRsvped: json['has_rsvped'] as bool? ?? false,
+  rsvpCount: (json['rsvp_count'] as num?)?.toInt() ?? 0,
   artifactFee: json['artifact_fee'] as Map<String, dynamic>?,
   recordingConsent: json['recording_consent'] as String?,
-  gymId: json['gymId'] as String?,
-  createdAt: json['createdAt'] as String,
+  recordingStatus: json['recording_status'] as String? ?? '',
+  muxStatus: json['mux_status'] as String? ?? '',
+  watermarkedReplayUrl: json['watermarked_replay_url'] as String? ?? '',
+  watermarkStatus: json['watermark_status'] as String? ?? '',
+  gymId: json['gym_id'] as String?,
+  createdAt: json['created_at'] as String? ?? '',
 );
 
 Map<String, dynamic> _$BuddyLiveToJson(_BuddyLive instance) =>
@@ -101,39 +121,43 @@ Map<String, dynamic> _$BuddyLiveToJson(_BuddyLive instance) =>
       'host': instance.host,
       'title': instance.title,
       'audience_note': instance.audienceNote,
-      'liveType': instance.liveType,
+      'live_type': instance.liveType,
       'category': instance.category,
       'content_rating': instance.contentRating,
       'access': instance.access,
       'status': instance.status,
-      'startedAt': instance.startedAt,
-      'endedAt': instance.endedAt,
-      'viewerPeak': instance.viewerPeak,
-      'viewerCount': instance.viewerCount,
-      'replayUrl': instance.replayUrl,
-      'replaySaved': instance.replaySaved,
-      'muxPlaybackId': instance.muxPlaybackId,
-      'scheduledFor': instance.scheduledFor,
-      'isRecurring': instance.isRecurring,
-      'equipmentList': instance.equipmentList,
-      'hasRsvped': instance.hasRsvped,
-      'rsvpCount': instance.rsvpCount,
+      'started_at': instance.startedAt,
+      'ended_at': instance.endedAt,
+      'viewer_peak': instance.viewerPeak,
+      'viewer_count': instance.viewerCount,
+      'replay_url': instance.replayUrl,
+      'replay_saved': instance.replaySaved,
+      'mux_playback_id': instance.muxPlaybackId,
+      'scheduled_for': instance.scheduledFor,
+      'is_recurring': instance.isRecurring,
+      'equipment_list': instance.equipmentList,
+      'has_rsvped': instance.hasRsvped,
+      'rsvp_count': instance.rsvpCount,
       'artifact_fee': instance.artifactFee,
       'recording_consent': instance.recordingConsent,
-      'gymId': instance.gymId,
-      'createdAt': instance.createdAt,
+      'recording_status': instance.recordingStatus,
+      'mux_status': instance.muxStatus,
+      'watermarked_replay_url': instance.watermarkedReplayUrl,
+      'watermark_status': instance.watermarkStatus,
+      'gym_id': instance.gymId,
+      'created_at': instance.createdAt,
     };
 
 _CoHost _$CoHostFromJson(Map<String, dynamic> json) => _CoHost(
-  userId: json['userId'] as String,
-  displayName: json['displayName'] as String,
-  avatarUrl: json['avatarUrl'] as String,
+  userId: json['user_id'] as String? ?? '',
+  displayName: json['display_name'] as String? ?? '',
+  avatarUrl: json['avatar_url'] as String? ?? '',
 );
 
 Map<String, dynamic> _$CoHostToJson(_CoHost instance) => <String, dynamic>{
-  'userId': instance.userId,
-  'displayName': instance.displayName,
-  'avatarUrl': instance.avatarUrl,
+  'user_id': instance.userId,
+  'display_name': instance.displayName,
+  'avatar_url': instance.avatarUrl,
 };
 
 _GiftInfo _$GiftInfoFromJson(Map<String, dynamic> json) => _GiftInfo(
@@ -157,8 +181,8 @@ Map<String, dynamic> _$GiftInfoToJson(_GiftInfo instance) => <String, dynamic>{
 _AttendeeInfo _$AttendeeInfoFromJson(Map<String, dynamic> json) =>
     _AttendeeInfo(
       id: json['id'] as String,
-      displayName: json['displayName'] as String,
-      avatarUrl: json['avatarUrl'] as String,
+      displayName: json['display_name'] as String,
+      avatarUrl: json['avatar_url'] as String,
       isSpeaking: json['isSpeaking'] as bool? ?? false,
       hasMicOn: json['hasMicOn'] as bool? ?? true,
       hasVideoOn: json['hasVideoOn'] as bool? ?? true,
@@ -169,8 +193,8 @@ _AttendeeInfo _$AttendeeInfoFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$AttendeeInfoToJson(_AttendeeInfo instance) =>
     <String, dynamic>{
       'id': instance.id,
-      'displayName': instance.displayName,
-      'avatarUrl': instance.avatarUrl,
+      'display_name': instance.displayName,
+      'avatar_url': instance.avatarUrl,
       'isSpeaking': instance.isSpeaking,
       'hasMicOn': instance.hasMicOn,
       'hasVideoOn': instance.hasVideoOn,
@@ -183,15 +207,16 @@ _LiveRoomData _$LiveRoomDataFromJson(Map<String, dynamic> json) =>
       credentials: LiveCredentials.fromJson(
         json['credentials'] as Map<String, dynamic>,
       ),
-      liveType: json['liveType'] as String? ?? '',
+      liveType: json['live_type'] as String? ?? '',
       title: json['title'] as String? ?? '',
-      hostName: json['hostName'] as String? ?? '',
-      hostUserId: json['hostUserId'] as String? ?? '',
-      hostAvatar: json['hostAvatar'] as String? ?? '',
+      hostName: json['host_name'] as String? ?? '',
+      hostUserId: json['host_user_id'] as String? ?? '',
+      hostAvatar: json['host_avatar'] as String? ?? '',
       status: json['status'] as String? ?? '',
-      viewerCount: (json['viewerCount'] as num?)?.toInt() ?? 0,
+      viewerCount: (json['viewer_count'] as num?)?.toInt() ?? 0,
+      recordingStatus: json['recording_status'] as String? ?? '',
       coHosts:
-          (json['coHosts'] as List<dynamic>?)
+          (json['co_hosts'] as List<dynamic>?)
               ?.map((e) => CoHost.fromJson(e as Map<String, dynamic>))
               .toList() ??
           const <CoHost>[],
@@ -200,50 +225,53 @@ _LiveRoomData _$LiveRoomDataFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$LiveRoomDataToJson(_LiveRoomData instance) =>
     <String, dynamic>{
       'credentials': instance.credentials,
-      'liveType': instance.liveType,
+      'live_type': instance.liveType,
       'title': instance.title,
-      'hostName': instance.hostName,
-      'hostUserId': instance.hostUserId,
-      'hostAvatar': instance.hostAvatar,
+      'host_name': instance.hostName,
+      'host_user_id': instance.hostUserId,
+      'host_avatar': instance.hostAvatar,
       'status': instance.status,
-      'viewerCount': instance.viewerCount,
-      'coHosts': instance.coHosts,
+      'viewer_count': instance.viewerCount,
+      'recording_status': instance.recordingStatus,
+      'co_hosts': instance.coHosts,
     };
 
 _StartLivePayload _$StartLivePayloadFromJson(Map<String, dynamic> json) =>
     _StartLivePayload(
-      title: json['title'] as String,
-      liveType: json['liveType'] as String,
-      category: json['category'] as String,
+      title: json['title'] as String? ?? '',
+      liveType: json['live_type'] as String? ?? 'open_sweat',
+      category: json['category'] as String? ?? 'strength',
       contentRating: json['content_rating'] as String? ?? 'general',
       access: json['access'] as String? ?? 'public',
-      gymId: json['gymId'] as String?,
-      scheduledFor: json['scheduledFor'] as String?,
-      isRecurring: json['isRecurring'] as bool? ?? false,
+      gymId: json['gym_id'] as String?,
+      scheduledFor: json['scheduled_for'] as String?,
+      isRecurring: json['is_recurring'] as bool? ?? false,
       equipmentList:
-          (json['equipmentList'] as List<dynamic>?)
+          (json['equipment_list'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           const <String>[],
       coHosts:
-          (json['coHosts'] as List<dynamic>?)
+          (json['co_hosts'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           const <String>[],
+      recordingConsent: json['recording_consent'] as String?,
     );
 
 Map<String, dynamic> _$StartLivePayloadToJson(_StartLivePayload instance) =>
     <String, dynamic>{
       'title': instance.title,
-      'liveType': instance.liveType,
+      'live_type': instance.liveType,
       'category': instance.category,
       'content_rating': instance.contentRating,
       'access': instance.access,
-      'gymId': instance.gymId,
-      'scheduledFor': instance.scheduledFor,
-      'isRecurring': instance.isRecurring,
-      'equipmentList': instance.equipmentList,
-      'coHosts': instance.coHosts,
+      'gym_id': instance.gymId,
+      'scheduled_for': instance.scheduledFor,
+      'is_recurring': instance.isRecurring,
+      'equipment_list': instance.equipmentList,
+      'co_hosts': instance.coHosts,
+      'recording_consent': instance.recordingConsent,
     };
 
 _RandomDropPayload _$RandomDropPayloadFromJson(Map<String, dynamic> json) =>
@@ -263,8 +291,8 @@ Map<String, dynamic> _$RandomDropPayloadToJson(_RandomDropPayload instance) =>
 _RandomDropStatus _$RandomDropStatusFromJson(Map<String, dynamic> json) =>
     _RandomDropStatus(
       status: json['status'] as String? ?? 'not_searching',
-      timeoutSeconds: (json['timeoutSeconds'] as num?)?.toInt() ?? 0,
-      liveId: json['liveId'] as String?,
+      timeoutSeconds: (json['timeout_seconds'] as num?)?.toInt() ?? 0,
+      liveId: json['live_id'] as String?,
       credentials: json['credentials'] == null
           ? null
           : LiveCredentials.fromJson(
@@ -275,8 +303,8 @@ _RandomDropStatus _$RandomDropStatusFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$RandomDropStatusToJson(_RandomDropStatus instance) =>
     <String, dynamic>{
       'status': instance.status,
-      'timeoutSeconds': instance.timeoutSeconds,
-      'liveId': instance.liveId,
+      'timeout_seconds': instance.timeoutSeconds,
+      'live_id': instance.liveId,
       'credentials': instance.credentials,
     };
 

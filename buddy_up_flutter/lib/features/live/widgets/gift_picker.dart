@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_theme.dart';
 
 class GiftPicker extends StatelessWidget {
   final void Function(String artifact, int quantity, int total)? onSendGift;
@@ -17,11 +16,12 @@ class GiftPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(
-        color: BuddyColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -29,15 +29,23 @@ class GiftPicker extends StatelessWidget {
         children: [
           Center(
             child: Container(
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
-                color: BuddyColors.textSecondary.withValues(alpha: 0.3),
+                color: cs.onSurfaceVariant.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
           const SizedBox(height: 16),
-          const Text('Send a Gift', style: TextStyle(color: BuddyColors.textPrimary, fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(
+            'Send a Gift',
+            style: TextStyle(
+              color: cs.onSurface,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           const SizedBox(height: 16),
           GridView.builder(
             shrinkWrap: true,
@@ -59,16 +67,30 @@ class GiftPicker extends StatelessWidget {
                 ),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: BuddyColors.surfaceRaised,
+                    color: cs.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(gift['icon'] as IconData, color: BuddyColors.green, size: 28),
+                      Icon(
+                        gift['icon'] as IconData,
+                        color: cs.primary,
+                        size: 28,
+                      ),
                       const SizedBox(height: 6),
-                      Text(gift['name'] as String, style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 12)),
-                      Text('${gift['cost']}', style: const TextStyle(color: BuddyColors.green, fontSize: 11, fontWeight: FontWeight.w600)),
+                      Text(
+                        gift['name'] as String,
+                        style: TextStyle(color: cs.onSurface, fontSize: 12),
+                      ),
+                      Text(
+                        '${gift['cost']}',
+                        style: TextStyle(
+                          color: cs.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                 ),

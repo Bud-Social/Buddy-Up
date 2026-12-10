@@ -29,6 +29,14 @@ class UserChannelSocket {
   String _token;
   final void Function(IncomingCallDetails details) onIncomingCall;
   final void Function(String conversationId, String? sessionId)? onCallEnded;
+
+  /// A view-once message was opened by its recipient. The backend broadcasts
+  /// this to every conversation participant (sender included) on both the
+  /// conversation socket and this user channel; the conversation-socket copy
+  /// is dropped by the core ChatEvent parser, so this channel is the one
+  /// Flutter acts on.
+  final void Function(String conversationId, String messageId, String? openedAt)?
+  onViewOnceOpened;
   WebSocketChannel? _channel;
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
@@ -40,7 +48,30 @@ class UserChannelSocket {
     required String token,
     required this.onIncomingCall,
     this.onCallEnded,
+    this.onViewOnceOpened,
   }) : _token = token;
+
+  /// Parse a `view_once_opened` frame: flat fields win, a nested `data`
+  /// map is accepted too. Null for any other frame shape.
+  static ({String conversationId, String messageId, String? openedAt})?
+  viewOnceOpenedFromPayload(Map<String, dynamic> decoded) {
+    if (decoded['type'] != 'view_once_opened') return null;
+    final data = decoded['data'];
+    final src = data is Map ? data : decoded;
+    final conversationId =
+        (src['conversation_id'] ?? decoded['conversation_id'])?.toString() ??
+        '';
+    final messageId =
+        (src['message_id'] ?? decoded['message_id'])?.toString() ?? '';
+    if (conversationId.isEmpty || messageId.isEmpty) return null;
+    return (
+      conversationId: conversationId,
+      messageId: messageId,
+      openedAt:
+          (src['view_once_opened_at'] ?? decoded['view_once_opened_at'])
+              ?.toString(),
+    );
+  }
 
   void updateToken(String newToken) {
     if (_token == newToken) return;
@@ -68,7 +99,14 @@ class UserChannelSocket {
         (data) {
           try {
             final decoded = jsonDecode(data as String) as Map<String, dynamic>;
-            if ((decoded['type'] == 'incoming_call' ||
+            final viewOnce = viewOnceOpenedFromPayload(decoded);
+            if (viewOnce != null && !_disposed) {
+              onViewOnceOpened?.call(
+                viewOnce.conversationId,
+                viewOnce.messageId,
+                viewOnce.openedAt,
+              );
+            } else if ((decoded['type'] == 'incoming_call' ||
                     decoded['type'] == 'call_participant_joined') &&
                 !_disposed) {
               onIncomingCall(IncomingCallDetails(

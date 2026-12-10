@@ -26,7 +26,7 @@ from .decisions import (
 from .serializers import (
     CategoryApplicationSerializer, VerificationDocumentSerializer,
     VerificationSubmissionSerializer, VerificationReviewSerializer,
-    VerificationDecisionSerializer,
+    VerificationDecisionSerializer, build_verification_requirements,
 )
 from .services import run_face_match
 
@@ -567,6 +567,28 @@ class MyApplicationsView(views.APIView):
 
         data = VerificationSubmissionSerializer(queryset, many=True).data
         return Response({'count': len(data), 'results': data})
+
+
+class VerificationRequirementsView(views.APIView):
+    """GET /verification/requirements/ — what each category application needs.
+
+    Static metadata derived from the same constants the application
+    serializer validates against (see decisions.REQUIRED_FIELDS_BY_TYPE), so
+    the form a client renders can never drift from what the backend accepts.
+    Read-only: authenticated and anonymous callers alike may read it.
+    """
+
+    permission_classes = []
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({
+            'success': True,
+            'data': build_verification_requirements(),
+            'message': 'Verification requirements.',
+            'errors': None,
+            'pagination': None,
+        })
 
 
 class VerificationPolicyView(views.APIView):

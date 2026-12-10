@@ -228,40 +228,97 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
             if (biometric.available) ...[
               const SizedBox(height: 12),
               _sectionCard(
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(
-                    Icons.fingerprint,
-                    size: 22,
-                    color: BuddyColors.green,
-                  ),
-                  title: const Text(
-                    'Biometric App Lock',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    'Require fingerprint or face unlock when opening BuddyUp.',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                  value: biometric.enabled,
-                  onChanged: (on) async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final ok = await ref
-                        .read(biometricProvider.notifier)
-                        .setEnabled(on);
-                    if (!ok) {
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Biometric authentication failed — lock not enabled',
-                          ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(
+                        Icons.fingerprint,
+                        size: 22,
+                        color: BuddyColors.green,
+                      ),
+                      title: const Text(
+                        'App Lock',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
-                      );
-                    }
-                  },
+                      ),
+                      subtitle: Text(
+                        biometric.hasBiometrics
+                            ? 'Require fingerprint, face or device unlock when opening BuddyUp.'
+                            : 'Require your device PIN, pattern or password when opening BuddyUp.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                      value: biometric.enabled,
+                      onChanged: (on) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final ok = await ref
+                            .read(biometricProvider.notifier)
+                            .setEnabled(on);
+                        if (!ok) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Verification failed — lock not enabled',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    if (biometric.enabled) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Lock again after',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 0, label: Text('Immediately')),
+                          ButtonSegment(value: 60, label: Text('1 minute')),
+                          ButtonSegment(value: 300, label: Text('5 minutes')),
+                        ],
+                        selected: {biometric.lockTimeoutSeconds},
+                        onSelectionChanged: (s) => ref
+                            .read(biometricProvider.notifier)
+                            .setLockTimeoutSeconds(s.first),
+                      ),
+                      if (biometric.hasBiometrics) ...[
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text(
+                            'Allow device PIN/pattern fallback',
+                            style: TextStyle(fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            'Use your phone lock when biometrics can\'t read — off means biometrics only.',
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                          value: biometric.allowDeviceCredential,
+                          onChanged: (v) => ref
+                              .read(biometricProvider.notifier)
+                              .setAllowDeviceCredential(v),
+                        ),
+                      ],
+                    ],
+                  ],
                 ),
               ),
             ],

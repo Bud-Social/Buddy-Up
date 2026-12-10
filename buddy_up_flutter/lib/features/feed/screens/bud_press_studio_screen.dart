@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -37,6 +38,27 @@ Color _parseBgColor(dynamic v) {
 String _fmtMs(int ms) {
   final total = (ms / 1000).round();
   return '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
+}
+
+/// Deterministic pseudo-random waveform heights (0..1) for a sound lane,
+/// seeded by a stable FNV-1a hash of [seedText] so the same sound always
+/// draws the same waveform.
+List<double> studioWaveformFractions(String seedText, int bars) {
+  var hash = 2166136261;
+  for (final unit in seedText.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 16777619) & 0xFFFFFFFF;
+  }
+  return [
+    for (var i = 0; i < bars; i++)
+      () {
+        var x = (hash + i * 2654435761) & 0xFFFFFFFF;
+        x ^= x >> 16;
+        x = (x * 2246822519) & 0xFFFFFFFF;
+        x ^= x >> 13;
+        return 0.25 + 0.75 * ((x & 0xFFFF) / 65535);
+      }(),
+  ];
 }
 
 /// One editable layer in the Bud Press studio: a photo, video, audio clip or
@@ -99,6 +121,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
   int _previewPositionMs = 0;
   bool _loopPreview = false;
   bool _isPlaying = false;
+  bool _compareOriginal = false;
 
   TextEditingController _textBodyCtrl = TextEditingController(text: '');
 
@@ -220,11 +243,36 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
           }
         });
       });
-      player.open(Media(_active.path), play: false);
+      unawaited(
+        player
+            .open(Media(_active.path), play: false)
+            .then((_) {
+              // Land on the trim start once the (recreated) player has loaded,
+              // so trim commits and layer switches preview from the first frame.
+              final start = _active.trimStartMs;
+              if (start > 0) {
+                try {
+                  player.seek(Duration(milliseconds: start));
+                } catch (_) {}
+              }
+            })
+            .catchError((Object _) {}),
+      );
     } else {
       _player = null;
       _controller = null;
     }
+  }
+
+  void _seekPreviewTo(int ms) {
+    if (!mounted) return;
+    final clamped = _durationMs > 0
+        ? ms.clamp(0, _durationMs)
+        : ms.clamp(0, 1 << 30);
+    setState(() => _previewPositionMs = clamped);
+    try {
+      _player?.seek(Duration(milliseconds: clamped));
+    } catch (_) {}
   }
 
   // ── Draft auto-save / resume ─────────────────────────────────────────────
@@ -943,14 +991,15 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
     if (index < 0 || index >= _active.captions.length) return;
     final cap = Map<String, dynamic>.from(_active.captions[index]);
     cap[field] = value;
-    setState(() {
-      _layers[_activeIndex] = _active.copyWith(
+    _applyActive(
+      (layer) => layer.copyWith(
         captions: [
-          for (var i = 0; i < _active.captions.length; i++)
-            i == index ? Map<String, dynamic>.from(cap) : _active.captions[i],
+          for (var i = 0; i < layer.captions.length; i++)
+            i == index ? Map<String, dynamic>.from(cap) : layer.captions[i],
         ],
-      );
-    });
+      ),
+      coalesceKey: 'captions',
+    );
     _persistCaptions();
   }
 
@@ -963,24 +1012,23 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
       0,
       _durationMs > 0 ? _durationMs : now + 3000,
     );
-    setState(() {
-      _layers[_activeIndex] = _active.copyWith(
+    _applyActive(
+      (layer) => layer.copyWith(
         captions: [
-          ..._active.captions,
+          ...layer.captions,
           {'start_ms': now, 'end_ms': end, 'text': ''},
         ],
-      );
-    });
+      ),
+    );
     _persistCaptions();
     showToast(context, 'Caption line added', type: ToastType.success);
   }
 
   void _removeCaption(int index) {
-    setState(() {
-      _layers[_activeIndex] = _active.copyWith(
-        captions: [..._active.captions]..removeAt(index),
-      );
-    });
+    if (index < 0 || index >= _active.captions.length) return;
+    _applyActive(
+      (layer) => layer.copyWith(captions: [...layer.captions]..removeAt(index)),
+    );
     _persistCaptions();
   }
 
@@ -1056,8 +1104,9 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-            // Captions overlay (active at preview position).
-            if (_active.captions.isNotEmpty)
+            // Captions overlay (active at preview position). Hidden while
+            // hold-to-compare shows the plain media.
+            if (!_compareOriginal && _active.captions.isNotEmpty)
               CaptionOverlay(
                 captions: [
                   for (final c in _active.captions)
@@ -1075,8 +1124,9 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
             // Layerable overlays (text overlays + stickers). Drag moves the
             // top overlay, pinch scales it, twist rotates it; double-tap
             // opens the overlay tools.
-            if ((active.editMeta ?? {}).containsKey('text_overlays') ||
-                (active.editMeta ?? {}).containsKey('stickers'))
+            if (!_compareOriginal &&
+                ((active.editMeta ?? {}).containsKey('text_overlays') ||
+                    (active.editMeta ?? {}).containsKey('stickers')))
               GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onScaleStart: (_) {
@@ -1098,13 +1148,50 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
     );
     // Filters/Adjust share one reply: ColorFiltered matrix from editMeta.
     // Opacity + mask are preview-only renderings of their meta flags.
-    Widget wrapped = ColorFiltered(
-      colorFilter: ColorFilter.matrix(filterMatrixForMeta(active.editMeta)),
-      child: preview,
+    // Hold-to-compare bypasses all three and shows the plain media.
+    Widget wrapped = preview;
+    if (!_compareOriginal) {
+      wrapped = ColorFiltered(
+        colorFilter: ColorFilter.matrix(filterMatrixForMeta(active.editMeta)),
+        child: preview,
+      );
+      if (opacity < 1.0) wrapped = Opacity(opacity: opacity, child: wrapped);
+      if (meta['mask'] == 'circle') wrapped = ClipOval(child: wrapped);
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPressStart: (_) {
+        if (!_compareOriginal) setState(() => _compareOriginal = true);
+      },
+      onLongPressEnd: (_) {
+        if (_compareOriginal) setState(() => _compareOriginal = false);
+      },
+      onLongPressCancel: () {
+        if (_compareOriginal) setState(() => _compareOriginal = false);
+      },
+      child: Stack(
+        children: [
+          wrapped,
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _compareOriginal ? 'Original' : 'Hold to compare',
+                  style: const TextStyle(color: Colors.white, fontSize: 10),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
-    if (opacity < 1.0) wrapped = Opacity(opacity: opacity, child: wrapped);
-    if (meta['mask'] == 'circle') wrapped = ClipOval(child: wrapped);
-    return wrapped;
   }
 
   Widget _buildLayerStrip() {
@@ -1344,60 +1431,76 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
         return _buildTimelinePanel();
       case 'trim':
         return _TrimPanel(
-          durationMs: _durationMs,
+          mediaPath: _active.path,
+          durationMs: _durationMs > 0
+              ? _durationMs
+              : (_active.durationMs ?? _active.trimEndMs),
           trimStartMs: _active.trimStartMs,
           trimEndMs: _active.trimEndMs,
           maxTrimMs: _maxTrimMs,
+          onDone: () => setState(() => _tab = 'preview'),
+          onPreviewSeek: (ms) => _seekPreviewTo(ms),
+          onChangeEnd: (v) => _seekPreviewTo(v.start),
           onChange: (v) {
-            setState(() {
-              _layers[_activeIndex] = _active.copyWith(
-                trimStartMs: v.start,
-                trimEndMs: v.end,
-              );
-              _setupPreview();
-            });
+            _applyActive(
+              (layer) => layer.copyWith(trimStartMs: v.start, trimEndMs: v.end),
+            );
+            _setupPreview();
+            _seekPreviewTo(v.start);
           },
         );
       case 'crop':
         return _CropPanel(
-          onAspect: (aspect) {
-            setState(() {
-              final meta = Map<String, dynamic>.from(_active.editMeta ?? {});
-              meta['aspect'] = aspect;
-              _layers[_activeIndex] = _active.copyWith(editMeta: meta);
-            });
-          },
+          onAspect: (aspect) =>
+              _applyMeta({'aspect': aspect, 'capture_aspect': aspect}),
         );
       case 'filter':
         return _FilterPanel(
-          onFilter: (f) {
-            setState(() {
-              final meta = Map<String, dynamic>.from(_active.editMeta ?? {});
-              meta['filter'] = f.filter;
-              if (f.strength != 100) meta['filter_strength'] = f.strength;
-              _layers[_activeIndex] = _active.copyWith(editMeta: meta);
-            });
-          },
+          onFilter: (f) => _applyMeta({
+            'filter': f.filter,
+            'filter_strength': f.strength < 100 ? f.strength : null,
+          }),
         );
       case 'sound':
         return _SoundPanel(
           selectedSoundId: _active.soundId,
           volume: (_active.soundVolume ?? 100),
           onSelect: (v) {
-            ref.read(soundsProvider.notifier).markUsed(v.sound!.id);
-            setState(() {
-              _layers[_activeIndex] = _active.copyWith(
-                soundId: v.sound!.id,
+            final sound = v.sound;
+            if (sound != null) {
+              ref.read(soundsProvider.notifier).markUsed(sound.id);
+            }
+            // Built explicitly (not copyWith) so clearing the sound to
+            // "Original only" can actually null soundId — copyWith treats
+            // null as "keep".
+            _applyActive(
+              (layer) => ComposerMedia(
+                path: layer.path,
+                name: layer.name,
+                type: layer.type,
+                bytes: layer.bytes,
+                remoteUrl: layer.remoteUrl,
+                trimStartMs: layer.trimStartMs,
+                trimEndMs: layer.trimEndMs,
+                durationMs: layer.durationMs,
+                soundId: sound?.id,
                 soundVolume: v.volume,
-              );
-            });
-            showToast(context, 'Sound added', type: ToastType.success);
-          },
-          onVolume: (v) {
-            setState(
-              () => _layers[_activeIndex] = _active.copyWith(soundVolume: v),
+                studioItemId: layer.studioItemId,
+                coverOffsetSec: layer.coverOffsetSec,
+                editMeta: layer.editMeta,
+                textContent: layer.textContent,
+                textStyle: layer.textStyle,
+                captions: layer.captions,
+              ),
             );
+            if (sound != null) {
+              showToast(context, 'Sound added', type: ToastType.success);
+            }
           },
+          onVolume: (v) => _applyActive(
+            (layer) => layer.copyWith(soundVolume: v),
+            coalesceKey: 'sound_volume',
+          ),
         );
       case 'captions':
         return _CaptionsPanel(
@@ -1405,9 +1508,9 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
           durationMs: _durationMs,
           positionMs: _previewPositionMs,
           onChange: (captions) {
-            setState(
-              () =>
-                  _layers[_activeIndex] = _active.copyWith(captions: captions),
+            _applyActive(
+              (layer) => layer.copyWith(captions: captions),
+              coalesceKey: 'captions',
             );
             _persistCaptions();
           },
@@ -1417,18 +1520,16 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
       case 'overlays':
         return _OverlaysPanel(
           meta: _active.editMeta ?? {},
-          onChange: (meta) {
-            setState(
-              () => _layers[_activeIndex] = _active.copyWith(editMeta: meta),
-            );
-          },
+          onChange: (meta) =>
+              _applyActive((layer) => layer.copyWith(editMeta: meta)),
         );
       case 'style':
         return _TextStylePanel(
           style: _active.textStyle ?? const {},
           onChange: (style) {
-            setState(
-              () => _layers[_activeIndex] = _active.copyWith(textStyle: style),
+            _applyActive(
+              (layer) => layer.copyWith(textStyle: style),
+              coalesceKey: 'text_style',
             );
             _textBodyCtrl.text = _active.textContent ?? '';
           },
@@ -1437,12 +1538,10 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
         return _CoverPanel(
           durationMs: _durationMs,
           offsetSec: _active.coverOffsetSec ?? 0.0,
-          onChange: (sec) {
-            setState(
-              () =>
-                  _layers[_activeIndex] = _active.copyWith(coverOffsetSec: sec),
-            );
-          },
+          onChange: (sec) => _applyActive(
+            (layer) => layer.copyWith(coverOffsetSec: sec),
+            coalesceKey: 'cover',
+          ),
         );
       case 'audience':
         return _AudiencePanel(
@@ -1453,6 +1552,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
               _visibility = v.visibility;
               _commentsEnabled = v.commentsEnabled;
             });
+            _scheduleDraftSave();
           },
         );
       default:
@@ -2005,6 +2105,67 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
     );
   }
 
+  // ── Timeline/trim mode chrome ────────────────────────────────────────────
+
+  /// Slim bar shown while editing: Done returns to the preview tab and
+  /// undo/redo mirror the timeline transport row below (play/pause stays
+  /// only in that transport row, so it is not duplicated here).
+  Widget _buildTimelineTopBar() {
+    final cs = Theme.of(context).colorScheme;
+    Widget topButton({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+    }) => IconButton(
+      tooltip: tooltip,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      icon: Icon(icon, size: 19),
+      color: cs.onSurface,
+      onPressed: onPressed,
+    );
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          topButton(
+            icon: Icons.check,
+            tooltip: 'Done',
+            onPressed: () => setState(() => _tab = 'preview'),
+          ),
+          Expanded(
+            child: Text(
+              _tab == 'trim' ? 'Trimming' : 'Editing timeline',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: cs.onSurface,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          topButton(
+            icon: Icons.undo,
+            tooltip: 'Undo',
+            onPressed: _undoStack.isEmpty ? null : _undo,
+          ),
+          topButton(
+            icon: Icons.redo,
+            tooltip: 'Redo',
+            onPressed: _redoStack.isEmpty ? null : _redo,
+          ),
+        ],
+      ),
+    );
+  }
+
   // ── Preview-mode right rail ──────────────────────────────────────────────
 
   Widget _buildStudioRail() {
@@ -2157,17 +2318,48 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
   final List<List<ComposerMedia>> _undoStack = [];
   final List<List<ComposerMedia>> _redoStack = [];
 
+  dynamic _cloneMetaValue(dynamic v) {
+    if (v is Map<String, dynamic>) {
+      return {for (final e in v.entries) e.key: _cloneMetaValue(e.value)};
+    }
+    if (v is Map) {
+      return {
+        for (final e in v.entries) e.key.toString(): _cloneMetaValue(e.value),
+      };
+    }
+    if (v is List) return [for (final e in v) _cloneMetaValue(e)];
+    return v;
+  }
+
+  Map<String, dynamic>? _cloneMetaMap(Map<String, dynamic>? m) => m == null
+      ? null
+      : {for (final e in m.entries) e.key: _cloneMetaValue(e.value)};
+
   List<ComposerMedia> _cloneLayers() => [
     for (final m in _layers)
       m.copyWith(
-        editMeta: m.editMeta == null
-            ? null
-            : Map<String, dynamic>.from(m.editMeta!),
+        editMeta: _cloneMetaMap(m.editMeta),
+        textStyle: _cloneMetaMap(m.textStyle),
         captions: [for (final c in m.captions) Map<String, dynamic>.from(c)],
       ),
   ];
 
-  void _pushUndo() {
+  String? _undoCoalesceKey;
+  DateTime? _undoCoalesceAt;
+
+  void _pushUndo({String? coalesceKey}) {
+    // Continuous controls (sliders, caption text fields) fire many changes
+    // in a row; coalesce bursts under one key into a single undo step whose
+    // snapshot predates the burst.
+    final now = DateTime.now();
+    if (coalesceKey != null &&
+        coalesceKey == _undoCoalesceKey &&
+        _undoCoalesceAt != null &&
+        now.difference(_undoCoalesceAt!) < const Duration(seconds: 1)) {
+      return;
+    }
+    _undoCoalesceKey = coalesceKey;
+    _undoCoalesceAt = now;
     _undoStack.add(_cloneLayers());
     if (_undoStack.length > 30) _undoStack.removeAt(0);
     _redoStack.clear();
@@ -2243,20 +2435,54 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
     setState(() => _layers[_activeIndex] = _active.copyWith(editMeta: meta));
   }
 
-  void _mutateActiveMeta(Map<String, dynamic> patch) {
-    _pushUndo();
+  /// Single funnel for editMeta patches: pushes undo, merges [patch] into
+  /// the active layer's meta (a null value deletes the key, which is how
+  /// e.g. a cleared voice effect / filter strength is represented) and
+  /// schedules a draft save. Every panel edit routes through here (or
+  /// [_applyActive] for non-meta fields) so nothing mutates silently.
+  void _applyMeta(
+    Map<String, dynamic> patch, {
+    bool pushUndo = true,
+    String? coalesceKey,
+  }) {
+    if (_layers.isEmpty || _activeIndex < 0 || _activeIndex >= _layers.length) {
+      return;
+    }
+    if (pushUndo) _pushUndo(coalesceKey: coalesceKey);
     setState(() {
-      final meta = {
-        ...(_active.editMeta ?? const <String, dynamic>{}),
-        ...patch,
-      };
+      final meta = {...(_active.editMeta ?? const <String, dynamic>{})};
+      patch.forEach((key, value) {
+        if (value == null) {
+          meta.remove(key);
+        } else {
+          meta[key] = value;
+        }
+      });
       _layers[_activeIndex] = _active.copyWith(editMeta: meta);
     });
     _scheduleDraftSave();
   }
 
+  void _mutateActiveMeta(Map<String, dynamic> patch) => _applyMeta(patch);
+
+  /// Same funnel for whole-layer fields (trim, sound, captions, text style,
+  /// cover): push undo, replace the active layer, schedule a draft save.
+  void _applyActive(
+    ComposerMedia Function(ComposerMedia active) update, {
+    bool pushUndo = true,
+    String? coalesceKey,
+    bool scheduleSave = true,
+  }) {
+    if (_layers.isEmpty || _activeIndex < 0 || _activeIndex >= _layers.length) {
+      return;
+    }
+    if (pushUndo) _pushUndo(coalesceKey: coalesceKey);
+    final updated = update(_active);
+    setState(() => _layers[_activeIndex] = updated);
+    if (scheduleSave) _scheduleDraftSave();
+  }
+
   void _autoCaption() {
-    _pushUndo();
     final start = _previewPositionMs.clamp(
       0,
       _durationMs > 0 ? _durationMs : 60000,
@@ -2265,18 +2491,18 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
       start + 1,
       _durationMs > 0 ? _durationMs : start + 3000,
     );
-    setState(() {
-      _layers[_activeIndex] = _active.copyWith(
+    _applyActive(
+      (layer) => layer.copyWith(
         captions: [
-          ..._active.captions,
+          ...layer.captions,
           {
             'start_ms': start,
             'end_ms': end,
             'text': 'Caption at ${_fmtMs(start)}',
           },
         ],
-      );
-    });
+      ),
+    );
     showToast(
       context,
       'Caption added at playhead — edit it in Captions',
@@ -2496,10 +2722,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
       ),
     );
     if (saved == true && mounted) {
-      _pushUndo();
-      setState(
-        () => _layers[_activeIndex] = _active.copyWith(soundVolume: vol),
-      );
+      _applyActive((layer) => layer.copyWith(soundVolume: vol));
     }
   }
 
@@ -2549,23 +2772,31 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
         // Transport row.
         Row(
           children: [
-            Text(
-              '${_fmtMs(_previewPositionMs)} / ${_fmtMs(totalMs)}',
-              style: TextStyle(
-                color: cs.onSurface,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                '${_fmtMs(_previewPositionMs)} / ${_fmtMs(totalMs)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const Spacer(),
             IconButton(
               tooltip: 'Auto-caption at playhead',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.auto_fix_high, size: 18),
               color: cs.onSurfaceVariant,
               onPressed: _autoCaption,
             ),
             IconButton(
               tooltip: 'Undo',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.undo),
               color: _undoStack.isEmpty
                   ? cs.onSurfaceVariant.withValues(alpha: 0.4)
@@ -2574,6 +2805,8 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
             ),
             IconButton(
               tooltip: 'Redo',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.redo),
               color: _redoStack.isEmpty
                   ? cs.onSurfaceVariant.withValues(alpha: 0.4)
@@ -2584,6 +2817,8 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
               tooltip: _fullscreenPreview
                   ? 'Exit fullscreen preview'
                   : 'Fullscreen preview',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: Icon(
                 _fullscreenPreview ? Icons.fullscreen_exit : Icons.fullscreen,
                 size: 19,
@@ -2594,6 +2829,8 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
             ),
             IconButton(
               tooltip: _isPlaying ? 'Pause' : 'Play',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: Icon(
                 _isPlaying ? Icons.pause_circle : Icons.play_circle,
                 size: 26,
@@ -2667,91 +2904,473 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
           },
         ),
         const SizedBox(height: 8),
-        // Lanes.
+        // Real lanes: layer chips, the active clip segment, a sound
+        // waveform, caption markers and text/sticker timing bars, all
+        // sharing one playhead line drawn across the stack.
         SizedBox(
-          height: 118,
-          child: ListView(
-            children: [
-              Row(
+          height: 186,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final trackWidth = (constraints.maxWidth - 52).clamp(
+                0.0,
+                double.infinity,
+              );
+              final effectiveEnd = _active.trimEndMs > _active.trimStartMs
+                  ? _active.trimEndMs
+                  : totalMs;
+              double fracOf(int ms) =>
+                  totalMs > 0 ? (ms / totalMs).clamp(0.0, 1.0) : 0.0;
+              double xOf(int ms) => fracOf(ms) * trackWidth;
+              var segLeft = xOf(_active.trimStartMs);
+              var segWidth = (xOf(effectiveEnd) - segLeft).clamp(
+                0.0,
+                trackWidth,
+              );
+              if (trackWidth > 48 && segWidth < 48) segWidth = 48;
+              if (segLeft + segWidth > trackWidth) {
+                segLeft = (trackWidth - segWidth).clamp(0.0, trackWidth);
+              }
+              double barWidth(int start, int end) {
+                final left = xOf(start);
+                final wanted = (xOf(end) - left).clamp(10.0, double.infinity);
+                final room = (trackWidth - left).clamp(0.0, double.infinity);
+                return wanted > room ? room : wanted;
+              }
+
+              void seekTo(int ms) {
+                setState(
+                  () => _previewPositionMs = totalMs > 0
+                      ? ms.clamp(0, totalMs)
+                      : ms.clamp(0, 1 << 30),
+                );
+                try {
+                  _player?.seek(Duration(milliseconds: ms));
+                } catch (_) {}
+              }
+
+              Widget laneRow(String label, Widget track) => Row(
                 children: [
-                  laneLabel('Clip'),
-                  if (_isVideo || _isPhoto)
-                    Container(
-                      width: 56,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: BuddyColors.green),
+                  laneLabel(label),
+                  Expanded(child: track),
+                ],
+              );
+              Widget trackShell({
+                required double height,
+                required Widget child,
+                VoidCallback? onTap,
+              }) => GestureDetector(
+                onTap: onTap,
+                child: Container(
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  child: child,
+                ),
+              );
+
+              final wave = studioWaveformFractions(
+                '${_active.soundId ?? ''}|${_active.path}|${_active.name}',
+                48,
+              );
+              final timedEntries =
+                  <({int start, int end, String label, Color color})>[
+                    for (final o in overlays)
+                      (
+                        start: (o['start_ms'] as num?)?.toInt() ?? 0,
+                        end: (o['end_ms'] as num?)?.toInt() ?? 0,
+                        label: (o['text'] as String?) ?? '',
+                        color: const Color(0xFFFF3CA7),
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: _layerThumb(_active),
+                    for (final s in stickers)
+                      (
+                        start: (s['start_ms'] as num?)?.toInt() ?? 0,
+                        end: (s['end_ms'] as num?)?.toInt() ?? 0,
+                        label: (s['content'] as String?) ?? '',
+                        color: const Color(0xFFFF9800),
                       ),
+                  ];
+              return Stack(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Layer chips: tap selects the active layer.
+                      SizedBox(
+                        height: 30,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (var i = 0; i < _layers.length; i++)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: GestureDetector(
+                                  onTap: () => _selectLayer(i),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: i == _activeIndex
+                                          ? BuddyColors.green
+                                          : cs.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(15),
+                                      border: Border.all(
+                                        color: i == _activeIndex
+                                            ? BuddyColors.green
+                                            : cs.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          _layers[i].type == 'video'
+                                              ? Icons.movie_outlined
+                                              : _layers[i].type == 'audio'
+                                              ? Icons.audiotrack
+                                              : _layers[i].type == 'text'
+                                              ? Icons.text_fields
+                                              : Icons.image_outlined,
+                                          size: 12,
+                                          color: i == _activeIndex
+                                              ? cs.onPrimary
+                                              : cs.onSurfaceVariant,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _layers[i].name,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: i == _activeIndex
+                                                ? cs.onPrimary
+                                                : cs.onSurface,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            laneBar(
+                              '+ Add clip',
+                              icon: Icons.add,
+                              onTap: _showAddLayerSheet,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // Clip lane: active segment from trimStart% to
+                      // trimEnd% with in/out labels and a thumb at start.
+                      laneRow(
+                        'Clip',
+                        trackShell(
+                          height: 36,
+                          child: Stack(
+                            children: [
+                              if (totalMs > 0)
+                                Positioned(
+                                  left: segLeft,
+                                  width: segWidth,
+                                  top: 2,
+                                  bottom: 2,
+                                  child: GestureDetector(
+                                    onTap: () => seekTo(_active.trimStartMs),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: BuddyColors.green,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 28,
+                                            height: 32,
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  const BorderRadius.horizontal(
+                                                    left: Radius.circular(8),
+                                                  ),
+                                              child: _layerThumb(_active),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              '${_fmtMs(_active.trimStartMs)}–${_fmtMs(effectiveEnd)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                color: cs.onPrimary,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.play_arrow,
+                                            size: 14,
+                                            color: Colors.white,
+                                          ),
+                                          const SizedBox(width: 4),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Positioned(
+                                  left: 8,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Center(
+                                    child: Text(
+                                      _active.name,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: cs.onSurface,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // Sound lane: deterministic waveform across the
+                      // segment range, shaded up to the playhead.
+                      laneRow(
+                        'Sound',
+                        trackShell(
+                          height: 32,
+                          onTap: _active.soundId == null
+                              ? () => setState(() => _tab = 'sound')
+                              : null,
+                          child: Stack(
+                            children: [
+                              if (_active.soundId != null && totalMs > 0)
+                                Positioned(
+                                  left: segLeft,
+                                  width: segWidth,
+                                  top: 4,
+                                  bottom: 4,
+                                  child: Row(
+                                    children: [
+                                      for (var i = 0; i < wave.length; i++)
+                                        Expanded(
+                                          child: Container(
+                                            margin: const EdgeInsets.symmetric(
+                                              horizontal: 0.5,
+                                            ),
+                                            height: 6 + wave[i] * 16,
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  segLeft +
+                                                          (i + 0.5) /
+                                                              wave.length *
+                                                              segWidth <=
+                                                      xOf(_previewPositionMs)
+                                                  ? BuddyColors.green
+                                                  : cs.onSurfaceVariant
+                                                        .withValues(alpha: 0.6),
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              Positioned(
+                                left: 8,
+                                right: 8,
+                                top: 0,
+                                bottom: 0,
+                                child: Align(
+                                  alignment: _active.soundId == null
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
+                                  child: Text(
+                                    _active.soundId == null
+                                        ? 'No sound — tap to add'
+                                        : 'vol ${(_active.soundVolume ?? 100).round()}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: cs.onSurface,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // Captions lane: a bar per caption; tap seeks to it.
+                      laneRow(
+                        'Captions',
+                        trackShell(
+                          height: 32,
+                          onTap: _active.captions.isEmpty
+                              ? () => setState(() => _tab = 'captions')
+                              : null,
+                          child: Stack(
+                            children: [
+                              if (_active.captions.isEmpty)
+                                Positioned(
+                                  left: 8,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Center(
+                                    child: Text(
+                                      'No captions — tap to add',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: cs.onSurface,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              for (final c in _active.captions)
+                                Positioned(
+                                  left: xOf(
+                                    (c['start_ms'] as num?)?.toInt() ?? 0,
+                                  ),
+                                  width: barWidth(
+                                    (c['start_ms'] as num?)?.toInt() ?? 0,
+                                    (c['end_ms'] as num?)?.toInt() ?? 0,
+                                  ),
+                                  top: 10,
+                                  height: 12,
+                                  child: GestureDetector(
+                                    onTap: () => seekTo(
+                                      (c['start_ms'] as num?)?.toInt() ?? 0,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF38BDF8),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: const BoxDecoration(
+                                              color: Colors.white,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Expanded(
+                                            child: Text(
+                                              (c['text'] as String?) ?? '',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 8,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // Text/sticker lane: timing bars per overlay.
+                      laneRow(
+                        'Text',
+                        trackShell(
+                          height: 32,
+                          onTap: timedEntries.isEmpty
+                              ? () => setState(() => _tab = 'overlays')
+                              : null,
+                          child: Stack(
+                            children: [
+                              if (timedEntries.isEmpty)
+                                Positioned(
+                                  left: 8,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Center(
+                                    child: Text(
+                                      '+ Add text',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: cs.onSurface,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              for (var i = 0; i < timedEntries.length; i++)
+                                Positioned(
+                                  left: xOf(timedEntries[i].start),
+                                  width: barWidth(
+                                    timedEntries[i].start,
+                                    timedEntries[i].end,
+                                  ),
+                                  top: i.isEven ? 4 : 16,
+                                  height: 12,
+                                  child: GestureDetector(
+                                    onTap: () => seekTo(timedEntries[i].start),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: timedEntries[i].color,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        timedEntries[i].label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 8,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Shared playhead line across the lane stack.
+                  Positioned(
+                    left: 52 + xOf(_previewPositionMs),
+                    top: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: Container(width: 2, color: BuddyColors.red),
                     ),
-                  if (_isText || _isAudio) laneBar(_active.name),
-                  const SizedBox(width: 8),
-                  laneBar(
-                    '+ Add clip',
-                    icon: Icons.add,
-                    onTap: _showAddLayerSheet,
                   ),
                 ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  laneLabel('Sound'),
-                  laneBar(
-                    _active.soundId == null
-                        ? 'No sound — tap to add'
-                        : 'Sound · vol ${(_active.soundVolume ?? 100).round()}',
-                    icon: Icons.music_note,
-                    onTap: () => setState(() => _tab = 'sound'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  laneLabel('Voice'),
-                  laneBar(
-                    meta['voice_effect'] == null
-                        ? 'Add voice effect'
-                        : 'Voice: ${meta['voice_effect']}',
-                    icon: Icons.mic_none,
-                    onTap: () {
-                      const fx = [null, 'chipmunk', 'deep', 'echo'];
-                      final cur = fx.indexOf(meta['voice_effect']);
-                      final next = fx[(cur + 1) % fx.length];
-                      _mutateActiveMeta({'voice_effect': next});
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  laneLabel('Text'),
-                  laneBar(
-                    overlays.isEmpty
-                        ? '+ Add text'
-                        : '${overlays.length} text overlay(s)',
-                    icon: Icons.text_fields,
-                    onTap: () => setState(() => _tab = 'overlays'),
-                  ),
-                  if (stickers.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    laneLabel('Stickers'),
-                    laneBar(
-                      '${stickers.length} sticker(s)',
-                      icon: Icons.sticky_note_2_outlined,
-                      onTap: () => setState(() => _tab = 'overlays'),
-                    ),
-                  ],
-                ],
-              ),
-            ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 8),
@@ -2782,6 +3401,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                     _layers[_activeIndex] = first;
                     _layers.insert(_activeIndex + 1, second);
                   });
+                  _scheduleDraftSave();
                   showToast(
                     context,
                     'Split at playhead',
@@ -2805,6 +3425,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                       name: f.name,
                     );
                   });
+                  _scheduleDraftSave();
                   _setupPreview();
                 },
               ),
@@ -3030,13 +3651,26 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                 _buildLayerStrip(),
                 const SizedBox(height: 8),
               ],
+              if (!_fullscreenPreview &&
+                  (_tab == 'timeline' || _tab == 'trim')) ...[
+                _buildTimelineTopBar(),
+                const SizedBox(height: 4),
+              ],
               Expanded(
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
+                    // Editing tabs get a wider preview (and no rail over it).
+                    constraints: BoxConstraints(
+                      maxWidth: (_tab == 'timeline' || _tab == 'trim')
+                          ? 560
+                          : 420,
+                    ),
                     child: Column(
                       children: [
-                        _buildPreview(),
+                        // Flex so the preview shrinks to the height left by
+                        // the editing chrome instead of overflowing small
+                        // screens (it centres within the flexible space).
+                        Flexible(child: Center(child: _buildPreview())),
                         if (_durationMs > 0)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -3180,8 +3814,9 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                 ),
             ],
           ),
-          // Preview-mode right rail (labelled, collapsible).
-          if (!_fullscreenPreview)
+          // Preview-mode right rail (labelled, collapsible). Hidden while
+          // editing (timeline/trim) so the preview gets the full width.
+          if (!_fullscreenPreview && _tab != 'timeline' && _tab != 'trim')
             Positioned(right: 8, top: 130, child: _buildStudioRail()),
         ],
       ),
@@ -3243,53 +3878,526 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
 
 // ─── Panels (compact) ──────────────────────────────────────────────────
 
-class _TrimPanel extends StatelessWidget {
+/// Public alias so widget tests can pump the trimmer directly.
+typedef StudioTrimPanel = _TrimPanel;
+
+/// Filmstrip trimmer: a row of thumbnails (captured via a throwaway
+/// media_kit player, placeholders when unavailable) with drag handles at
+/// both edges of the selected range. Dragging updates locally and seeks
+/// the preview (throttled); the range commits through [onChange] (and
+/// [onChangeEnd]) when the drag ends or a frame-step button is tapped.
+class _TrimPanel extends StatefulWidget {
   final int durationMs, trimStartMs, trimEndMs, maxTrimMs;
   final ValueChanged<({int start, int end})> onChange;
+  final ValueChanged<({int start, int end})>? onChangeEnd;
+  final ValueChanged<int>? onPreviewSeek;
+  final String? mediaPath;
+  final VoidCallback? onDone;
   const _TrimPanel({
     required this.durationMs,
     required this.trimStartMs,
     required this.trimEndMs,
     required this.maxTrimMs,
     required this.onChange,
+    this.onChangeEnd,
+    this.onPreviewSeek,
+    this.mediaPath,
+    this.onDone,
   });
 
   @override
+  State<_TrimPanel> createState() => _TrimPanelState();
+}
+
+class _TrimPanelState extends State<_TrimPanel> {
+  static const int _thumbCount = 12;
+  static const int _frameMs = 42; // one frame at 24fps: 1000 / 24 ≈ 42ms
+
+  final GlobalKey _stripKey = GlobalKey();
+  final Map<String, List<Uint8List?>> _thumbCache = {};
+  List<Uint8List?> _thumbs = const [];
+  String? _thumbKey;
+  bool _thumbLoading = false;
+
+  int _startMs = 0;
+  int _endMs = 0;
+  bool _dragging = false;
+  String? _activeHandle;
+  int? _lastSeekMs;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromWidget();
+    _maybeLoadThumbs();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrimPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging &&
+        (oldWidget.trimStartMs != widget.trimStartMs ||
+            oldWidget.trimEndMs != widget.trimEndMs ||
+            oldWidget.durationMs != widget.durationMs)) {
+      _syncFromWidget();
+    }
+    _maybeLoadThumbs();
+  }
+
+  void _syncFromWidget() {
+    final end = widget.trimEndMs > widget.trimStartMs
+        ? widget.trimEndMs
+        : widget.durationMs;
+    final range = _clampRange(widget.trimStartMs, end);
+    _startMs = range.start;
+    _endMs = range.end;
+  }
+
+  ({int start, int end}) _clampRange(int s, int e, {bool adjustStart = false}) {
+    final dur = widget.durationMs;
+    if (dur <= 0) {
+      return (start: s.clamp(0, 1 << 30), end: e.clamp(0, 1 << 30));
+    }
+    s = s.clamp(0, dur);
+    e = e.clamp(0, dur);
+    if (e - s < _frameMs) {
+      if (adjustStart) {
+        s = (e - _frameMs).clamp(0, dur);
+      } else {
+        e = (s + _frameMs).clamp(0, dur);
+      }
+      if (e - s < _frameMs) {
+        if (adjustStart) {
+          e = (s + _frameMs).clamp(0, dur);
+        } else {
+          s = (e - _frameMs).clamp(0, dur);
+        }
+      }
+    }
+    if (widget.maxTrimMs > 0 && e - s > widget.maxTrimMs) {
+      if (adjustStart) {
+        s = e - widget.maxTrimMs;
+      } else {
+        e = s + widget.maxTrimMs;
+      }
+    }
+    return (start: s, end: e);
+  }
+
+  String? get _cacheKey {
+    final path = widget.mediaPath;
+    if (path == null || path.isEmpty || widget.durationMs <= 0) return null;
+    return '$path|${widget.durationMs}';
+  }
+
+  void _maybeLoadThumbs() {
+    final key = _cacheKey;
+    if (key == null) {
+      _thumbKey = null;
+      _thumbs = const [];
+      return;
+    }
+    if (_thumbKey == key) return;
+    final cached = _thumbCache[key];
+    _thumbKey = key;
+    if (cached != null) {
+      _thumbs = cached;
+      return;
+    }
+    _thumbs = List<Uint8List?>.filled(_thumbCount, null);
+    _loadThumbs(key, widget.mediaPath!, widget.durationMs);
+  }
+
+  Future<void> _loadThumbs(String key, String path, int durationMs) async {
+    if (_thumbLoading) return;
+    _thumbLoading = true;
+    Player? player;
+    try {
+      if (!File(path).existsSync()) return;
+      player = Player();
+      await player
+          .open(Media(path), play: false)
+          .timeout(const Duration(seconds: 5));
+      final frames = <Uint8List?>[];
+      for (var i = 0; i < _thumbCount; i++) {
+        if (!mounted) return;
+        final at = ((i + 0.5) * durationMs / _thumbCount).round().clamp(
+          0,
+          durationMs,
+        );
+        await player
+            .seek(Duration(milliseconds: at))
+            .timeout(const Duration(seconds: 5));
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        frames.add(
+          await player
+              .screenshot(format: 'image/jpeg')
+              .timeout(const Duration(seconds: 5)),
+        );
+      }
+      _thumbCache[key] = frames;
+      if (mounted && _thumbKey == key) setState(() => _thumbs = frames);
+    } catch (_) {
+      // Failures leave placeholder tiles with timecode labels.
+    } finally {
+      _thumbLoading = false;
+      try {
+        await player?.dispose();
+      } catch (_) {}
+    }
+  }
+
+  void _seekThrottled(int ms) {
+    final seek = widget.onPreviewSeek;
+    if (seek == null) return;
+    if (_lastSeekMs != null && (ms - _lastSeekMs!).abs() < 250) return;
+    _lastSeekMs = ms;
+    seek(ms);
+  }
+
+  void _seekNow(int ms) {
+    _lastSeekMs = ms;
+    widget.onPreviewSeek?.call(ms);
+  }
+
+  void _commit() {
+    final range = (start: _startMs, end: _endMs);
+    widget.onChange(range);
+    widget.onChangeEnd?.call(range);
+    _seekNow(range.start);
+  }
+
+  void _setRange(int s, int e, {bool adjustStart = false, String? handle}) {
+    final range = _clampRange(s, e, adjustStart: adjustStart);
+    setState(() {
+      _startMs = range.start;
+      _endMs = range.end;
+    });
+    _seekThrottled(handle == 'end' ? range.end : range.start);
+  }
+
+  void _stepFrame(bool isStart, int direction) {
+    final range = _clampRange(
+      isStart ? _startMs + direction * _frameMs : _startMs,
+      isStart ? _endMs : _endMs + direction * _frameMs,
+      adjustStart: isStart,
+    );
+    setState(() {
+      _startMs = range.start;
+      _endMs = range.end;
+    });
+    widget.onChange(range);
+    widget.onChangeEnd?.call(range);
+    _seekNow(isStart ? range.start : range.end);
+  }
+
+  RenderBox? get _stripBox =>
+      _stripKey.currentContext?.findRenderObject() as RenderBox?;
+
+  int _msAt(Offset global) {
+    final box = _stripBox;
+    if (box == null || widget.durationMs <= 0) return _startMs;
+    final local = box.globalToLocal(global).dx.clamp(0.0, box.size.width);
+    return (local / box.size.width * widget.durationMs).round();
+  }
+
+  String? _handleNear(Offset global) {
+    final box = _stripBox;
+    if (box == null || widget.durationMs <= 0) return null;
+    final local = box.globalToLocal(global).dx;
+    final startX = _startMs / widget.durationMs * box.size.width;
+    final endX = _endMs / widget.durationMs * box.size.width;
+    final startDist = (local - startX).abs();
+    final endDist = (local - endX).abs();
+    if (startDist > 28 && endDist > 28) return null;
+    return startDist <= endDist ? 'start' : 'end';
+  }
+
+  void _endDrag() {
+    final handle = _activeHandle;
+    _dragging = false;
+    _activeHandle = null;
+    if (handle != null) _commit();
+  }
+
+  Widget _header(ColorScheme cs) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Trim video',
+            style: TextStyle(
+              color: cs.onSurface,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+          ),
+        ),
+        if (widget.onDone != null)
+          TextButton(onPressed: widget.onDone, child: const Text('Done')),
+      ],
+    );
+  }
+
+  Widget _thumbTile(int i, ColorScheme cs) {
+    final bytes = i < _thumbs.length ? _thumbs[i] : null;
+    final at = widget.durationMs > 0
+        ? (widget.durationMs * i / _thumbCount).round()
+        : 0;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          right: BorderSide(
+            color: Colors.black.withValues(alpha: 0.25),
+            width: i == _thumbCount - 1 ? 0 : 1,
+          ),
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (bytes != null)
+            Image.memory(bytes, fit: BoxFit.cover)
+          else
+            Container(
+              color: cs.surfaceContainerHighest,
+              child: Icon(
+                Icons.movie_outlined,
+                size: 16,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          Positioned(
+            left: 2,
+            right: 2,
+            bottom: 2,
+            child: Text(
+              _fmtMs(at),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 8,
+                color: Colors.white,
+                shadows: [Shadow(color: Colors.black, blurRadius: 3)],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _handleView(String key, ColorScheme cs) {
+    return Container(
+      key: ValueKey(key),
+      width: 20,
+      decoration: BoxDecoration(
+        color: BuddyColors.green,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: cs.surface, width: 1.5),
+      ),
+      child: Icon(Icons.drag_handle, size: 14, color: cs.onPrimary),
+    );
+  }
+
+  Widget _frameButton(String key, String label, VoidCallback onPressed) {
+    return TextButton(
+      key: ValueKey(key),
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: const Size(36, 32),
+      ),
+      child: Text(label),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    double start = trimStartMs.toDouble(),
-        end = (trimEndMs > 0 ? trimEndMs : durationMs).toDouble();
+    final cs = Theme.of(context).colorScheme;
+    if (widget.durationMs <= 0) {
+      final start = _startMs.clamp(0, 1000).toDouble();
+      final end = _endMs.clamp(0, 1000).toDouble();
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _header(cs),
+          const SizedBox(height: 8),
+          RangeSlider(
+            min: 0,
+            max: 1000,
+            values: RangeValues(start, end >= start ? end : start),
+            onChanged: null,
+            activeColor: BuddyColors.green,
+          ),
+          Text(
+            'Waiting for video duration…',
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+          ),
+        ],
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Trim video',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
-          ),
+        _header(cs),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final left = _startMs / widget.durationMs * w;
+            final right = _endMs / widget.durationMs * w;
+            final rangeWidth = (right - left).clamp(8.0, w);
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _seekNow(_msAt(d.globalPosition)),
+              onHorizontalDragStart: (d) {
+                _dragging = true;
+                _activeHandle = _handleNear(d.globalPosition);
+                _lastSeekMs = null;
+              },
+              onHorizontalDragUpdate: (d) {
+                final handle = _activeHandle;
+                if (handle == null) return;
+                final ms = _msAt(d.globalPosition);
+                if (handle == 'start') {
+                  _setRange(ms, _endMs, adjustStart: true, handle: handle);
+                } else {
+                  _setRange(_startMs, ms, handle: handle);
+                }
+              },
+              onHorizontalDragEnd: (_) => _endDrag(),
+              onHorizontalDragCancel: _endDrag,
+              child: Container(
+                key: _stripKey,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _thumbCount; i++)
+                            Expanded(child: _thumbTile(i, cs)),
+                        ],
+                      ),
+                    ),
+                    if (left > 0)
+                      Positioned(
+                        left: 0,
+                        width: left,
+                        top: 0,
+                        bottom: 0,
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    if (right < w)
+                      Positioned(
+                        left: right,
+                        width: w - right,
+                        top: 0,
+                        bottom: 0,
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    Positioned(
+                      left: left,
+                      width: rangeWidth,
+                      top: 0,
+                      bottom: 0,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: BuddyColors.green,
+                            width: 2,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: (left - 10).clamp(0.0, w - 20),
+                      top: 0,
+                      bottom: 0,
+                      child: _handleView('trim_start_handle', cs),
+                    ),
+                    Positioned(
+                      left: (right - 10).clamp(0.0, w - 20),
+                      top: 0,
+                      bottom: 0,
+                      child: _handleView('trim_end_handle', cs),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
         const SizedBox(height: 8),
-        RangeSlider(
-          min: 0,
-          max: durationMs.toDouble(),
-          values: RangeValues(start, end),
-          onChanged: (v) {
-            var s = v.start, e = v.end;
-            if (e - s > maxTrimMs) {
-              if (s != start) {
-                s = e - maxTrimMs;
-              } else {
-                e = s + maxTrimMs;
-              }
-            }
-            start = s;
-            end = e;
-          },
-          onChangeEnd: (v) =>
-              onChange((start: v.start.round(), end: v.end.round())),
-          activeColor: BuddyColors.green,
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Text(
+              'Start ${_fmtMs(_startMs)}',
+              style: TextStyle(color: cs.onSurface, fontSize: 12),
+            ),
+            Text(
+              'End ${_fmtMs(_endMs)}',
+              style: TextStyle(color: cs.onSurface, fontSize: 12),
+            ),
+            Text(
+              'Duration ${_fmtMs(_endMs - _startMs)}',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              'Start',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+            ),
+            _frameButton(
+              'trim_start_minus_frame',
+              '-1f',
+              () => _stepFrame(true, -1),
+            ),
+            _frameButton(
+              'trim_start_plus_frame',
+              '+1f',
+              () => _stepFrame(true, 1),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'End',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+            ),
+            _frameButton(
+              'trim_end_minus_frame',
+              '-1f',
+              () => _stepFrame(false, -1),
+            ),
+            _frameButton(
+              'trim_end_plus_frame',
+              '+1f',
+              () => _stepFrame(false, 1),
+            ),
+          ],
         ),
       ],
     );

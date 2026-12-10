@@ -19,15 +19,17 @@ class CountdownTemplateTests(TestCase):
         self.client.force_authenticate(self.user)
 
     def test_list_templates(self):
-        CountdownTemplate.objects.create(
-            code='sobriety', title='Sobriety', unit='days',
-            description='Days since last drink.', icon='🍻', color='#ef4444',
-            default_target=0, sort_order=1,
+        CountdownTemplate.objects.update_or_create(
+            code='sobriety', defaults={
+                'title': 'Sobriety', 'unit': 'days',
+                'description': 'Days since last drink.', 'icon': '🍻', 'color': '#ef4444',
+                'default_target': 0, 'sort_order': 1,
+            },
         )
         resp = self.client.get('/api/v1/countdowns/templates/')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(resp.data['data']), 1)
-        self.assertEqual(resp.data['data'][0]['code'], 'sobriety')
+        codes = [entry['code'] for entry in resp.data['data']]
+        self.assertIn('sobriety', codes)
 
 
 class UserCountdownTests(TestCase):
@@ -36,10 +38,12 @@ class UserCountdownTests(TestCase):
         self.profile = Profile.objects.create(user=self.user, username='ucuser', display_name='UC User')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.template = CountdownTemplate.objects.create(
-            code='sobriety', title='Sobriety', unit='days',
-            description='Days since last drink.', icon='🍻', color='#ef4444',
-            default_target=0, sort_order=1,
+        self.template, _ = CountdownTemplate.objects.update_or_create(
+            code='sobriety', defaults={
+                'title': 'Sobriety', 'unit': 'days',
+                'description': 'Days since last drink.', 'icon': '🍻', 'color': '#ef4444',
+                'default_target': 0, 'sort_order': 1,
+            },
         )
 
     def test_create_countdown(self):
@@ -213,10 +217,12 @@ class CountdownStreamTests(TestCase):
         self.profile = Profile.objects.create(user=self.user, username='streamuser', display_name='Stream User')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.template = CountdownTemplate.objects.create(
-            code='sobriety', title='Sobriety', unit='days',
-            description='Days since last drink.', icon='🍻', color='#ef4444',
-            default_target=0, sort_order=1,
+        self.template, _ = CountdownTemplate.objects.update_or_create(
+            code='sobriety', defaults={
+                'title': 'Sobriety', 'unit': 'days',
+                'description': 'Days since last drink.', 'icon': '🍻', 'color': '#ef4444',
+                'default_target': 0, 'sort_order': 1,
+            },
         )
 
     def test_creating_a_countdown_starts_the_stream(self):
@@ -302,10 +308,12 @@ class CountdownCheckInCadenceTests(TestCase):
         self.profile = Profile.objects.create(user=self.user, username='cadence', display_name='Cadence')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.template = CountdownTemplate.objects.create(
-            code='sobriety', title='Sobriety', unit='days',
-            description='Days since last drink.', icon='🍻', color='#ef4444',
-            default_target=0, sort_order=1,
+        self.template, _ = CountdownTemplate.objects.update_or_create(
+            code='sobriety', defaults={
+                'title': 'Sobriety', 'unit': 'days',
+                'description': 'Days since last drink.', 'icon': '🍻', 'color': '#ef4444',
+                'default_target': 0, 'sort_order': 1,
+            },
         )
 
     def test_a_daily_countdown_cannot_be_checked_in_twice_in_a_day(self):
@@ -373,10 +381,12 @@ class CountdownSignalTests(TestCase):
         self.profile = Profile.objects.create(user=self.user, username='signal', display_name='Signal')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.template = CountdownTemplate.objects.create(
-            code='walking_days', title='Walking Days', unit='days',
-            description='Days with a logged walk.', icon='🚶', color='#10b981',
-            default_target=0, sort_order=5,
+        self.template, _ = CountdownTemplate.objects.update_or_create(
+            code='walking_days', defaults={
+                'title': 'Walking Days', 'unit': 'days',
+                'description': 'Days with a logged walk.', 'icon': '🚶', 'color': '#10b981',
+                'default_target': 0, 'sort_order': 5,
+            },
         )
 
     def test_an_automatic_countdown_needs_a_signal(self):
@@ -432,10 +442,12 @@ class CountdownSignalWiringTests(TestCase):
         self.profile = Profile.objects.create(user=self.user, username='wire', display_name='Wire')
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.template = CountdownTemplate.objects.create(
-            code='walking_days', title='Walking Days', unit='days',
-            description='Days with a logged walk.', icon='🚶', color='#10b981',
-            default_target=0, sort_order=5,
+        self.template, _ = CountdownTemplate.objects.update_or_create(
+            code='walking_days', defaults={
+                'title': 'Walking Days', 'unit': 'days',
+                'description': 'Days with a logged walk.', 'icon': '🚶', 'color': '#10b981',
+                'default_target': 0, 'sort_order': 5,
+            },
         )
 
     def test_a_logged_walk_advances_the_walking_days_countdown(self):

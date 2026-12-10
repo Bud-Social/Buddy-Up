@@ -78,6 +78,9 @@ class _FakeCountdownsNotifier extends CountdownsNotifier {
     String? startDate,
     String? autoAdvanceSignal,
     String? visibility,
+    String direction = 'forward',
+    String? targetDate,
+    String? targetMode,
   }) async {
     capturedCountdownType = countdownType;
     capturedUnit = unit;
@@ -189,15 +192,17 @@ void main() {
       ]);
     });
 
-    test('empty/junk payload falls back to the known six', () {
+    test('empty/junk payload falls back to the known signals', () {
       expect(
         CountdownsNotifier.parseCountdownSignals({'success': true, 'data': []}),
         fallbackCountdownSignals,
       );
-      expect(fallbackCountdownSignals.length, 6);
+      expect(fallbackCountdownSignals.length, 8);
       expect(
         fallbackCountdownSignals.map((s) => s.key),
         containsAll([
+          'calendar_day',
+          'calendar_hour',
           'activity_walk',
           'activity_run',
           'activity_cycle',
@@ -209,7 +214,7 @@ void main() {
     });
 
     test(
-      'repository failure (dio throws) falls back to the known six',
+      'repository failure (dio throws) falls back to the known signals',
       () async {
         final dio = Dio(BaseOptions(baseUrl: 'http://test.invalid'))
           ..httpClientAdapter = _ThrowingAdapter();

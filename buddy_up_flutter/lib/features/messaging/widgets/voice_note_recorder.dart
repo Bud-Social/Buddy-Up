@@ -144,11 +144,12 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
     final secs = seconds % 60;
     final formatted = '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
 
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: const BoxDecoration(
-        color: BuddyColors.surface,
-        border: Border(top: BorderSide(color: BuddyColors.border)),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        border: Border(top: BorderSide(color: cs.outlineVariant)),
       ),
       child: SafeArea(
         child: Row(
@@ -176,11 +177,11 @@ class _VoiceNoteRecorderState extends State<VoiceNoteRecorder>
             const SizedBox(width: 8),
             Text(
               formatted,
-              style: const TextStyle(
-                color: BuddyColors.textPrimary,
+              style: TextStyle(
+                color: cs.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(width: 12),

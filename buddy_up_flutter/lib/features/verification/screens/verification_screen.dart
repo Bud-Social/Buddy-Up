@@ -8,11 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
 import '../../../core/api/api_error.dart';
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/upload/cloudinary_uploader.dart';
 import '../../../data/models/verification.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/verification_badge.dart';
 import '../../feed/providers/feed_provider.dart' show apiClientProvider;
+import '../document_groups.dart';
 import '../providers/verification_provider.dart';
 import '../../../shared/navigation/main_header.dart';
 
@@ -51,6 +54,7 @@ class VerificationScreen extends ConsumerWidget {
     final applications = ref.watch(myApplicationsProvider);
     final submissions = ref.watch(verificationSubmissionsProvider);
     final documents = ref.watch(verificationDocumentsProvider);
+    final profile = ref.watch(authProvider).profile;
 
     return Scaffold(
       appBar: MainAppBar(
@@ -67,10 +71,16 @@ class VerificationScreen extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(myApplicationsProvider);
           ref.invalidate(verificationSubmissionsProvider);
+          ref.invalidate(verificationDocumentsProvider);
         },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            _StatusSummaryCard(
+              role: profile?.role ?? 'user',
+              verificationStatus: profile?.verificationStatus ?? 'none',
+            ),
+            const SizedBox(height: 20),
             const Text(
               'Your applications',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
@@ -117,12 +127,16 @@ class VerificationScreen extends ConsumerWidget {
                   )
                 else
                   for (final application in rows)
-                    _applicationCard(context, application),
+                    _applicationCard(context, ref, application),
               ],
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () => context.push('/verification/apply'),
+              onPressed: () async {
+                await context.push('/verification/apply');
+                ref.invalidate(myApplicationsProvider);
+                ref.invalidate(verificationDocumentsProvider);
+              },
               icon: const Icon(Icons.how_to_reg_outlined, size: 16),
               label: const Text(
                 'Apply for a professional role',
@@ -185,7 +199,8 @@ class VerificationScreen extends ConsumerWidget {
                     style: TextStyle(fontSize: 11, height: 1.4),
                   )
                 else
-                  for (final document in docs) _documentTile(context, document),
+                  for (final group in groupDocuments(docs))
+                    _documentGroup(context, group),
               ],
             ),
             const SizedBox(height: 32),
@@ -256,6 +271,16 @@ class VerificationScreen extends ConsumerWidget {
     var type = 'id';
     var docType = 'id_card';
 
+    // Requirements copy from the server when available; the sheet falls
+    // back to local consts so it still works on older deployments.
+    List<VerificationRequirement> requirements = const [];
+    try {
+      requirements = await ref.read(verificationRequirementsProvider.future);
+    } catch (_) {
+      requirements = const [];
+    }
+    if (!context.mounted) return;
+
     final choice =
         await showModalBottomSheet<
           ({
@@ -294,8 +319,7 @@ class VerificationScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Identity checks use an ID photo and a selfie. Professional '
-                        'roles need a credential document.',
+                        'Pick a type, attach the evidence, done.',
                         style: TextStyle(
                           fontSize: 12,
                           height: 1.4,
@@ -328,6 +352,8 @@ class VerificationScreen extends ConsumerWidget {
                             ),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      _requiredDocsHint(sheetCtx, type, requirements),
                       const SizedBox(height: 12),
                       if (type == 'id') ...[
                         Text(
@@ -497,6 +523,52 @@ class VerificationScreen extends ConsumerWidget {
     }
   }
 
+  /// "You'll need" list for the new-request sheet: server requirements when
+  /// available, local consts otherwise.
+  Widget _requiredDocsHint(
+    BuildContext context,
+    String type,
+    List<VerificationRequirement> requirements,
+  ) {
+    final req = requirements.where((r) => r.category == type).firstOrNull;
+    final serverDocs = req?.requiredDocuments ?? const <VerificationRequiredDocument>[];
+    final fallbackLabels = type == 'id'
+        ? const ['ID document', 'Selfie / liveness']
+        : const ['Certificate', 'Professional licence'];
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "You'll need",
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        ),
+        if (req != null && req.why.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            req.why,
+            style: TextStyle(fontSize: 11, height: 1.4, color: cs.onSurfaceVariant),
+          ),
+        ],
+        const SizedBox(height: 4),
+        if (serverDocs.isNotEmpty)
+          for (final doc in serverDocs)
+            Text(
+              doc.help.isNotEmpty
+                  ? '• ${doc.label} — ${doc.help}'
+                  : '• ${doc.label}',
+              style: const TextStyle(fontSize: 11, height: 1.4),
+            )
+        else
+          for (final label in fallbackLabels)
+            Text(
+              '• $label',
+              style: const TextStyle(fontSize: 11, height: 1.4),
+            ),
+      ],
+    );
+  }
+
   Future<void> _startIdWizard(
     BuildContext context,
     WidgetRef ref, {
@@ -647,7 +719,11 @@ class VerificationScreen extends ConsumerWidget {
     }
   }
 
-  Widget _applicationCard(BuildContext context, MyApplication application) {
+  Widget _applicationCard(
+    BuildContext context,
+    WidgetRef ref,
+    MyApplication application,
+  ) {
     final cs = Theme.of(context).colorScheme;
     final rejected = application.isDecided && application.status == 'rejected';
     final tint = rejected
@@ -701,6 +777,10 @@ class VerificationScreen extends ConsumerWidget {
             application.statusLabel,
             style: TextStyle(fontSize: 12, color: cs.onSurface, height: 1.4),
           ),
+          const SizedBox(height: 10),
+          VerificationTimelineStepper(application: application),
+          const SizedBox(height: 10),
+          _nextActionBanner(context, ref, application),
           if (application.note.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(
@@ -723,9 +803,10 @@ class VerificationScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    application.reviewerNote,
+                    application.note,
                     style: TextStyle(
                       fontSize: 12,
+                      fontWeight: FontWeight.w600,
                       color: cs.onSurface,
                       height: 1.4,
                     ),
@@ -754,6 +835,63 @@ class VerificationScreen extends ConsumerWidget {
             '${application.documentCount == 0 ? '' : ' · ${application.documentCount} document(s) attached'}',
             style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Per-application "what happens next" banner with its CTA (upload a
+  /// document, reapply, or — once approved — jump to the profile it unlocks).
+  Widget _nextActionBanner(
+    BuildContext context,
+    WidgetRef ref,
+    MyApplication application,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final (icon, tint) = application.isApproved
+        ? (Icons.verified, BuddyColors.green)
+        : application.isRejected
+        ? (Icons.error_outline, BuddyColors.red)
+        : application.awaitingSecondApprover
+        ? (Icons.hourglass_top, BuddyColors.gold)
+        : (Icons.upload_file_outlined, BuddyColors.gold);
+    Widget? action;
+    if (application.isApproved) {
+      action = TextButton(
+        onPressed: () => context.go('/profile'),
+        child: const Text('View profile', style: TextStyle(fontSize: 12)),
+      );
+    } else if (application.isRejected) {
+      action = TextButton(
+        onPressed: () => context.push('/verification/apply'),
+        child: const Text('Reapply', style: TextStyle(fontSize: 12)),
+      );
+    } else if (!application.awaitingSecondApprover) {
+      action = TextButton(
+        onPressed: () => _addEvidence(context, ref),
+        child: const Text('Add a document', style: TextStyle(fontSize: 12)),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: tint.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: tint),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              application.nextActionLabel,
+              style: TextStyle(fontSize: 12, color: cs.onSurface, height: 1.4),
+            ),
+          ),
+          ?action,
         ],
       ),
     );
@@ -888,53 +1026,262 @@ class VerificationScreen extends ConsumerWidget {
     );
   }
 
-  Widget _documentTile(BuildContext context, VerificationDocument document) {
+  /// One type group: header with the upload count, then one tile per
+  /// distinct upload. Identical re-uploads collapse into a single tile
+  /// ("×N uploads — only the latest is used") that expands to the rest.
+  Widget _documentGroup(BuildContext context, DocumentGroup group) {
     final cs = Theme.of(context).colorScheme;
-    final tint = document.status == 'approved'
-        ? BuddyColors.green
-        : document.status == 'rejected'
-        ? BuddyColors.red
-        : BuddyColors.gold;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            '${group.typeLabel} · ${group.count} upload${group.count == 1 ? '' : 's'}',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
+          ),
+        ),
+        for (final cluster in group.clusters) _documentCluster(context, cluster),
+        const SizedBox(height: 10),
+      ],
+    );
+  }
+
+  Widget _documentCluster(BuildContext context, DocumentCluster cluster) {
+    final latest = cluster.latest;
+    if (!cluster.isDuplicate) {
+      return _documentTile(context, latest);
+    }
+    final cs = Theme.of(context).colorScheme;
+    final tint = _documentTint(latest.status);
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cs.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: tint.withValues(alpha: 0.25)),
       ),
-      child: Row(
-        children: [
-          Icon(Icons.description_outlined, size: 18, color: tint),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  document.typeLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurface,
-                  ),
-                ),
-                Text(
-                  '${document.status} · added ${_shortDateTime(document.createdAt)}',
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                ),
-                if (document.rejectionReason.isNotEmpty)
-                  Text(
-                    document.rejectionReason,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: BuddyColors.red,
-                    ),
-                  ),
-              ],
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          leading: Icon(Icons.description_outlined, size: 18, color: tint),
+          title: Text(
+            '${latest.typeLabel} · ×${cluster.total} uploads — only the latest is used',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface,
             ),
           ),
+          subtitle: _documentSubtitle(latest),
+          trailing: _documentStatusChip(latest.status),
+          childrenPadding: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
+          children: [
+            for (final duplicate in cluster.duplicates)
+              _documentRow(context, duplicate),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Color _documentTint(String status) => switch (status) {
+    'approved' => BuddyColors.green,
+    'rejected' => BuddyColors.red,
+    _ => BuddyColors.gold,
+  };
+
+  Widget _documentStatusChip(String status) {
+    final tint = _documentTint(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        status.toUpperCase(),
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: tint),
+      ),
+    );
+  }
+
+  Widget _documentSubtitle(VerificationDocument document) {
+    return Text(
+      'added ${_shortDateTime(document.createdAt)}',
+      style: const TextStyle(fontSize: 11),
+    );
+  }
+
+  Widget _documentRow(BuildContext context, VerificationDocument document) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => _showDocumentDetail(context, document),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              Icons.description_outlined,
+              size: 16,
+              color: _documentTint(document.status),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'added ${_shortDateTime(document.createdAt)}',
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              ),
+            ),
+            _documentStatusChip(document.status),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _documentTile(BuildContext context, VerificationDocument document) {
+    final cs = Theme.of(context).colorScheme;
+    final tint = _documentTint(document.status);
+    final expiryDays = daysUntilExpiry(document, DateTime.now());
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tint.withValues(alpha: 0.25)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _showDocumentDetail(context, document),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Icon(Icons.description_outlined, size: 18, color: tint),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      document.typeLabel,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    Text(
+                      'added ${_shortDateTime(document.createdAt)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _documentStatusChip(document.status),
+                        if (expiryDays != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: (expiryDays < 0
+                                      ? BuddyColors.red
+                                      : BuddyColors.gold)
+                                  .withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              expiryDays < 0
+                                  ? 'Expired'
+                                  : 'Expires in $expiryDays day${expiryDays == 1 ? '' : 's'}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: expiryDays < 0
+                                    ? BuddyColors.red
+                                    : BuddyColors.gold,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (document.status == 'rejected' &&
+                        document.rejectionReason.isNotEmpty)
+                      Text(
+                        document.rejectionReason,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: BuddyColors.red,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Fallback detail view (no secure viewer is wired in this app yet):
+  /// status, rejection reason and the relevant dates.
+  void _showDocumentDetail(BuildContext context, VerificationDocument document) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(document.typeLabel, style: const TextStyle(fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _detailRow('Status', document.status),
+            _detailRow('Uploaded', _shortDateTime(document.createdAt)),
+            if (document.reviewedAt != null)
+              _detailRow('Reviewed', _shortDateTime(document.reviewedAt)),
+            if (document.expiresAt != null)
+              _detailRow('Expires', _shortDateTime(document.expiresAt)),
+            if (document.rejectionReason.isNotEmpty)
+              _detailRow('Rejection reason', document.rejectionReason),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
         ],
       ),
     );
@@ -1069,6 +1416,164 @@ class VerificationScreen extends ConsumerWidget {
   };
 
   static String _shortDateTime(String? iso) {
+    if (iso == null || iso.isEmpty) return '—';
+    return iso.replaceFirst('T', ' ').split('.').first.split('+').first;
+  }
+}
+
+/// Header card: who this account currently is (role) and how verified it is.
+class _StatusSummaryCard extends StatelessWidget {
+  final String role;
+  final String verificationStatus;
+
+  const _StatusSummaryCard({required this.role, required this.verificationStatus});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final roleLabel = role.replaceAll('_', ' ');
+    final verifiedLabel = verificationBadgeLabel(verificationStatus);
+    final statusLabel = verifiedLabel ??
+        (verificationStatus == 'none' || verificationStatus.isEmpty
+            ? 'Not verified'
+            : verificationStatus.replaceAll('_', ' '));
+    final tint = verificationBadgeColor(verificationStatus);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tint.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.verified_outlined, color: tint, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current role: $roleLabel',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Verification: $statusLabel',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              statusLabel.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: tint,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Vertical timeline stepper for one application.
+///
+/// Steps come from [MyApplicationX.effectiveTimeline] (server `timeline`
+/// when present, derived otherwise). Dated steps render as done, the last
+/// step of a still-pending application as current, and undated future steps
+/// dimmed. A terminal rejected step renders red.
+class VerificationTimelineStepper extends StatelessWidget {
+  final MyApplication application;
+
+  const VerificationTimelineStepper({super.key, required this.application});
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = application.effectiveTimeline;
+    return Column(
+      key: const ValueKey('verification-timeline-stepper'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          _stepRow(context, steps[i], i, steps.length, application),
+      ],
+    );
+  }
+
+  Widget _stepRow(
+    BuildContext context,
+    ApplicationTimelineEntry step,
+    int index,
+    int total,
+    MyApplication application,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final isLast = index == total - 1;
+    final hasDate = step.at != null && step.at!.isNotEmpty;
+    final isRejectedStep =
+        application.isRejected && isLast && step.status == 'rejected';
+    final isCurrent = !hasDate && !application.isDecided && isLast;
+    final color = isRejectedStep
+        ? BuddyColors.red
+        : hasDate
+        ? BuddyColors.green
+        : isCurrent
+        ? BuddyColors.gold
+        : cs.outline;
+    final icon = isRejectedStep
+        ? Icons.cancel
+        : hasDate
+        ? Icons.check_circle
+        : isCurrent
+        ? Icons.hourglass_top
+        : Icons.circle_outlined;
+    final label = step.label.isNotEmpty
+        ? step.label
+        : step.status.replaceAll('_', ' ');
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Icon(icon, size: 18, color: color),
+            if (!isLast)
+              Container(width: 2, height: 18, color: color.withValues(alpha: 0.4)),
+          ],
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              hasDate ? '$label · ${_short(step.at)}' : label,
+              style: TextStyle(
+                fontSize: 12,
+                color: hasDate || isCurrent ? cs.onSurface : cs.onSurfaceVariant,
+                fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _short(String? iso) {
     if (iso == null || iso.isEmpty) return '—';
     return iso.replaceFirst('T', ' ').split('.').first.split('+').first;
   }

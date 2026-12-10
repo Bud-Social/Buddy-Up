@@ -3,6 +3,7 @@ from . import views
 
 app_name = 'lives'
 urlpatterns = [
+    path('categories/', views.LiveCategoriesView.as_view(), name='categories'),
     path('browse/', views.LiveBrowserView.as_view(), name='browse'),
     path('start/', views.StartLiveView.as_view(), name='start'),
     path('<uuid:live_id>/', views.LiveDetailView.as_view(), name='detail'),
@@ -25,6 +26,7 @@ urlpatterns = [
     path('<uuid:live_id>/recording/complete/', views.CompleteClientReplayView.as_view(), name='recording_complete'),
     path('<uuid:live_id>/recording/', views.LiveRecordingView.as_view(), name='recording'),
     path('<uuid:live_id>/recording/download/', views.LiveRecordingDownloadView.as_view(), name='recording_download'),
+    path('<uuid:live_id>/watermarked-replay/', views.WatermarkedReplayView.as_view(), name='watermarked_replay'),
     path('<uuid:live_id>/attendees/', views.LiveAttendeesView.as_view(), name='attendees'),
     path('<uuid:live_id>/replay/view/', views.ReplayViewRecordView.as_view(), name='replay_view'),
     path('<uuid:live_id>/visibility/', views.LiveVisibilityView.as_view(), name='visibility'),

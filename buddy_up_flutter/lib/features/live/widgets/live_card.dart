@@ -107,6 +107,7 @@ class _LiveCardState extends State<LiveCard>
     final isLive = live.status == 'live';
     final isScheduled = live.status == 'scheduled';
     final processing = isReplayProcessing(live);
+    final watermarkLabel = watermarkChipLabel(live);
     final isReplay = !isLive && !isScheduled;
     final duration = isReplay && !processing
         ? liveReplayDurationLabel(live)
@@ -221,6 +222,15 @@ class _LiveCardState extends State<LiveCard>
                       text: '${live.viewerCount}',
                     ),
                   ),
+                if (!isLive && !isScheduled && watermarkLabel != null)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: _chip(
+                      icon: Icons.water_drop_outlined,
+                      text: watermarkLabel,
+                    ),
+                  ),
                 if (isReplay && !processing)
                   Positioned.fill(
                     child: Center(
@@ -326,6 +336,14 @@ class _LiveCardState extends State<LiveCard>
                         else if (processing)
                           Text(
                             'Replay is being prepared',
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          )
+                        else if (watermarkLabel != null)
+                          Text(
+                            watermarkLabel,
                             style: TextStyle(
                               color: cs.onSurfaceVariant,
                               fontSize: 11,

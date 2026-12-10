@@ -15,6 +15,7 @@ class CoHostStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     if (coHosts.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       height: 34,
@@ -24,7 +25,11 @@ class CoHostStrip extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.only(right: 6, top: 7),
-            child: Icon(Icons.workspace_premium, size: 14, color: BuddyColors.gold),
+            child: Icon(
+              Icons.workspace_premium,
+              size: 14,
+              color: BuddyColors.gold,
+            ),
           ),
           for (final host in coHosts)
             Padding(
@@ -32,11 +37,15 @@ class CoHostStrip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Avatar(src: host.avatarUrl, alt: host.displayName, size: AvatarSize.xs),
+                  Avatar(
+                    src: host.avatarUrl,
+                    alt: host.displayName,
+                    size: AvatarSize.xs,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     host.displayName,
-                    style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
                   ),
                 ],
               ),
@@ -56,7 +65,8 @@ class CoHostRequestsSheet extends ConsumerStatefulWidget {
   const CoHostRequestsSheet({super.key, required this.liveId});
 
   @override
-  ConsumerState<CoHostRequestsSheet> createState() => _CoHostRequestsSheetState();
+  ConsumerState<CoHostRequestsSheet> createState() =>
+      _CoHostRequestsSheetState();
 }
 
 class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
@@ -80,7 +90,9 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
 
   Future<void> _refresh() async {
     try {
-      final raw = await ref.read(liveRepositoryProvider).getCohostRequests(widget.liveId);
+      final raw = await ref
+          .read(liveRepositoryProvider)
+          .getCohostRequests(widget.liveId);
       final data = raw['data'] as List? ?? const [];
       if (!mounted) return;
       setState(() {
@@ -101,11 +113,13 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
     if (username.isEmpty || _inviting) return;
     setState(() => _inviting = true);
     try {
-      await ref.read(liveRepositoryProvider).inviteCohost(widget.liveId, {'username': username});
+      await ref.read(liveRepositoryProvider).inviteCohost(widget.liveId, {
+        'username': username,
+      });
       ref.read(liveSocketProvider(widget.liveId).notifier).sendCohostEvent(
-            'cohost_invite',
-            {'username': username, 'display_name': username},
-          );
+        'cohost_invite',
+        {'username': username, 'display_name': username},
+      );
       _inviteController.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -115,7 +129,9 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invite failed — is that username right?')),
+          const SnackBar(
+            content: Text('Invite failed — is that username right?'),
+          ),
         );
       }
     } finally {
@@ -128,17 +144,27 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
     final displayName = (request['display_name'] ?? username) as String;
     try {
       await ref.read(liveRepositoryProvider).respondToSpeakRequest(
-            widget.liveId,
-            {'username': username, 'action': action},
-          );
+        widget.liveId,
+        {'username': username, 'action': action},
+      );
       ref.read(liveSocketProvider(widget.liveId).notifier).sendCohostEvent(
-            'cohost_response',
-            {'username': username, 'display_name': displayName, 'action': action},
-          );
-      setState(() => _requests = _requests?.where((r) => r['username'] != username).toList());
+        'cohost_response',
+        {'username': username, 'display_name': displayName, 'action': action},
+      );
+      setState(
+        () => _requests = _requests
+            ?.where((r) => r['username'] != username)
+            .toList(),
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(action == 'approve' ? '@$username can speak now' : 'Denied @$username')),
+          SnackBar(
+            content: Text(
+              action == 'approve'
+                  ? '@$username can speak now'
+                  : 'Denied @$username',
+            ),
+          ),
         );
       }
     } catch (_) {
@@ -152,26 +178,38 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.of(context).viewInsets.bottom + 16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Co-hosts',
-                style: TextStyle(color: BuddyColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 18)),
+            Text(
+              'Co-hosts',
+              style: TextStyle(
+                color: cs.onSurface,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _inviteController,
-                    style: const TextStyle(color: BuddyColors.textPrimary),
-                    decoration: const InputDecoration(
+                    style: TextStyle(color: cs.onSurface),
+                    decoration: InputDecoration(
                       hintText: 'Invite by username...',
-                      hintStyle: TextStyle(color: BuddyColors.textSecondary),
-                      prefixIcon: Icon(Icons.person_add_alt_1, size: 20),
+                      hintStyle: TextStyle(color: cs.onSurfaceVariant),
+                      prefixIcon: const Icon(Icons.person_add_alt_1, size: 20),
                       isDense: true,
                     ),
                     onSubmitted: (_) => _invite(),
@@ -186,7 +224,11 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
                     minimumSize: const Size(0, 42),
                   ),
                   child: _inviting
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Text('Invite'),
                 ),
               ],
@@ -194,11 +236,15 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
             const SizedBox(height: 14),
             Row(
               children: [
-                const Icon(Icons.mic_none, size: 16, color: BuddyColors.textSecondary),
+                Icon(Icons.mic_none, size: 16, color: cs.onSurfaceVariant),
                 const SizedBox(width: 6),
                 Text(
                   'Speaker requests (${_requests?.length ?? 0})',
-                  style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: cs.onSurfaceVariant,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -206,15 +252,19 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(18),
-                child: Center(child: CircularProgressIndicator(color: BuddyColors.green)),
+                child: Center(
+                  child: CircularProgressIndicator(color: BuddyColors.green),
+                ),
               )
             else if (_error.isNotEmpty)
               Text(_error, style: const TextStyle(color: BuddyColors.red))
             else if (_requests == null || _requests!.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('No pending requests.',
-                    style: TextStyle(color: BuddyColors.textSecondary)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'No pending requests.',
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
               )
             else
               ConstrainedBox(
@@ -230,19 +280,31 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      leading: Avatar(src: avatar, alt: name, size: AvatarSize.sm),
-                      title: Text(name.isNotEmpty ? name : username,
-                          style: const TextStyle(color: BuddyColors.textPrimary)),
+                      leading: Avatar(
+                        src: avatar,
+                        alt: name,
+                        size: AvatarSize.sm,
+                      ),
+                      title: Text(
+                        name.isNotEmpty ? name : username,
+                        style: TextStyle(color: cs.onSurface),
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           TextButton(
                             onPressed: () => _respond(req, 'approve'),
-                            child: const Text('Approve', style: TextStyle(color: BuddyColors.green)),
+                            child: const Text(
+                              'Approve',
+                              style: TextStyle(color: BuddyColors.green),
+                            ),
                           ),
                           TextButton(
                             onPressed: () => _respond(req, 'deny'),
-                            child: const Text('Deny', style: TextStyle(color: BuddyColors.textSecondary)),
+                            child: Text(
+                              'Deny',
+                              style: TextStyle(color: cs.onSurfaceVariant),
+                            ),
                           ),
                         ],
                       ),

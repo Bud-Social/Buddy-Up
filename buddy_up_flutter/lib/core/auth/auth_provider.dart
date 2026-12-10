@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../data/models/user.dart';
 import '../../data/models/profile.dart';
 import '../../data/models/auth_models.dart';
+import '../api/api_client.dart';
 
 class AuthState {
   final bool isAuthenticated;
@@ -46,9 +47,18 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> _init() async {
+    // Definitive server-side session death (refresh rejected/revoked)
+    // clears in-memory auth state; transient failures never reach here.
+    ApiClient.onSessionExpired = () {
+      state = const AuthState(isLoading: false);
+    };
     final token = await _storage.read(key: 'access_token');
     if (token != null) {
-      state = AuthState(isAuthenticated: true, accessToken: token, isLoading: false);
+      state = AuthState(
+        isAuthenticated: true,
+        accessToken: token,
+        isLoading: false,
+      );
     } else {
       state = const AuthState(isLoading: false);
     }
@@ -88,7 +98,9 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 }
 
-final authProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+final authProvider = NotifierProvider<AuthNotifier, AuthState>(
+  AuthNotifier.new,
+);
 
 final accessTokenProvider = Provider<String>((ref) {
   final authState = ref.watch(authProvider);

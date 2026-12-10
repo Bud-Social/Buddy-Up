@@ -5,12 +5,40 @@ import '../device/device_id.dart';
 import '../env/env.dart';
 import '../../router.dart' show rootNavigatorKey;
 
+/// True only when the server definitively rejected the refresh token
+/// (expired / invalid / revoked / blacklisted). Network errors, timeouts
+/// and 5xx are transient: tokens must survive them, otherwise a flaky
+/// connection during e.g. starting a live appears as a forced logout.
+bool isDefinitiveAuthFailure(int? statusCode, dynamic body) {
+  if (statusCode != 400 && statusCode != 401) return false;
+  final text = '$body'.toLowerCase();
+  return text.contains('token_not_valid') ||
+      text.contains('token is expired') ||
+      text.contains('token is invalid') ||
+      text.contains('invalid grant') ||
+      text.contains('revoked') ||
+      text.contains('blacklist');
+}
+
 class ApiClient {
   static Future<String?>? _refreshInFlight;
+
+  /// Fired when the session is definitively dead (refresh rejected by the
+  /// server or no refresh token stored). Wired by AuthNotifier; the
+  /// interceptor itself never touches Riverpod state.
+  static void Function()? onSessionExpired;
+
+  static final ApiClient _instance = ApiClient._internal();
+
+  /// One shared client for the whole app: a single Dio + interceptor keeps
+  /// the single-flight refresh honest (each `ApiClient()` used to build its
+  /// own Dio, so concurrent 401s raced between interceptors).
+  factory ApiClient() => _instance;
+
   late final Dio dio;
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
-  ApiClient() {
+  ApiClient._internal() {
     dio = Dio(
       BaseOptions(
         baseUrl: Env.apiBaseUrl,
@@ -21,6 +49,11 @@ class ApiClient {
     );
 
     dio.interceptors.add(_authInterceptor());
+  }
+
+  Future<void> _expireSession() async {
+    await _storage.deleteAll();
+    onSessionExpired?.call();
   }
 
   Interceptor _authInterceptor() {
@@ -74,26 +107,47 @@ class ApiClient {
           handler.next(error);
           return;
         }
-        if (error.response?.statusCode == 401) {
+        final alreadyRetried =
+            error.requestOptions.extra['authRetried'] == true;
+        if (error.response?.statusCode == 401 && !alreadyRetried) {
           final refreshToken = await _storage.read(key: 'refresh_token');
-          if (refreshToken != null) {
-            try {
-              final newAccess = await (_refreshInFlight ??= _refresh(
-                refreshToken,
-              ));
-              _refreshInFlight = null;
-              if (newAccess == null) {
-                throw StateError('Token refresh returned no access token');
-              }
-              error.requestOptions.headers['Authorization'] =
-                  'Bearer $newAccess';
-              final retry = await dio.fetch(error.requestOptions);
-              handler.resolve(retry);
+          if (refreshToken == null) {
+            // Nothing to renew with: the session is definitively over.
+            await _expireSession();
+            handler.next(error);
+            return;
+          }
+          try {
+            final newAccess = await (_refreshInFlight ??= _refresh(
+              refreshToken,
+            ));
+            _refreshInFlight = null;
+            if (newAccess == null) {
+              // Malformed success body — treat as transient, keep tokens.
+              handler.next(error);
               return;
-            } catch (_) {
-              _refreshInFlight = null;
-              await _storage.deleteAll();
             }
+            error.requestOptions.headers['Authorization'] = 'Bearer $newAccess';
+            error.requestOptions.extra['authRetried'] = true;
+            final retry = await dio.fetch(error.requestOptions);
+            handler.resolve(retry);
+            return;
+          } on DioException catch (refreshError) {
+            _refreshInFlight = null;
+            if (isDefinitiveAuthFailure(
+              refreshError.response?.statusCode,
+              refreshError.response?.data,
+            )) {
+              await _expireSession();
+            }
+            // Transient (network/5xx/timeout): keep the stored tokens so
+            // the next request can succeed once connectivity returns.
+            handler.next(error);
+            return;
+          } catch (_) {
+            _refreshInFlight = null;
+            handler.next(error);
+            return;
           }
         }
         handler.next(error);

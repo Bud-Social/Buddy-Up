@@ -46,6 +46,7 @@ from apps.profiles.models import (
     BlockRelationship, BuddyRelationship, Profile, BuddySearchProfile,
 )
 from .blocking import is_blocked_pair, is_conversation_blocked, other_participant
+from . import recording as call_recording
 
 
 def _hide_taken_down(qs, content_type, viewer):
@@ -1220,6 +1221,12 @@ class ConversationCallSessionView(views.APIView):
             session.save(update_fields=['status', 'ended_at'])
             conv.call_in_progress = False
             conv.save(update_fields=['call_in_progress'])
+            # Best-effort: seal a running call recording when the call ends.
+            try:
+                if session.egress_id and session.recording_status == 'recording':
+                    call_recording.stop_call_egress(session)
+            except Exception:  # noqa: BLE001 — recording must never break hang-up
+                logger.exception('failed to stop call recording for session=%s', session.id)
             # Summary row so call history keeps working for DMs and groups alike.
             initiator_id = session.initiated_by_id
             other = (session.participants.exclude(profile_id=initiator_id)
@@ -1247,6 +1254,92 @@ class ConversationCallSessionView(views.APIView):
         })
         return Response({'success': True, 'data': {'ended': ended}, 'message': 'Left call.',
                          'errors': None, 'pagination': None})
+
+
+class CallSessionRecordingView(views.APIView):
+    """POST /calls/session/<id>/recording/ {action: start|stop}; GET status.
+
+    Participants only. Starting is restricted to the session initiator (or,
+    when there is none, the first participant — the host); stopping is open
+    to any participant. GET returns the recording status and a presigned
+    ``recording_url`` once the recording is ready.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_session(self, request, session_id):
+        session = get_object_or_404(CallSession, id=session_id)
+        profile = getattr(request.user, 'profile', None)
+        is_participant = bool(
+            profile and session.participants.filter(profile=profile).exists()
+        )
+        return session, profile, is_participant
+
+    @staticmethod
+    def _payload(session):
+        status_value = session.recording_status or 'not_recorded'
+        return {
+            'session_id': str(session.id),
+            'status': status_value,
+            'recording_status': status_value,
+            'recording_url': call_recording.recording_url(session),
+            'recording_key': session.recording_key or '',
+            'egress_id': session.egress_id or '',
+        }
+
+    @staticmethod
+    def _forbidden(message):
+        return Response({
+            'success': False, 'data': None, 'message': message,
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_403_FORBIDDEN)
+
+    def get(self, request, session_id):
+        session, profile, is_participant = self._get_session(request, session_id)
+        if not is_participant:
+            return self._forbidden('You are not a participant in this call.')
+        return Response({
+            'success': True, 'data': self._payload(session), 'message': 'OK',
+            'errors': None, 'pagination': None,
+        })
+
+    def post(self, request, session_id):
+        session, profile, is_participant = self._get_session(request, session_id)
+        if not is_participant:
+            return self._forbidden('You are not a participant in this call.')
+        action = str(request.data.get('action') or '').strip().lower()
+        if action not in ('start', 'stop'):
+            return Response({
+                'success': False, 'data': None,
+                'message': "action must be 'start' or 'stop'.",
+                'errors': {'action': ["Must be 'start' or 'stop'."]},
+                'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if action == 'start':
+            host_profile_id = session.initiated_by_id
+            if not host_profile_id:
+                first = session.participants.order_by('created_at', 'id').first()
+                host_profile_id = first.profile_id if first else None
+            if profile.pk != host_profile_id:
+                return self._forbidden(
+                    'Only the call initiator/host can start recording.'
+                )
+            try:
+                call_recording.start_call_egress(session)
+            except Exception:  # noqa: BLE001
+                logger.exception('start call egress failed session=%s', session.id)
+        else:
+            try:
+                call_recording.stop_call_egress(session)
+            except Exception:  # noqa: BLE001
+                logger.exception('stop call egress failed session=%s', session.id)
+
+        session.refresh_from_db()
+        return Response({
+            'success': True, 'data': self._payload(session),
+            'message': 'Recording started.' if action == 'start' else 'Recording stopped.',
+            'errors': None, 'pagination': None,
+        })
 
 
 class LinkPreviewView(views.APIView):

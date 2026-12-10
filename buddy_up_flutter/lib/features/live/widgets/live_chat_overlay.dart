@@ -11,6 +11,7 @@ const _reactionEmojis = ['😂', '❤️', '🔥', '👏', '😮', '😢', '👍
 /// not, emoji reactions that hit the float overlay, gift system lines.
 class LiveChatOverlay extends ConsumerStatefulWidget {
   final String liveId;
+
   /// Called with the chosen emoji — the room floats it (and sends).
   final void Function(String emoji) onReaction;
 
@@ -56,8 +57,11 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
   }
 
   void _jumpToLatest() {
-    _scrollController.animateTo(0,
-        duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
     setState(() => _unseen = 0);
   }
 
@@ -69,8 +73,11 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
     if (_atBottom) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
-          _scrollController.animateTo(0,
-              duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
+          _scrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          );
         }
       });
     } else {
@@ -118,6 +125,9 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
   }
 
   Widget _buildLine(LiveChatMessage line) {
+    // Chat bubbles sit on the room surface (theme tokens); the input bar
+    // below keeps a black scrim because it overlays the video edge.
+    final cs = Theme.of(context).colorScheme;
     // System lines ("X joined the live") render centered and muted.
     if (line.system != null || (line.gift != null && line.userId == null)) {
       final text = line.message.isNotEmpty ? line.message : (line.system ?? '');
@@ -130,8 +140,10 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
               color: Colors.white.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Text(text,
-                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            child: Text(
+              text,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
           ),
         ),
       );
@@ -150,12 +162,18 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
             decoration: BoxDecoration(
               color: BuddyColors.gold.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BuddyColors.gold.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: BuddyColors.gold.withValues(alpha: 0.35),
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.card_giftcard, size: 13, color: BuddyColors.gold),
+                const Icon(
+                  Icons.card_giftcard,
+                  size: 13,
+                  color: BuddyColors.gold,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   '$sender sent ${_prettyArtifact(artifact)} ×$quantity'
@@ -172,7 +190,8 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
         ),
       );
     }
-    final mine = line.userId != null && line.userId == ref.read(authProvider).user?.id;
+    final mine =
+        line.userId != null && line.userId == ref.read(authProvider).user?.id;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -181,12 +200,19 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
           if (!mine) ...[
             CircleAvatar(
               radius: 11,
-              backgroundColor: BuddyColors.surfaceRaised,
-              backgroundImage: line.avatarUrl.isNotEmpty ? NetworkImage(line.avatarUrl) : null,
+              backgroundColor: cs.surfaceContainerHighest,
+              backgroundImage: line.avatarUrl.isNotEmpty
+                  ? NetworkImage(line.avatarUrl)
+                  : null,
               child: line.avatarUrl.isEmpty
                   ? Text(
-                      line.displayName.isNotEmpty ? line.displayName[0].toUpperCase() : '?',
-                      style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 10),
+                      line.displayName.isNotEmpty
+                          ? line.displayName[0].toUpperCase()
+                          : '?',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 10,
+                      ),
                     )
                   : null,
             ),
@@ -198,12 +224,16 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
               decoration: BoxDecoration(
                 color: mine
                     ? BuddyColors.green.withValues(alpha: 0.18)
-                    : BuddyColors.surfaceRaised.withValues(alpha: 0.9),
+                    : cs.surfaceContainerHighest.withValues(alpha: 0.9),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: RichText(
                 text: TextSpan(
-                  style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 12.5, height: 1.3),
+                  style: TextStyle(
+                    color: cs.onSurface,
+                    fontSize: 12.5,
+                    height: 1.3,
+                  ),
                   children: [
                     if (!mine && line.displayName.isNotEmpty)
                       TextSpan(
@@ -227,7 +257,8 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
 
   String _prettyArtifact(String artifact) {
     if (artifact.isEmpty) return 'Gift';
-    return artifact[0].toUpperCase() + artifact.substring(1).replaceAll('_', ' ');
+    return artifact[0].toUpperCase() +
+        artifact.substring(1).replaceAll('_', ' ');
   }
 
   Widget _buildInput() {
@@ -246,11 +277,17 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
               onSubmitted: (_) => _sendChat(),
               decoration: InputDecoration(
                 hintText: 'Chat…',
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
+                hintStyle: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  fontSize: 13,
+                ),
                 isDense: true,
                 filled: true,
                 fillColor: Colors.white.withValues(alpha: 0.08),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(18),
                   borderSide: BorderSide.none,
@@ -260,7 +297,11 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
           ),
           IconButton(
             onPressed: _sendChat,
-            icon: const Icon(Icons.send_rounded, color: BuddyColors.green, size: 22),
+            icon: const Icon(
+              Icons.send_rounded,
+              color: BuddyColors.green,
+              size: 22,
+            ),
             tooltip: 'Send',
           ),
         ],
@@ -292,20 +333,33 @@ class _JumpToLatest extends StatelessWidget {
             const SizedBox(
               width: 40,
               height: 40,
-              child: Icon(Icons.keyboard_arrow_down_rounded, color: BuddyColors.black),
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: BuddyColors.black,
+              ),
             ),
             if (unseen > 0)
               Positioned(
                 top: 0,
                 right: 0,
                 child: Container(
-                  constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                  constraints: const BoxConstraints(
+                    minWidth: 17,
+                    minHeight: 17,
+                  ),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  decoration: const BoxDecoration(color: BuddyColors.red, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(
+                    color: BuddyColors.red,
+                    shape: BoxShape.circle,
+                  ),
                   child: Text(
                     '$unseen',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),

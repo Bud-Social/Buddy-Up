@@ -18,11 +18,42 @@ from celery import shared_task
 from django.utils import timezone
 
 from .models import CountdownPartner, Routine, RoutinePartner, UserCountdown
+from .services import CALENDAR_SIGNALS, advance_calendar_countdowns
 
 
 def _today_weekday():
     """Monday=0 … Sunday=6, matching Routine.days."""
     return timezone.localdate().weekday()
+
+
+@shared_task
+def advance_all_calendar_countdowns():
+    """Catch up every profile's calendar countdowns (15-min beat)."""
+    now = timezone.now()
+    profile_ids = set(
+        UserCountdown.objects.filter(
+            is_active=True,
+            countdown_type='automatic',
+            auto_advance_signal__in=CALENDAR_SIGNALS,
+        ).values_list('user_id', flat=True)
+    ) | set(
+        UserCountdown.objects.filter(
+            is_active=True,
+            target_date__isnull=False,
+            target_date__lte=now,
+            completed_at__isnull=True,
+        ).values_list('user_id', flat=True)
+    )
+    from apps.profiles.models import Profile
+
+    advanced = 0
+    for profile in Profile.objects.filter(pk__in=profile_ids):
+        try:
+            moved = advance_calendar_countdowns(profile, now=now)
+        except Exception:  # noqa: BLE001 — one profile must not stop the sweep
+            continue
+        advanced += len(moved)
+    return advanced
 
 
 @shared_task

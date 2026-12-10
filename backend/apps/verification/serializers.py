@@ -60,6 +60,141 @@ def _is_internal_file_ref(file_url):
     return bool(file_url) and not file_url.startswith(('http://', 'https://'))
 
 
+# ── Verification requirements (GET /verification/requirements/) ─────────
+
+_FIELD_META = {
+    'credential_title': (
+        'Credential title',
+        'The exact title of your qualification or credential as printed on it.',
+    ),
+    'credential_issuer': (
+        'Credential issuer',
+        'The organisation that issued the credential.',
+    ),
+    'credential_id': (
+        'Credential number',
+        'Your credential, licence or registration number.',
+    ),
+    'issued_date': (
+        'Date issued',
+        'The date the credential was issued to you.',
+    ),
+    'scope_of_practice': (
+        'Scope of practice',
+        'The area of practice your credential covers.',
+    ),
+    'gym_handle': (
+        'Gym',
+        'The handle of the gym you own or run (the @handle, without @).',
+    ),
+}
+
+_WHY_BY_CATEGORY = {
+    'trainer': (
+        'Personal trainers are verified so clients can trust a certification '
+        'is real before booking, and so trainer-only surfaces stay gated to '
+        'qualified people.'
+    ),
+    'practitioner': (
+        'Health practitioners are verified so clients can trust a clinical '
+        'or wellness credential is real before booking.'
+    ),
+    'gym_owner': (
+        'Gym owners are verified as the person who runs a gym, so gym '
+        'management stays with accountable people.'
+    ),
+    'shop_owner': (
+        'Shop owners are verified so buyers can trust the seller behind a '
+        'shop is accountable.'
+    ),
+    'delivery_partner': (
+        'Delivery partners are verified so customers and couriers can '
+        'trust each other on a delivery.'
+    ),
+}
+
+REQUIREMENT_CATEGORIES = (
+    'trainer', 'practitioner', 'gym_owner', 'shop_owner', 'delivery_partner',
+)
+
+
+def build_verification_requirements():
+    """Per-category application requirements for the Flutter forms.
+
+    Required fields come straight from ``REQUIRED_FIELDS_BY_TYPE`` (plus the
+    ``gym_handle`` the gym-owner flow requires via ``REQUIRES_GYM_TYPES``),
+    document labels from ``VerificationDocument.DOCUMENT_TYPES`` and category
+    labels from ``VerificationSubmission.VERIFICATION_TYPES`` — nothing here
+    restates a divergent list.
+    """
+    type_labels = dict(VerificationSubmission.VERIFICATION_TYPES)
+    doc_labels = dict(VerificationDocument.DOCUMENT_TYPES)
+
+    def document(doc_type, help_text):
+        return {
+            'type': doc_type,
+            'label': doc_labels.get(doc_type, doc_type),
+            'help': help_text,
+        }
+
+    requirements = []
+    for category in REQUIREMENT_CATEGORIES:
+        fields = []
+        for field in REQUIRED_FIELDS_BY_TYPE.get(category, ()):
+            label, help_text = _FIELD_META.get(
+                field, (field.replace('_', ' ').title(), ''),
+            )
+            fields.append({'field': field, 'label': label, 'help': help_text})
+        if category in REQUIRES_GYM_TYPES:
+            label, help_text = _FIELD_META['gym_handle']
+            fields.append({'field': 'gym_handle', 'label': label, 'help': help_text})
+
+        documents = [
+            document(
+                'certification',
+                'Upload evidence of the credential named above '
+                '(certificate, licence or registration).',
+            ),
+            document(
+                'id_card',
+                'Upload a government-issued photo ID so we can confirm '
+                'the credential is yours.',
+            ),
+        ]
+        if category in ('gym_owner', 'shop_owner'):
+            documents.append(document(
+                'proof_of_address',
+                'Proof of address for the business (and for you as its owner).',
+            ))
+
+        final_step = {
+            'trainer': 'On approval your trainer status and role are granted.',
+            'practitioner': 'On approval your practitioner status and role are granted.',
+            'gym_owner': (
+                'On approval you are verified as a gym owner. This verifies '
+                'you as a person; it does not by itself verify the gym business.'
+            ),
+            'shop_owner': 'On approval you are verified as a shop owner.',
+            'delivery_partner': 'On approval you are verified as a delivery partner.',
+        }[category]
+        review_steps = [
+            'Submit this application with every required field and document.',
+            'A verification regulator reviews the evidence you uploaded.',
+            'A second, independent approver must agree before anything changes.',
+            final_step,
+        ]
+
+        requirements.append({
+            'category': category,
+            'label': type_labels.get(category, category.replace('_', ' ').title()),
+            'why': _WHY_BY_CATEGORY.get(category, ''),
+            'required_fields': fields,
+            'required_documents': documents,
+            'review_steps': review_steps,
+        })
+    return requirements
+
+
 class VerificationDocumentSerializer(serializers.ModelSerializer):
     # Legacy field kept for compatibility. New uploads store an internal
     # storage reference which is never directly fetchable — the value points
@@ -100,6 +235,7 @@ class VerificationSubmissionSerializer(serializers.ModelSerializer):
     # their application is with an approver rather than simply ignored.
     approval_state = serializers.SerializerMethodField()
     pending_approval = serializers.SerializerMethodField()
+    timeline = serializers.SerializerMethodField()
 
     class Meta:
         model = VerificationSubmission
@@ -112,7 +248,7 @@ class VerificationSubmissionSerializer(serializers.ModelSerializer):
                    'face_match_score',
 'credential_title', 'credential_issuer', 'credential_id',
                     'issued_date', 'scope_of_practice',
-                    'approval_state', 'pending_approval']
+                    'approval_state', 'pending_approval', 'timeline']
         read_only_fields = ['id', 'profile', 'status', 'documents',
                             'fast_track', 'endorsed_by_gym',
                             'reviewed_by', 'reviewed_at', 'created_at',
@@ -132,6 +268,45 @@ class VerificationSubmissionSerializer(serializers.ModelSerializer):
         """Non-None exactly while a second approver is still owed."""
         state = self._approval_state(obj)
         return state if state and state['status'] == 'pending' else None
+
+    def get_timeline(self, obj):
+        """Chronological application story: [{status, label, at}].
+
+        Built from the submission stamps plus the latest governance
+        approval-state stamps; null stamps are skipped.
+        """
+        state = self._approval_state(obj)
+        entries = []
+
+        def add(status, label, at):
+            if at is not None:
+                entries.append((at, status, label))
+
+        add('created', 'Application created', obj.created_at)
+        add('submitted', 'Submitted', obj.submitted_at)
+        if state:
+            add('requested', 'Decision requested', state.get('requested_at'))
+        add('reviewed', 'Reviewed', obj.reviewed_at)
+        if state and state.get('decided_at'):
+            decided_status = state.get('status') or 'decided'
+            label = {
+                'approved': 'Approved',
+                'rejected': 'Rejected',
+            }.get(decided_status, 'Decided')
+            add(decided_status, label, state.get('decided_at'))
+        elif obj.status in ('approved', 'rejected'):
+            label = 'Approved' if obj.status == 'approved' else 'Rejected'
+            add(obj.status, label, obj.reviewed_at)
+
+        entries.sort(key=lambda entry: entry[0])
+        return [
+            {
+                'status': status,
+                'label': label,
+                'at': at.isoformat() if hasattr(at, 'isoformat') else str(at),
+            }
+            for at, status, label in entries
+        ]
 
     def validate(self, attrs):
         verification_type = attrs.get(

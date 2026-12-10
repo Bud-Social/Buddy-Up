@@ -43,6 +43,7 @@ class StoryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     if (reels.isEmpty && onAddStory == null) return const SizedBox.shrink();
     return SizedBox(
       height: 92,
@@ -66,8 +67,8 @@ class StoryStrip extends StatelessWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.all(2.5),
-                            decoration: const BoxDecoration(shape: BoxShape.circle, color: BuddyColors.surface),
-                            child: const SizedBox(width: 50, height: 50, child: Center(child: Icon(Icons.person, size: 26, color: BuddyColors.textSecondary))),
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
+                            child: SizedBox(width: 50, height: 50, child: Center(child: Icon(Icons.person, size: 26, color: cs.onSurfaceVariant))),
                           ),
                           Positioned(
                             bottom: 0,
@@ -86,10 +87,10 @@ class StoryStrip extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      const Text('Your story',
+                      Text('Your story',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: BuddyColors.textSecondary, fontSize: 10)),
+                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 10)),
                     ],
                   ),
                 ),
@@ -117,7 +118,7 @@ class StoryStrip extends StatelessWidget {
                               end: Alignment.bottomLeft,
                             )
                           : null,
-                      color: unread ? null : BuddyColors.surface,
+                      color: unread ? null : cs.surface,
                     ),
                     child: Avatar(
                       src: reel.user.avatarUrl,
@@ -130,7 +131,7 @@ class StoryStrip extends StatelessWidget {
                     reel.user.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 10),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 10),
                   ),
                 ],
               ),

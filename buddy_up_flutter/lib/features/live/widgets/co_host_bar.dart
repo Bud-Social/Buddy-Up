@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/models/live.dart';
 import '../../../shared/widgets/avatar.dart';
-import '../../../core/theme/app_theme.dart';
 
 class CoHostBar extends StatelessWidget {
   final List<CoHost> coHosts;
@@ -10,6 +9,7 @@ class CoHostBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     if (coHosts.isEmpty) return const SizedBox.shrink();
 
     return Container(
@@ -17,7 +17,10 @@ class CoHostBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
-          const Text('Co-hosts:', style: TextStyle(color: BuddyColors.textSecondary, fontSize: 12)),
+          Text(
+            'Co-hosts:',
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: ListView.builder(
@@ -27,11 +30,15 @@ class CoHostBar extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 8),
                 child: Row(
                   children: [
-                    Avatar(src: coHosts[i].avatarUrl, alt: coHosts[i].displayName, size: AvatarSize.xs),
+                    Avatar(
+                      src: coHosts[i].avatarUrl,
+                      alt: coHosts[i].displayName,
+                      size: AvatarSize.xs,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       coHosts[i].displayName,
-                      style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 11),
+                      style: TextStyle(color: cs.onSurface, fontSize: 11),
                     ),
                   ],
                 ),

@@ -79,6 +79,22 @@ final myApplicationsProvider =
   return verificationRows(raw).map(MyApplication.fromJson).toList();
 });
 
+/// `GET /verification/requirements/` — what each role application needs and
+/// why (`{data: [{category, label, why, required_fields, required_documents,
+/// review_steps}]}`).
+///
+/// Read through Dio directly (the Retrofit repository lives outside this
+/// feature's editable slice); [verificationRows] unwraps the `data` list.
+/// Callers fall back to local consts when this fails (older deployments).
+final verificationRequirementsProvider =
+    FutureProvider<List<VerificationRequirement>>((ref) async {
+  final dio = ref.watch(apiClientProvider8).dio;
+  final response = await dio.get<dynamic>('/verification/requirements/');
+  return verificationRows(response.data)
+      .map(VerificationRequirement.fromJson)
+      .toList();
+});
+
 /// Submissions waiting on a *second* approver, for the staff queue.
 ///
 /// Derived from [verificationSubmissionsProvider] rather than a second call:

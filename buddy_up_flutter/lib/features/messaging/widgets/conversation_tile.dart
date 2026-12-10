@@ -19,6 +19,7 @@ class ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final identity = ConversationIdentity.of(conversation, myUserId);
     final isGroup = identity.isGroup;
     final displayName = identity.name;
@@ -29,8 +30,8 @@ class ConversationTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BuddyColors.border, width: 0.5)),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: cs.outlineVariant, width: 0.5)),
         ),
         child: Row(
           children: [
@@ -45,7 +46,7 @@ class ConversationTile extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: BuddyColors.green,
-                        border: Border.all(color: BuddyColors.black, width: 2),
+                        border: Border.all(color: cs.surface, width: 2),
                       ),
                     ),
                   ),
@@ -64,15 +65,15 @@ class ConversationTile extends StatelessWidget {
                           child: Icon(Icons.push_pin, size: 12, color: BuddyColors.green),
                         ),
                       if (conversation.isMuted)
-                        const Padding(
-                          padding: EdgeInsets.only(right: 4),
-                          child: Icon(Icons.notifications_off_outlined, size: 12, color: BuddyColors.textSecondary),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Icon(Icons.notifications_off_outlined, size: 12, color: cs.onSurfaceVariant),
                         ),
                       Expanded(
                         child: Text(
                           displayName,
                           style: TextStyle(
-                            color: BuddyColors.textPrimary,
+                            color: cs.onSurface,
                             fontWeight: conversation.unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
                             fontSize: 15,
                           ),
@@ -83,7 +84,7 @@ class ConversationTile extends StatelessWidget {
                       if (conversation.lastMessageAt != null)
                         Text(
                           _formatTime(conversation.lastMessageAt!),
-                          style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11),
+                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
                         ),
                     ],
                   ),
@@ -97,8 +98,8 @@ class ConversationTile extends StatelessWidget {
                               : 'No messages yet',
                           style: TextStyle(
                             color: conversation.unreadCount > 0
-                                ? BuddyColors.textPrimary
-                                : BuddyColors.textSecondary,
+                                ? cs.onSurface
+                                : cs.onSurfaceVariant,
                             fontSize: 13,
                           ),
                           maxLines: 1,

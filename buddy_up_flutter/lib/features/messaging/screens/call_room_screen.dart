@@ -5,21 +5,25 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:dio/dio.dart' show Options, ResponseType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart'
-    show VideoTrackRenderer, VideoViewFit, AudioManager, MediaDevice;
+    show AudioManager, MediaDevice;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/api/api_error.dart';
 import '../../../core/audio/ringtone.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/media/gallery_saver.dart';
 import '../../../data/repositories/profile_repository.dart';
 import '../../../data/models/messaging.dart';
 import '../providers/livekit_call_provider.dart';
-import '../widgets/screen_record_button.dart';
+import '../widgets/call_chat_panel.dart';
+import '../widgets/call_stage.dart';
 import '../providers/messaging_provider.dart';
 import '../utils/conversation_identity.dart';
 import '../utils/message_identity.dart';
@@ -39,13 +43,32 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
   bool _chatOpen = false;
   final TextEditingController _chatDraft = TextEditingController();
 
-  /// The participant grid, captured for an in-call snapshot.
-  final GlobalKey _gridKey = GlobalKey();
+  /// The call stage, captured for an in-call snapshot.
+  final GlobalKey _stageKey = GlobalKey();
 
-  /// Display name of the remote person who asked for the video switch, if any.
-  String? _switchRequestFrom;
-  bool _switchPending = false;
   StreamSubscription<dynamic>? _socketSub;
+
+  /// Backend egress-recording phase: idle → recording → saving → ready
+  /// (ready carries a shareable url; tapping Record again shares it).
+  String _recPhase = 'idle';
+  int _recElapsedSeconds = 0;
+  String? _recordingUrl;
+  Timer? _recTicker;
+
+  String get _recordLabel {
+    switch (_recPhase) {
+      case 'recording':
+        final m = _recElapsedSeconds ~/ 60;
+        final s = (_recElapsedSeconds % 60).toString().padLeft(2, '0');
+        return 'REC $m:$s';
+      case 'saving':
+        return 'Saving…';
+      case 'ready':
+        return 'Ready · Share';
+      default:
+        return 'Record';
+    }
+  }
 
   @override
   void initState() {
@@ -58,6 +81,7 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
   @override
   void dispose() {
     Ringtone.stop('ringback');
+    _recTicker?.cancel();
     _chatDraft.dispose();
     _socketSub?.cancel();
     super.dispose();
@@ -77,13 +101,16 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
         read: (_, _, _, _) {},
         react: (_, _, _) {},
         callSignal: (signalType, data, _) {
+          // Switch state lives in the provider now (pending flags, banner
+          // name, callType) — the screen only forwards signals + rings.
           switch (signalType) {
             case 'call_switch_request':
               if (!mounted) return;
-              setState(
-                () => _switchRequestFrom =
+              ref
+                  .read(liveKitCallProvider.notifier)
+                  .offerVideoSwitch(
                     '${data['from_display_name'] ?? data['from_username'] ?? 'Someone'}',
-              );
+                  );
               Ringtone.playLoop(
                 'switch-request',
                 'assets/ringtones/ringback.wav',
@@ -93,12 +120,12 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
                 () => Ringtone.stop('switch-request'),
               );
             case 'call_switch_response':
-              if (data['accepted'] == true) {
-                ref.read(liveKitCallProvider.notifier).setCamera(true);
-              }
-              if (mounted) setState(() => _switchPending = false);
+              ref
+                  .read(liveKitCallProvider.notifier)
+                  .resolveVideoSwitchResponse(data['accepted'] == true);
+              Ringtone.stop('switch-request');
             case 'call_switched_to_video':
-              ref.read(liveKitCallProvider.notifier).setCamera(true);
+              ref.read(liveKitCallProvider.notifier).acceptVideoSwitch();
           }
         },
       );
@@ -106,17 +133,18 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
   }
 
   void _requestVideoSwitch() {
-    if (_switchPending) return;
+    final callNotifier = ref.read(liveKitCallProvider.notifier);
+    if (ref.read(liveKitCallProvider).videoSwitchPending) return;
     final profile = ref.read(authProvider).profile;
-    final convoId = ref.read(liveKitCallProvider).conversationId;
-    final socket = ref.read(chatSocketProvider(convoId));
-    setState(() => _switchPending = true);
+    final callState = ref.read(liveKitCallProvider);
+    final socket = ref.read(chatSocketProvider(callState.conversationId));
+    callNotifier.requestVideoSwitch();
     socket?.sendCallSignal('call_switch_request', {
       'from_user_id': ref.read(authProvider).user?.id,
       'from_username': profile?.username,
       'from_display_name': profile?.displayName,
       'from_avatar_url': profile?.avatarUrl,
-    }, callType: 'audio');
+    }, callType: callState.callType);
   }
 
   void _acceptSwitch() {
@@ -128,9 +156,8 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
     socket?.sendCallSignal('call_switch_response', {
       'accepted': true,
     }, callType: 'audio');
-    ref.read(liveKitCallProvider.notifier).setCamera(true);
+    ref.read(liveKitCallProvider.notifier).acceptVideoSwitch();
     Ringtone.stop('switch-request');
-    setState(() => _switchRequestFrom = null);
   }
 
   void _declineSwitch() {
@@ -142,8 +169,8 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
     socket?.sendCallSignal('call_switch_response', {
       'accepted': false,
     }, callType: 'audio');
+    ref.read(liveKitCallProvider.notifier).declineVideoSwitchOffer();
     Ringtone.stop('switch-request');
-    setState(() => _switchRequestFrom = null);
   }
 
   Future<void> _sendChat(String text) async {
@@ -159,32 +186,174 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
     if (ok) _chatDraft.clear();
   }
 
-  /// Capture the participant grid as a PNG and share it.
-  ///
-  /// Web offers a snapshot of the focused tile; on mobile the grid is the
-  /// equivalent. Voice calls get the same control as video calls.
+  /// Capture the composed call stage (watermark included) as a PNG, save
+  /// it to the system gallery album "BuddyUp Fit" (with a file copy under
+  /// Pictures/BuddyUp Fit/Calls as fallback/sharing source), and offer
+  /// Share from the confirmation snackbar. Voice calls get the same
+  /// control as video calls.
   Future<void> _snapshot() async {
     try {
       final boundary =
-          _gridKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+          _stageKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
       if (boundary == null) return;
       final image = await boundary.toImage(pixelRatio: 2);
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (data == null) return;
-      final dir = await getTemporaryDirectory();
+      final base =
+          await getExternalStorageDirectory() ?? await getTemporaryDirectory();
+      final dir = Directory('${base.path}/Pictures/BuddyUp Fit/Calls');
+      await dir.create(recursive: true);
       final file = File(
         '${dir.path}/buddyup_call_${DateTime.now().millisecondsSinceEpoch}.png',
       );
       await file.writeAsBytes(data.buffer.asUint8List());
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path)], text: 'BuddyUp call'),
+      // Surface it in every OEM gallery app (best effort; file copy stays).
+      final outcome = await saveImageFileToGallery(file);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            outcome.savedToGallery
+                ? 'Snapshot saved to your gallery'
+                : 'Snapshot saved',
+          ),
+          action: SnackBarAction(
+            label: 'Share',
+            onPressed: () {
+              SharePlus.instance.share(
+                ShareParams(files: [XFile(file.path)], text: 'BuddyUp call'),
+              );
+            },
+          ),
+        ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not capture this call')),
       );
+    }
+  }
+
+  // ── Backend egress recording ─────────────────────────────────────────────
+  //
+  // POST /messaging/calls/session/{sessionId}/recording/ {action:start|stop}
+  // → {status, recording_url}; GET the same path polls status after stop.
+
+  Map<String, dynamic> _unwrapRecording(dynamic res) {
+    dynamic payload = res;
+    if (payload is Map && payload['data'] is Map) payload = payload['data'];
+    if (payload is Map && payload['data'] is Map) payload = payload['data'];
+    return payload is Map ? Map<String, dynamic>.from(payload) : {};
+  }
+
+  String _recordingPath(String sessionId) =>
+      '/messaging/calls/session/$sessionId/recording/';
+
+  Future<Map<String, dynamic>> _recordingCall(
+    String sessionId,
+    String action,
+  ) async {
+    final dio = ref.read(apiClientProvider4).dio;
+    final res = await dio.post(
+      _recordingPath(sessionId),
+      data: {'action': action},
+    );
+    return _unwrapRecording(res.data);
+  }
+
+  void _recSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _toggleRecording() async {
+    if (_recPhase == 'saving') return;
+    final sessionId = ref.read(liveKitCallProvider).sessionId;
+    if (sessionId == null || sessionId.isEmpty) {
+      _recSnack('No active call session to record');
+      return;
+    }
+    if (_recPhase == 'ready' && _recordingUrl != null) {
+      await _shareRecording(_recordingUrl!);
+      return;
+    }
+    if (_recPhase == 'recording') {
+      _recTicker?.cancel();
+      setState(() => _recPhase = 'saving');
+      try {
+        var payload = await _recordingCall(sessionId, 'stop');
+        var url = (payload['recording_url'] as String?)?.trim();
+        // Egress may still be finalising: poll the status endpoint.
+        var attempts = 0;
+        while ((url == null || url.isEmpty) && attempts < 12) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          if (!mounted) return;
+          final dio = ref.read(apiClientProvider4).dio;
+          final res = await dio.get(_recordingPath(sessionId));
+          payload = _unwrapRecording(res.data);
+          url = (payload['recording_url'] as String?)?.trim();
+          attempts++;
+        }
+        if (!mounted) return;
+        if (url != null && url.isNotEmpty) {
+          setState(() {
+            _recPhase = 'ready';
+            _recordingUrl = url;
+          });
+        } else {
+          setState(() => _recPhase = 'idle');
+          _recSnack('Recording is still processing — try again shortly');
+        }
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _recPhase = 'idle');
+        _recSnack(
+          apiErrorMessage(e, fallback: 'Could not stop the recording.'),
+        );
+      }
+      return;
+    }
+    try {
+      await _recordingCall(sessionId, 'start');
+    } catch (e) {
+      _recSnack(apiErrorMessage(e, fallback: 'Could not start recording.'));
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _recPhase = 'recording';
+      _recElapsedSeconds = 0;
+      _recordingUrl = null;
+    });
+    _recTicker?.cancel();
+    _recTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _recElapsedSeconds++);
+    });
+  }
+
+  Future<void> _shareRecording(String url) async {
+    try {
+      final dio = ref.read(apiClientProvider4).dio;
+      final res = await dio.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final bytes = res.data ?? const <int>[];
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}/buddyup_recording_${DateTime.now().millisecondsSinceEpoch}.mp4',
+      );
+      await file.writeAsBytes(bytes);
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path)], text: 'BuddyUp call recording'),
+      );
+    } catch (e) {
+      _recSnack(apiErrorMessage(e, fallback: 'Could not share the recording.'));
     }
   }
 
@@ -210,78 +379,90 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
     return Material(
       color: Theme.of(context).colorScheme.surface,
       child: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 12),
-            if (state.phase == LkCallPhase.calling)
-              Expanded(
-                child: CallCallingScreen(
-                  name: identity.name,
-                  avatarUrl: identity.avatarUrl,
-                  onCancel: () =>
-                      ref.read(liveKitCallProvider.notifier).leave(),
-                ),
-              )
-            else if (state.phase == LkCallPhase.connecting)
-              Expanded(
-                child: CallConnectingScreen(
-                  name: identity.name,
-                  avatarUrl: identity.avatarUrl,
-                  onCancel: () =>
-                      ref.read(liveKitCallProvider.notifier).leave(),
-                ),
-              )
-            else if (state.phase != LkCallPhase.inCall)
-              Expanded(
-                child: _PreCall(state: state, identity: identity),
-              )
-            else ...[
-              _StatusBar(state: state),
-              const SizedBox(height: 8),
-              if (_switchRequestFrom != null)
-                _SwitchRequestBanner(
-                  fromName: _switchRequestFrom!,
-                  onAccept: _acceptSwitch,
-                  onDecline: _declineSwitch,
-                ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: RepaintBoundary(
-                    key: _gridKey,
-                    child: _ParticipantGrid(tiles: state.tiles),
+        // Keyboard rides the whole room up so the in-call chat input (and
+        // the controls under it) stay visible while typing.
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Column(
+            children: [
+              const SizedBox(height: 12),
+              if (state.phase == LkCallPhase.calling)
+                Expanded(
+                  child: CallCallingScreen(
+                    name: identity.name,
+                    avatarUrl: identity.avatarUrl,
+                    onCancel: () =>
+                        ref.read(liveKitCallProvider.notifier).leave(),
                   ),
-                ),
-              ),
-              if (_chatOpen)
-                _CallChatPanel(
-                  messages: state.callMessages,
-                  controller: _chatDraft,
-                  onClose: () => setState(() => _chatOpen = false),
-                  onSend: _sendChat,
-                ),
-              if (state.cameraError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, left: 16, right: 16),
-                  child: Text(
-                    '${state.cameraError} — audio only',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.amberAccent,
-                      fontSize: 12,
+                )
+              else if (state.phase == LkCallPhase.connecting)
+                Expanded(
+                  child: CallConnectingScreen(
+                    name: identity.name,
+                    avatarUrl: identity.avatarUrl,
+                    onCancel: () =>
+                        ref.read(liveKitCallProvider.notifier).leave(),
+                  ),
+                )
+              else if (state.phase != LkCallPhase.inCall)
+                Expanded(
+                  child: _PreCall(state: state, identity: identity),
+                )
+              else ...[
+                _StatusBar(state: state),
+                const SizedBox(height: 8),
+                if (state.videoSwitchRequestFrom != null)
+                  _SwitchRequestBanner(
+                    fromName: state.videoSwitchRequestFrom!,
+                    onAccept: _acceptSwitch,
+                    onDecline: _declineSwitch,
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: RepaintBoundary(
+                      key: _stageKey,
+                      child: CallStage(tiles: state.tiles),
                     ),
                   ),
                 ),
+                if (_chatOpen)
+                  SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.4,
+                    child: CallChatPanel(
+                      messages: state.callMessages,
+                      controller: _chatDraft,
+                      onClose: () => setState(() => _chatOpen = false),
+                      onSend: _sendChat,
+                    ),
+                  ),
+                if (state.cameraError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 16, right: 16),
+                    child: Text(
+                      '${state.cameraError} — audio only',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.amberAccent,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+              _Controls(
+                state: state,
+                onRequestVideoSwitch: _requestVideoSwitch,
+                chatOpen: _chatOpen,
+                onToggleChat: () => setState(() => _chatOpen = !_chatOpen),
+                onSnapshot: _snapshot,
+                recordLabel: _recordLabel,
+                recording: _recPhase != 'idle',
+                onToggleRecord: _toggleRecording,
+              ),
             ],
-            _Controls(
-              state: state,
-              switchPending: _switchPending,
-              onRequestVideoSwitch: _requestVideoSwitch,
-              chatOpen: _chatOpen,
-              onToggleChat: () => setState(() => _chatOpen = !_chatOpen),
-              onSnapshot: _snapshot,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -301,11 +482,12 @@ class _SwitchRequestBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: BuddyColors.green.withValues(alpha: 0.5)),
       ),
@@ -335,7 +517,7 @@ class _SwitchRequestBanner extends StatelessWidget {
             label: const Text('Accept'),
             style: FilledButton.styleFrom(
               backgroundColor: BuddyColors.green,
-              foregroundColor: Theme.of(context).colorScheme.surface,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               minimumSize: const Size(0, 36),
             ),
           ),
@@ -458,10 +640,17 @@ class _StatusBarState extends State<_StatusBar> {
   }
 }
 
-/// Buddy picker — tap a buddy to ring them into the live call.
+/// Buddy picker — tap a buddy to ring them into the live call. Buddies
+/// already in the room ([excludeUserIds], the live tile identities) are
+/// filtered out; a tapped buddy flips to a per-row "Ringing…" state.
 class _BuddyPicker extends ConsumerStatefulWidget {
   final String conversationId;
-  const _BuddyPicker({required this.conversationId});
+  final Set<String> excludeUserIds;
+
+  const _BuddyPicker({
+    required this.conversationId,
+    this.excludeUserIds = const {},
+  });
 
   @override
   ConsumerState<_BuddyPicker> createState() => _BuddyPickerState();
@@ -470,7 +659,7 @@ class _BuddyPicker extends ConsumerStatefulWidget {
 class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
   List<Map<String, dynamic>>? _buddies;
   bool _loading = true;
-  bool _adding = false;
+  final Set<String> _ringingIds = {};
 
   @override
   void initState() {
@@ -491,6 +680,13 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
         _buddies = data
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
+            .where((b) {
+              final id = (b['user_id'] ?? b['id'] ?? '')
+                  .toString()
+                  .trim()
+                  .toLowerCase();
+              return !widget.excludeUserIds.contains(id);
+            })
             .toList();
         _loading = false;
       });
@@ -500,25 +696,26 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
   }
 
   Future<void> _add(String buddyUserId) async {
-    if (_adding) return;
-    setState(() => _adding = true);
+    if (_ringingIds.contains(buddyUserId)) return;
+    setState(() => _ringingIds.add(buddyUserId));
     try {
       await ref.read(messagingRepositoryProvider).addCallBuddy(
         widget.conversationId,
         {'buddy_user_id': buddyUserId},
       );
+      // Keep the row in its Ringing… state so the user sees the invite
+      // landed without the sheet vanishing under them.
+    } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Ringing them…')));
-        Navigator.of(context).pop();
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _adding = false);
+        setState(() => _ringingIds.remove(buddyUserId));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not add them — are you still in the call?'),
+          SnackBar(
+            content: Text(
+              apiErrorMessage(
+                e,
+                fallback: 'Could not add them — are you still in the call?',
+              ),
+            ),
           ),
         );
       }
@@ -572,6 +769,7 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
                         .toString();
                     final avatar = (b['avatar_url'] ?? '').toString();
                     final userId = (b['user_id'] ?? b['id'] ?? '').toString();
+                    final ringing = _ringingIds.contains(userId);
                     return ListTile(
                       leading: Avatar(
                         src: avatar,
@@ -586,12 +784,29 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
                           color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
-                      trailing: const Icon(
-                        Icons.call_outlined,
-                        color: BuddyColors.green,
-                        size: 20,
-                      ),
-                      onTap: () => _add(userId),
+                      subtitle: ringing ? const Text('Ringing…') : null,
+                      trailing: ringing
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: BuddyColors.green,
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Text('Ringing…'),
+                              ],
+                            )
+                          : const Icon(
+                              Icons.call_outlined,
+                              color: BuddyColors.green,
+                              size: 20,
+                            ),
+                      onTap: ringing ? null : () => _add(userId),
                     );
                   },
                 ),
@@ -603,171 +818,64 @@ class _BuddyPickerState extends ConsumerState<_BuddyPicker> {
   }
 }
 
-class _ParticipantGrid extends StatelessWidget {
-  final List<CallTile> tiles;
-  const _ParticipantGrid({required this.tiles});
-
-  @override
-  Widget build(BuildContext context) {
-    if (tiles.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
-      );
-    }
-    final cols = tiles.length <= 1 ? 1 : (tiles.length <= 4 ? 2 : 3);
-    return GridView.builder(
-      itemCount: tiles.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: cols,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-        childAspectRatio: 0.85,
-      ),
-      itemBuilder: (_, i) => _Tile(tile: tiles[i]),
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  final CallTile tile;
-  const _Tile({required this.tile});
-
-  @override
-  Widget build(BuildContext context) {
-    final hasVideo = tile.videoTrack != null;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.grey.shade800, Colors.grey.shade900],
-              ),
-            ),
-            child: hasVideo
-                ? FittedBox(
-                    fit: BoxFit.cover,
-                    clipBehavior: Clip.hardEdge,
-                    child: SizedBox(
-                      width: MediaQuery.of(context).size.width,
-                      height: MediaQuery.of(context).size.width * 1.4,
-                      child: VideoTrackRenderer(
-                        tile.videoTrack!,
-                        fit: VideoViewFit.cover,
-                      ),
-                    ),
-                  )
-                : Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: BuddyColors.surfaceRaised,
-                          backgroundImage: null,
-                          child: Text(
-                            tile.name.isNotEmpty
-                                ? tile.name[0].toUpperCase()
-                                : '?',
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 20,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Icon(
-                          Icons.videocam_off,
-                          size: 18,
-                          color: Colors.grey.shade500,
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-          Positioned(
-            left: 8,
-            bottom: 8,
-            right: 8,
-            child: Row(
-              children: [
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      tile.isLocal ? 'You' : tile.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 11),
-                    ),
-                  ),
-                ),
-                if (!tile.isAudioEnabled) ...[
-                  const SizedBox(width: 4),
-                  const Icon(Icons.mic_off, size: 13, color: Colors.redAccent),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// Call controls, consolidated: one primary row (Mute, contextual Video,
+/// Add buddy, Snap, Record, End) plus a ⋯ overflow holding Chat, Flip
+/// camera, Share screen and Audio output. Colours are theme tokens:
+/// active = primary fill / on-primary glyph, inactive = raised surface /
+/// on-surface glyph, End = error fill.
 class _Controls extends ConsumerWidget {
   final LiveKitCallState state;
-  final bool switchPending;
   final VoidCallback onRequestVideoSwitch;
   final bool chatOpen;
   final VoidCallback onToggleChat;
   final VoidCallback onSnapshot;
+  final String recordLabel;
+  final bool recording;
+  final VoidCallback onToggleRecord;
 
   const _Controls({
     required this.state,
-    required this.switchPending,
     required this.onRequestVideoSwitch,
     this.chatOpen = false,
     required this.onToggleChat,
     required this.onSnapshot,
+    required this.recordLabel,
+    required this.recording,
+    required this.onToggleRecord,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
     final controller = ref.read(liveKitCallProvider.notifier);
     final localTile = state.tiles.where((t) => t.isLocal).firstOrNull;
     final isMuted = localTile != null && !localTile.isAudioEnabled;
     final isCameraOff = localTile == null || !localTile.isVideoEnabled;
     final isVideo = state.callType == 'video';
     final inCall = state.phase == LkCallPhase.inCall;
+    final switchPending = state.videoSwitchPending;
 
     void openBuddyPicker() {
       showModalBottomSheet<void>(
         context: context,
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: cs.surface,
         isScrollControlled: true,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        builder: (_) => _BuddyPicker(conversationId: state.conversationId),
+        builder: (_) => _BuddyPicker(
+          conversationId: state.conversationId,
+          excludeUserIds: state.tiles
+              .map((t) => t.identity.trim().toLowerCase())
+              .toSet(),
+        ),
       );
     }
 
     void openAudioPicker() {
       showModalBottomSheet<void>(
         context: context,
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: cs.surface,
         isScrollControlled: true,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -776,82 +884,160 @@ class _Controls extends ConsumerWidget {
       );
     }
 
+    final showFlip = isVideo && inCall;
+    final showShare = isVideo && inCall && !PlatformIsDesktop.current;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
       child: Wrap(
         alignment: WrapAlignment.center,
-        spacing: 16,
+        spacing: 10,
         runSpacing: 10,
         children: [
-          _ControlButton(
-            icon: chatOpen ? Icons.chat_bubble : Icons.chat_bubble_outline,
-            label: 'Text',
-            color: chatOpen ? BuddyColors.green : Colors.white24,
-            onTap: onToggleChat,
-          ),
-          _ControlButton(
-            icon: isMuted ? Icons.mic_off : Icons.mic,
-            label: isMuted ? 'Unmute' : 'Mute',
-            color: isMuted ? BuddyColors.green : Colors.white24,
-            onTap: controller.toggleMute,
-          ),
-          _ControlButton(
-            icon: Icons.call_end,
-            label: 'End',
-            color: BuddyColors.red,
-            iconColor: Colors.white,
-            onTap: controller.leave,
-          ),
-          if (isVideo && inCall)
+          if (inCall)
             _ControlButton(
-              icon: Icons.videocam_off,
-              label: isCameraOff ? 'Camera on' : 'Camera off',
-              color: isCameraOff ? BuddyColors.green : Colors.white24,
-              onTap: controller.toggleCamera,
+              icon: isMuted ? Icons.mic_off : Icons.mic,
+              label: isMuted ? 'Unmute' : 'Mute',
+              active: isMuted,
+              onTap: controller.toggleMute,
             ),
-          if (isVideo && inCall)
+          if (inCall && !isVideo)
             _ControlButton(
-              icon: Icons.cameraswitch_outlined,
-              label: 'Flip cam',
-              color: Colors.white24,
-              onTap: controller.switchCamera,
-            ),
-          if (!isVideo && inCall)
-            _ControlButton(
+              key: const ValueKey('call-control-go-video'),
               icon: Icons.videocam,
               label: switchPending ? 'Requested…' : 'Go video',
-              color: switchPending ? Colors.white24 : Colors.white24,
-              onTap: onRequestVideoSwitch,
+              active: switchPending,
+              onTap: switchPending ? null : onRequestVideoSwitch,
             ),
-          if (inCall)
+          if (inCall && isVideo)
             _ControlButton(
-              icon: Icons.graphic_eq,
-              label: 'Audio',
-              color: Colors.white24,
-              onTap: openAudioPicker,
-            ),
-          if (inCall) const _SpeakerButton(),
-          if (inCall)
-            _ControlButton(
-              icon: Icons.camera_alt_outlined,
-              label: 'Snap',
-              color: Colors.white24,
-              onTap: onSnapshot,
+              key: const ValueKey('call-control-camera'),
+              icon: isCameraOff ? Icons.videocam_off : Icons.videocam,
+              label: isCameraOff ? 'Camera on' : 'Camera off',
+              active: isCameraOff,
+              onTap: controller.toggleCamera,
             ),
           if (inCall)
             _ControlButton(
               icon: Icons.person_add_outlined,
               label: 'Add buddy',
-              color: Colors.white24,
               onTap: openBuddyPicker,
             ),
-          if (inCall) const ScreenRecordButton(),
-          if (isVideo && inCall && !PlatformIsDesktop.current)
+          if (inCall)
             _ControlButton(
-              icon: Icons.screen_share,
-              label: 'Share',
-              color: Colors.white24,
-              onTap: controller.toggleScreenShare,
+              icon: Icons.camera_alt_outlined,
+              label: 'Snap',
+              onTap: onSnapshot,
+            ),
+          if (inCall)
+            _ControlButton(
+              key: const ValueKey('call-control-record'),
+              icon: recording ? Icons.stop_circle : Icons.fiber_manual_record,
+              label: recordLabel,
+              active: recording,
+              onTap: onToggleRecord,
+            ),
+          _ControlButton(
+            icon: Icons.call_end,
+            label: 'End',
+            danger: true,
+            onTap: controller.leave,
+          ),
+          if (inCall)
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PopupMenuButton<String>(
+                  key: const ValueKey('call-overflow-menu'),
+                  tooltip: 'More actions',
+                  color: cs.surfaceContainerHighest,
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'chat':
+                        onToggleChat();
+                      case 'flip':
+                        controller.switchCamera();
+                      case 'share':
+                        controller.toggleScreenShare();
+                      case 'audio':
+                        openAudioPicker();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem<String>(
+                      value: 'chat',
+                      child: Row(
+                        children: [
+                          Icon(
+                            chatOpen
+                                ? Icons.chat_bubble
+                                : Icons.chat_bubble_outline,
+                            color: cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            chatOpen ? 'Close chat' : 'Chat',
+                            style: TextStyle(color: cs.onSurface),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showFlip)
+                      PopupMenuItem<String>(
+                        value: 'flip',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cameraswitch_outlined,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Flip camera',
+                              style: TextStyle(color: cs.onSurface),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (showShare)
+                      PopupMenuItem<String>(
+                        value: 'share',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.screen_share,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Share screen',
+                              style: TextStyle(color: cs.onSurface),
+                            ),
+                          ],
+                        ),
+                      ),
+                    PopupMenuItem<String>(
+                      value: 'audio',
+                      child: Row(
+                        children: [
+                          Icon(Icons.graphic_eq, color: cs.onSurfaceVariant),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Audio output',
+                            style: TextStyle(color: cs.onSurface),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'More',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ],
             ),
         ],
       ),
@@ -870,27 +1056,37 @@ class PlatformIsDesktop {
 class _ControlButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Color? color;
-  final Color? iconColor;
-  final VoidCallback onTap;
+  final bool active;
+  final bool danger;
+  final VoidCallback? onTap;
 
   const _ControlButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
-    this.color,
-    this.iconColor,
+    this.active = false,
+    this.danger = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         FloatingActionButton(
           heroTag: null,
-          backgroundColor: color ?? Colors.white24,
-          foregroundColor: iconColor ?? Colors.white,
+          backgroundColor: danger
+              ? cs.error
+              : active
+              ? cs.primary
+              : cs.surfaceContainerHighest,
+          foregroundColor: danger
+              ? cs.onError
+              : active
+              ? cs.onPrimary
+              : cs.onSurface,
           onPressed: onTap,
           child: Icon(icon),
         ),
@@ -898,53 +1094,11 @@ class _ControlButton extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: danger ? cs.error : cs.onSurfaceVariant,
             fontSize: 12,
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Toggles speakerphone vs earpiece while in a call — a long-standing ask on
-/// mobile where default audio routing prefers the earpiece on some devices.
-class _SpeakerButton extends StatefulWidget {
-  const _SpeakerButton();
-
-  @override
-  State<_SpeakerButton> createState() => _SpeakerButtonState();
-}
-
-class _SpeakerButtonState extends State<_SpeakerButton> {
-  bool _speakerOn = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final current = AudioManager.instance.isSpeakerOutputPreferred;
-      if (mounted) setState(() => _speakerOn = current);
-    });
-  }
-
-  Future<void> _toggle() async {
-    final next = !_speakerOn;
-    try {
-      await AudioManager.instance.setSpeakerOutputPreferred(next);
-      if (mounted) setState(() => _speakerOn = next);
-    } catch (_) {
-      /* device refused the route — keep the old state */
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _ControlButton(
-      icon: _speakerOn ? Icons.volume_up : Icons.volume_mute_outlined,
-      label: _speakerOn ? 'Speaker' : 'Earpiece',
-      color: _speakerOn ? BuddyColors.green : Colors.white24,
-      onTap: _toggle,
     );
   }
 }
@@ -1051,7 +1205,10 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
                 ),
               )
             else if (_outputs.isNotEmpty) ...[
-              const Divider(height: 24, color: BuddyColors.border),
+              Divider(
+                height: 24,
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
               Text(
                 'Devices',
                 style: TextStyle(
@@ -1123,147 +1280,6 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
           ? const Icon(Icons.check, size: 16, color: BuddyColors.green)
           : null,
       onTap: () => _chooseRoute(speaker),
-    );
-  }
-}
-
-/// On-screen text overlay shown during the call — the Flutter counterpart of
-/// the web client's RemoteCallEvent panel. Messages carry the sender's
-/// display name so group calls stay readable.
-class _CallChatPanel extends StatelessWidget {
-  final List<CallChatEvent> messages;
-  final TextEditingController controller;
-  final VoidCallback onClose;
-  final Future<void> Function(String text) onSend;
-
-  const _CallChatPanel({
-    required this.messages,
-    required this.controller,
-    required this.onClose,
-    required this.onSend,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 190,
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 6, 0),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'In-call text',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                InkWell(
-                  onTap: onClose,
-                  borderRadius: BorderRadius.circular(16),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.close, color: Colors.white54, size: 16),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: messages.isEmpty
-                ? const Center(
-                    child: Text(
-                      'Nothing yet — say hi 👋',
-                      style: TextStyle(color: Colors.white38, fontSize: 12),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-                    itemCount: messages.length,
-                    itemBuilder: (_, i) {
-                      final m = messages[i];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: RichText(
-                          text: TextSpan(
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              height: 1.35,
-                            ),
-                            children: [
-                              TextSpan(
-                                text: m.isLocal ? 'You' : m.from,
-                                style: const TextStyle(
-                                  color: BuddyColors.green,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              TextSpan(text: '  ${m.text}'),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: 'Type a message…',
-                      hintStyle: const TextStyle(color: Colors.white24),
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.06),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide(
-                          color: BuddyColors.green.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 9,
-                      ),
-                    ),
-                    onSubmitted: onSend,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  onPressed: () => onSend(controller.text),
-                  icon: const Icon(
-                    Icons.send_rounded,
-                    color: BuddyColors.green,
-                    size: 20,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

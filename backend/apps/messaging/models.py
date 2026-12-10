@@ -319,6 +319,20 @@ class CallSession(TimestampedModel):
     room_name = models.CharField(max_length=80, blank=True, db_index=True)
     started_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
+    # ── LiveKit room-composite egress recording ────────────────────────
+    RECORDING_STATUS_CHOICES = [
+        ('not_recorded', 'Not Recorded'),
+        ('recording', 'Recording'),
+        ('stopped', 'Stopped'),
+        ('processing', 'Processing'),
+        ('ready', 'Ready'),
+        ('failed', 'Failed'),
+    ]
+    egress_id = models.CharField(max_length=100, blank=True)
+    recording_status = models.CharField(
+        max_length=15, choices=RECORDING_STATUS_CHOICES, default='not_recorded',
+    )
+    recording_key = models.CharField(max_length=255, blank=True)
 
     class Meta:
         db_table = 'messaging_call_session'
