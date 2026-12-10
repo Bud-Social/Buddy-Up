@@ -3755,7 +3755,7 @@ as String?,
 /// @nodoc
 mixin _$Story {
 
- String get id; String get body;@JsonKey(name: 'media_urls') List<String> get mediaUrls; String get visibility;@JsonKey(name: 'created_at') String get createdAt;
+ String get id; String get body;@JsonKey(name: 'media_urls') List<String> get mediaUrls; String get visibility;@JsonKey(name: 'created_at') String get createdAt;@JsonKey(name: 'like_count') int get likeCount;@JsonKey(name: 'liked_by_me') bool get likedByMe;
 /// Create a copy of Story
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3768,16 +3768,16 @@ $StoryCopyWith<Story> get copyWith => _$StoryCopyWithImpl<Story>(this as Story, 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Story&&(identical(other.id, id) || other.id == id)&&(identical(other.body, body) || other.body == body)&&const DeepCollectionEquality().equals(other.mediaUrls, mediaUrls)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Story&&(identical(other.id, id) || other.id == id)&&(identical(other.body, body) || other.body == body)&&const DeepCollectionEquality().equals(other.mediaUrls, mediaUrls)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.likedByMe, likedByMe) || other.likedByMe == likedByMe));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,body,const DeepCollectionEquality().hash(mediaUrls),visibility,createdAt);
+int get hashCode => Object.hash(runtimeType,id,body,const DeepCollectionEquality().hash(mediaUrls),visibility,createdAt,likeCount,likedByMe);
 
 @override
 String toString() {
-  return 'Story(id: $id, body: $body, mediaUrls: $mediaUrls, visibility: $visibility, createdAt: $createdAt)';
+  return 'Story(id: $id, body: $body, mediaUrls: $mediaUrls, visibility: $visibility, createdAt: $createdAt, likeCount: $likeCount, likedByMe: $likedByMe)';
 }
 
 
@@ -3788,7 +3788,7 @@ abstract mixin class $StoryCopyWith<$Res>  {
   factory $StoryCopyWith(Story value, $Res Function(Story) _then) = _$StoryCopyWithImpl;
 @useResult
 $Res call({
- String id, String body,@JsonKey(name: 'media_urls') List<String> mediaUrls, String visibility,@JsonKey(name: 'created_at') String createdAt
+ String id, String body,@JsonKey(name: 'media_urls') List<String> mediaUrls, String visibility,@JsonKey(name: 'created_at') String createdAt,@JsonKey(name: 'like_count') int likeCount,@JsonKey(name: 'liked_by_me') bool likedByMe
 });
 
 
@@ -3805,14 +3805,16 @@ class _$StoryCopyWithImpl<$Res>
 
 /// Create a copy of Story
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? body = null,Object? mediaUrls = null,Object? visibility = null,Object? createdAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? body = null,Object? mediaUrls = null,Object? visibility = null,Object? createdAt = null,Object? likeCount = null,Object? likedByMe = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,body: null == body ? _self.body : body // ignore: cast_nullable_to_non_nullable
 as String,mediaUrls: null == mediaUrls ? _self.mediaUrls : mediaUrls // ignore: cast_nullable_to_non_nullable
 as List<String>,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,likeCount: null == likeCount ? _self.likeCount : likeCount // ignore: cast_nullable_to_non_nullable
+as int,likedByMe: null == likedByMe ? _self.likedByMe : likedByMe // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -3897,10 +3899,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String body, @JsonKey(name: 'media_urls')  List<String> mediaUrls,  String visibility, @JsonKey(name: 'created_at')  String createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String body, @JsonKey(name: 'media_urls')  List<String> mediaUrls,  String visibility, @JsonKey(name: 'created_at')  String createdAt, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'liked_by_me')  bool likedByMe)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Story() when $default != null:
-return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.createdAt);case _:
+return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.createdAt,_that.likeCount,_that.likedByMe);case _:
   return orElse();
 
 }
@@ -3918,10 +3920,10 @@ return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.creat
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String body, @JsonKey(name: 'media_urls')  List<String> mediaUrls,  String visibility, @JsonKey(name: 'created_at')  String createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String body, @JsonKey(name: 'media_urls')  List<String> mediaUrls,  String visibility, @JsonKey(name: 'created_at')  String createdAt, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'liked_by_me')  bool likedByMe)  $default,) {final _that = this;
 switch (_that) {
 case _Story():
-return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.createdAt);case _:
+return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.createdAt,_that.likeCount,_that.likedByMe);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3938,10 +3940,10 @@ return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.creat
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String body, @JsonKey(name: 'media_urls')  List<String> mediaUrls,  String visibility, @JsonKey(name: 'created_at')  String createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String body, @JsonKey(name: 'media_urls')  List<String> mediaUrls,  String visibility, @JsonKey(name: 'created_at')  String createdAt, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'liked_by_me')  bool likedByMe)?  $default,) {final _that = this;
 switch (_that) {
 case _Story() when $default != null:
-return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.createdAt);case _:
+return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.createdAt,_that.likeCount,_that.likedByMe);case _:
   return null;
 
 }
@@ -3953,7 +3955,7 @@ return $default(_that.id,_that.body,_that.mediaUrls,_that.visibility,_that.creat
 @JsonSerializable()
 
 class _Story implements Story {
-  const _Story({required this.id, this.body = '', @JsonKey(name: 'media_urls') final  List<String> mediaUrls = const <String>[], this.visibility = 'public', @JsonKey(name: 'created_at') this.createdAt = ''}): _mediaUrls = mediaUrls;
+  const _Story({required this.id, this.body = '', @JsonKey(name: 'media_urls') final  List<String> mediaUrls = const <String>[], this.visibility = 'public', @JsonKey(name: 'created_at') this.createdAt = '', @JsonKey(name: 'like_count') this.likeCount = 0, @JsonKey(name: 'liked_by_me') this.likedByMe = false}): _mediaUrls = mediaUrls;
   factory _Story.fromJson(Map<String, dynamic> json) => _$StoryFromJson(json);
 
 @override final  String id;
@@ -3967,6 +3969,8 @@ class _Story implements Story {
 
 @override@JsonKey() final  String visibility;
 @override@JsonKey(name: 'created_at') final  String createdAt;
+@override@JsonKey(name: 'like_count') final  int likeCount;
+@override@JsonKey(name: 'liked_by_me') final  bool likedByMe;
 
 /// Create a copy of Story
 /// with the given fields replaced by the non-null parameter values.
@@ -3981,16 +3985,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Story&&(identical(other.id, id) || other.id == id)&&(identical(other.body, body) || other.body == body)&&const DeepCollectionEquality().equals(other._mediaUrls, _mediaUrls)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Story&&(identical(other.id, id) || other.id == id)&&(identical(other.body, body) || other.body == body)&&const DeepCollectionEquality().equals(other._mediaUrls, _mediaUrls)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.likedByMe, likedByMe) || other.likedByMe == likedByMe));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,body,const DeepCollectionEquality().hash(_mediaUrls),visibility,createdAt);
+int get hashCode => Object.hash(runtimeType,id,body,const DeepCollectionEquality().hash(_mediaUrls),visibility,createdAt,likeCount,likedByMe);
 
 @override
 String toString() {
-  return 'Story(id: $id, body: $body, mediaUrls: $mediaUrls, visibility: $visibility, createdAt: $createdAt)';
+  return 'Story(id: $id, body: $body, mediaUrls: $mediaUrls, visibility: $visibility, createdAt: $createdAt, likeCount: $likeCount, likedByMe: $likedByMe)';
 }
 
 
@@ -4001,7 +4005,7 @@ abstract mixin class _$StoryCopyWith<$Res> implements $StoryCopyWith<$Res> {
   factory _$StoryCopyWith(_Story value, $Res Function(_Story) _then) = __$StoryCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String body,@JsonKey(name: 'media_urls') List<String> mediaUrls, String visibility,@JsonKey(name: 'created_at') String createdAt
+ String id, String body,@JsonKey(name: 'media_urls') List<String> mediaUrls, String visibility,@JsonKey(name: 'created_at') String createdAt,@JsonKey(name: 'like_count') int likeCount,@JsonKey(name: 'liked_by_me') bool likedByMe
 });
 
 
@@ -4018,14 +4022,16 @@ class __$StoryCopyWithImpl<$Res>
 
 /// Create a copy of Story
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? body = null,Object? mediaUrls = null,Object? visibility = null,Object? createdAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? body = null,Object? mediaUrls = null,Object? visibility = null,Object? createdAt = null,Object? likeCount = null,Object? likedByMe = null,}) {
   return _then(_Story(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,body: null == body ? _self.body : body // ignore: cast_nullable_to_non_nullable
 as String,mediaUrls: null == mediaUrls ? _self._mediaUrls : mediaUrls // ignore: cast_nullable_to_non_nullable
 as List<String>,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
-as String,
+as String,likeCount: null == likeCount ? _self.likeCount : likeCount // ignore: cast_nullable_to_non_nullable
+as int,likedByMe: null == likedByMe ? _self.likedByMe : likedByMe // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

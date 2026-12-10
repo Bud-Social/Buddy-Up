@@ -125,8 +125,7 @@ abstract class AuthorData with _$AuthorData {
     @JsonKey(name: 'is_verified') @Default(false) bool isVerified,
     @JsonKey(name: 'tier') @Default('regular') String tier,
 
-    /// Client-managed follow state; the backend does not echo this yet.
-    @Default(false) bool followedByViewer,
+    @JsonKey(name: 'followed_by_viewer') @Default(false) bool followedByViewer,
   }) = _AuthorData;
 
   factory AuthorData.fromJson(Map<String, dynamic> json) =>

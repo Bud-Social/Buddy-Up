@@ -25,7 +25,10 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/page_loader.dart';
 import '../../shared/widgets/toast.dart';
 import '../../shared/widgets/button.dart';
+import '../feed/providers/feed_provider.dart';
 import '../feed/widgets/post_card.dart';
+import '../feed/widgets/share_sheet.dart';
+import '../../core/utils/emoji_utils.dart';
 import 'widgets/buddy_search_card.dart';
 import 'widgets/profile_header.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -1328,6 +1331,59 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     );
   }
 
+  // ── Post interactions from profile lists ──────────────────────────────────
+  // PostCard's buttons are no-ops without callbacks, and the feed
+  // notifier's id-based methods only touch feed-state posts — profile
+  // posts need the snapshot variants + a local list update.
+
+  void _replaceLocalPost(Post updated) {
+    if (!mounted) return;
+    setState(() {
+      final i = _posts.indexWhere((p) => p.id == updated.id);
+      if (i >= 0) _posts[i] = updated;
+      final j = _reposts.indexWhere((p) => p.id == updated.id);
+      if (j >= 0) _reposts[j] = updated;
+    });
+  }
+
+  Future<void> _handlePostReact(Post post, String reaction) async {
+    final emoji = reaction.isEmpty
+        ? (post.userReaction != null
+              ? toReactionEmoji(post.userReaction!)
+              : '💪')
+        : reaction;
+    final updated = await ref
+        .read(feedProvider.notifier)
+        .reactToPost(post, emoji);
+    _replaceLocalPost(updated);
+  }
+
+  Future<void> _handlePostSave(Post post) async {
+    final updated = await ref.read(feedProvider.notifier).toggleSavePost(post);
+    _replaceLocalPost(updated);
+    ref.invalidate(savedPostsProvider);
+  }
+
+  Future<void> _handlePostRepost(Post post) async {
+    final updated = await ref
+        .read(feedProvider.notifier)
+        .toggleRepostPost(post);
+    _replaceLocalPost(updated);
+  }
+
+  Future<void> _handlePostPollVote(Post post, List<String> optionIds) async {
+    if (optionIds.isEmpty) return;
+    try {
+      final raw = await ref.read(feedRepositoryProvider).voteOnPoll(post.id, {
+        'option_ids': optionIds,
+      });
+      final data = raw['data'];
+      if (data is Map<String, dynamic>) {
+        _replaceLocalPost(post.copyWith(poll: Poll.fromJson(data)));
+      }
+    } catch (_) {}
+  }
+
   // ── Posts Tab ─────────────────────────────────────────────────────────────
 
   Widget _buildPostsTab(List<Post> posts, {bool isReposts = false}) {
@@ -1389,19 +1445,26 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(vertical: 8),
         itemCount: posts.length + 1,
-        separatorBuilder: (ctx, _) =>
-            Divider(color: Theme.of(ctx).colorScheme.outlineVariant, height: 1),
+        separatorBuilder: (_, _) => const SizedBox(height: 2),
         itemBuilder: (ctx, i) {
           if (i < posts.length) {
+            final post = posts[i];
             return PostCard(
-              post: posts[i],
+              post: post,
               // Optional on PostCard and the handler ends in `?.call()` -- without
-              // this the comment button on someone else's profile is a dead control.
+              // these the comment/reaction/save buttons on someone else's
+              // profile are dead controls.
               onComment: (id) {
                 if (id.isNotEmpty) context.push('/feed/$id');
               },
+              onReact: (_, reaction) => _handlePostReact(post, reaction),
+              onSave: (_) => _handlePostSave(post),
+              onRepost: (_) => _handlePostRepost(post),
+              onShare: (_) => ShareSheet.show(context, post),
+              onPollVote: (_, optionIds) =>
+                  _handlePostPollVote(post, optionIds),
               onProfileTap: (username) {
-                if (username != null) context.push('/profile/$username');
+                if (username != null) context.push('/$username');
               },
             );
           }
@@ -1502,8 +1565,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: rows.length,
-      separatorBuilder: (ctx, _) =>
-          Divider(color: Theme.of(ctx).colorScheme.outlineVariant, height: 1),
+      separatorBuilder: (_, _) => const SizedBox(height: 2),
       itemBuilder: (_, i) => _buildSharedCard(kind, rows[i]),
     );
   }
@@ -1637,17 +1699,24 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: matches.length,
-      separatorBuilder: (ctx, _) =>
-          Divider(color: Theme.of(ctx).colorScheme.outlineVariant, height: 1),
-      itemBuilder: (_, i) => PostCard(
-        post: matches[i],
-        onComment: (id) {
-          if (id.isNotEmpty) context.push('/feed/$id');
-        },
-        onProfileTap: (username) {
-          if (username != null) context.push('/profile/$username');
-        },
-      ),
+      separatorBuilder: (_, _) => const SizedBox(height: 2),
+      itemBuilder: (_, i) {
+        final post = matches[i];
+        return PostCard(
+          post: post,
+          onComment: (id) {
+            if (id.isNotEmpty) context.push('/feed/$id');
+          },
+          onReact: (_, reaction) => _handlePostReact(post, reaction),
+          onSave: (_) => _handlePostSave(post),
+          onRepost: (_) => _handlePostRepost(post),
+          onShare: (_) => ShareSheet.show(context, post),
+          onPollVote: (_, optionIds) => _handlePostPollVote(post, optionIds),
+          onProfileTap: (username) {
+            if (username != null) context.push('/$username');
+          },
+        );
+      },
     );
   }
 

@@ -121,7 +121,9 @@ class _BuddyListScreenState extends ConsumerState<BuddyListScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Connections'),
+        title: Text(
+          widget.username == 'me' ? 'Connections' : '@${widget.username}',
+        ),
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: BuddyColors.green,
@@ -141,15 +143,15 @@ class _BuddyListScreenState extends ConsumerState<BuddyListScreen>
           : TabBarView(
               controller: _tabController,
               children: [
-                _buildList(_buddies),
-                _buildList(_followers),
-                _buildList(_following),
+                _buildList(_buddies, emptyHint: 'No buddies yet'),
+                _buildList(_followers, emptyHint: 'No followers yet'),
+                _buildList(_following, emptyHint: 'Not following anyone yet'),
               ],
             ),
     );
   }
 
-  Widget _buildList(List items) {
+  Widget _buildList(List items, {String emptyHint = 'Nothing here yet'}) {
     if (items.isEmpty) {
       return Center(
         child: Column(
@@ -164,7 +166,7 @@ class _BuddyListScreenState extends ConsumerState<BuddyListScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'Nothing here yet',
+              emptyHint,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

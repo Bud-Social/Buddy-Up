@@ -313,6 +313,32 @@ class _PostCardState extends ConsumerState<PostCard> {
                           urls: _displayMediaUrls,
                           media: _displayMedia.isEmpty ? null : _displayMedia,
                           postId: _post.id,
+                          onFullscreenLike: () {
+                            final liked = _userReaction != null;
+                            _trackPostInteraction(liked ? 'unlike' : 'like');
+                            widget.onReact?.call(_post.id, liked ? '' : '💪');
+                          },
+                          fullscreenLiked: _userReaction != null,
+                          fullscreenLikeLabel: _formatCount(
+                            _reactionCounts.values.fold(0, (a, b) => a + b),
+                          ),
+                          onFullscreenComment: () => _handleCommentTap(context),
+                          fullscreenCommentLabel: _formatCount(_commentCount),
+                          onFullscreenShare: () {
+                            _trackPostInteraction('share');
+                            widget.onShare?.call(_post.id);
+                          },
+                          fullscreenShareLabel: _formatCount(_shareCount),
+                          onFullscreenSave: widget.onSave == null
+                              ? null
+                              : () {
+                                  _trackPostInteraction(
+                                    _post.isSaved ? 'unsave' : 'save',
+                                  );
+                                  widget.onSave!.call(_post.id);
+                                },
+                          fullscreenSaveLabel: _formatCount(_saveCount),
+                          fullscreenViewsLabel: _formatCount(_viewCount),
                         ),
                       ],
                       if (_displayPoll != null) ...[
@@ -363,6 +389,17 @@ class _PostCardState extends ConsumerState<PostCard> {
   }
 
   Widget _buildHeader(BuildContext context) {
+    // Own-post check must accept either id form: on a cold start only the
+    // profile userId may be loaded (auth.user still null), and comparing
+    // against user.id alone leaked a Follow button onto your own posts.
+    final auth = ref.watch(authProvider);
+    final myIds = <String>{
+      if (auth.user?.id != null) auth.user!.id.toLowerCase(),
+      if (auth.profile?.userId != null) auth.profile!.userId.toLowerCase(),
+    };
+    final displayAuthorId = (_displayAuthor.userId ?? '').toLowerCase();
+    final isOwnPost =
+        displayAuthorId.isNotEmpty && myIds.contains(displayAuthorId);
     return Row(
       children: [
         GestureDetector(
@@ -451,11 +488,10 @@ class _PostCardState extends ConsumerState<PostCard> {
             ),
           ],
         ),
-        if (_post.authorData.userId != ref.watch(authProvider).user?.id &&
-            !_post.authorData.followedByViewer) ...[
+        if (!isOwnPost && !_displayAuthor.followedByViewer) ...[
           const SizedBox(width: 6),
           _HeaderFollowButton(
-            following: _post.authorData.followedByViewer,
+            following: _displayAuthor.followedByViewer,
             onTap: () =>
                 ref.read(feedProvider.notifier).toggleFollowById(_post.id),
           ),

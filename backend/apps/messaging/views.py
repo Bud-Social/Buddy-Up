@@ -3433,8 +3433,21 @@ class StoriesView(views.APIView):
             )
             .filter(_audience_q(profile))
             .select_related('author')
+            .prefetch_related('reactions')
             .order_by('-created_at')
         )
+
+        from apps.feed.serializers import normalize_reaction as _norm_reaction
+
+        def _story_likes(post):
+            liked = False
+            count = 0
+            for reaction in post.reactions.all():
+                if _norm_reaction(reaction.reaction_type) == '💪':
+                    count += 1
+                    if reaction.author_id == profile.pk and reaction.gym_id is None:
+                        liked = True
+            return count, liked
 
         grouped = {}
         order = []
@@ -3453,12 +3466,15 @@ class StoriesView(views.APIView):
                     'latest_at': None,
                 }
                 order.append(aid)
+            like_count, liked_by_me = _story_likes(post)
             grouped[aid]['stories'].append({
                 'id': str(post.id),
                 'body': post.body,
                 'media_urls': post.media_urls or [],
                 'visibility': post.visibility,
                 'created_at': post.created_at.isoformat(),
+                'like_count': like_count,
+                'liked_by_me': liked_by_me,
             })
             if grouped[aid]['latest_at'] is None:
                 grouped[aid]['latest_at'] = post.created_at.isoformat()
@@ -3471,4 +3487,60 @@ class StoriesView(views.APIView):
         return Response({
             'success': True, 'data': data, 'message': 'OK',
             'errors': None, 'pagination': None,
+        })
+
+
+class StoryLikeView(views.APIView):
+    """POST /messaging/stories/<id>/like/ — toggle a 💪 like on a story.
+
+    Stories are moment posts, so this toggles the same Reaction row the
+    feed uses (reaction_type '💪', personal actor only). Returns the new
+    liked state + liker count so clients can update instantly.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, story_id):
+        from apps.feed.models import Post, Reaction
+        from apps.feed.serializers import normalize_reaction
+
+        post = get_object_or_404(
+            Post, id=story_id, post_type='moment', is_deleted=False,
+        )
+        profile = request.user.profile
+        existing = list(Reaction.objects.filter(
+            post=post, author=profile, gym__isnull=True,
+        ))
+        liked = False
+        for reaction in existing:
+            if normalize_reaction(reaction.reaction_type) == '💪':
+                reaction.delete()
+            else:
+                reaction.reaction_type = '💪'
+                reaction.save(update_fields=['reaction_type', 'updated_at'])
+                liked = True
+        if not liked and not existing:
+            Reaction.objects.create(post=post, author=profile, reaction_type='💪')
+            liked = True
+        elif existing and any(
+            normalize_reaction(r.reaction_type) == '💪' for r in existing
+        ) and liked:
+            pass
+        # Recompute from the DB so delete+create races can't skew the count.
+        liked = Reaction.objects.filter(
+            post=post, author=profile, gym__isnull=True,
+        ).exists() and any(
+            normalize_reaction(r.reaction_type) == '💪'
+            for r in Reaction.objects.filter(
+                post=post, author=profile, gym__isnull=True,
+            )
+        )
+        like_count = sum(
+            1 for r in post.reactions.all()
+            if normalize_reaction(r.reaction_type) == '💪'
+        )
+        return Response({
+            'success': True,
+            'data': {'liked': liked, 'like_count': like_count},
+            'message': 'OK', 'errors': None, 'pagination': None,
         })

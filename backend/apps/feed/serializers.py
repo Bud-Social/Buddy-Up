@@ -252,12 +252,14 @@ class CommentSerializer(serializers.ModelSerializer):
                 'tier': gym.tier,
             }
         request = self.context.get('request')
+        ctx = _viewer_context(request)
         return {
             'user_id': str(obj.author.user_id),
             'username': obj.author.username,
             'display_name': obj.author.display_name,
             'avatar_url': absolute_media_url(request, obj.author.avatar_url),
             'verification_status': obj.author.verification_status,
+            'followed_by_viewer': obj.author.pk in ctx['followed_ids'],
         }
 
     def get_reply_count(self, obj):
@@ -360,12 +362,15 @@ class PostSerializer(serializers.ModelSerializer):
                 'tier': gym.tier,
             }
         request = self.context.get('request')
+        ctx = _viewer_context(request)
         return {
             'user_id': str(obj.author.user_id),
             'username': obj.author.username,
             'display_name': obj.author.display_name,
             'avatar_url': absolute_media_url(request, obj.author.avatar_url),
             'verification_status': obj.author.verification_status,
+            'followed_by_viewer': obj.author.pk in ctx['followed_ids'],
+            'is_verified': obj.author.verification_status != 'none',
         }
 
     def get_reaction_counts(self, obj):
@@ -649,19 +654,32 @@ class PostSerializer(serializers.ModelSerializer):
 
 
 class CommentCreateSerializer(serializers.Serializer):
-    body = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+    # allow_null on the optional media fields: the Flutter client's
+    # freezed toJson always emits media_url/sticker_pack keys (null for
+    # text comments/replies), which previously 400'd every text reply
+    # with "may not be null".
+    body = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, allow_null=True, default='',
+    )
     media_type = serializers.ChoiceField(
         choices=['text', 'image', 'gif', 'sticker', 'video', 'voice', 'audio'], default='text',
     )
-    media_url = serializers.URLField(required=False, allow_blank=True, default='')
-    sticker_pack = serializers.CharField(max_length=50, required=False, allow_blank=True, default='')
+    media_url = serializers.URLField(
+        required=False, allow_blank=True, allow_null=True, default='',
+    )
+    sticker_pack = serializers.CharField(
+        max_length=50, required=False, allow_blank=True, allow_null=True, default='',
+    )
     parent_id = serializers.CharField(required=False, allow_null=True)
     is_anonymous = serializers.BooleanField(default=False)
 
     def validate(self, attrs):
         media_type = attrs.get('media_type', 'text')
-        body = attrs.get('body', '')
-        media_url = attrs.get('media_url', '')
+        body = attrs.get('body') or ''
+        media_url = attrs.get('media_url') or ''
+        attrs['body'] = body
+        attrs['media_url'] = media_url
+        attrs['sticker_pack'] = attrs.get('sticker_pack') or ''
         if media_type == 'text' and not body.strip():
             raise serializers.ValidationError({
                 'body': 'Text comments cannot be empty.'

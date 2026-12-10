@@ -1347,10 +1347,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // are composited over it (see MessageBubble palette).
     final effectiveChatBg =
         _bgColor ?? Theme.of(context).scaffoldBackgroundColor;
+    // Text that sits directly on the (possibly custom) conversation
+    // background must derive from that background's luminance — theme
+    // onSurfaceVariant can be invisible on a dark custom background.
+    final onChatBg = readableTextColor(effectiveChatBg);
+    final onChatBgMuted = contrastingColor(
+      effectiveChatBg,
+      Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final myUsername = (auth.profile?.username ?? '').toLowerCase();
 
     return Scaffold(
       backgroundColor: effectiveChatBg,
       appBar: AppBar(
+        backgroundColor: effectiveChatBg,
+        foregroundColor: onChatBg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
@@ -1403,18 +1416,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   else if (isGroupChat)
                     Text(
                       '${convo?.participantsData.length ?? 0} members',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(fontSize: 11, color: onChatBgMuted),
                     )
                   else
                     Text(
                       other?.username ?? '',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(fontSize: 11, color: onChatBgMuted),
                     ),
                 ],
               ),
@@ -1466,18 +1473,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               Icon(
                                 Icons.chat_bubble_outline,
                                 size: 48,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
+                                color: onChatBgMuted,
                               ),
                               const SizedBox(height: 12),
                               Text(
                                 'Say hello!',
-                                style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
+                                style: TextStyle(color: onChatBgMuted),
                               ),
                             ],
                           ),
@@ -1491,7 +1492,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       itemCount: displayMessages.length,
                       itemBuilder: (_, index) {
                         final msg = displayMessages[index];
-                        final isMine = isMineMessage(msg, myIds);
+                        // Ids are authoritative; username is the cold-start
+                        // fallback when neither auth id has landed yet.
+                        final isMine =
+                            isMineMessage(msg, myIds) ||
+                            (myUsername.isNotEmpty &&
+                                msg.senderData.username.toLowerCase() ==
+                                    myUsername);
                         final nextMsg = index < displayMessages.length - 1
                             ? displayMessages[index + 1]
                             : null;

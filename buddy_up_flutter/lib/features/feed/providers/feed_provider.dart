@@ -4,6 +4,7 @@ import '../../../data/repositories/feed_repository.dart';
 import '../../../data/repositories/profile_repository.dart';
 import '../../../data/models/post.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_error.dart';
 import '../../../core/analytics/analytics_service.dart';
 import '../../../core/cache/with_cache.dart';
 import '../../../core/utils/emoji_utils.dart';
@@ -100,7 +101,10 @@ class FeedNotifier extends Notifier<FeedState> {
         hasMore: pagination?['next'] != null,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load your feed.'),
+      );
     }
   }
 
@@ -121,7 +125,10 @@ class FeedNotifier extends Notifier<FeedState> {
         hasMore: pagination?['next'] != null,
       );
     } catch (e) {
-      state = state.copyWith(isLoadingMore: false, error: e.toString());
+      state = state.copyWith(
+        isLoadingMore: false,
+        error: apiErrorMessage(e, fallback: 'Could not load more posts.'),
+      );
     }
   }
 
@@ -195,7 +202,14 @@ class FeedNotifier extends Notifier<FeedState> {
   Future<void> reactTo(String postId, String emoji) async {
     final idx = state.posts.indexWhere((p) => p.id == postId);
     if (idx == -1) return;
-    final post = state.posts[idx];
+    await reactToPost(state.posts[idx], emoji);
+  }
+
+  /// Snapshot-based reaction toggle for posts that live outside feed state
+  /// (profile tabs). Returns the optimistic post, or the original on
+  /// failure (already rolled back server-side). Passing the post's current
+  /// reaction glyph toggles it off.
+  Future<Post> reactToPost(Post post, String emoji) async {
     final counts = normalizeReactionCounts(post.reactionCounts);
     final emojiGlyph = toReactionEmoji(emoji);
     final prev = post.userReaction == null
@@ -204,28 +218,35 @@ class FeedNotifier extends Notifier<FeedState> {
     if (prev == emojiGlyph) {
       counts[emojiGlyph] = (counts[emojiGlyph] ?? 1) - 1;
       if (counts[emojiGlyph]! <= 0) counts.remove(emojiGlyph);
-      updatePostInList(
-        post.copyWith(userReaction: null, reactionCounts: counts),
+      final updated = post.copyWith(
+        userReaction: null,
+        reactionCounts: counts,
       );
+      updatePostInList(updated);
       try {
-        await _repository.unreact(postId);
+        await _repository.unreact(post.id);
+        return updated;
       } catch (_) {
         updatePostInList(post);
+        return post;
       }
-      return;
     }
     if (prev != null) {
       counts[prev] = (counts[prev] ?? 1) - 1;
       if (counts[prev]! <= 0) counts.remove(prev);
     }
     counts[emojiGlyph] = (counts[emojiGlyph] ?? 0) + 1;
-    updatePostInList(
-      post.copyWith(userReaction: emojiGlyph, reactionCounts: counts),
+    final updated = post.copyWith(
+      userReaction: emojiGlyph,
+      reactionCounts: counts,
     );
+    updatePostInList(updated);
     try {
-      await _repository.react(postId, ReactionInput(reactionType: emojiGlyph));
+      await _repository.react(post.id, ReactionInput(reactionType: emojiGlyph));
+      return updated;
     } catch (_) {
       updatePostInList(post);
+      return post;
     }
   }
 
@@ -233,21 +254,27 @@ class FeedNotifier extends Notifier<FeedState> {
   Future<void> toggleSaveById(String postId) async {
     final idx = state.posts.indexWhere((p) => p.id == postId);
     if (idx == -1) return;
-    final post = state.posts[idx];
-    updatePostInList(
-      post.copyWith(
-        isSaved: !post.isSaved,
-        saveCount: (post.saveCount + (post.isSaved ? -1 : 1)).clamp(0, 999999),
-      ),
+    await toggleSavePost(state.posts[idx]);
+  }
+
+  /// Snapshot-based save toggle (profile tabs). Returns the updated post,
+  /// or the original when the server call fails.
+  Future<Post> toggleSavePost(Post post) async {
+    final updated = post.copyWith(
+      isSaved: !post.isSaved,
+      saveCount: (post.saveCount + (post.isSaved ? -1 : 1)).clamp(0, 999999),
     );
+    updatePostInList(updated);
     try {
       if (post.isSaved) {
-        await _repository.unsave(postId);
+        await _repository.unsave(post.id);
       } else {
-        await _repository.save(postId, const SavePayload());
+        await _repository.save(post.id, const SavePayload());
       }
+      return updated;
     } catch (_) {
       updatePostInList(post);
+      return post;
     }
   }
 
@@ -283,44 +310,60 @@ class FeedNotifier extends Notifier<FeedState> {
     }
   }
 
+  /// Posts whose view this session already recorded. The backend counts
+  /// one view per user ever; this guard just avoids redundant calls when
+  /// cards remount (scroll away/back, tab switches, app resume).
+  final Set<String> _recordedViewIds = {};
+
   /// Record a qualified view; count updates only on success.
   Future<void> recordViewById(String postId) async {
+    if (_recordedViewIds.contains(postId)) return;
+    // Record even when the post isn't in feed state (profile tabs): the
+    // backend dedupes per viewer, so a profile view by a new audience
+    // still counts exactly once.
     final idx = state.posts.indexWhere((p) => p.id == postId);
-    if (idx == -1) return;
+    _recordedViewIds.add(postId);
     try {
       final raw = await _repository.recordView(postId);
       final count =
           (raw['data'] as Map<String, dynamic>?)?['view_count'] as int?;
-      if (count != null) {
+      if (count != null && idx != -1) {
         updatePostInList(state.posts[idx].copyWith(viewCount: count));
       }
-    } catch (_) {}
+    } catch (_) {
+      _recordedViewIds.remove(postId);
+    }
   }
 
   Future<void> toggleRepost(String postId) async {
     final idx = state.posts.indexWhere((p) => p.id == postId);
     if (idx == -1) return;
+    await toggleRepostPost(state.posts[idx]);
+  }
 
-    final post = state.posts[idx];
+  /// Snapshot-based repost toggle (profile tabs). Returns the updated
+  /// post, or the original on failure.
+  Future<Post> toggleRepostPost(Post post) async {
     final isReposted = post.isRepostedByMe;
 
     // Optimistic update
-    final updated = post.copyWith(
+    var updated = post.copyWith(
       isRepostedByMe: !isReposted,
       repostCount: (post.repostCount + (isReposted ? -1 : 1)).clamp(0, 999999),
     );
     updatePostInList(updated);
 
     try {
-      final res = await _repository.repost(postId, const RepostPayload());
+      final res = await _repository.repost(post.id, const RepostPayload());
       if (res['repost_count'] != null) {
-        updatePostInList(
-          updated.copyWith(repostCount: res['repost_count'] as int),
-        );
+        updated = updated.copyWith(repostCount: res['repost_count'] as int);
+        updatePostInList(updated);
       }
+      return updated;
     } catch (e) {
       // Rollback
       updatePostInList(post);
+      return post;
     }
   }
 

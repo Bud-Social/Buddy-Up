@@ -71,7 +71,7 @@ _AuthorData _$AuthorDataFromJson(Map<String, dynamic> json) => _AuthorData(
   verificationStatus: json['verification_status'] as String? ?? 'none',
   isVerified: json['is_verified'] as bool? ?? false,
   tier: json['tier'] as String? ?? 'regular',
-  followedByViewer: json['followedByViewer'] as bool? ?? false,
+  followedByViewer: json['followed_by_viewer'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$AuthorDataToJson(_AuthorData instance) =>
@@ -83,7 +83,7 @@ Map<String, dynamic> _$AuthorDataToJson(_AuthorData instance) =>
       'verification_status': instance.verificationStatus,
       'is_verified': instance.isVerified,
       'tier': instance.tier,
-      'followedByViewer': instance.followedByViewer,
+      'followed_by_viewer': instance.followedByViewer,
     };
 
 _PollOption _$PollOptionFromJson(Map<String, dynamic> json) => _PollOption(

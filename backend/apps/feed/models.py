@@ -162,7 +162,11 @@ class PostRepost(TimestampedModel, SoftDeleteModel):
 
 class FeedPostManager(models.Manager):
     def get_queryset(self):
-        return super().get_queryset().filter(gym_tag__isnull=True)
+        # Moments are stories: they live in the stories strip/viewer for
+        # 24h and must never surface as normal feed posts.
+        return super().get_queryset().filter(gym_tag__isnull=True).exclude(
+            post_type='moment',
+        )
 
 class GymPostManager(models.Manager):
     def get_queryset(self):

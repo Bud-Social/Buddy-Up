@@ -16,7 +16,9 @@ abstract class ParticipantData with _$ParticipantData {
     required String username,
     @JsonKey(name: 'display_name') required String displayName,
     @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
-    @JsonKey(name: 'verification_status') @Default('none') String verificationStatus,
+    @JsonKey(name: 'verification_status')
+    @Default('none')
+    String verificationStatus,
     @Default('') String role,
   }) = _ParticipantData;
 
@@ -56,7 +58,9 @@ abstract class Conversation with _$Conversation {
     @JsonKey(name: 'invite_code') @Default('') String inviteCode,
     @JsonKey(name: 'is_public') @Default(false) bool isPublic,
     @JsonKey(name: 'participants_data')
-    @Default(<ParticipantData>[]) List<ParticipantData> participantsData,
+    @Default(<ParticipantData>[])
+    List<ParticipantData> participantsData,
+
     /// Roster size. Always exposed — it is the only member signal a non-member
     /// gets, because `participants_data` comes back empty for them. Never infer
     /// the count from `participantsData.length`.
@@ -65,13 +69,17 @@ abstract class Conversation with _$Conversation {
     @JsonKey(name: 'membership_role') String? membershipRole,
     @JsonKey(name: 'last_message') LastMessageData? lastMessage,
     @JsonKey(name: 'last_message_at') String? lastMessageAt,
+
     /// Where the thread came from: 'direct' | 'discovery' | 'buddy' |
     /// 'group' | 'community'.
     @Default('direct') String origin,
+
     /// Set once the thread has been promoted to a buddy relationship.
     @JsonKey(name: 'promoted_at') String? promotedAt,
+
     /// Whether the viewer may still turn this DM into a buddy relationship.
     @Default(false) bool promotable,
+
     /// Pending | accepted | declined — null when no promotion was ever asked for.
     @JsonKey(name: 'promotion_status') String? promotionStatus,
     @JsonKey(name: 'created_at') @Default('') String createdAt,
@@ -88,7 +96,9 @@ abstract class CommunityMember with _$CommunityMember {
     @Default('') String username,
     @JsonKey(name: 'display_name') @Default('') String displayName,
     @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
-    @JsonKey(name: 'verification_status') @Default('none') String verificationStatus,
+    @JsonKey(name: 'verification_status')
+    @Default('none')
+    String verificationStatus,
     @Default('member') String role,
     @JsonKey(name: 'created_at') @Default('') String createdAt,
   }) = _CommunityMember;
@@ -147,6 +157,7 @@ abstract class CommunityPost with _$CommunityPost {
     @Default(ProfileBrief())
     ProfileBrief authorData,
     @JsonKey(name: 'is_liked') @Default(false) bool isLiked,
+
     /// `null` unless the request passed `include_comments`, so the default has
     /// to swallow an explicit null rather than throw.
     @Default(<CommunityPostComment>[]) List<CommunityPostComment> comments,
@@ -200,7 +211,8 @@ abstract class CommunityDetail with _$CommunityDetail {
     @JsonKey(name: 'my_role') String? myRole,
     @JsonKey(name: 'member_count') @Default(0) int memberCount,
     @JsonKey(name: 'participants_data')
-    @Default(<ParticipantData>[]) List<ParticipantData> participantsData,
+    @Default(<ParticipantData>[])
+    List<ParticipantData> participantsData,
     @Default(<CommunityMember>[]) List<CommunityMember> members,
     @JsonKey(name: 'unread_count') @Default(0) int unreadCount,
     @JsonKey(name: 'last_message') LastMessageData? lastMessage,
@@ -241,6 +253,7 @@ abstract class Message with _$Message {
     @Default(<String, dynamic>{}) Map<String, dynamic> metadata,
     @JsonKey(name: 'is_read') @Default(false) bool isRead,
     @JsonKey(name: 'deleted_for') @Default(<String>[]) List<String> deletedFor,
+
     /// View-once media: the recipient may open the payload exactly once,
     /// after which the serializer withholds the media URL from them.
     @JsonKey(name: 'view_once') @Default(false) bool viewOnce,
@@ -251,7 +264,8 @@ abstract class Message with _$Message {
     @JsonKey(name: 'created_at') @Default('') String createdAt,
   }) = _Message;
 
-  factory Message.fromJson(Map<String, dynamic> json) => _$MessageFromJson(json);
+  factory Message.fromJson(Map<String, dynamic> json) =>
+      _$MessageFromJson(json);
 }
 
 @freezed
@@ -262,6 +276,7 @@ abstract class CallLog with _$CallLog {
     @JsonKey(name: 'call_type') @Default('audio') String callType,
     @Default('') String status,
     @JsonKey(name: 'duration_seconds') @Default(0) int durationSeconds,
+
     /// `{username, display_name, avatar_url}` — a computed dict, not a
     /// nested serializer, so it stays a raw map.
     @JsonKey(name: 'caller_data')
@@ -274,7 +289,8 @@ abstract class CallLog with _$CallLog {
     @JsonKey(name: 'ended_at') String? endedAt,
   }) = _CallLog;
 
-  factory CallLog.fromJson(Map<String, dynamic> json) => _$CallLogFromJson(json);
+  factory CallLog.fromJson(Map<String, dynamic> json) =>
+      _$CallLogFromJson(json);
 }
 
 /// One author's moment posts from the last 24h — the stories strip.
@@ -286,6 +302,8 @@ abstract class Story with _$Story {
     @JsonKey(name: 'media_urls') @Default(<String>[]) List<String> mediaUrls,
     @Default('public') String visibility,
     @JsonKey(name: 'created_at') @Default('') String createdAt,
+    @JsonKey(name: 'like_count') @Default(0) int likeCount,
+    @JsonKey(name: 'liked_by_me') @Default(false) bool likedByMe,
   }) = _Story;
 
   factory Story.fromJson(Map<String, dynamic> json) => _$StoryFromJson(json);
@@ -298,7 +316,9 @@ abstract class StoryAuthor with _$StoryAuthor {
     @Default('') String username,
     @JsonKey(name: 'display_name') @Default('') String displayName,
     @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
-    @JsonKey(name: 'verification_status') @Default('none') String verificationStatus,
+    @JsonKey(name: 'verification_status')
+    @Default('none')
+    String verificationStatus,
   }) = _StoryAuthor;
 
   factory StoryAuthor.fromJson(Map<String, dynamic> json) =>
@@ -326,10 +346,16 @@ abstract class CallHistoryEntry with _$CallHistoryEntry {
   const factory CallHistoryEntry({
     required String id,
     @JsonKey(name: 'conversation_id') @Default('') String conversationId,
-    @JsonKey(name: 'conversation_label') @Default('Conversation') String conversationLabel,
+    @JsonKey(name: 'conversation_label')
+    @Default('Conversation')
+    String conversationLabel,
     @JsonKey(name: 'counterpart_name') @Default('') String counterpartName,
-    @JsonKey(name: 'counterpart_username') @Default('') String counterpartUsername,
-    @JsonKey(name: 'counterpart_avatar_url') @Default('') String counterpartAvatarUrl,
+    @JsonKey(name: 'counterpart_username')
+    @Default('')
+    String counterpartUsername,
+    @JsonKey(name: 'counterpart_avatar_url')
+    @Default('')
+    String counterpartAvatarUrl,
     @JsonKey(name: 'call_type') @Default('audio') String callType,
     @Default('') String status,
     @JsonKey(name: 'duration_seconds') @Default(0) int durationSeconds,
@@ -400,9 +426,8 @@ abstract class SendMessagePayload with _$SendMessagePayload {
 
 @freezed
 abstract class ForwardPayload with _$ForwardPayload {
-  const factory ForwardPayload({
-    required String conversationId,
-  }) = _ForwardPayload;
+  const factory ForwardPayload({required String conversationId}) =
+      _ForwardPayload;
 
   factory ForwardPayload.fromJson(Map<String, dynamic> json) =>
       _$ForwardPayloadFromJson(json);
@@ -410,9 +435,8 @@ abstract class ForwardPayload with _$ForwardPayload {
 
 @freezed
 abstract class MessageReactionPayload with _$MessageReactionPayload {
-  const factory MessageReactionPayload({
-    required String emoji,
-  }) = _MessageReactionPayload;
+  const factory MessageReactionPayload({required String emoji}) =
+      _MessageReactionPayload;
 
   factory MessageReactionPayload.fromJson(Map<String, dynamic> json) =>
       _$MessageReactionPayloadFromJson(json);
@@ -420,9 +444,8 @@ abstract class MessageReactionPayload with _$MessageReactionPayload {
 
 @freezed
 sealed class ChatEvent with _$ChatEvent {
-  const factory ChatEvent.message({
-    required Map<String, dynamic> data,
-  }) = ChatEventMessage;
+  const factory ChatEvent.message({required Map<String, dynamic> data}) =
+      ChatEventMessage;
 
   const factory ChatEvent.typingStart({
     required String userId,
@@ -519,12 +542,16 @@ abstract class CommunitySchedule with _$CommunitySchedule {
     @Default('') String title,
     @Default('') String content,
     @JsonKey(name: 'activity_type') @Default('other') String activityType,
-    @JsonKey(name: 'custom_activity_type') @Default('') String customActivityType,
+    @JsonKey(name: 'custom_activity_type')
+    @Default('')
+    String customActivityType,
     @JsonKey(name: 'location_mode') @Default('in_house') String locationMode,
     @JsonKey(name: 'start_time') String? startTime,
     @JsonKey(name: 'end_time') String? endTime,
     @Default('none') String recurrence,
-    @JsonKey(name: 'recurrence_days') @Default(<int>[]) List<int> recurrenceDays,
+    @JsonKey(name: 'recurrence_days')
+    @Default(<int>[])
+    List<int> recurrenceDays,
     @JsonKey(name: 'max_slots') @Default(0) int maxSlots,
     @JsonKey(name: 'enrollment_count') @Default(0) int enrollmentCount,
   }) = _CommunitySchedule;

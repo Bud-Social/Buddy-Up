@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'core/auth/auth_provider.dart';
+import 'core/navigation/navigation_history.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/register_screen.dart';
@@ -144,6 +147,12 @@ final rootNavigatorKey = GlobalKey<NavigatorState>();
 final _rootNavigatorKey = rootNavigatorKey;
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Bounded, persisted trail of visited locations (paths only — no screens
+/// are kept alive). Lets Android back at a tab root return to the
+/// previously visited page instead of exiting the app; see
+/// [NavigationHistory].
+final navigationHistory = NavigationHistory();
+
 /// Routes that may be reached without a signed-in session.
 const publicRoutes = <String>[
   '/login',
@@ -220,11 +229,25 @@ String? redirectFor(String location, AuthState authState) {
 }
 
 GoRouter buildRouter(WidgetRef ref) {
+  unawaited(navigationHistory.loadPersisted());
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/feed',
-    redirect: (context, state) =>
-        redirectFor(state.matchedLocation, ref.read(authProvider)),
+    redirect: (context, state) {
+      final result = redirectFor(state.matchedLocation, ref.read(authProvider));
+      // Track where the user actually lands so system back at a tab root
+      // can return to the previously visited page (see NavigationBackScope
+      // in the shell). Public/auth flows are never recorded, and a bounce
+      // to /login (signed out / dead session) wipes the trail.
+      final effective = result ?? state.matchedLocation;
+      if (result == '/login') {
+        navigationHistory.clear();
+      } else if (!publicRoutes.contains(effective) &&
+          !effective.startsWith('/staff-invite/')) {
+        navigationHistory.record(effective);
+      }
+      return result;
+    },
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/signup', builder: (_, _) => const RegisterScreen()),
@@ -1210,86 +1233,94 @@ class _AppShellState extends State<_AppShell> {
     final isTablet = width >= _tabletBreakpoint;
 
     if (isTablet) {
-      return Scaffold(
-        body: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: _calculateIndex(context, _railDestinations),
-              onDestinationSelected: (i) =>
-                  context.go(_railDestinations[i].route),
-              extended: _railExtended,
-              leading: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      _railExtended ? Icons.menu_open : Icons.menu,
-                      color: BuddyColors.textSecondary,
+      return NavigationBackScope(
+        history: navigationHistory,
+        child: Scaffold(
+          body: Row(
+            children: [
+              NavigationRail(
+                selectedIndex: _calculateIndex(context, _railDestinations),
+                onDestinationSelected: (i) =>
+                    context.go(_railDestinations[i].route),
+                extended: _railExtended,
+                leading: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        _railExtended ? Icons.menu_open : Icons.menu,
+                        color: BuddyColors.textSecondary,
+                      ),
+                      tooltip: _railExtended ? 'Collapse' : 'Expand',
+                      onPressed: () =>
+                          setState(() => _railExtended = !_railExtended),
                     ),
-                    tooltip: _railExtended ? 'Collapse' : 'Expand',
-                    onPressed: () =>
-                        setState(() => _railExtended = !_railExtended),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8, bottom: 8),
-                    child: Image(
-                      image: AssetImage('assets/logo-dark.png'),
-                      height: 28,
-                      width: 28,
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8, bottom: 8),
+                      child: Image(
+                        image: AssetImage('assets/logo-dark.png'),
+                        height: 28,
+                        width: 28,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                indicatorColor: BuddyColors.green.withValues(alpha: 0.2),
+                selectedIconTheme: const IconThemeData(
+                  color: BuddyColors.green,
+                ),
+                selectedLabelTextStyle: const TextStyle(
+                  color: BuddyColors.green,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelTextStyle: const TextStyle(
+                  color: BuddyColors.textSecondary,
+                ),
+                destinations: _railDestinations
+                    .map(
+                      (d) => NavigationRailDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.selectedIcon),
+                        label: Text(d.label),
+                      ),
+                    )
+                    .toList(),
               ),
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              indicatorColor: BuddyColors.green.withValues(alpha: 0.2),
-              selectedIconTheme: const IconThemeData(color: BuddyColors.green),
-              selectedLabelTextStyle: const TextStyle(
-                color: BuddyColors.green,
-                fontWeight: FontWeight.w600,
+              // The standing notice sits above the shell content on both
+              // layouts. A suspension that only exists on a Settings sub-page is
+              // one the user finds out about by failing to post, so it has to be
+              // in front of them wherever they are.
+              Expanded(
+                child: Column(
+                  children: [
+                    const StandingBanner(),
+                    Expanded(child: widget.child),
+                  ],
+                ),
               ),
-              unselectedLabelTextStyle: const TextStyle(
-                color: BuddyColors.textSecondary,
-              ),
-              destinations: _railDestinations
-                  .map(
-                    (d) => NavigationRailDestination(
-                      icon: Icon(d.icon),
-                      selectedIcon: Icon(d.selectedIcon),
-                      label: Text(d.label),
-                    ),
-                  )
-                  .toList(),
-            ),
-            // The standing notice sits above the shell content on both
-            // layouts. A suspension that only exists on a Settings sub-page is
-            // one the user finds out about by failing to post, so it has to be
-            // in front of them wherever they are.
-            Expanded(
-              child: Column(
-                children: [
-                  const StandingBanner(),
-                  Expanded(child: widget.child),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
 
-    return Scaffold(
-      key: appShellScaffoldKey,
-      drawer: const AppNavDrawer(),
-      body: Column(
-        children: [
-          const StandingBanner(),
-          Expanded(child: widget.child),
-        ],
-      ),
-      bottomNavigationBar: _WebBottomNav(
-        destinations: _phoneDestinations,
-        currentIndex: _calculateIndex(context, _phoneDestinations),
-        onTap: (i) => context.go(_phoneDestinations[i].route),
+    return NavigationBackScope(
+      history: navigationHistory,
+      child: Scaffold(
+        key: appShellScaffoldKey,
+        drawer: const AppNavDrawer(),
+        body: Column(
+          children: [
+            const StandingBanner(),
+            Expanded(child: widget.child),
+          ],
+        ),
+        bottomNavigationBar: _WebBottomNav(
+          destinations: _phoneDestinations,
+          currentIndex: _calculateIndex(context, _phoneDestinations),
+          onTap: (i) => context.go(_phoneDestinations[i].route),
+        ),
       ),
     );
   }

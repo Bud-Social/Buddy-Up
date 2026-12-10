@@ -18,6 +18,7 @@ urlpatterns = [
     path('calls/', views.CallHistoryView.as_view(), name='call_history'),
     path('calls/session/<uuid:session_id>/recording/', views.CallSessionRecordingView.as_view(), name='call_session_recording'),
     path('stories/', views.StoriesView.as_view(), name='stories'),
+    path('stories/<uuid:story_id>/like/', views.StoryLikeView.as_view(), name='story_like'),
     path('messages/<uuid:message_id>/view-once/', views.ViewOnceOpenedView.as_view(), name='message_view_once'),
     path('messages/<uuid:message_id>/react/', views.MessageReactionView.as_view(), name='message_react'),
     path('messages/<uuid:message_id>/delete/', views.DeleteMessageView.as_view(), name='message_delete'),

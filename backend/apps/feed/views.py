@@ -1045,10 +1045,14 @@ class FeedView(views.APIView):
                 author_id__in=followed_ids,
                 moderation_status='clean',
             ).filter(_audience_q(user_profile)).select_related('author', 'gym_tag').order_by('-is_pinned', '-created_at')
+            if post_type != 'moment':
+                queryset = queryset.exclude(post_type='moment')
         elif tab == 'nearby':
             queryset = base_manager.objects.filter(
                 moderation_status='clean',
             ).filter(_audience_q(user_profile))
+            if post_type != 'moment':
+                queryset = queryset.exclude(post_type='moment')
             if user_profile.location_city:
                 queryset = queryset.filter(location_label__icontains=user_profile.location_city)
             queryset = queryset.select_related('author', 'gym_tag').order_by('-is_pinned', '-created_at')
@@ -1070,6 +1074,10 @@ class FeedView(views.APIView):
             ).filter(_audience_q(user_profile))
             if post_type and post_type in dict(Post.POST_TYPES):
                 queryset = queryset.filter(post_type=post_type)
+            elif post_type != 'moment':
+                # Stories (moments) never appear as feed posts, even via
+                # the include_gym Post manager path.
+                queryset = queryset.exclude(post_type='moment')
             exclude_raw = request.query_params.get('exclude_post_types', '')
             exclude_types = [t.strip() for t in exclude_raw.split(',') if t.strip() in dict(Post.POST_TYPES)]
             if exclude_types:

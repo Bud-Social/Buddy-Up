@@ -23,18 +23,53 @@ class MediaGallery extends StatelessWidget {
   /// Owning post id, used to deep link into Bud Press for full playback.
   final String? postId;
 
+  /// Fullscreen-viewer actions (bottom overlay). Null hides that action.
+  final VoidCallback? onFullscreenLike;
+  final VoidCallback? onFullscreenComment;
+  final VoidCallback? onFullscreenShare;
+  final VoidCallback? onFullscreenSave;
+  final bool fullscreenLiked;
+  final String? fullscreenLikeLabel;
+  final String? fullscreenCommentLabel;
+  final String? fullscreenShareLabel;
+  final String? fullscreenSaveLabel;
+  final String? fullscreenViewsLabel;
+
   const MediaGallery({
     super.key,
     required this.urls,
     this.types,
     this.media,
     this.postId,
+    this.onFullscreenLike,
+    this.onFullscreenComment,
+    this.onFullscreenShare,
+    this.onFullscreenSave,
+    this.fullscreenLiked = false,
+    this.fullscreenLikeLabel,
+    this.fullscreenCommentLabel,
+    this.fullscreenShareLabel,
+    this.fullscreenSaveLabel,
+    this.fullscreenViewsLabel,
   });
 
   @override
   Widget build(BuildContext context) {
     if (media != null && media!.isNotEmpty) {
-      return _MediaCarousel(media: media!, postId: postId);
+      return _MediaCarousel(
+        media: media!,
+        postId: postId,
+        onFullscreenLike: onFullscreenLike,
+        onFullscreenComment: onFullscreenComment,
+        onFullscreenShare: onFullscreenShare,
+        onFullscreenSave: onFullscreenSave,
+        fullscreenLiked: fullscreenLiked,
+        fullscreenLikeLabel: fullscreenLikeLabel,
+        fullscreenCommentLabel: fullscreenCommentLabel,
+        fullscreenShareLabel: fullscreenShareLabel,
+        fullscreenSaveLabel: fullscreenSaveLabel,
+        fullscreenViewsLabel: fullscreenViewsLabel,
+      );
     }
     if (urls.isEmpty) return const SizedBox.shrink();
     if (urls.length == 1) return _buildSingle(context, urls.first);
@@ -52,18 +87,22 @@ class MediaGallery extends StatelessWidget {
 
   Widget _buildPair(BuildContext context) {
     return Row(
-      children: urls.map((url) => Expanded(
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: urls.indexOf(url) == 1 ? 4 : 0,
-            right: urls.indexOf(url) == 0 ? 4 : 0,
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: _buildMedia(url, context, height: 200),
-          ),
-        ),
-      )).toList(),
+      children: urls
+          .map(
+            (url) => Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: urls.indexOf(url) == 1 ? 4 : 0,
+                  right: urls.indexOf(url) == 0 ? 4 : 0,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: _buildMedia(url, context, height: 200),
+                ),
+              ),
+            ),
+          )
+          .toList(),
     );
   }
 
@@ -76,18 +115,23 @@ class MediaGallery extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Row(
-          children: urls.sublist(1).map((url) => Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: urls.indexOf(url) == 2 ? 4 : 0,
-                right: urls.indexOf(url) == 1 ? 4 : 0,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: _buildMedia(url, context, height: 120),
-              ),
-            ),
-          )).toList(),
+          children: urls
+              .sublist(1)
+              .map(
+                (url) => Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: urls.indexOf(url) == 2 ? 4 : 0,
+                      right: urls.indexOf(url) == 1 ? 4 : 0,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: _buildMedia(url, context, height: 120),
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
         ),
       ],
     );
@@ -135,7 +179,8 @@ class MediaGallery extends StatelessWidget {
   }
 
   Widget _buildMedia(String url, BuildContext context, {double? height}) {
-    final isVideo = url.endsWith('.mp4') || url.endsWith('.mov') || url.endsWith('.webm');
+    final isVideo =
+        url.endsWith('.mp4') || url.endsWith('.mov') || url.endsWith('.webm');
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -144,10 +189,14 @@ class MediaGallery extends StatelessWidget {
           : CachedNetworkImage(
               imageUrl: url,
               fit: BoxFit.cover,
-              placeholder: (_, _) => Container(color: BuddyColors.surfaceRaised),
+              placeholder: (_, _) =>
+                  Container(color: BuddyColors.surfaceRaised),
               errorWidget: (_, _, _) => Container(
                 color: BuddyColors.surfaceRaised,
-                child: const Icon(Icons.broken_image, color: BuddyColors.textSecondary),
+                child: const Icon(
+                  Icons.broken_image,
+                  color: BuddyColors.textSecondary,
+                ),
               ),
             ),
     );
@@ -178,9 +227,23 @@ class MediaGallery extends StatelessWidget {
   }
 
   void _openLightbox(BuildContext context, int index) {
-    showDialog(
-      context: context,
-      builder: (_) => _LightboxPage(urls: urls, initialIndex: index),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MediaFullscreenViewer(
+          urls: urls,
+          initialIndex: index,
+          onLike: onFullscreenLike,
+          onComment: onFullscreenComment,
+          onShare: onFullscreenShare,
+          onSave: onFullscreenSave,
+          isLiked: fullscreenLiked,
+          likeLabel: fullscreenLikeLabel,
+          commentLabel: fullscreenCommentLabel,
+          shareLabel: fullscreenShareLabel,
+          saveLabel: fullscreenSaveLabel,
+          viewsLabel: fullscreenViewsLabel,
+        ),
+      ),
     );
   }
 }
@@ -190,8 +253,31 @@ class MediaGallery extends StatelessWidget {
 class _MediaCarousel extends StatefulWidget {
   final List<PostMedia> media;
   final String? postId;
+  final VoidCallback? onFullscreenLike;
+  final VoidCallback? onFullscreenComment;
+  final VoidCallback? onFullscreenShare;
+  final VoidCallback? onFullscreenSave;
+  final bool fullscreenLiked;
+  final String? fullscreenLikeLabel;
+  final String? fullscreenCommentLabel;
+  final String? fullscreenShareLabel;
+  final String? fullscreenSaveLabel;
+  final String? fullscreenViewsLabel;
 
-  const _MediaCarousel({required this.media, this.postId});
+  const _MediaCarousel({
+    required this.media,
+    this.postId,
+    this.onFullscreenLike,
+    this.onFullscreenComment,
+    this.onFullscreenShare,
+    this.onFullscreenSave,
+    this.fullscreenLiked = false,
+    this.fullscreenLikeLabel,
+    this.fullscreenCommentLabel,
+    this.fullscreenShareLabel,
+    this.fullscreenSaveLabel,
+    this.fullscreenViewsLabel,
+  });
 
   @override
   State<_MediaCarousel> createState() => _MediaCarouselState();
@@ -210,6 +296,31 @@ class _MediaCarouselState extends State<_MediaCarousel> {
   void _openInBudPress() {
     if (widget.postId == null) return;
     context.push('/feed/bud-press?post=${widget.postId}');
+  }
+
+  /// Image tap → fullscreen viewer (videos keep the Bud Press hand-off).
+  void _openFullscreen(int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MediaFullscreenViewer(
+          urls: [
+            for (final item in widget.media)
+              item.isVideo ? (item.posterUrl ?? item.url) : item.url,
+          ],
+          initialIndex: index,
+          onLike: widget.onFullscreenLike,
+          onComment: widget.onFullscreenComment,
+          onShare: widget.onFullscreenShare,
+          onSave: widget.onFullscreenSave,
+          isLiked: widget.fullscreenLiked,
+          likeLabel: widget.fullscreenLikeLabel,
+          commentLabel: widget.fullscreenCommentLabel,
+          shareLabel: widget.fullscreenShareLabel,
+          saveLabel: widget.fullscreenSaveLabel,
+          viewsLabel: widget.fullscreenViewsLabel,
+        ),
+      ),
+    );
   }
 
   @override
@@ -235,6 +346,7 @@ class _MediaCarouselState extends State<_MediaCarousel> {
                   );
                 }
                 return GestureDetector(
+                  onTap: () => _openFullscreen(i),
                   child: ColorFiltered(
                     colorFilter: ColorFilter.matrix(
                       filterMatrixForMeta(item.editMeta),
@@ -291,10 +403,7 @@ class _InlineVideoPage extends StatefulWidget {
   final PostMedia media;
   final VoidCallback onOpenFullscreen;
 
-  const _InlineVideoPage({
-    required this.media,
-    required this.onOpenFullscreen,
-  });
+  const _InlineVideoPage({required this.media, required this.onOpenFullscreen});
 
   @override
   State<_InlineVideoPage> createState() => _InlineVideoPageState();
@@ -326,7 +435,9 @@ class _InlineVideoPageState extends State<_InlineVideoPage> {
       setState(() => _positionMs = p.inMilliseconds);
       final startMs = widget.media.trimStartMs;
       final endMs = widget.media.trimEndMs;
-      if (endMs != null && startMs != null && endMs > startMs &&
+      if (endMs != null &&
+          startMs != null &&
+          endMs > startMs &&
           p.inMilliseconds >= endMs) {
         player.seek(Duration(milliseconds: startMs));
       }
@@ -399,14 +510,22 @@ class _InlineVideoPageState extends State<_InlineVideoPage> {
                   ),
                 ),
                 const Center(
-                  child: Icon(Icons.play_arrow, color: Colors.white70, size: 56),
+                  child: Icon(
+                    Icons.play_arrow,
+                    color: Colors.white70,
+                    size: 56,
+                  ),
                 ),
               ],
             ),
           ),
         if (_started && !_playing)
           const Center(
-            child: Icon(Icons.pause_circle_outline, color: Colors.white70, size: 56),
+            child: Icon(
+              Icons.pause_circle_outline,
+              color: Colors.white70,
+              size: 56,
+            ),
           ),
         Positioned(
           top: 8,
@@ -427,14 +546,12 @@ class _InlineVideoPageState extends State<_InlineVideoPage> {
             positionMs: positionMs,
             style: widget.media.editMeta?['captions_style'] is Map
                 ? Map<String, dynamic>.from(
-                    widget.media.editMeta!['captions_style'] as Map)
+                    widget.media.editMeta!['captions_style'] as Map,
+                  )
                 : null,
           ),
         ),
-        CreativeOverlays(
-          meta: widget.media.editMeta,
-          positionMs: positionMs,
-        ),
+        CreativeOverlays(meta: widget.media.editMeta, positionMs: positionMs),
         // BuddyUp branding watermark (UI overlay on video playback)
         Positioned(
           right: 8,
@@ -475,16 +592,44 @@ class _InlineVideoPageState extends State<_InlineVideoPage> {
   }
 }
 
-class _LightboxPage extends StatefulWidget {
+/// Fullscreen image viewer: pinch-zoomable pages with the post's
+/// interaction bar overlaid at the bottom (like/comment/share/save +
+/// views), matching the tiles' studio filter replay.
+class MediaFullscreenViewer extends StatefulWidget {
   final List<String> urls;
   final int initialIndex;
-  const _LightboxPage({required this.urls, required this.initialIndex});
+  final VoidCallback? onLike;
+  final VoidCallback? onComment;
+  final VoidCallback? onShare;
+  final VoidCallback? onSave;
+  final bool isLiked;
+  final String? likeLabel;
+  final String? commentLabel;
+  final String? shareLabel;
+  final String? saveLabel;
+  final String? viewsLabel;
+
+  const MediaFullscreenViewer({
+    super.key,
+    required this.urls,
+    required this.initialIndex,
+    this.onLike,
+    this.onComment,
+    this.onShare,
+    this.onSave,
+    this.isLiked = false,
+    this.likeLabel,
+    this.commentLabel,
+    this.shareLabel,
+    this.saveLabel,
+    this.viewsLabel,
+  });
 
   @override
-  State<_LightboxPage> createState() => _LightboxPageState();
+  State<MediaFullscreenViewer> createState() => _MediaFullscreenViewerState();
 }
 
-class _LightboxPageState extends State<_LightboxPage> {
+class _MediaFullscreenViewerState extends State<MediaFullscreenViewer> {
   late PageController _pageController;
   late int _currentIndex;
 
@@ -516,24 +661,124 @@ class _LightboxPageState extends State<_LightboxPage> {
           style: const TextStyle(color: Colors.white),
         ),
       ),
-      body: GestureDetector(
-        onTap: () => Navigator.of(context).pop(),
-        child: PageView.builder(
-          controller: _pageController,
-          itemCount: widget.urls.length,
-          onPageChanged: (i) => setState(() => _currentIndex = i),
-          itemBuilder: (_, i) {
-            return InteractiveViewer(
-              child: Center(
-                child: CachedNetworkImage(
-                  imageUrl: widget.urls[i],
-                  fit: BoxFit.contain,
-                  placeholder: (_, _) => const CircularProgressIndicator(),
-                  errorWidget: (_, _, _) => const Icon(Icons.broken_image, color: Colors.white54, size: 64),
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: widget.urls.length,
+            onPageChanged: (i) => setState(() => _currentIndex = i),
+            itemBuilder: (_, i) {
+              return InteractiveViewer(
+                child: Center(
+                  child: CachedNetworkImage(
+                    imageUrl: widget.urls[i],
+                    fit: BoxFit.contain,
+                    placeholder: (_, _) => const CircularProgressIndicator(),
+                    errorWidget: (_, _, _) => const Icon(
+                      Icons.broken_image,
+                      color: Colors.white54,
+                      size: 64,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          // Interaction overlay pinned to the bottom of the image.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Colors.black87],
                 ),
               ),
-            );
-          },
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 28, 16, 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      if (widget.onLike != null)
+                        _overlayAction(
+                          key: const ValueKey('fullscreen-like'),
+                          icon: widget.isLiked
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          color: widget.isLiked
+                              ? Colors.redAccent
+                              : Colors.white,
+                          label: widget.likeLabel,
+                          onTap: widget.onLike!,
+                        ),
+                      if (widget.onComment != null)
+                        _overlayAction(
+                          key: const ValueKey('fullscreen-comment'),
+                          icon: Icons.chat_bubble_outline,
+                          label: widget.commentLabel,
+                          onTap: widget.onComment!,
+                        ),
+                      if (widget.onShare != null)
+                        _overlayAction(
+                          key: const ValueKey('fullscreen-share'),
+                          icon: Icons.share_outlined,
+                          label: widget.shareLabel,
+                          onTap: widget.onShare!,
+                        ),
+                      if (widget.onSave != null)
+                        _overlayAction(
+                          key: const ValueKey('fullscreen-save'),
+                          icon: Icons.bookmark_outline,
+                          label: widget.saveLabel,
+                          onTap: widget.onSave!,
+                        ),
+                      if (widget.viewsLabel != null)
+                        _overlayAction(
+                          icon: Icons.visibility_outlined,
+                          label: widget.viewsLabel,
+                          onTap: null,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _overlayAction({
+    Key? key,
+    required IconData icon,
+    Color color = Colors.white,
+    String? label,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 26),
+            if (label != null && label.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: const TextStyle(color: Colors.white, fontSize: 11),
+              ),
+            ],
+          ],
         ),
       ),
     );

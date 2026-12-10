@@ -614,8 +614,7 @@ as Map<String, dynamic>?,
 /// @nodoc
 mixin _$AuthorData {
 
-@JsonKey(name: 'user_id') String? get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'verification_status') String get verificationStatus;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'tier') String get tier;/// Client-managed follow state; the backend does not echo this yet.
- bool get followedByViewer;
+@JsonKey(name: 'user_id') String? get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'verification_status') String get verificationStatus;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'tier') String get tier;@JsonKey(name: 'followed_by_viewer') bool get followedByViewer;
 /// Create a copy of AuthorData
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -648,7 +647,7 @@ abstract mixin class $AuthorDataCopyWith<$Res>  {
   factory $AuthorDataCopyWith(AuthorData value, $Res Function(AuthorData) _then) = _$AuthorDataCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier, bool followedByViewer
+@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'followed_by_viewer') bool followedByViewer
 });
 
 
@@ -760,7 +759,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier,  bool followedByViewer)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AuthorData() when $default != null:
 return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer);case _:
@@ -781,7 +780,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier,  bool followedByViewer)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer)  $default,) {final _that = this;
 switch (_that) {
 case _AuthorData():
 return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer);case _:
@@ -801,7 +800,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier,  bool followedByViewer)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer)?  $default,) {final _that = this;
 switch (_that) {
 case _AuthorData() when $default != null:
 return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer);case _:
@@ -816,7 +815,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 @JsonSerializable()
 
 class _AuthorData implements AuthorData {
-  const _AuthorData({@JsonKey(name: 'user_id') this.userId, this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'verification_status') this.verificationStatus = 'none', @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', this.followedByViewer = false});
+  const _AuthorData({@JsonKey(name: 'user_id') this.userId, this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'verification_status') this.verificationStatus = 'none', @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', @JsonKey(name: 'followed_by_viewer') this.followedByViewer = false});
   factory _AuthorData.fromJson(Map<String, dynamic> json) => _$AuthorDataFromJson(json);
 
 @override@JsonKey(name: 'user_id') final  String? userId;
@@ -826,8 +825,7 @@ class _AuthorData implements AuthorData {
 @override@JsonKey(name: 'verification_status') final  String verificationStatus;
 @override@JsonKey(name: 'is_verified') final  bool isVerified;
 @override@JsonKey(name: 'tier') final  String tier;
-/// Client-managed follow state; the backend does not echo this yet.
-@override@JsonKey() final  bool followedByViewer;
+@override@JsonKey(name: 'followed_by_viewer') final  bool followedByViewer;
 
 /// Create a copy of AuthorData
 /// with the given fields replaced by the non-null parameter values.
@@ -862,7 +860,7 @@ abstract mixin class _$AuthorDataCopyWith<$Res> implements $AuthorDataCopyWith<$
   factory _$AuthorDataCopyWith(_AuthorData value, $Res Function(_AuthorData) _then) = __$AuthorDataCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier, bool followedByViewer
+@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'followed_by_viewer') bool followedByViewer
 });
 
 

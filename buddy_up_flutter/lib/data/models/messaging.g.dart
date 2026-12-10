@@ -423,6 +423,8 @@ _Story _$StoryFromJson(Map<String, dynamic> json) => _Story(
       const <String>[],
   visibility: json['visibility'] as String? ?? 'public',
   createdAt: json['created_at'] as String? ?? '',
+  likeCount: (json['like_count'] as num?)?.toInt() ?? 0,
+  likedByMe: json['liked_by_me'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$StoryToJson(_Story instance) => <String, dynamic>{
@@ -431,6 +433,8 @@ Map<String, dynamic> _$StoryToJson(_Story instance) => <String, dynamic>{
   'media_urls': instance.mediaUrls,
   'visibility': instance.visibility,
   'created_at': instance.createdAt,
+  'like_count': instance.likeCount,
+  'liked_by_me': instance.likedByMe,
 };
 
 _StoryAuthor _$StoryAuthorFromJson(Map<String, dynamic> json) => _StoryAuthor(

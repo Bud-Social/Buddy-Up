@@ -17,7 +17,12 @@ bool isDefinitiveAuthFailure(int? statusCode, dynamic body) {
       text.contains('token is invalid') ||
       text.contains('invalid grant') ||
       text.contains('revoked') ||
-      text.contains('blacklist');
+      text.contains('blacklist') ||
+      // Custom refresh view (accounts/views.py): a rotated-out or revoked
+      // device session answers with this wording, not SimpleJWT codes.
+      // Without it the client kept dead tokens and every request 401'd.
+      text.contains('session is no longer active') ||
+      text.contains('sign in again');
 }
 
 class ApiClient {

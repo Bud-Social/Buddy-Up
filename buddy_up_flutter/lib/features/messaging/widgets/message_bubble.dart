@@ -9,11 +9,7 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/contrast_helper.dart';
 import '../providers/messaging_provider.dart'
-    show
-        kPendingUploadKey,
-        kUploadFailedKey,
-        kLocalPathKey,
-        kUploadProgressKey;
+    show kPendingUploadKey, kUploadFailedKey, kLocalPathKey, kUploadProgressKey;
 import 'message_reaction_bar.dart';
 
 /// Colours resolved once per bubble from its *effective* fill (custom
@@ -214,95 +210,101 @@ class MessageBubble extends StatelessWidget {
                 ),
               ),
             ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: isMine
-                ? MainAxisAlignment.end
-                : MainAxisAlignment.start,
-            children: [
-              if (!isMine && showSender)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: _openProfile,
-                    child: Avatar(
-                      src: message.senderData.avatarUrl,
-                      alt: message.senderData.displayName,
-                      size: AvatarSize.xs,
-                    ),
-                  ),
-                ),
-              if (!isMine && !showSender) const SizedBox(width: 36),
-              Flexible(
-                child: GestureDetector(
-                  onLongPress: () => _showActions(context),
-                  child: Container(
-                    key: const ValueKey('message-bubble-container'),
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                    decoration: BoxDecoration(
-                      color: palette.fillGradient == null ? palette.fill : null,
-                      gradient: palette.fillGradient,
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(18),
-                        topRight: const Radius.circular(18),
-                        bottomLeft: Radius.circular(isMine ? 18 : 5),
-                        bottomRight: Radius.circular(isMine ? 5 : 18),
+          // Full-width row: alignment must hold even when sibling rows
+          // (sender name, reply preview) are wider than the bubble.
+          SizedBox(
+            width: double.infinity,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: isMine
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              children: [
+                if (!isMine && showSender)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: GestureDetector(
+                      onTap: _openProfile,
+                      child: Avatar(
+                        src: message.senderData.avatarUrl,
+                        alt: message.senderData.displayName,
+                        size: AvatarSize.xs,
                       ),
                     ),
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.of(context).size.width * 0.78,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (message.replyToId != null &&
-                            message.replyData != null)
-                          _buildReplyPreview(palette),
-                        _buildContent(palette),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _formatTime(message.createdAt),
-                              style: TextStyle(
-                                color: palette.secondary,
-                                fontSize: 10,
-                              ),
-                            ),
-                            if (isMine) ...[
-                              const SizedBox(width: 4),
-                              Icon(
-                                message.isRead
-                                    ? Icons.check_circle
-                                    : Icons.check_circle_outline,
-                                size: 12,
-                                color: message.isRead
-                                    ? palette.accent
-                                    : palette.secondary,
-                              ),
-                            ],
-                          ],
+                  ),
+                if (!isMine && !showSender) const SizedBox(width: 36),
+                Flexible(
+                  child: GestureDetector(
+                    onLongPress: () => _showActions(context),
+                    child: Container(
+                      key: const ValueKey('message-bubble-container'),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                      decoration: BoxDecoration(
+                        color: palette.fillGradient == null
+                            ? palette.fill
+                            : null,
+                        gradient: palette.fillGradient,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(18),
+                          topRight: const Radius.circular(18),
+                          bottomLeft: Radius.circular(isMine ? 18 : 5),
+                          bottomRight: Radius.circular(isMine ? 5 : 18),
                         ),
-                        if (message.reactions.isNotEmpty) ...[
+                      ),
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.of(context).size.width * 0.78,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (message.replyToId != null &&
+                              message.replyData != null)
+                            _buildReplyPreview(palette),
+                          _buildContent(palette),
                           const SizedBox(height: 6),
-                          Align(
-                            alignment: isMine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: MessageReactionBar(
-                              reactions: message.reactions,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _formatTime(message.createdAt),
+                                style: TextStyle(
+                                  color: palette.secondary,
+                                  fontSize: 10,
+                                ),
+                              ),
+                              if (isMine) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  message.isRead
+                                      ? Icons.check_circle
+                                      : Icons.check_circle_outline,
+                                  size: 12,
+                                  color: message.isRead
+                                      ? palette.accent
+                                      : palette.secondary,
+                                ),
+                              ],
+                            ],
                           ),
+                          if (message.reactions.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: isMine
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: MessageReactionBar(
+                                reactions: message.reactions,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
