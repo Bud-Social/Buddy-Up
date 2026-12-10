@@ -113,7 +113,7 @@ class _MyGymsScreenState extends ConsumerState<MyGymsScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: BuddyColors.surface,
+                                color: Theme.of(context).colorScheme.surface,
                                 borderRadius: BorderRadius.circular(16),
                               ),
                               child: Row(

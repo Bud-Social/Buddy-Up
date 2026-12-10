@@ -293,7 +293,7 @@ class _ProgrammeActivityFocusScreenState
                                   decoration: BoxDecoration(
                                     color: isSelected
                                         ? BuddyColors.green
-                                        : BuddyColors.surface,
+                                        : Theme.of(context).colorScheme.surface,
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
@@ -327,7 +327,7 @@ class _ProgrammeActivityFocusScreenState
                               : () => _toggleComplete(activity),
                           style: ElevatedButton.styleFrom(
                             backgroundColor:
-                                _isCompleted ? BuddyColors.surfaceRaised : BuddyColors.green,
+                                _isCompleted ? Theme.of(context).colorScheme.surfaceContainerHighest : BuddyColors.green,
                             foregroundColor:
                                 _isCompleted ? Theme.of(context).colorScheme.onSurfaceVariant : Colors.black,
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -387,14 +387,14 @@ class _ProgrammeActivityFocusScreenState
     return SliverAppBar(
       expandedHeight: videoUrl.isNotEmpty ? 200 : 120,
       pinned: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       flexibleSpace: FlexibleSpaceBar(
         title: Text(name,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         background: videoUrl.isNotEmpty
             ? Stack(fit: StackFit.expand, children: [
                 Container(
-                  color: BuddyColors.surfaceRaised,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -422,7 +422,7 @@ class _ProgrammeActivityFocusScreenState
                     end: Alignment.bottomRight,
                     colors: [
                       const Color(0xFF60A5FA).withValues(alpha: 0.4),
-                      BuddyColors.surface,
+                      Theme.of(context).colorScheme.surface,
                     ],
                   ),
                 ),
@@ -481,7 +481,7 @@ class _ProgrammeActivityFocusScreenState
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: BuddyColors.surface,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(activity['transcript'] as String,
@@ -530,7 +530,7 @@ class _ProgrammeActivityFocusScreenState
               decoration: InputDecoration(
                 hintText: 'Write your personal notes here...',
                 filled: true,
-                fillColor: BuddyColors.surface,
+                fillColor: Theme.of(context).colorScheme.surface,
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                 contentPadding: const EdgeInsets.all(16),
@@ -571,7 +571,7 @@ class _StatChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(children: [

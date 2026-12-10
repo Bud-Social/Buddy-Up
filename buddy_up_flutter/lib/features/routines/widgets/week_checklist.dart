@@ -4,11 +4,57 @@ import 'package:intl/intl.dart';
 import '../../../data/models/routine.dart';
 import '../models/routine_schedule.dart';
 
+/// Moves [draggedId] to [targetIndex] within [pendingIds] and maps the new
+/// pending order back onto the FULL active order: non-pending routines keep
+/// their slots, pending routines occupy their original slots in the new
+/// relative order. Pure — exposed for tests.
+List<String> fullOrderWithPendingReorder({
+  required List<String> fullActiveIds,
+  required List<String> pendingIds,
+  required String draggedId,
+  required int targetIndex,
+}) {
+  final newPending = List<String>.of(pendingIds);
+  final from = newPending.indexOf(draggedId);
+  if (from < 0) return List<String>.of(fullActiveIds);
+  final moved = newPending.removeAt(from);
+  final insertAt = targetIndex.clamp(0, newPending.length);
+  newPending.insert(insertAt, moved);
+  return fullOrderForPendingOrder(
+    fullActiveIds: fullActiveIds,
+    newPendingIds: newPending,
+  );
+}
+
+/// The full active-id order whose pending routines appear in
+/// [newPendingIds] order (pending slots in the full order are filled by the
+/// new pending order, in sequence). Pure — exposed for tests.
+List<String> fullOrderForPendingOrder({
+  required List<String> fullActiveIds,
+  required List<String> newPendingIds,
+}) {
+  final pendingSet = newPendingIds.toSet();
+  final queue = List<String>.of(newPendingIds);
+  final result = <String>[];
+  for (final id in fullActiveIds) {
+    if (pendingSet.contains(id) && queue.isNotEmpty) {
+      result.add(queue.removeAt(0));
+    } else {
+      result.add(id);
+    }
+  }
+  // Defensive: any pending id unknown to the full list still gets sent.
+  result.addAll(queue);
+  return result;
+}
+
 /// The 7-day checklist (today … +6) shown at the top of Active.
 ///
-/// Each day expands to Pending / Done (/ Skipped) subsections computed from
-/// [routineDueOn] + today's check-ins. Pending rows for today can be dragged
-/// to reorder ([onReorder] receives the full active-id order).
+/// Each day is a custom collapsible section (header tap expands/collapses;
+/// Today starts expanded). Pending rows for today can be long-press-dragged
+/// to reorder; [onReorder] receives the FULL active-id order (the provider
+/// order with the dragged routine moved — pending siblings keep their
+/// slots, see [fullOrderWithPendingReorder]).
 class WeekChecklist extends StatefulWidget {
   final List<Routine> routines;
   final Map<String, List<RoutineCheckIn>> checkIns;
@@ -115,6 +161,9 @@ class _WeekChecklistState extends State<WeekChecklist> {
             onPressed: () => widget.onStart(r),
             child: const Text('Start'),
           ),
+          // Long-press skip is preserved via this ⋮ menu on draggable rows
+          // (long-press there is the drag gesture); the drag handle is a
+          // separate icon so the two never fight over the same gesture.
           PopupMenuButton<String>(
             tooltip: 'More',
             icon: const Icon(Icons.more_vert, size: 18),
@@ -155,7 +204,59 @@ class _WeekChecklistState extends State<WeekChecklist> {
     );
   }
 
-  Widget _dayTile(int index, DateTime date, DateTime today) {
+  /// A draggable Today pending row: a plain (non-scrollable) column entry —
+  /// never a nested ReorderableListView inside the page's ListView. The
+  /// [ReorderableDragStartListener] wrapper marks the drag handle/row for
+  /// reorder semantics; the actual drag is a [LongPressDraggable] whose
+  /// drop target is each sibling row, and dropping computes the FULL
+  /// active order via [fullOrderWithPendingReorder].
+  Widget _draggablePendingTile(Routine r, int index, List<Routine> pending) {
+    final tile = _pendingTile(r, isToday: true, draggable: true);
+    return ReorderableDragStartListener(
+      key: ValueKey(r.id),
+      index: index,
+      child: DragTarget<String>(
+        onWillAcceptWithDetails: (details) => details.data != r.id,
+        onAcceptWithDetails: (details) {
+          widget.onReorder(
+            fullOrderWithPendingReorder(
+              fullActiveIds: widget.routines.map((e) => e.id).toList(),
+              pendingIds: pending.map((e) => e.id).toList(),
+              draggedId: details.data,
+              targetIndex: index,
+            ),
+          );
+        },
+        builder: (context, candidates, _) {
+          final highlighted = candidates.isNotEmpty;
+          return Container(
+            decoration: highlighted
+                ? BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.08),
+                  )
+                : null,
+            child: LongPressDraggable<String>(
+              data: r.id,
+              feedback: Material(
+                elevation: 6,
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: MediaQuery.of(context).size.width - 32,
+                  child: _pendingTile(r, isToday: true, draggable: true),
+                ),
+              ),
+              childWhenDragging: Opacity(opacity: 0.4, child: tile),
+              child: tile,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _daySection(int index, DateTime date, DateTime today) {
     final due = widget.routines.where((r) => routineDueOn(r, date)).toList();
     final done = <(Routine, RoutineCheckIn)>[];
     final skipped = <(Routine, RoutineCheckIn)>[];
@@ -176,67 +277,93 @@ class _WeekChecklistState extends State<WeekChecklist> {
         date.year == today.year &&
         date.month == today.month &&
         date.day == today.day;
-    final label = isToday ? 'Today' : DateFormat('EEEE').format(date);
+    final label = index == 0
+        ? 'Today'
+        : index == 1
+        ? 'Tomorrow'
+        : DateFormat('EEEE').format(date);
     final subtitle =
         '${done.length}/${due.length} done'
         '${skipped.isNotEmpty ? ' · ${skipped.length} skipped' : ''}';
+    final expanded = _expandedDays.contains(index);
 
-    return ExpansionTile(
-      key: PageStorageKey('routine-day-$index'),
-      initiallyExpanded: _expandedDays.contains(index),
-      onExpansionChanged: (expanded) => setState(() {
-        expanded ? _expandedDays.add(index) : _expandedDays.remove(index);
-      }),
-      title: Text('$label · ${DateFormat('MMM d').format(date)}'),
-      subtitle: Text(subtitle),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (due.isEmpty)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Text('Nothing due'),
-          ),
-        if (pending.isNotEmpty) ...[
-          _sectionHeader('Pending'),
-          if (isToday)
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: pending.length,
-              onReorderItem: (oldIndex, newIndex) {
-                final ids = pending.map((r) => r.id).toList();
-                final moved = ids.removeAt(oldIndex);
-                ids.insert(newIndex, moved);
-                final pendingIds = ids.toSet();
-                widget.onReorder([
-                  ...ids,
-                  for (final r in widget.routines)
-                    if (!pendingIds.contains(r.id)) r.id,
-                ]);
-              },
-              itemBuilder: (context, i) {
-                final r = pending[i];
-                return Container(
-                  key: ValueKey(r.id),
-                  child: _pendingTile(r, isToday: true, draggable: true),
-                );
-              },
-            )
-          else
-            Column(
+        InkWell(
+          onTap: () => setState(() {
+            expanded ? _expandedDays.remove(index) : _expandedDays.add(index);
+          }),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(
               children: [
-                for (final r in pending) _pendingTile(r, isToday: false),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$label · ${DateFormat('MMM d').format(date)}'),
+                      const SizedBox(height: 2),
+                      Text(subtitle),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeInOut,
+                  child: const Icon(Icons.expand_more),
+                ),
               ],
             ),
-        ],
-        if (done.isNotEmpty) ...[
-          _sectionHeader('Done'),
-          for (final (r, c) in done) _doneTile(r, c, skipped: false),
-        ],
-        if (skipped.isNotEmpty) ...[
-          _sectionHeader('Skipped'),
-          for (final (r, c) in skipped) _doneTile(r, c, skipped: true),
-        ],
-        const SizedBox(height: 6),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Visibility(
+            visible: expanded,
+            maintainState: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (due.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: Text('Nothing due'),
+                  ),
+                if (pending.isNotEmpty) ...[
+                  _sectionHeader('Pending'),
+                  if (isToday)
+                    Column(
+                      children: [
+                        for (var i = 0; i < pending.length; i++)
+                          _draggablePendingTile(pending[i], i, pending),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        for (final r in pending)
+                          _pendingTile(r, isToday: false),
+                      ],
+                    ),
+                ],
+                if (done.isNotEmpty) ...[
+                  _sectionHeader('Done'),
+                  for (final (r, c) in done) _doneTile(r, c, skipped: false),
+                ],
+                if (skipped.isNotEmpty) ...[
+                  _sectionHeader('Skipped'),
+                  for (final (r, c) in skipped) _doneTile(r, c, skipped: true),
+                ],
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+        ),
+        const Divider(height: 1),
       ],
     );
   }
@@ -258,7 +385,7 @@ class _WeekChecklistState extends State<WeekChecklist> {
           child: Column(
             children: [
               for (var i = 0; i < 7; i++)
-                _dayTile(i, today.add(Duration(days: i)), today),
+                _daySection(i, today.add(Duration(days: i)), today),
             ],
           ),
         ),

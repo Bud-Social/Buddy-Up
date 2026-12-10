@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../data/models/routine.dart';
 import '../../analytics/widgets/activity_capture_sheet.dart';
 import '../models/routine_schedule.dart';
 import '../providers/routines_provider.dart';
@@ -17,17 +21,43 @@ const _moods = [
   (emoji: '😞', label: 'bad'),
 ];
 
-String? _moodEmojiFor(String? stored) {
-  if (stored == null || stored.isEmpty) return null;
+String? _moodLabelForEmoji(String? emoji) {
+  if (emoji == null) return null;
   for (final m in _moods) {
-    if (m.emoji == stored || m.label == stored) return m.emoji;
+    if (m.emoji == emoji) return m.label;
   }
-  return stored;
+  return emoji;
 }
 
+Color _moodColorFor(String label) => switch (label) {
+  'great' => BuddyColors.green,
+  'good' => const Color(0xFF009688),
+  'okay' => const Color(0xFFFFB300),
+  'low' => const Color(0xFFFF7043),
+  'bad' => const Color(0xFFE53935),
+  _ => Colors.grey,
+};
+
+({String emoji, String label, Color color}) _moodInfoFor(String? stored) {
+  final value = stored?.trim() ?? '';
+  if (value.isEmpty) {
+    return (emoji: '😐', label: 'no mood', color: Colors.grey);
+  }
+  for (final m in _moods) {
+    if (m.emoji == value || m.label == value.toLowerCase()) {
+      return (emoji: m.emoji, label: m.label, color: _moodColorFor(m.label));
+    }
+  }
+  return (emoji: '😐', label: value, color: Colors.grey);
+}
+
+/// Captured-but-not-yet-uploaded media queued in the composer.
+typedef _PendingMedia = ({String kind, String filePath, int? durationMs});
+
 /// Day journal for the "Logs & notes" segment: date strip + calendar,
-/// mood faces, thoughts, capture buttons + media grid, and an adherence
-/// ring (done / due that day) with a "day logged" flame once saved.
+/// mood faces, thoughts, capture buttons, saved entry cards (one entry per
+/// save — a day can hold several), and a "Logs" section listing the
+/// routine check-ins logged on the selected day.
 class DayJournal extends ConsumerStatefulWidget {
   final RoutinesState state;
 
@@ -41,11 +71,11 @@ class _DayJournalState extends ConsumerState<DayJournal> {
   late DateTime _date;
   late DateTime _stripStart;
   final TextEditingController _textController = TextEditingController();
-  final FocusNode _textFocus = FocusNode();
   String? _mood;
-  DayLogEntry? _log;
+  List<DayLogEntry> _entries = const [];
+  final List<_PendingMedia> _pendingMedia = [];
   bool _loading = false;
-  bool _dirty = false;
+  bool _saving = false;
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -54,85 +84,166 @@ class _DayJournalState extends ConsumerState<DayJournal> {
     super.initState();
     final today = _day(DateTime.now());
     _date = today;
-    _stripStart = today.subtract(const Duration(days: 3));
-    _textFocus.addListener(() {
-      if (!_textFocus.hasFocus && _dirty) _save();
-    });
-    Future.microtask(_load);
+    _stripStart = today;
+    Future.microtask(_loadEntries);
   }
 
   @override
   void dispose() {
     _textController.dispose();
-    _textFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  List<DayLogEntry> _sortedEntries(List<DayLogEntry> entries) {
+    final decorated = [
+      for (var i = 0; i < entries.length; i++) (i, entries[i]),
+    ];
+    DateTime? stamp(DayLogEntry e) =>
+        DateTime.tryParse(e.createdAt ?? '')?.toLocal() ??
+        DateTime.tryParse(e.updatedAt ?? '')?.toLocal();
+    decorated.sort((a, b) {
+      final sa = stamp(a.$2);
+      final sb = stamp(b.$2);
+      if (sa != null && sb != null) {
+        final byTime = sb.compareTo(sa);
+        if (byTime != 0) return byTime;
+      }
+      return a.$1.compareTo(b.$1);
+    });
+    return [for (final d in decorated) d.$2];
+  }
+
+  Future<void> _loadEntries() async {
     setState(() => _loading = true);
-    final log = await ref.read(routinesProvider.notifier).getDayLog(_date);
+    final entries = await ref
+        .read(routinesProvider.notifier)
+        .getDayLogEntries(_date);
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _log = log;
-      _mood = _moodEmojiFor(log?.mood);
-      _textController.text = log?.text ?? '';
-      _dirty = false;
+      _entries = _sortedEntries(entries);
     });
   }
 
   Future<void> _selectDate(DateTime date) async {
+    final selected = _day(date);
+    final today = _day(DateTime.now());
+    final stripEnd = _stripStart.add(const Duration(days: 6));
+    final insideStrip =
+        !selected.isBefore(_stripStart) && !selected.isAfter(stripEnd);
     setState(() {
-      _date = _day(date);
-      _stripStart = _date.subtract(const Duration(days: 3));
+      _date = selected;
+      if (!insideStrip) _stripStart = journalStripStartFor(selected, today);
       _mood = null;
       _textController.clear();
-      _dirty = false;
-      _log = null;
+      _pendingMedia.clear();
+      _entries = const [];
     });
-    await _load();
+    await _loadEntries();
   }
 
+  /// Save the composer as ONE new entry, then upload queued media against
+  /// the returned entry id. Mood stays prefilled for the next entry.
   Future<void> _save() async {
-    _dirty = false;
-    final log = await ref
+    if (_saving) return;
+    setState(() => _saving = true);
+    final pending = List<_PendingMedia>.of(_pendingMedia);
+    final entry = await ref
         .read(routinesProvider.notifier)
-        .upsertDayLog(
+        .createDayLogEntry(
           date: _date,
-          mood: _mood,
+          mood: _moodLabelForEmoji(_mood),
           text: _textController.text.trim(),
         );
     if (!mounted) return;
-    setState(() => _log = log ?? _log);
-    if (log != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Day logged')));
+    if (entry == null) {
+      setState(() => _saving = false);
+      final error = ref.read(routinesProvider).error;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error ?? 'Could not save your day log')),
+      );
+      return;
     }
+    for (final media in pending) {
+      final ok = await ref
+          .read(routinesProvider.notifier)
+          .uploadDayLogMedia(
+            logId: entry.id,
+            filePath: media.filePath,
+            kind: media.kind,
+            durationMs: media.durationMs,
+          );
+      if (!mounted) return;
+      if (!ok) break;
+    }
+    await _loadEntries();
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _textController.clear();
+      _pendingMedia.clear();
+      // _mood intentionally kept: the next entry starts from the same mood.
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Day logged')));
+  }
+
+  /// Clears the composer for another entry on the same day; the selected
+  /// date and mood stay prefilled.
+  void _addAnotherEntry() {
+    setState(() {
+      _textController.clear();
+      _pendingMedia.clear();
+    });
   }
 
   Future<void> _capture() async {
     final result = await showActivityCaptureSheet(context);
     if (result == null || !mounted) return;
-    var log = _log;
-    log ??= await ref
+    setState(
+      () => _pendingMedia.add((
+        kind: result.kind,
+        filePath: result.filePath,
+        durationMs: result.durationMs,
+      )),
+    );
+  }
+
+  Future<void> _deleteEntry(DayLogEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this entry?'),
+        content: const Text(
+          'This journal entry and its media will be removed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final deleted = await ref
         .read(routinesProvider.notifier)
-        .upsertDayLog(
-          date: _date,
-          mood: _mood,
-          text: _textController.text.trim(),
-        );
-    if (log == null || !mounted) return;
+        .deleteDayLogEntry(entry.id);
+    if (!mounted || !deleted) return;
+    await _loadEntries();
+  }
+
+  Future<void> _deleteEntryMedia(DayLogEntry entry, DayMedia media) async {
     final ok = await ref
         .read(routinesProvider.notifier)
-        .uploadDayLogMedia(
-          logId: log.id,
-          filePath: result.filePath,
-          kind: result.kind,
-          durationMs: result.durationMs,
-        );
+        .deleteDayLogMedia(entry.id, media.id);
     if (!mounted) return;
-    if (ok) await _load();
+    if (ok) await _loadEntries();
   }
 
   Future<void> _pickDate() async {
@@ -145,15 +256,206 @@ class _DayJournalState extends ConsumerState<DayJournal> {
     if (picked != null) await _selectDate(picked);
   }
 
+  /// "New log" composer for the Logs section (manual routine check-in).
+  Future<void> _addLog() async {
+    final routines = widget.state.routines;
+    if (routines.isEmpty) return;
+    var selected = routines.first;
+    final valueController = TextEditingController();
+    final noteController = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Add routine log'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<Routine>(
+                  initialValue: selected,
+                  decoration: const InputDecoration(labelText: 'Routine'),
+                  items: [
+                    for (final routine in routines)
+                      DropdownMenuItem(
+                        value: routine,
+                        child: Text(routine.displayName),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => selected = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: valueController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Value (${selected.unit})',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Note',
+                    hintText: 'How did it go?',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Save log'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final value = int.tryParse(valueController.text.trim());
+    final note = noteController.text.trim();
+    valueController.dispose();
+    noteController.dispose();
+    if (result == true && mounted) {
+      await ref
+          .read(routinesProvider.notifier)
+          .checkIn(selected.id, value: value, note: note);
+    }
+  }
+
+  Widget _pendingMediaPreview() {
+    if (_pendingMedia.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < _pendingMedia.length; i++)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: _pendingMedia[i].kind == 'photo'
+                ? Image.file(
+                    File(_pendingMedia[i].filePath),
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.photo_camera_outlined),
+                  )
+                : Icon(
+                    _pendingMedia[i].kind == 'video'
+                        ? Icons.videocam_outlined
+                        : Icons.mic_none,
+                  ),
+            title: Text(
+              _pendingMedia[i].filePath.split('/').last,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: _pendingMedia[i].durationMs == null
+                ? null
+                : Text(
+                    mediaTimeLabel(
+                      Duration(milliseconds: _pendingMedia[i].durationMs!),
+                    ),
+                  ),
+            trailing: IconButton(
+              tooltip: 'Remove',
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => setState(() => _pendingMedia.removeAt(i)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _logsSection(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final today = _day(DateTime.now());
+    final isToday = _date == today;
+    final headerLabel = isToday ? 'Today' : DateFormat('MMM d').format(_date);
+    final rows = filterLogsForDate(
+      routines: widget.state.routines,
+      checkIns: widget.state.checkIns,
+      date: _date,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Logs · $headerLabel',
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: widget.state.routines.isEmpty ? null : _addLog,
+              icon: const Icon(Icons.add, size: 17),
+              label: const Text('New log'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              'No routine logs for this day.',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+          )
+        else
+          for (final row in rows)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: row.log.status == 'skipped'
+                      ? cs.outline
+                      : cs.primary,
+                  child: Icon(
+                    row.log.status == 'skipped' ? Icons.remove : Icons.check,
+                    color: row.log.status == 'skipped'
+                        ? cs.surface
+                        : cs.onPrimary,
+                  ),
+                ),
+                title: Text(row.routine.displayName),
+                subtitle: Text(
+                  [
+                    if (row.log.value != null)
+                      '${row.log.value} ${row.routine.unit}',
+                    if (row.log.note.isNotEmpty) row.log.note,
+                    if (row.log.status == 'skipped') 'Skipped',
+                    _formatLogClock(row.log.occurredAt),
+                  ].where((s) => s.isNotEmpty).join(' · '),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final today = _day(DateTime.now());
     final active = widget.state.routines.where((r) => r.isActive).toList();
     final due = active.where((r) => routineDueOn(r, _date)).toList();
     final done = due
         .where((r) => isDoneOn(r, _date, widget.state.checkIns))
         .length;
-    final media = _log?.media ?? const <DayMedia>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,7 +472,7 @@ class _DayJournalState extends ConsumerState<DayJournal> {
                 ),
               ),
             ),
-            if (_log != null) ...[
+            if (_entries.isNotEmpty) ...[
               const Icon(
                 Icons.local_fire_department_outlined,
                 color: BuddyColors.gold,
@@ -194,16 +496,13 @@ class _DayJournalState extends ConsumerState<DayJournal> {
             itemCount: 7,
             itemBuilder: (context, i) {
               final day = _stripStart.add(Duration(days: i));
-              final selected =
-                  day.year == _date.year &&
-                  day.month == _date.month &&
-                  day.day == _date.day;
+              final selected = isSameLocalDay(day, _date);
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: GestureDetector(
                   onTap: () => _selectDate(day),
                   child: Container(
-                    width: 52,
+                    width: 64,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: selected
@@ -215,7 +514,8 @@ class _DayJournalState extends ConsumerState<DayJournal> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          DateFormat('E').format(day),
+                          journalStripLabel(day, today),
+                          maxLines: 1,
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -277,9 +577,9 @@ class _DayJournalState extends ConsumerState<DayJournal> {
           ],
         ),
         const SizedBox(height: 16),
-        const Text(
-          'How was today?',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        Text(
+          _date == today ? 'How was today?' : 'How was this day?',
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
         ),
         const SizedBox(height: 8),
         if (_loading) const LinearProgressIndicator(),
@@ -317,19 +617,21 @@ class _DayJournalState extends ConsumerState<DayJournal> {
         const SizedBox(height: 12),
         TextField(
           controller: _textController,
-          focusNode: _textFocus,
           maxLines: 4,
           decoration: const InputDecoration(
             labelText: 'Thoughts',
             hintText: 'How did today go?',
             border: OutlineInputBorder(),
           ),
-          onChanged: (_) => _dirty = true,
         ),
+        _pendingMediaPreview(),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,
-          child: FilledButton(onPressed: _save, child: const Text('Save day')),
+          child: FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Saving…' : 'Save day'),
+          ),
         ),
         const SizedBox(height: 16),
         const Text(
@@ -365,69 +667,189 @@ class _DayJournalState extends ConsumerState<DayJournal> {
           ],
         ),
         const SizedBox(height: 12),
-        if (media.isEmpty)
+        if (_entries.isEmpty)
           Text(
-            'No media yet — capture a photo, video or voice note.',
+            'No entries yet for this day — pick a mood, write a thought or capture a moment, then Save day.',
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
           )
-        else
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: media.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
+        else ...[
+          for (final entry in _entries)
+            _EntryCard(
+              entry: entry,
+              onDeleteMedia: (media) => _deleteEntryMedia(entry, media),
+              onDeleteEntry: () => _deleteEntry(entry),
             ),
-            itemBuilder: (context, i) => _DayMediaTile(
-              media: media[i],
-              onDelete: () async {
-                final ok = await ref
-                    .read(routinesProvider.notifier)
-                    .deleteDayLogMedia(_log!.id, media[i].id);
-                if (ok && mounted) await _load();
-              },
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _addAnotherEntry,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add another entry'),
             ),
           ),
+        ],
+        const SizedBox(height: 24),
+        _logsSection(context),
       ],
     );
   }
 }
 
-class _DayMediaTile extends StatelessWidget {
+String _formatLogClock(String iso) {
+  final dt = DateTime.tryParse(iso)?.toLocal();
+  return dt == null ? '' : DateFormat('HH:mm').format(dt);
+}
+
+/// One saved journal entry: LEFT glowing mood pill, thoughts + time, and
+/// its media (inline players for video/audio, tap-to-zoom photos).
+class _EntryCard extends StatelessWidget {
+  final DayLogEntry entry;
+  final ValueChanged<DayMedia> onDeleteMedia;
+  final VoidCallback onDeleteEntry;
+
+  const _EntryCard({
+    required this.entry,
+    required this.onDeleteMedia,
+    required this.onDeleteEntry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final mood = _moodInfoFor(entry.mood);
+    final time =
+        _formatLogClock(entry.createdAt ?? '') +
+        (_formatLogClock(entry.createdAt ?? '').isEmpty
+            ? _formatLogClock(entry.updatedAt ?? '')
+            : '');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: mood.color.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: mood.color.withValues(alpha: 0.6)),
+                boxShadow: [
+                  BoxShadow(
+                    color: mood.color.withValues(alpha: 0.55),
+                    blurRadius: 12,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Text(
+                '${mood.emoji} ${mood.label}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          entry.text.trim().isEmpty
+                              ? 'No thoughts recorded'
+                              : entry.text,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete entry',
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        onPressed: onDeleteEntry,
+                      ),
+                    ],
+                  ),
+                  if (time.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      time,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (entry.media.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final media in entry.media)
+                          media.kind == 'photo'
+                              ? _PhotoTile(
+                                  media: media,
+                                  onDelete: () => onDeleteMedia(media),
+                                )
+                              : SizedBox(
+                                  width: 280,
+                                  child: _MediaPlayerTile(
+                                    media: media,
+                                    isVideo: media.kind == 'video',
+                                    onDelete: () => onDeleteMedia(media),
+                                  ),
+                                ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoTile extends StatelessWidget {
   final DayMedia media;
   final VoidCallback onDelete;
 
-  const _DayMediaTile({required this.media, required this.onDelete});
+  const _PhotoTile({required this.media, required this.onDelete});
 
-  void _open(BuildContext context) {
-    final isPhoto = media.kind == 'photo';
+  void _zoom(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        contentPadding: EdgeInsets.zero,
-        content: SizedBox(
-          width: double.maxFinite,
-          child: isPhoto
-              ? Image.network(
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: InteractiveViewer(
+                child: Image.network(
                   media.fileUrl,
+                  fit: BoxFit.contain,
                   errorBuilder: (_, _, _) => const Padding(
                     padding: EdgeInsets.all(24),
                     child: Icon(Icons.broken_image_outlined),
                   ),
-                )
-              : _DayMediaPlayer(
-                  url: media.fileUrl,
-                  isAudio: media.kind != 'video',
                 ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
@@ -438,44 +860,36 @@ class _DayMediaTile extends StatelessWidget {
         ? media.thumbnailUrl
         : media.fileUrl;
     return GestureDetector(
-      onTap: () => _open(context),
+      onTap: () => _zoom(context),
       child: Stack(
-        fit: StackFit.expand,
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: media.kind == 'photo' && thumb.isNotEmpty
-                ? Image.network(
-                    thumb,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const ColoredBox(
+            child: SizedBox(
+              width: 96,
+              height: 96,
+              child: thumb.isNotEmpty
+                  ? Image.network(
+                      thumb,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const ColoredBox(
+                        color: Colors.black12,
+                        child: Icon(Icons.image_outlined),
+                      ),
+                    )
+                  : const ColoredBox(
                       color: Colors.black12,
                       child: Icon(Icons.image_outlined),
                     ),
-                  )
-                : ColoredBox(
-                    color: Colors.black12,
-                    child: Icon(
-                      media.kind == 'video'
-                          ? Icons.play_circle_outline
-                          : Icons.mic_none,
-                      size: 36,
-                    ),
-                  ),
-          ),
-          if (media.kind == 'video')
-            const Center(
-              child: Icon(
-                Icons.play_circle_fill,
-                color: Colors.white,
-                size: 32,
-              ),
             ),
+          ),
           Positioned(
             top: 2,
             right: 2,
             child: IconButton(
               tooltip: 'Delete media',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
               icon: const Icon(Icons.close, size: 16, color: Colors.white),
               onPressed: onDelete,
             ),
@@ -498,58 +912,189 @@ class _DayMediaTile extends StatelessWidget {
   }
 }
 
-/// Minimal media_kit player for video/audio day media.
-class _DayMediaPlayer extends StatefulWidget {
-  final String url;
-  final bool isAudio;
+/// Inline video/audio tile player (media_kit, lazy-started like the
+/// activity detail sheet): play/pause, seek slider, and `m:ss / m:ss`
+/// time labels. The native player is only created on first play tap, so
+/// rendering entry cards never touches the media engine.
+class _MediaPlayerTile extends StatefulWidget {
+  final DayMedia media;
+  final bool isVideo;
+  final VoidCallback onDelete;
 
-  const _DayMediaPlayer({required this.url, required this.isAudio});
+  const _MediaPlayerTile({
+    required this.media,
+    required this.isVideo,
+    required this.onDelete,
+  });
 
   @override
-  State<_DayMediaPlayer> createState() => _DayMediaPlayerState();
+  State<_MediaPlayerTile> createState() => _MediaPlayerTileState();
 }
 
-class _DayMediaPlayerState extends State<_DayMediaPlayer> {
-  late final Player _player;
+class _MediaPlayerTileState extends State<_MediaPlayerTile> {
+  Player? _player;
   VideoController? _controller;
+  StreamSubscription<bool>? _playingSub;
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<Duration>? _durationSub;
+  bool _playing = false;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
 
-  @override
-  void initState() {
-    super.initState();
-    _player = Player();
-    if (!widget.isAudio) _controller = VideoController(_player);
-    _player.open(Media(widget.url));
+  Duration get _effectiveDuration {
+    if (_duration > Duration.zero) return _duration;
+    final ms = widget.media.durationMs;
+    return ms == null ? Duration.zero : Duration(milliseconds: ms);
   }
 
   @override
   void dispose() {
-    _player.dispose();
+    _playingSub?.cancel();
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    _player?.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    final existing = _player;
+    if (existing != null) {
+      if (_playing) {
+        await existing.pause();
+      } else {
+        await existing.play();
+      }
+      return;
+    }
+    if (widget.media.fileUrl.isEmpty) return;
+    final player = Player();
+    _player = player;
+    if (widget.isVideo) _controller = VideoController(player);
+    _playingSub = player.stream.playing.listen((playing) {
+      if (mounted) setState(() => _playing = playing);
+    });
+    _positionSub = player.stream.position.listen((position) {
+      if (mounted) setState(() => _position = position);
+    });
+    _durationSub = player.stream.duration.listen((duration) {
+      if (mounted) setState(() => _duration = duration);
+    });
+    await player.open(Media(widget.media.fileUrl), play: true);
+    if (mounted) setState(() {});
+  }
+
+  void _seek(double milliseconds) {
+    final player = _player;
+    if (player == null) return;
+    final target = Duration(milliseconds: milliseconds.toInt());
+    player.seek(target);
+    setState(() => _position = target);
+  }
+
+  Widget _controlsRow() {
+    final duration = _effectiveDuration;
+    final maxMs = duration.inMilliseconds.toDouble();
+    final value = _position.inMilliseconds.toDouble().clamp(
+      0.0,
+      maxMs > 0 ? maxMs : 0.0,
+    );
+    return Row(
+      children: [
+        IconButton(
+          tooltip: _playing ? 'Pause' : 'Play',
+          icon: Icon(
+            _playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
+            size: 32,
+          ),
+          onPressed: _toggle,
+        ),
+        Expanded(
+          child: Slider(
+            value: value,
+            max: maxMs > 0 ? maxMs : 1,
+            onChanged: _player == null ? null : _seek,
+          ),
+        ),
+        Text(
+          '${mediaTimeLabel(_position)} / ${mediaTimeLabel(duration)}',
+          style: const TextStyle(fontSize: 10),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isAudio) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.mic_none, size: 48),
-            const SizedBox(height: 12),
-            IconButton(
-              icon: const Icon(Icons.play_arrow, size: 36),
-              onPressed: () => _player.playOrPause(),
-            ),
-          ],
-        ),
+    final deleteButton = Positioned(
+      top: 2,
+      right: 2,
+      child: IconButton(
+        tooltip: 'Delete media',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        icon: const Icon(Icons.close, size: 16, color: Colors.white),
+        onPressed: widget.onDelete,
+      ),
+    );
+    if (widget.isVideo) {
+      final controller = _controller;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Stack(
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: controller == null
+                    ? GestureDetector(
+                        onTap: _toggle,
+                        child: ColoredBox(
+                          color: Colors.black12,
+                          child: Center(
+                            child: Icon(
+                              Icons.play_circle_outline,
+                              size: 40,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      )
+                    : GestureDetector(
+                        onTap: _toggle,
+                        child: Video(
+                          controller: controller,
+                          controls: NoVideoControls,
+                        ),
+                      ),
+              ),
+              deleteButton,
+            ],
+          ),
+          _controlsRow(),
+        ],
       );
     }
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: _controller == null
-          ? const SizedBox.shrink()
-          : Video(controller: _controller!, controls: NoVideoControls),
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            child: Row(
+              children: [
+                const Icon(Icons.mic_none, size: 20),
+                const SizedBox(width: 4),
+                Expanded(child: _controlsRow()),
+              ],
+            ),
+          ),
+          deleteButton,
+        ],
+      ),
     );
   }
 }

@@ -44,10 +44,10 @@ class CheckoutSectionCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: BuddyColors.textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ],
@@ -188,10 +188,10 @@ class OrderSummaryCard extends StatelessWidget {
                     children: [
                       Text(
                         titleFor(item),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: BuddyColors.textPrimary,
+                          color: cs.onSurface,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -848,10 +848,10 @@ class _StationRow extends StatelessWidget {
                       Flexible(
                         child: Text(
                           station.name.isEmpty ? 'Pickup station' : station.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: BuddyColors.textPrimary,
+                            color: cs.onSurface,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1092,10 +1092,10 @@ class _PaymentOption extends StatelessWidget {
                         Flexible(
                           child: Text(
                             label,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: BuddyColors.textPrimary,
+                              color: cs.onSurface,
                             ),
                           ),
                         ),

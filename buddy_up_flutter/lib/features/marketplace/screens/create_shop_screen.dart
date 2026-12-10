@@ -135,7 +135,7 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: const Text('Create Shop'),
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -146,7 +146,7 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
         children: [
           // Step indicator
           Container(
-            color: BuddyColors.surface,
+            color: Theme.of(context).colorScheme.surface,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Row(
               children: List.generate(4, (i) {
@@ -156,7 +156,7 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
                     margin: EdgeInsets.only(right: i < 3 ? 4 : 0),
                     height: 3,
                     decoration: BoxDecoration(
-                      color: isActive ? BuddyColors.green : BuddyColors.surfaceRaised,
+                      color: isActive ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -279,10 +279,10 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
               width: double.infinity,
               height: 160,
               decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                    color: _coverFile != null ? BuddyColors.green : BuddyColors.surfaceRaised,
+                    color: _coverFile != null ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
                     width: 2),
               ),
               clipBehavior: Clip.antiAlias,
@@ -309,10 +309,10 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
               width: 100,
               height: 100,
               decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                    color: _logoFile != null ? BuddyColors.green : BuddyColors.surfaceRaised,
+                    color: _logoFile != null ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
                     width: 2),
               ),
               clipBehavior: Clip.antiAlias,
@@ -363,7 +363,7 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 24),
           Card(
-            color: BuddyColors.surface,
+            color: Theme.of(context).colorScheme.surface,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -444,7 +444,7 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
             hintText: hint,
             prefixText: prefix,
             filled: true,
-            fillColor: BuddyColors.surface,
+            fillColor: Theme.of(context).colorScheme.surface,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -511,7 +511,7 @@ class _ShopTypeOption extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? BuddyColors.green.withValues(alpha: 0.12)
-              : BuddyColors.surface,
+              : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isSelected ? BuddyColors.green : Colors.transparent,
@@ -526,7 +526,7 @@ class _ShopTypeOption extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isSelected
                     ? BuddyColors.green.withValues(alpha: 0.2)
-                    : BuddyColors.surfaceRaised,
+                    : Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon,

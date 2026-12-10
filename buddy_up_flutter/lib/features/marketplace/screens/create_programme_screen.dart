@@ -279,7 +279,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text('Programme — ${stepLabels[_currentStep]}'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => context.pop()),
       ),
@@ -326,10 +326,10 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
             width: double.infinity,
             height: 140,
             decoration: BoxDecoration(
-              color: BuddyColors.surfaceRaised,
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                  color: _coverFile != null ? BuddyColors.green : BuddyColors.surfaceRaised,
+                  color: _coverFile != null ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
                   width: 2),
             ),
             clipBehavior: Clip.antiAlias,
@@ -395,7 +395,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
         const SizedBox(height: 20),
         ...List.generate(_durationWeeks.clamp(1, 6), (weekIdx) {
           return Card(
-            color: BuddyColors.surface,
+            color: Theme.of(context).colorScheme.surface,
             margin: const EdgeInsets.only(bottom: 10),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             child: ExpansionTile(
@@ -416,7 +416,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
                         initialValue: current,
                         decoration: InputDecoration(
                           filled: true,
-                          fillColor: BuddyColors.surfaceRaised,
+                          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide: BorderSide.none),
@@ -450,7 +450,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12)),
             child: Text('Showing first 6 weeks. Remaining weeks repeat the pattern.',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
@@ -486,7 +486,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-                color: BuddyColors.surface, borderRadius: BorderRadius.circular(12)),
+                color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(12)),
             child: Text(
                 'Set your schedule in the previous step to see training days here.',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -494,7 +494,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
         ...trainingDays.map((dk) {
           final acts = _activities[dk.week]?[dk.day] ?? [];
           return Card(
-            color: BuddyColors.surface,
+            color: Theme.of(context).colorScheme.surface,
             margin: const EdgeInsets.only(bottom: 10),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             child: ExpansionTile(
@@ -579,7 +579,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
                     onChanged: (v) => _priceArtifacts[e.key] = int.tryParse(v) ?? e.value,
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: BuddyColors.surface,
+                      fillColor: Theme.of(context).colorScheme.surface,
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide.none),
@@ -619,7 +619,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
           const SizedBox(height: 16),
         ],
         Card(
-          color: BuddyColors.surface,
+          color: Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -648,7 +648,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
             margin: const EdgeInsets.only(top: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised, borderRadius: BorderRadius.circular(12)),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
             child: Text(
               'Schedule covers $_weeksCovered of $_durationWeeks weeks — add blocks for the remaining weeks or shorten the duration.',
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
@@ -748,11 +748,11 @@ class _ActivityEditor extends StatelessWidget {
     required this.isUploadingVideo,
   });
 
-  InputDecoration _dec(String hint) => InputDecoration(
+  InputDecoration _dec(BuildContext context, String hint) => InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(fontSize: 12),
         filled: true,
-        fillColor: BuddyColors.surfaceRaised,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -766,7 +766,7 @@ class _ActivityEditor extends StatelessWidget {
         const Divider(),
         TextFormField(
           initialValue: activity['name'] as String? ?? '',
-          decoration: _dec('Activity Name (e.g. Push-ups)'),
+          decoration: _dec(context, 'Activity Name (e.g. Push-ups)'),
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           onChanged: (v) => onUpdate({'name': v}),
         ),
@@ -774,7 +774,7 @@ class _ActivityEditor extends StatelessWidget {
         TextFormField(
           initialValue: activity['description'] as String? ?? '',
           maxLines: 2,
-          decoration: _dec('Description'),
+          decoration: _dec(context, 'Description'),
           style: const TextStyle(fontSize: 12),
           onChanged: (v) => onUpdate({'description': v}),
         ),
@@ -784,7 +784,7 @@ class _ActivityEditor extends StatelessWidget {
             child: TextFormField(
               initialValue: '${activity['duration_minutes'] ?? 30}',
               keyboardType: TextInputType.number,
-              decoration: _dec('Minutes'),
+              decoration: _dec(context, 'Minutes'),
               onChanged: (v) => onUpdate({'duration_minutes': int.tryParse(v) ?? 30}),
             ),
           ),
@@ -793,7 +793,7 @@ class _ActivityEditor extends StatelessWidget {
             child: TextFormField(
               initialValue: '${activity['sets'] ?? 3}',
               keyboardType: TextInputType.number,
-              decoration: _dec('Sets'),
+              decoration: _dec(context, 'Sets'),
               onChanged: (v) => onUpdate({'sets': int.tryParse(v) ?? 3}),
             ),
           ),
@@ -802,7 +802,7 @@ class _ActivityEditor extends StatelessWidget {
             child: TextFormField(
               initialValue: '${activity['reps'] ?? 10}',
               keyboardType: TextInputType.number,
-              decoration: _dec('Reps'),
+              decoration: _dec(context, 'Reps'),
               onChanged: (v) => onUpdate({'reps': int.tryParse(v) ?? 10}),
             ),
           ),
@@ -810,14 +810,14 @@ class _ActivityEditor extends StatelessWidget {
         const SizedBox(height: 8),
         TextFormField(
           initialValue: activity['tips'] as String? ?? '',
-          decoration: _dec('Tips 💡'),
+          decoration: _dec(context, 'Tips 💡'),
           style: const TextStyle(fontSize: 12),
           onChanged: (v) => onUpdate({'tips': v}),
         ),
         const SizedBox(height: 8),
         TextFormField(
           initialValue: activity['cautions'] as String? ?? '',
-          decoration: _dec('Cautions ⚠️'),
+          decoration: _dec(context, 'Cautions ⚠️'),
           style: const TextStyle(fontSize: 12),
           onChanged: (v) => onUpdate({'cautions': v}),
         ),
@@ -826,7 +826,7 @@ class _ActivityEditor extends StatelessWidget {
           Expanded(
             child: TextFormField(
               initialValue: activity['video_url'] as String? ?? '',
-              decoration: _dec('Video URL (optional)'),
+              decoration: _dec(context, 'Video URL (optional)'),
               style: const TextStyle(fontSize: 12),
               onChanged: (v) => onUpdate({'video_url': v}),
             ),

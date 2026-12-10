@@ -22,7 +22,7 @@ class SchedulePostCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -35,7 +35,7 @@ class SchedulePostCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   post.authorData.displayName,
-                  style: const TextStyle(color: BuddyColors.textPrimary, fontWeight: FontWeight.w500, fontSize: 13),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w500, fontSize: 13),
                 ),
               ),
               Container(
@@ -53,29 +53,29 @@ class SchedulePostCard extends StatelessWidget {
           ),
           if (post.title.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(post.title, style: const TextStyle(color: BuddyColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14)),
+            Text(post.title, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w600, fontSize: 14)),
           ],
           if (post.content.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(post.content, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 13)),
+            Text(post.content, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
           ],
           if (post.startTime != null) ...[
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(Icons.access_time, size: 14, color: BuddyColors.textSecondary),
+                Icon(Icons.access_time, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const SizedBox(width: 4),
                 Text(
                   _formatTime(post.startTime!),
-                  style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                 ),
                 if (post.endTime != null) ...[
                   const SizedBox(width: 8),
-                  const Icon(Icons.schedule, size: 14, color: BuddyColors.textSecondary),
+                  Icon(Icons.schedule, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text(
                     _formatTime(post.endTime!),
-                    style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                   ),
                 ],
               ],
@@ -86,7 +86,7 @@ class SchedulePostCard extends StatelessWidget {
             children: [
               Text(
                 '${post.enrollmentCount}/${post.maxSlots} slots',
-                style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
               ),
               const Spacer(),
               if (showEnroll)
@@ -94,8 +94,8 @@ class SchedulePostCard extends StatelessWidget {
                   onPressed: post.isEnrolled ? null : onEnroll,
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    backgroundColor: post.isEnrolled ? BuddyColors.surfaceRaised : BuddyColors.green,
-                    foregroundColor: post.isEnrolled ? BuddyColors.textSecondary : BuddyColors.black,
+                    backgroundColor: post.isEnrolled ? Theme.of(context).colorScheme.surfaceContainerHighest : BuddyColors.green,
+                    foregroundColor: post.isEnrolled ? Theme.of(context).colorScheme.onSurfaceVariant : BuddyColors.black,
                   ),
                   child: Text(post.isEnrolled ? 'Enrolled' : 'Enroll'),
                 ),

@@ -60,7 +60,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
             ],
             indicatorColor: BuddyColors.green,
             labelColor: BuddyColors.green,
-            unselectedLabelColor: BuddyColors.textSecondary,
+            unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           Expanded(
             child: TabBarView(
@@ -88,7 +88,7 @@ class _BalanceHeader extends ConsumerWidget {
     final balanceAsync = ref.watch(balanceProvider);
     return Container(
       padding: const EdgeInsets.all(16),
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       child: balanceAsync.when(
         data: (balance) {
           if (balance == null) return const SizedBox.shrink();
@@ -113,14 +113,14 @@ class _BalanceHeader extends ConsumerWidget {
               ),
               Text(
                 '$headlineLabel · spendable',
-                style: const TextStyle(color: BuddyColors.textSecondary),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               if (earningsLabel.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   '$earningsLabel earnings',
-                  style: const TextStyle(
-                    color: BuddyColors.textSecondary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
@@ -136,7 +136,7 @@ class _BalanceHeader extends ConsumerWidget {
                         (item) => Padding(
                           padding: const EdgeInsets.only(right: 12),
                           child: Chip(
-                            backgroundColor: BuddyColors.surfaceRaised,
+                            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                             label: Text(
                               '${item.quantity} ${item.label}',
                               style: const TextStyle(fontSize: 13),
@@ -208,12 +208,12 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                       (item) => Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Card(
-                          color: BuddyColors.surface,
+                          color: Theme.of(context).colorScheme.surface,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: ListTile(
-                            leading: _artifactIcon(item.artifactType),
+                            leading: _artifactIcon(context, item.artifactType),
                             title: Text(item.label),
                             trailing: Text(
                               '${item.quantity} (\$${item.usdValue.toStringAsFixed(2)})',
@@ -258,10 +258,10 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                   if (balance.regularBalance
                       .where((i) => i.quantity > 0)
                       .isEmpty)
-                    const Text(
+                    Text(
                       'No tokens in wallet.',
                       style: TextStyle(
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -269,9 +269,9 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     '\$${balance.regularTotalFiat.toStringAsFixed(2)}'
                     '${balance.regularTotalLabel.isEmpty ? '' : ' · ${balance.regularTotalLabel}'}'
                     ' — spendable',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: BuddyColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -297,10 +297,10 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.edit,
                             size: 16,
-                            color: BuddyColors.textSecondary,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                           onPressed: () =>
                               _openCreatorNameEdit(balance.creatorDisplayName),
@@ -348,7 +348,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                                     Icon(
                                       Icons.swap_horiz,
                                       size: 14,
-                                      color: BuddyColors.textSecondary
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant
                                           .withValues(alpha: 0.7),
                                     ),
                                   ],
@@ -360,10 +360,10 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     if (balance.creatorBalance
                         .where((i) => i.quantity > 0)
                         .isEmpty)
-                      const Text(
+                      Text(
                         'No marketplace earnings yet.',
                         style: TextStyle(
-                          color: BuddyColors.textSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),
@@ -371,9 +371,9 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                       '\$${balance.creatorTotalFiat.toStringAsFixed(2)}'
                       '${balance.creatorTotalLabel.isEmpty ? '' : ' · ${balance.creatorTotalLabel}'}'
                       ' — earnings',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -381,7 +381,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                       'Tap an item to transfer to your wallet.',
                       style: TextStyle(
                         fontSize: 10,
-                        color: BuddyColors.textSecondary.withValues(alpha: 0.7),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -455,13 +455,13 @@ class _BuyTab extends ConsumerWidget {
               children: bundles
                   .map(
                     (bundle) => Card(
-                      color: BuddyColors.surface,
+                      color: Theme.of(context).colorScheme.surface,
                       margin: const EdgeInsets.only(bottom: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: ListTile(
-                        leading: _artifactIcon(bundle.artifactType),
+                        leading: _artifactIcon(context, bundle.artifactType),
                         title: Text(
                           '${bundle.quantity} × ${bundle.artifactLabel}',
                         ),
@@ -502,7 +502,7 @@ class _PurchaseDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AlertDialog(
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Text('Buy ${bundle.quantity} ${bundle.artifactLabel}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -693,8 +693,8 @@ class _SendTabState extends ConsumerState<_SendTab> {
             _selectedUsername != null
                 ? 'To: @$_selectedUsername'
                 : 'Search for a recipient or type a @username',
-            style: const TextStyle(
-              color: BuddyColors.textSecondary,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 12,
             ),
           ),
@@ -710,16 +710,16 @@ class _SendTabState extends ConsumerState<_SendTab> {
             Container(
               margin: const EdgeInsets.only(top: 4),
               decoration: BoxDecoration(
-                color: BuddyColors.surface,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: BuddyColors.surfaceRaised),
+                border: Border.all(color: Theme.of(context).colorScheme.surfaceContainerHighest),
               ),
               child: ListView.separated(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: _searchResults.length.clamp(0, 5),
                 separatorBuilder: (_, _) =>
-                    const Divider(height: 1, color: BuddyColors.surfaceRaised),
+                    Divider(height: 1, color: Theme.of(context).colorScheme.surfaceContainerHighest),
                 itemBuilder: (_, i) {
                   final p = _searchResults[i];
                   final name = p['display_name'] ?? p['username'] ?? '';
@@ -733,16 +733,16 @@ class _SendTabState extends ConsumerState<_SendTab> {
                     ),
                     title: Text(
                       name,
-                      style: const TextStyle(
-                        color: BuddyColors.textPrimary,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     subtitle: Text(
                       '@$username',
-                      style: const TextStyle(
-                        color: BuddyColors.textSecondary,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -851,7 +851,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                       .load(type: value.isEmpty ? null : value);
                 },
                 selectedColor: BuddyColors.green.withValues(alpha: 0.25),
-                backgroundColor: BuddyColors.surfaceRaised,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                 side: BorderSide(
                   color: selected ? BuddyColors.green : Colors.transparent,
                   width: 1,
@@ -862,7 +862,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   color: selected
                       ? BuddyColors.green
-                      : BuddyColors.textSecondary,
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               );
             },
@@ -877,12 +877,12 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                       Icon(
                         Icons.receipt_long_outlined,
                         size: 64,
-                        color: BuddyColors.textSecondary.withValues(alpha: 0.3),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         'No transactions yet',
-                        style: TextStyle(color: BuddyColors.textSecondary),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -894,13 +894,13 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                     final tx = state.transactions[i];
                     final isCredit = tx.direction == 'credit';
                     return Card(
-                      color: BuddyColors.surface,
+                      color: Theme.of(context).colorScheme.surface,
                       margin: const EdgeInsets.only(bottom: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: ListTile(
-                        leading: _artifactIcon(tx.artifactType),
+                        leading: _artifactIcon(context, tx.artifactType),
                         title: Text(
                           (tx.description?.isNotEmpty ?? false)
                               ? tx.description!
@@ -926,9 +926,9 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                             if (tx.fiatAmount != null)
                               Text(
                                 '\$${tx.fiatAmount}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: BuddyColors.textSecondary,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                           ],
@@ -1030,9 +1030,9 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Withdraw from',
-            style: TextStyle(fontSize: 13, color: BuddyColors.textSecondary),
+            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           Row(
@@ -1062,9 +1062,9 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             keyboardType: TextInputType.number,
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Payout method',
-            style: TextStyle(fontSize: 13, color: BuddyColors.textSecondary),
+            style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           Row(
@@ -1100,21 +1100,21 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Bank',
                       style: TextStyle(
                         fontSize: 13,
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
                       initialValue: _bankCode.isEmpty ? null : _bankCode,
-                      dropdownColor: BuddyColors.surface,
+                      dropdownColor: Theme.of(context).colorScheme.surface,
                       isExpanded: true,
                       decoration: InputDecoration(
                         filled: true,
-                        fillColor: BuddyColors.surface,
+                        fillColor: Theme.of(context).colorScheme.surface,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -1151,9 +1151,9 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             onPressed: _withdraw,
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'Note: Withdrawals are processed via Flutterwave within 24-48 hours. Creator wallet funds require clearance before withdrawal.',
-            style: TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
           ),
         ],
       ),
@@ -1170,9 +1170,9 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
         decoration: BoxDecoration(
           color: active
               ? BuddyColors.green.withValues(alpha: 0.15)
-              : BuddyColors.surface,
+              : Theme.of(context).colorScheme.surface,
           border: Border.all(
-            color: active ? BuddyColors.green : BuddyColors.border,
+            color: active ? BuddyColors.green : Theme.of(context).colorScheme.outlineVariant,
           ),
           borderRadius: BorderRadius.circular(12),
         ),
@@ -1182,7 +1182,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: active ? BuddyColors.green : BuddyColors.textSecondary,
+            color: active ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -1198,8 +1198,8 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: active ? accent.withValues(alpha: 0.15) : BuddyColors.surface,
-          border: Border.all(color: active ? accent : BuddyColors.border),
+          color: active ? accent.withValues(alpha: 0.15) : Theme.of(context).colorScheme.surface,
+          border: Border.all(color: active ? accent : Theme.of(context).colorScheme.outlineVariant),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
@@ -1208,7 +1208,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: active ? accent : BuddyColors.textSecondary,
+            color: active ? accent : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -1216,7 +1216,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
   }
 }
 
-Widget _artifactIcon(String type) {
+Widget _artifactIcon(BuildContext context, String type) {
   IconData icon;
   Color color;
   switch (type) {
@@ -1255,7 +1255,7 @@ Widget _artifactIcon(String type) {
       color = Colors.pink;
     default:
       icon = Icons.receipt_long;
-      color = BuddyColors.textSecondary;
+      color = Theme.of(context).colorScheme.onSurfaceVariant;
   }
   return Container(
     width: 40,
@@ -1320,7 +1320,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Row(
         children: [
           Icon(Icons.swap_horiz, color: Colors.amber.shade700),
@@ -1416,7 +1416,7 @@ class _CreatorNameEditDialogState
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: const Text('Creator Display Name'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

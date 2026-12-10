@@ -1155,7 +1155,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
           onRequestVideoSwitch={requestVideoSwitch}
           onAcceptSwitch={acceptVideoSwitch}
           onDeclineSwitch={declineVideoSwitch}
-          onAccept={() => { void joinCall(callType); }}
+          onAccept={() => { void joinCall(callType, { isIncoming: true }); }}
           onDecline={hangUp}
           onHangUp={hangUp}
           onToggleMute={() => { void lkToggleMute(); }}

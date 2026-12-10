@@ -270,7 +270,7 @@ class _DiscountCodesScreenState extends ConsumerState<DiscountCodesScreen> {
   Widget _buildForm() {
     return Container(
       padding: const EdgeInsets.all(16),
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,7 +373,7 @@ class _DiscountCodesScreenState extends ConsumerState<DiscountCodesScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: BuddyColors.surface, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -446,7 +446,7 @@ class _DiscountCodesScreenState extends ConsumerState<DiscountCodesScreen> {
   Widget _codeCard(DiscountCode code) {
     final isExpired = code.isExpired;
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(

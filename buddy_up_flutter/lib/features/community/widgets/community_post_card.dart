@@ -87,9 +87,9 @@ class CommunityPostCardWithTag extends StatelessWidget {
                   width: 16,
                   height: 16,
                   decoration: BoxDecoration(
-                    color: BuddyColors.surfaceRaised,
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
                     shape: BoxShape.circle,
-                    border: Border.all(color: BuddyColors.border, width: 1),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),

@@ -151,6 +151,35 @@ class UserCountdownSerializer(serializers.ModelSerializer):
                 'auto_advance_signal': 'Only automatic countdowns carry a signal.',
             })
 
+        # One active countdown per reason: the DB unique constraint on
+        # (user, template) would otherwise surface as a 500 on duplicates,
+        # and custom reasons need the same guard (normalized).
+        is_active = attrs.get('is_active')
+        if is_active is None:
+            is_active = getattr(self.instance, 'is_active', True)
+        if is_active:
+            profile = None
+            request = self.context.get('request')
+            if request is not None and getattr(request, 'user', None) is not None and request.user.is_authenticated:
+                profile = request.user.profile
+            elif self.instance is not None:
+                profile = self.instance.user
+            if profile is not None:
+                qs = UserCountdown.objects.filter(user=profile, is_active=True)
+                if self.instance is not None:
+                    qs = qs.exclude(pk=self.instance.pk)
+                if template is not None and qs.filter(template=template).exists():
+                    raise serializers.ValidationError({
+                        'template': 'You already have an active countdown for this reason.',
+                    })
+                normalized = (custom_reason or '').strip().lower()
+                if normalized:
+                    for existing in qs.exclude(custom_reason=''):
+                        if (existing.custom_reason or '').strip().lower() == normalized:
+                            raise serializers.ValidationError({
+                                'custom_reason': 'You already have an active countdown with this reason.',
+                            })
+
         return attrs
 
 

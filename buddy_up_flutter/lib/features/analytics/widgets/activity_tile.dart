@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
+import '../utils/activity_dates.dart';
 import '../utils/analytics_format.dart';
 import 'activity_route_map.dart';
 
@@ -104,7 +105,7 @@ class ActivityTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    formatDate(a.startedAt),
+                    formatActivityWhen(a.startedAt),
                     style: TextStyle(
                       color: cs.onSurface.withValues(alpha: 0.6),
                       fontSize: 12,

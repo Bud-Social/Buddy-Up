@@ -7,7 +7,78 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import '../../../data/repositories/messaging_repository.dart';
 import 'messaging_provider.dart';
 
-enum LkCallPhase { idle, calling, inCall, ended }
+/// Call lifecycle phases (web parity contract):
+/// * [idle] — no call.
+/// * [calling] — ringing: outgoing call placed / incoming invite ringing.
+/// * [connecting] — accepted, joining the room (remote participant present,
+///   transport/media still settling).
+/// * [inCall] — connected, media flowing.
+/// * [ended] — torn down; resets to [idle] shortly after.
+enum LkCallPhase { idle, calling, connecting, inCall, ended }
+
+/// Events that drive [nextLkCallPhase].
+enum LkCallEvent {
+  /// Local user started (or accepted) joining.
+  joinStarted,
+
+  /// A remote participant joined the room (they accepted).
+  participantConnected,
+
+  /// LiveKit `RoomConnectedEvent` — our transport is up.
+  roomConnected,
+
+  /// First remote track became available (subscribed).
+  remoteTrackAvailable,
+
+  /// Room disconnected / call torn down.
+  disconnected,
+
+  /// Back to no-call state.
+  resetToIdle,
+}
+
+/// Deterministic phase reducer for the call lifecycle.
+///
+/// * `idle --joinStarted--> calling` (outgoing ringing); an *incoming*
+///   accept starts at `connecting` instead (handled by the caller).
+/// * `calling --participantConnected--> connecting` (they picked up).
+/// * `connecting --roomConnected--> inCall` (the deterministic in-call
+///   trigger), and `connecting --remoteTrackAvailable--> inCall` for the
+///   outgoing flow where `RoomConnected` already fired while nobody was
+///   there yet, so it will not fire again when they join.
+/// * `roomConnected` while still `calling` with nobody remote present keeps
+///   `calling` — joining an empty room is still ringing, not a call.
+/// * any active phase `--disconnected--> ended`.
+LkCallPhase nextLkCallPhase(
+  LkCallPhase current,
+  LkCallEvent event, {
+  bool hasRemoteParticipant = false,
+}) {
+  switch (event) {
+    case LkCallEvent.joinStarted:
+      return (current == LkCallPhase.idle || current == LkCallPhase.ended)
+          ? LkCallPhase.calling
+          : current;
+    case LkCallEvent.participantConnected:
+      return current == LkCallPhase.calling ? LkCallPhase.connecting : current;
+    case LkCallEvent.roomConnected:
+      if (current == LkCallPhase.connecting) return LkCallPhase.inCall;
+      if (current == LkCallPhase.calling && hasRemoteParticipant) {
+        return LkCallPhase.inCall;
+      }
+      return current;
+    case LkCallEvent.remoteTrackAvailable:
+      return current == LkCallPhase.connecting ? LkCallPhase.inCall : current;
+    case LkCallEvent.disconnected:
+      return (current == LkCallPhase.calling ||
+              current == LkCallPhase.connecting ||
+              current == LkCallPhase.inCall)
+          ? LkCallPhase.ended
+          : current;
+    case LkCallEvent.resetToIdle:
+      return LkCallPhase.idle;
+  }
+}
 
 /// One participant tile in the call grid.
 class CallTile {
@@ -92,7 +163,9 @@ class LiveKitCallState {
   }
 
   bool get isActive =>
-      phase == LkCallPhase.calling || phase == LkCallPhase.inCall;
+      phase == LkCallPhase.calling ||
+      phase == LkCallPhase.connecting ||
+      phase == LkCallPhase.inCall;
 }
 
 /// Multi-party audio/video calls over the self-hosted LiveKit SFU.
@@ -159,12 +232,31 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     );
   }
 
-  /// Start or join this conversation's call. Returns true when connected.
-  Future<bool> join(String conversationId, String callType) async {
+  void _applyCallEvent(LkCallEvent event, {bool hasRemoteParticipant = false}) {
+    final next = nextLkCallPhase(
+      state.phase,
+      event,
+      hasRemoteParticipant: hasRemoteParticipant,
+    );
+    if (next != state.phase) state = state.copyWith(phase: next);
+  }
+
+  /// Start or join this conversation's call. Returns true when the room
+  /// transport connected and local media published (the phase machine may
+  /// still be `calling` — an outgoing call with nobody in the room yet).
+  ///
+  /// [isIncoming] marks an accepted incoming invite: it enters at
+  /// `connecting` (accepted, joining the room) rather than the outgoing
+  /// `calling` (ringing) phase. Existing callers keep the default.
+  Future<bool> join(
+    String conversationId,
+    String callType, {
+    bool isIncoming = false,
+  }) async {
     if (state.isActive) return false;
     final attempt = ++_attempt;
     state = state.copyWith(
-      phase: LkCallPhase.calling,
+      phase: isIncoming ? LkCallPhase.connecting : LkCallPhase.calling,
       callType: callType,
       conversationId: conversationId,
       clearCameraError: true,
@@ -213,9 +305,24 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     _room = room;
     _cancelEvents = room.events.listen((event) {
       if (attempt != _attempt) return;
-      if (event is lk.ParticipantConnectedEvent ||
-          event is lk.ParticipantDisconnectedEvent ||
-          event is lk.TrackSubscribedEvent ||
+      if (event is lk.RoomConnectedEvent) {
+        // Deterministic in-call trigger when we were already `connecting`
+        // (remote accepted / already in the room). While still `calling`
+        // with an empty room this stays ringing.
+        _applyCallEvent(
+          LkCallEvent.roomConnected,
+          hasRemoteParticipant: room.remoteParticipants.isNotEmpty,
+        );
+        _rebuildTiles();
+      } else if (event is lk.ParticipantConnectedEvent) {
+        _applyCallEvent(LkCallEvent.participantConnected);
+        _rebuildTiles();
+      } else if (event is lk.TrackSubscribedEvent) {
+        // Remote media flowing after they joined (outgoing flow: the
+        // RoomConnected event already passed while the room was empty).
+        _applyCallEvent(LkCallEvent.remoteTrackAvailable);
+        _rebuildTiles();
+      } else if (event is lk.ParticipantDisconnectedEvent ||
           event is lk.TrackUnsubscribedEvent ||
           event is lk.TrackMutedEvent ||
           event is lk.TrackUnmutedEvent ||
@@ -270,7 +377,17 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     }
 
     _rebuildTiles();
-    state = state.copyWith(phase: LkCallPhase.inCall);
+    // Phase is owned by the room-event reducer now: `RoomConnectedEvent`
+    // (already applied above if it fired during connect) moves
+    // `connecting -> inCall`; an outgoing call into an empty room stays
+    // `calling` until the remote participant connects. If we joined a room
+    // that already had people (rejoin/group), their participant/track
+    // events fired during connect and the reducer has already run — but
+    // guard the case where connect returned without re-emitting them.
+    if (state.phase == LkCallPhase.connecting &&
+        room.remoteParticipants.isNotEmpty) {
+      _applyCallEvent(LkCallEvent.roomConnected, hasRemoteParticipant: true);
+    }
     return true;
   }
 
@@ -388,7 +505,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   }
 
   void _markEnded() {
-    state = state.copyWith(phase: LkCallPhase.ended);
+    state = state.copyWith(
+      phase: nextLkCallPhase(state.phase, LkCallEvent.disconnected),
+    );
     Timer(const Duration(milliseconds: 1500), () {
       if (state.phase == LkCallPhase.ended && _room == null) _resetToIdle();
     });

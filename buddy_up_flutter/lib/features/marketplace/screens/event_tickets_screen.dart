@@ -51,7 +51,7 @@ class _EventTicketsScreenState extends ConsumerState<EventTicketsScreen> {
                               selected: _tab == tab,
                               selectedColor: BuddyColors.green.withValues(alpha: 0.25),
                               labelStyle: TextStyle(
-                                color: _tab == tab ? BuddyColors.green : BuddyColors.textSecondary,
+                                color: _tab == tab ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
                                 fontWeight:
                                     _tab == tab ? FontWeight.w600 : FontWeight.w400,
                               ),
@@ -71,10 +71,10 @@ class _EventTicketsScreenState extends ConsumerState<EventTicketsScreen> {
                             Icon(Icons.confirmation_number_outlined,
                                 size: 64,
                                 color:
-                                    BuddyColors.textSecondary.withValues(alpha: 0.3)),
+                                    Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3)),
                             const SizedBox(height: 16),
-                            const Text('No tickets yet',
-                                style: TextStyle(color: BuddyColors.textSecondary)),
+                            Text('No tickets yet',
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           ],
                         ),
                       )
@@ -83,7 +83,7 @@ class _EventTicketsScreenState extends ConsumerState<EventTicketsScreen> {
                             child: Text(
                               'No ${_tab.name} tickets.',
                               style:
-                                  const TextStyle(color: BuddyColors.textSecondary),
+                                  TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                             ),
                           )
                         : RefreshIndicator(
@@ -129,7 +129,7 @@ class _TicketCard extends StatelessWidget {
     final eventName = ticket.eventData?['title'] as String? ?? 'Event';
     final isUsable = ticket.status == 'active';
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
@@ -143,19 +143,19 @@ class _TicketCard extends StatelessWidget {
                     style: const TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 16)),
               ),
-              _statusBadge(ticket.status),
+              _statusBadge(context, ticket.status),
             ]),
             const SizedBox(height: 8),
             Text('Code: ${ticket.ticketCode.substring(0, 8)}...',
-                style: const TextStyle(
-                    color: BuddyColors.textSecondary, fontSize: 13)),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
             if (ticket.tier.isNotEmpty)
               Text('Tier: ${ticket.tier}',
-                  style: const TextStyle(
-                      color: BuddyColors.textSecondary, fontSize: 13)),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
             Text('Purchased: ${_formatDate(ticket.createdAt)}',
-                style: const TextStyle(
-                    color: BuddyColors.textSecondary, fontSize: 13)),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
             // A spent or refunded ticket must not carry a scannable QR: the
             // code would still open the gate, which is exactly what the
             // status is telling the holder it must not do.
@@ -181,14 +181,14 @@ class _TicketCard extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: BuddyColors.surfaceRaised,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   ticket.status == 'used' ? 'Already scanned' : 'Not valid for entry',
-                  style: const TextStyle(
-                      color: BuddyColors.textSecondary, fontSize: 12),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                 ),
               ),
             ],
@@ -215,7 +215,7 @@ class _TicketCard extends StatelessWidget {
     );
   }
 
-  Widget _statusBadge(String status) {
+  Widget _statusBadge(BuildContext context, String status) {
     Color color;
     switch (status) {
       case 'active':
@@ -226,7 +226,7 @@ class _TicketCard extends StatelessWidget {
       case 'refunded':
         color = BuddyColors.red;
       default:
-        color = BuddyColors.textSecondary;
+        color = Theme.of(context).colorScheme.onSurfaceVariant;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

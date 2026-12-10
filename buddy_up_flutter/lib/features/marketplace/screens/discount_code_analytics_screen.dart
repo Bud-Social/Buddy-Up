@@ -147,7 +147,7 @@ class _Report extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
                         radius: 14,
-                        backgroundColor: BuddyColors.surfaceRaised,
+                        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                         child: Text('${i + 1}', style: const TextStyle(fontSize: 11)),
                       ),
                       title: Text('@${analytics.topUsers[i]['user__username'] ?? 'user'}'),
@@ -181,20 +181,20 @@ class _Metric extends StatelessWidget {
   final String label;
   final String value;
   final String hint;
-  final Color color;
+  final Color? color;
 
-  const _Metric(this.label, this.value, this.hint, {this.color = BuddyColors.textPrimary});
+  const _Metric(this.label, this.value, this.hint, {this.color});
 
   @override
   Widget build(BuildContext context) => Card(
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11)),
+            Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
             const SizedBox(height: 5),
-            Text(value, style: TextStyle(color: color, fontSize: 21, fontWeight: FontWeight.w800)),
+            Text(value, style: TextStyle(color: color ?? Theme.of(context).colorScheme.onSurface, fontSize: 21, fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
-            Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 9)),
+            Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 9)),
           ]),
         ),
       );
@@ -269,7 +269,7 @@ class _Detail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11)),
+        Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
         const SizedBox(height: 3),
         Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
       ]);
@@ -290,8 +290,8 @@ class _StatusBadge extends StatelessWidget {
 class _NoData extends StatelessWidget {
   const _NoData();
   @override
-  Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 20),
-        child: Center(child: Text('No data yet.', style: TextStyle(color: BuddyColors.textSecondary))),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Center(child: Text('No data yet.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
       );
 }

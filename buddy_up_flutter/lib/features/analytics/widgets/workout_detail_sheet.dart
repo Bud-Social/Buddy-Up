@@ -14,6 +14,7 @@ import '../../../../shared/widgets/post_share_card.dart';
 import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../../together/buddy_multi_picker.dart';
 import '../providers/analytics_provider.dart';
+import '../utils/activity_dates.dart';
 import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
 import '../utils/share_draft_sheet.dart';
@@ -332,9 +333,10 @@ class _WorkoutDetailSheetState extends ConsumerState<WorkoutDetailSheet> {
               children: [
                 _metric(
                   'Date',
-                  formatDate(
-                    w.performedAt ?? raw['performed_at']?.toString(),
-                    includeTime: true,
+                  formatActivityWhen(
+                    w.performedAt,
+                    fallbackIso: (raw['performed_at'] ?? raw['created_at'])
+                        ?.toString(),
                   ),
                 ),
                 if (w.workoutType.isNotEmpty)

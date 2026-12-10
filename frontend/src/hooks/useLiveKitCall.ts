@@ -17,7 +17,13 @@ import { useAuthStore } from '@/store/authStore';
 
 import type { CallSessionCredentials, CallParticipantInfo } from '@/api/messaging';
 
-export type LkCallState = 'idle' | 'calling' | 'ringing' | 'in_call' | 'ended';
+/**
+ * Call phases, mirroring the Flutter client:
+ * idle → calling (outgoing ringing) → connecting (accepted, joining the
+ * room) → in_call → ended. Incoming ringing uses 'ringing'; accepting a
+ * call enters at 'connecting'.
+ */
+export type LkCallState = 'idle' | 'calling' | 'ringing' | 'connecting' | 'in_call' | 'ended';
 
 /** Events other participants publish over the room's data channel. */
 export interface RemoteCallEvent {
@@ -113,13 +119,17 @@ export function useLiveKitCall(conversationId: string | null) {
     cleanupRoom();
   }, [cleanupRoom]);
 
-  /** Start or join the conversation's call. */
-  const join = useCallback(async (type: 'audio' | 'video'): Promise<boolean> => {
+  /** Start or join the conversation's call. `isIncoming` = we accepted a
+   *  ringing call, so we start in 'connecting' instead of 'calling'. */
+  const join = useCallback(async (
+    type: 'audio' | 'video',
+    opts?: { isIncoming?: boolean },
+  ): Promise<boolean> => {
     const convo = convoRef.current;
     if (!convo || roomRef.current) return false;
     setCallType(type);
     setCameraError(null);
-    setCallState('calling');
+    setCallState(opts?.isIncoming ? 'connecting' : 'calling');
     const attempt = ++attemptRef.current;
 
     let creds: CallSessionCredentials;
@@ -146,8 +156,16 @@ export function useLiveKitCall(conversationId: string | null) {
     roomRef.current = room;
 
     const onChange = () => rebuildTiles(room);
+    const onParticipantConnected = () => {
+      onChange();
+      // A remote participant joining the room means our outgoing call was
+      // accepted: calling → connecting (in_call follows once connected).
+      if (attempt === attemptRef.current) {
+        setCallState((s) => (s === 'calling' ? 'connecting' : s));
+      }
+    };
     room
-      .on('participantConnected', onChange)
+      .on('participantConnected', onParticipantConnected)
       .on('participantDisconnected', onChange)
       .on('trackSubscribed', onChange)
       .on('trackUnsubscribed', onChange)
@@ -178,6 +196,9 @@ export function useLiveKitCall(conversationId: string | null) {
         }
       });
 
+    // Joining the SFU room now: show the connecting phase until media is
+    // published and we flip to in_call below.
+    setCallState((s) => (s === 'calling' ? 'connecting' : s));
     try {
       await room.connect(creds.livekit.url, creds.livekit.token);
     } catch {

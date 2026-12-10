@@ -26,6 +26,7 @@ urlpatterns = [
     path('routines/<uuid:pk>/checkins/', views.RoutineCheckInListView.as_view(), name='routine_checkins'),
     path('routines/<uuid:pk>/checkins/<uuid:checkin_id>/', views.RoutineCheckInDeleteView.as_view(), name='routine_checkin_delete'),
     path('day-logs/', views.DayLogListCreateView.as_view(), name='day_logs'),
+    path('day-logs/<uuid:pk>/', views.DayLogDetailView.as_view(), name='day_log_detail'),
     path('day-logs/<uuid:pk>/media/', views.DayLogMediaListCreateView.as_view(), name='day_log_media'),
     path('day-logs/<uuid:pk>/media/<uuid:media_id>/', views.DayLogMediaDetailView.as_view(), name='day_log_media_detail'),
     path('routines/<uuid:pk>/highlights/', views.RoutineHighlightListView.as_view(), name='routine_highlights'),

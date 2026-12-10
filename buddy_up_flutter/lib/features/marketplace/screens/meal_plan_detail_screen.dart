@@ -262,7 +262,7 @@ class _MealPlanDetailScreenState extends ConsumerState<MealPlanDetailScreen> {
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Container(
                     height: 200,
-                    color: BuddyColors.surfaceRaised,
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
                     child: Center(
                       child: Icon(
                         LucideIcons.utensils,
@@ -311,7 +311,7 @@ class _MealPlanDetailScreenState extends ConsumerState<MealPlanDetailScreen> {
                   CircleAvatar(
                     radius: 16,
                     backgroundImage: NetworkImage(plan.creatorData.avatarUrl),
-                    backgroundColor: BuddyColors.surfaceRaised,
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -432,7 +432,7 @@ class _MealPlanDetailScreenState extends ConsumerState<MealPlanDetailScreen> {
                       .map(
                         (e) => Chip(
                           label: Text('${e.value} ${e.key}'),
-                          backgroundColor: BuddyColors.surfaceRaised,
+                          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                         ),
                       )
                       .toList(),
@@ -477,7 +477,7 @@ class _MealPlanDetailScreenState extends ConsumerState<MealPlanDetailScreen> {
                     if (plan.fullPlan != null) {
                       showModalBottomSheet(
                         context: context,
-                        backgroundColor: BuddyColors.surface,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
                         builder: (_) => _FullPlanSheet(plan: plan.fullPlan!),
                       );
                     }

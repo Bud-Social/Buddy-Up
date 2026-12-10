@@ -235,18 +235,23 @@ class _MediaCarouselState extends State<_MediaCarousel> {
                   );
                 }
                 return GestureDetector(
-                  child: CachedNetworkImage(
-                    imageUrl: item.url,
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                    placeholder: (_, _) =>
-                        Container(color: BuddyColors.surfaceRaised),
-                    errorWidget: (_, _, _) => Container(
-                      color: BuddyColors.surfaceRaised,
-                      child: const Icon(
-                        Icons.broken_image,
-                        color: BuddyColors.textSecondary,
+                  child: ColorFiltered(
+                    colorFilter: ColorFilter.matrix(
+                      filterMatrixForMeta(item.editMeta),
+                    ),
+                    child: CachedNetworkImage(
+                      imageUrl: item.url,
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
+                      placeholder: (_, _) =>
+                          Container(color: BuddyColors.surfaceRaised),
+                      errorWidget: (_, _, _) => Container(
+                        color: BuddyColors.surfaceRaised,
+                        child: const Icon(
+                          Icons.broken_image,
+                          color: BuddyColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -358,10 +363,15 @@ class _InlineVideoPageState extends State<_InlineVideoPage> {
         if (_started && controller != null)
           GestureDetector(
             onTap: _toggle,
-            child: Video(
-              controller: controller,
-              fit: BoxFit.cover,
-              controls: NoVideoControls,
+            child: ColorFiltered(
+              colorFilter: ColorFilter.matrix(
+                filterMatrixForMeta(widget.media.editMeta),
+              ),
+              child: Video(
+                controller: controller,
+                fit: BoxFit.cover,
+                controls: NoVideoControls,
+              ),
             ),
           )
         else
@@ -370,16 +380,21 @@ class _InlineVideoPageState extends State<_InlineVideoPage> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CachedNetworkImage(
-                  imageUrl: widget.media.posterUrl ?? widget.media.url,
-                  fit: BoxFit.cover,
-                  placeholder: (_, _) =>
-                      Container(color: BuddyColors.surfaceRaised),
-                  errorWidget: (_, _, _) => Container(
-                    color: BuddyColors.surfaceRaised,
-                    child: const Icon(
-                      Icons.videocam_off,
-                      color: BuddyColors.textSecondary,
+                ColorFiltered(
+                  colorFilter: ColorFilter.matrix(
+                    filterMatrixForMeta(widget.media.editMeta),
+                  ),
+                  child: CachedNetworkImage(
+                    imageUrl: widget.media.posterUrl ?? widget.media.url,
+                    fit: BoxFit.cover,
+                    placeholder: (_, _) =>
+                        Container(color: BuddyColors.surfaceRaised),
+                    errorWidget: (_, _, _) => Container(
+                      color: BuddyColors.surfaceRaised,
+                      child: const Icon(
+                        Icons.videocam_off,
+                        color: BuddyColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),

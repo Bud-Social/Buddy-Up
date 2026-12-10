@@ -110,7 +110,7 @@ class _SessionsTabState extends ConsumerState<_SessionsTab> {
                       }
                       final s = sessions[i];
                       return Card(
-                        color: BuddyColors.surface,
+                        color: Theme.of(context).colorScheme.surface,
                         margin: const EdgeInsets.only(bottom: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         child: InkWell(
@@ -133,11 +133,11 @@ class _SessionsTabState extends ConsumerState<_SessionsTab> {
                                 ]),
                                 const SizedBox(height: 8),
                                 Row(children: [
-                                  const Icon(Icons.calendar_today, size: 14, color: BuddyColors.textSecondary),
+                                  Icon(Icons.calendar_today, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                                   const SizedBox(width: 4),
                                   Text(s.scheduledDate, style: const TextStyle(fontSize: 13)),
                                   const SizedBox(width: 16),
-                                  const Icon(Icons.access_time, size: 14, color: BuddyColors.textSecondary),
+                                  Icon(Icons.access_time, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                                   const SizedBox(width: 4),
                                   Text(s.scheduledTime, style: const TextStyle(fontSize: 13)),
                                   const SizedBox(width: 16),
@@ -158,7 +158,7 @@ class _SessionsTabState extends ConsumerState<_SessionsTab> {
     Color color;
     switch (status) {
       case 'confirmed': color = BuddyColors.green;
-      case 'completed': color = BuddyColors.textSecondary;
+      case 'completed': color = Theme.of(context).colorScheme.onSurfaceVariant;
       case 'cancelled': color = BuddyColors.red;
       default: color = Colors.orange;
     }
@@ -262,7 +262,7 @@ class _LibraryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
@@ -280,9 +280,9 @@ class _LibraryTile extends StatelessWidget {
                         width: 56,
                         height: 56,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => _coverFallback(),
+                        errorBuilder: (_, _, _) => _coverFallback(context),
                       )
-                    : _coverFallback(),
+                    : _coverFallback(context),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -300,15 +300,15 @@ class _LibraryTile extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: BuddyColors.textSecondary),
+              Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -316,11 +316,11 @@ class _LibraryTile extends StatelessWidget {
     );
   }
 
-  Widget _coverFallback() => Container(
+  Widget _coverFallback(BuildContext context) => Container(
         width: 56,
         height: 56,
-        color: BuddyColors.surfaceRaised,
-        child: Icon(icon, color: BuddyColors.textSecondary, size: 22),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: Icon(icon, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 22),
       );
 }
 
@@ -351,11 +351,11 @@ class SessionDetailScreen extends ConsumerWidget {
                   ]),
                 ),
                 const SizedBox(height: 24),
-                _infoRow(Icons.calendar_today, 'Date', s.scheduledDate),
-                _infoRow(Icons.access_time, 'Time', s.scheduledTime),
-                _infoRow(Icons.timer, 'Duration', '${s.durationMinutes} minutes'),
-                _infoRow(Icons.category, 'Type', s.sessionType.replaceAll('_', ' ')),
-                _infoRow(Icons.info, 'Status', s.status),
+                _infoRow(context, Icons.calendar_today, 'Date', s.scheduledDate),
+                _infoRow(context, Icons.access_time, 'Time', s.scheduledTime),
+                _infoRow(context, Icons.timer, 'Duration', '${s.durationMinutes} minutes'),
+                _infoRow(context, Icons.category, 'Type', s.sessionType.replaceAll('_', ' ')),
+                _infoRow(context, Icons.info, 'Status', s.status),
                 if (s.meetingLink != null) ...[
                   const SizedBox(height: 16),
                   BuddyButton(
@@ -390,13 +390,13 @@ class SessionDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
+  Widget _infoRow(BuildContext context, IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(children: [
-        Icon(icon, size: 18, color: BuddyColors.textSecondary),
+        Icon(icon, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
         const SizedBox(width: 12),
-        Text('$label: ', style: const TextStyle(color: BuddyColors.textSecondary)),
+        Text('$label: ', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         Text(value),
       ]),
     );

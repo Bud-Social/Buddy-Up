@@ -227,12 +227,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               width: double.infinity,
               height: 150,
               decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: _coverFile != null
                       ? BuddyColors.green
-                      : BuddyColors.surfaceRaised,
+                      : Theme.of(context).colorScheme.surfaceContainerHighest,
                   width: 2,
                 ),
               ),
@@ -518,7 +518,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             const SizedBox(height: 16),
           ],
           Card(
-            color: BuddyColors.surface,
+            color: Theme.of(context).colorScheme.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -599,7 +599,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           decoration: InputDecoration(
             hintText: hint,
             filled: true,
-            fillColor: BuddyColors.surface,
+            fillColor: Theme.of(context).colorScheme.surface,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -698,7 +698,7 @@ class _DateTimePicker extends StatelessWidget {
                     vertical: 14,
                   ),
                   decoration: BoxDecoration(
-                    color: BuddyColors.surface,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -724,7 +724,7 @@ class _DateTimePicker extends StatelessWidget {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: BuddyColors.surface,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(

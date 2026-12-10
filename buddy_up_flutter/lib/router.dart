@@ -829,8 +829,14 @@ GoRouter buildRouter(WidgetRef ref) {
             path: '/together',
             builder: (_, state) => TogetherScreen(
               initialPingId: state.uri.queryParameters['ping_id'],
+              initialTargetType: state.uri.queryParameters['target_type'],
+              initialTargetId: state.uri.queryParameters['target_id'],
             ),
           ),
+          // Legacy composer alias: older builds pushed '/post/new', which
+          // has no page of its own — land on the real composer instead of
+          // the router's "Page Not Found".
+          GoRoute(path: '/post/new', redirect: (_, _) => '/create'),
           // Settings sub-screens (hub lives in the shell at /settings)
           GoRoute(
             path: '/settings/account',

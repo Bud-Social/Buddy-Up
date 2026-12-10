@@ -3,13 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/messaging_provider.dart';
 import '../providers/livekit_call_provider.dart';
+import '../utils/composer_logic.dart';
 import '../utils/conversation_identity.dart';
+import '../utils/message_identity.dart';
 import '../widgets/message_bubble.dart';
+import '../widgets/swipe_to_reply.dart';
 import '../widgets/typing_indicator.dart';
 import '../widgets/reply_preview.dart';
 import '../widgets/attachment_menu.dart';
@@ -18,6 +23,7 @@ import '../widgets/view_once_viewer.dart';
 import 'package:dio/dio.dart';
 import '../../../data/models/messaging.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/contrast_helper.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../../shared/widgets/emoji_picker_sheet.dart';
@@ -124,9 +130,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// preview bar: thumbnail + file name + the 1× toggle + cancel. Nothing
   /// uploads until the user taps send.
   XFile? _pendingMedia;
+
+  /// Search-jump highlight + per-message keys for scroll-to-message.
+  String? _highlightedMessageId;
+  final Map<String, GlobalKey> _messageKeys = {};
   bool _pendingMediaIsImage = false;
+  bool _pendingMediaIsDocument = false;
   bool _viewOncePending = false;
-  bool _uploadingMedia = false;
+
+  /// Recorded voice note waiting in the preview bar (play/seek/delete/send).
+  /// Set when recorder stops; cleared on send (optimistic bubble takes over)
+  /// or delete.
+  String? _pendingVoicePath;
+  int _pendingVoiceDurationMs = 0;
+  bool _voiceViewOncePending = false;
 
   /// Conversation the header reads when the list provider does not carry this
   /// thread — a Buddy-messages deep link, or a conversation the discovery
@@ -136,7 +153,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   StreamSubscription<ChatEvent>? _socketSub;
 
-  String? get _myUserId => ref.read(authProvider).user?.id;
+  /// Both ids that mean "me" (auth user id + profile `user_id`). The old
+  /// code compared `senderId` against `user?.id` alone; before the profile
+  /// fetch lands that is null and every bubble flipped to the other side.
+  Set<String> get _myIds {
+    final auth = ref.read(authProvider);
+    return myUserIds(
+      authUserId: auth.user?.id,
+      profileUserId: auth.profile?.userId,
+    );
+  }
+
+  String? get _myPrimaryId {
+    final auth = ref.read(authProvider);
+    return primaryMyUserId(
+      authUserId: auth.user?.id,
+      profileUserId: auth.profile?.userId,
+    );
+  }
+
+  /// Single send-enabled rule for the composer (text / staged attachment).
+  /// The controller listener (see [initState]) rebuilds on programmatic
+  /// text changes too — emoji insertion included — so this stays correct
+  /// without an `onChanged` fire.
+  bool get _canSend => composerCanSend(
+    text: _textController.text,
+    hasAttachment: _pendingMedia != null,
+  );
 
   Future<void> _updatePreference(String key, bool value) async {
     try {
@@ -248,6 +291,161 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Search over the already-loaded messages: tap a result to jump to it
+  /// (highlighted) in the thread.
+  void _showConversationSearch() {
+    final messages = ref.read(messagesProvider(widget.conversationId)).messages;
+    final controller = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        final cs = Theme.of(sheetCtx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setSheet) {
+            final q = controller.text.trim().toLowerCase();
+            final results = q.isEmpty
+                ? const <Message>[]
+                : messages
+                      .where((m) => m.body.toLowerCase().contains(q))
+                      .toList();
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Search messages…',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (_) => setSheet(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  if (q.isNotEmpty && results.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'No messages match “$q”.',
+                        style: TextStyle(color: cs.onSurfaceVariant),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final m in results.take(50))
+                            ListTile(
+                              title: Text(m.body, maxLines: 2),
+                              subtitle: Text(
+                                m.createdAt.length >= 10
+                                    ? m.createdAt.substring(0, 10)
+                                    : m.createdAt,
+                              ),
+                              onTap: () {
+                                Navigator.of(sheetCtx).pop();
+                                _jumpToMessage(m);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    ).whenComplete(controller.dispose);
+  }
+
+  void _jumpToMessage(Message msg) {
+    setState(() => _highlightedMessageId = msg.id);
+    void ensureVisible() {
+      final ctx = _messageKeys[msg.id]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 300),
+          alignment: 0.5,
+        );
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_messageKeys[msg.id]?.currentContext != null) {
+        ensureVisible();
+        return;
+      }
+      // Lazy list hasn't built it yet: approximate the offset (reverse
+      // list: index 0 sits at the bottom), then retry once it's built.
+      final displayed = ref
+          .read(messagesProvider(widget.conversationId))
+          .messages
+          .reversed
+          .toList();
+      final idx = displayed.indexWhere((m) => m.id == msg.id);
+      if (idx >= 0 && _scrollController.hasClients) {
+        _scrollController.jumpTo(idx * 76.0);
+        WidgetsBinding.instance.addPostFrameCallback((_) => ensureVisible());
+      }
+    });
+  }
+
+  Future<void> _confirmClearChat() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear chat?'),
+        content: const Text(
+          'All messages in this conversation will be hidden for you. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear chat'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final dio = ref.read(apiClientProvider4).dio;
+      await dio.delete(
+        '/messaging/conversations/${widget.conversationId}/messages/',
+      );
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .clearMessagesLocally();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Chat cleared.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not clear chat. Please retry.')),
+        );
+      }
+    }
+  }
+
   void _showConversationMenu(String? username, Conversation? convo) {
     showModalBottomSheet<void>(
       context: context,
@@ -296,7 +494,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 context.pop();
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('Appearance'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _showThemePicker();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.search),
+              title: const Text('Search in conversation'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _showConversationSearch();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: const Text('Clear chat'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _confirmClearChat();
+              },
+            ),
             if (username != null && username.isNotEmpty) ...[
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text('View profile @$username'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  context.push('/$username');
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.block_outlined),
                 title: Text('Block @$username'),
@@ -371,6 +601,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     });
     _scrollController.addListener(_onScroll);
+    // Rebuild on *every* text change, including programmatic ones (emoji
+    // picker inserts, clear()) that never fire TextField.onChanged. Without
+    // this the send button stayed in its mic state after inserting an emoji.
+    _textController.addListener(_onComposerTextChanged);
+  }
+
+  void _onComposerTextChanged() {
+    if (mounted) setState(() {});
   }
 
   void _connectSocket() {
@@ -389,7 +627,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         typingStart: (userId, username, displayName, avatarUrl) {
           ref
               .read(messagesProvider(widget.conversationId).notifier)
-              .setTyping(true, displayName);
+              .setTyping(
+                true,
+                displayName.isNotEmpty ? displayName : username,
+                avatarUrl: avatarUrl.isNotEmpty ? avatarUrl : null,
+              );
         },
         typingStop: (userId, username) {
           ref
@@ -397,7 +639,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               .setTyping(false, null);
         },
         read: (conversationId, readerId, messageId, count) {
-          if (readerId != _myUserId) {
+          if (!isMineSenderId(readerId, _myIds)) {
             ref
                 .read(messagesProvider(widget.conversationId).notifier)
                 .setRead(readerId);
@@ -557,6 +799,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void dispose() {
     _socketSub?.cancel();
+    _textController.removeListener(_onComposerTextChanged);
     _textController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
@@ -566,7 +809,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _sendMessage() {
     // A pending attachment sends with the send button, exactly like the web.
     if (_pendingMedia != null) {
-      unawaited(_sendPendingMedia());
+      _sendPendingMedia();
       return;
     }
     final body = _textController.text.trim();
@@ -626,7 +869,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final file = await _imagePicker.pickVideo(source: ImageSource.gallery);
         if (file != null) _setPendingMedia(file, isImage: false);
         break;
-      case 'location':
+      case 'file':
+        final picked = await FilePicker.pickFiles(type: FileType.any);
+        if (picked.isNotEmpty) {
+          final f = picked.first;
+          final path = f.path;
+          if (path != null) {
+            _setPendingMedia(
+              XFile(path, name: f.name),
+              isImage: false,
+              isDocument: true,
+            );
+          }
+        }
         break;
       case 'voice':
         _showVoiceRecorder();
@@ -634,10 +889,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  void _setPendingMedia(XFile file, {required bool isImage}) {
+  void _setPendingMedia(
+    XFile file, {
+    required bool isImage,
+    bool isDocument = false,
+  }) {
     setState(() {
       _pendingMedia = file;
       _pendingMediaIsImage = isImage;
+      _pendingMediaIsDocument = isDocument;
       _viewOncePending = false;
     });
   }
@@ -645,6 +905,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _clearPendingMedia() {
     setState(() {
       _pendingMedia = null;
+      _pendingMediaIsImage = false;
+      _pendingMediaIsDocument = false;
       _viewOncePending = false;
     });
   }
@@ -673,51 +935,109 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
-  Future<void> _sendPendingMedia() async {
+  /// Send the staged photo/video/document optimistically (same pattern as
+  /// voice notes): the bubble appears immediately with a local preview,
+  /// the upload + socket send run in the background, the echo swaps in the
+  /// server copy, and failures flip the bubble to a tappable retry.
+  void _sendPendingMedia() {
     final file = _pendingMedia;
-    if (file == null || _uploadingMedia) return;
-    setState(() => _uploadingMedia = true);
+    if (file == null) return;
+    final guessed = mediaKindForFileName(file.name);
+    // View-once only makes sense for photo/video/voice — never documents.
+    // The toggle also doesn't render for documents (see preview bar);
+    // effectiveViewOnce is the final guard either way.
+    final viewOnce = effectiveViewOnce(
+      requested: _viewOncePending,
+      kind: guessed.kind,
+    );
+    final temp = _buildTempMediaMessage(
+      file: file,
+      kind: guessed.kind,
+      mime: guessed.mime,
+      viewOnce: viewOnce,
+    );
+    ref
+        .read(messagesProvider(widget.conversationId).notifier)
+        .addOptimisticMessage(temp);
+    setState(() {
+      _pendingMedia = null;
+      _pendingMediaIsDocument = false;
+      _viewOncePending = false;
+    });
+    _scrollToBottom();
+    unawaited(_uploadMediaMessage(temp.id, file.path, file.name, viewOnce));
+  }
+
+  Message _buildTempMediaMessage({
+    required XFile file,
+    required String kind,
+    required String mime,
+    required bool viewOnce,
+  }) {
+    final auth = ref.read(authProvider);
+    final profile = auth.profile;
+    final primaryId = _myPrimaryId ?? '';
+    return Message(
+      id: 'temp-${DateTime.now().microsecondsSinceEpoch}',
+      conversationId: widget.conversationId,
+      senderId: primaryId,
+      messageType: kind,
+      body: '',
+      mediaUrl: '',
+      mediaMime: mime,
+      fileName: file.name,
+      viewOnce: viewOnce,
+      metadata: {
+        kPendingUploadKey: true,
+        kUploadFailedKey: false,
+        kLocalPathKey: file.path,
+      },
+      senderData: ParticipantData(
+        userId: primaryId,
+        username: profile?.username ?? '',
+        displayName: profile?.displayName ?? 'You',
+        avatarUrl: profile?.avatarUrl ?? '',
+      ),
+      createdAt: DateTime.now().toUtc().toIso8601String(),
+    );
+  }
+
+  Future<void> _uploadMediaMessage(
+    String tempId,
+    String path,
+    String fileName,
+    bool viewOnce,
+  ) async {
     try {
       final dio = ref.read(apiClientProvider4).dio;
       final form = FormData.fromMap({
-        'file': await MultipartFile.fromFile(file.path, filename: file.name),
+        'file': await MultipartFile.fromFile(path, filename: fileName),
       });
       final response = await dio.post('/messaging/upload/', data: form);
       final data = response.data['data'] as Map<String, dynamic>;
       final mime = (data['mime'] as String?) ?? '';
-      final kind = mime.startsWith('image/')
-          ? 'photo'
-          : mime.startsWith('video/')
-          ? 'video'
-          : mime.startsWith('audio/')
-          ? 'voice'
-          : 'document';
-      // View-once only makes sense for photo/video/voice — the server
-      // enforces nothing, but the toggle already only renders for those.
-      final viewOnce = _viewOncePending && kind != 'document';
+      final kind = mediaKindForMime(mime);
       final socket = ref.read(chatSocketProvider(widget.conversationId));
-      socket?.sendMessagePayload({
-        'body': '',
-        'message_type': kind,
-        'media_url': data['url'],
-        'media_mime': mime,
-        'file_name': file.name,
-        'view_once': viewOnce,
-      });
-      if (mounted) {
-        setState(() {
-          _pendingMedia = null;
-          _viewOncePending = false;
-          _uploadingMedia = false;
-        });
+      if (socket == null) {
+        throw StateError('Chat socket unavailable');
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _uploadingMedia = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Upload failed: ${e.toString()}')),
-        );
-      }
+      socket.sendMessagePayload(
+        buildOutgoingMediaPayload(
+          kind: kind,
+          mediaUrl: (data['url'] as String?) ?? '',
+          mediaMime: mime,
+          fileName: fileName,
+          viewOnce: viewOnce,
+        ),
+      );
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .watchOptimisticAck(tempId);
+    } catch (_) {
+      if (!mounted) return;
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .setMessageUploadState(tempId, uploading: true, failed: true);
     }
   }
 
@@ -726,13 +1046,163 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => VoiceNoteRecorder(
-        onSend: (durationMs) {
-          Navigator.pop(context);
+      builder: (sheetCtx) => VoiceNoteRecorder(
+        // Real-recording mode: stopping captures a temp .m4a. The chat
+        // screen then shows its own preview bar (play/seek/delete/send)
+        // instead of sending immediately.
+        onRecorded: (filePath, durationMs) async {
+          Navigator.of(sheetCtx).pop();
+          if (!mounted) return;
+          setState(() {
+            _pendingVoicePath = filePath;
+            _pendingVoiceDurationMs = durationMs;
+            _voiceViewOncePending = false;
+          });
         },
-        onCancel: () => Navigator.pop(context),
+        onCancel: () => Navigator.of(sheetCtx).pop(),
       ),
     );
+  }
+
+  void _discardPendingVoice() {
+    final path = _pendingVoicePath;
+    setState(() {
+      _pendingVoicePath = null;
+      _pendingVoiceDurationMs = 0;
+      _voiceViewOncePending = false;
+    });
+    if (path != null) {
+      File(path).delete().ignore();
+    }
+  }
+
+  /// Send the previewed voice note: insert an optimistic temp bubble
+  /// immediately (uploading spinner), then upload + socket-send in the
+  /// background. The socket echo replaces the temp bubble (see
+  /// `MessagesNotifier.addMessage`); an upload failure marks it failed so
+  /// tapping it retries.
+  void _sendPendingVoice() {
+    final path = _pendingVoicePath;
+    if (path == null) return;
+    final durationMs = _pendingVoiceDurationMs;
+    final viewOnce = effectiveViewOnce(
+      requested: _voiceViewOncePending,
+      kind: 'voice',
+    );
+    final temp = _buildTempVoiceMessage(
+      path: path,
+      durationMs: durationMs,
+      viewOnce: viewOnce,
+    );
+    ref
+        .read(messagesProvider(widget.conversationId).notifier)
+        .addOptimisticMessage(temp);
+    setState(() {
+      _pendingVoicePath = null;
+      _pendingVoiceDurationMs = 0;
+      _voiceViewOncePending = false;
+    });
+    _scrollToBottom();
+    unawaited(_uploadVoiceMessage(temp.id, path, durationMs, viewOnce));
+  }
+
+  Message _buildTempVoiceMessage({
+    required String path,
+    required int durationMs,
+    required bool viewOnce,
+  }) {
+    final auth = ref.read(authProvider);
+    final profile = auth.profile;
+    final primaryId = _myPrimaryId ?? '';
+    return Message(
+      id: 'temp-${DateTime.now().microsecondsSinceEpoch}',
+      conversationId: widget.conversationId,
+      senderId: primaryId,
+      messageType: 'voice',
+      body: '',
+      mediaUrl: '',
+      mediaMime: 'audio/mp4',
+      fileName: path.split('/').last,
+      viewOnce: viewOnce,
+      metadata: {
+        'duration_ms': durationMs,
+        kPendingUploadKey: true,
+        kUploadFailedKey: false,
+        kLocalPathKey: path,
+      },
+      senderData: ParticipantData(
+        userId: primaryId,
+        username: profile?.username ?? '',
+        displayName: profile?.displayName ?? 'You',
+        avatarUrl: profile?.avatarUrl ?? '',
+      ),
+      createdAt: DateTime.now().toUtc().toIso8601String(),
+    );
+  }
+
+  Future<void> _uploadVoiceMessage(
+    String tempId,
+    String path,
+    int durationMs,
+    bool viewOnce,
+  ) async {
+    try {
+      final dio = ref.read(apiClientProvider4).dio;
+      final form = FormData.fromMap({
+        'file': await MultipartFile.fromFile(
+          path,
+          filename: path.split('/').last,
+        ),
+      });
+      final response = await dio.post('/messaging/upload/', data: form);
+      final data = response.data['data'] as Map<String, dynamic>;
+      final mime = (data['mime'] as String?)?.isNotEmpty == true
+          ? data['mime'] as String
+          : 'audio/mp4';
+      final socket = ref.read(chatSocketProvider(widget.conversationId));
+      if (socket == null) {
+        throw StateError('Chat socket unavailable');
+      }
+      socket.sendMessagePayload(
+        buildOutgoingMediaPayload(
+          kind: 'voice',
+          mediaUrl: (data['url'] as String?) ?? '',
+          mediaMime: mime,
+          fileName: path.split('/').last,
+          viewOnce: viewOnce,
+          metadata: {'duration_ms': durationMs},
+        ),
+      );
+      // The socket echo (server message) normally replaces the temp bubble
+      // via MessagesNotifier.addMessage matching. Arm the ack watchdog so
+      // a lost echo reconciles over REST (or fails retryably) instead of
+      // spinning forever.
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .watchOptimisticAck(tempId);
+    } catch (_) {
+      if (!mounted) return;
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .setMessageUploadState(tempId, uploading: true, failed: true);
+    }
+  }
+
+  /// Retry a failed optimistic bubble (voice note or staged media).
+  void _retryMediaUpload(Message temp) {
+    final path = temp.metadata[kLocalPathKey] as String?;
+    if (path == null || path.isEmpty) return;
+    ref
+        .read(messagesProvider(widget.conversationId).notifier)
+        .setMessageUploadState(temp.id, uploading: true, failed: false);
+    if (temp.messageType == 'voice') {
+      final durationMs = (temp.metadata['duration_ms'] as num?)?.toInt() ?? 0;
+      unawaited(_uploadVoiceMessage(temp.id, path, durationMs, temp.viewOnce));
+    } else {
+      unawaited(
+        _uploadMediaMessage(temp.id, path, temp.fileName, temp.viewOnce),
+      );
+    }
   }
 
   // ── Buddy promotion ───────────────────────────────────────────────────────
@@ -807,6 +1277,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final messagesState = ref.watch(messagesProvider(widget.conversationId));
     final conversationsState = ref.watch(conversationsProvider);
+    // Watch auth so the thread re-aligns the moment user/profile land,
+    // instead of staying flipped from the token-only cold-start state.
+    final auth = ref.watch(authProvider);
+    final myIds = myUserIds(
+      authUserId: auth.user?.id,
+      profileUserId: auth.profile?.userId,
+    );
+    final myPrimaryId = primaryMyUserId(
+      authUserId: auth.user?.id,
+      profileUserId: auth.profile?.userId,
+    );
     final convo =
         conversationsState.conversations
             .where((c) => c.id == widget.conversationId)
@@ -814,15 +1295,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _convo;
 
     final other = convo?.participantsData
-        .where((p) => p.userId != _myUserId)
+        .where((p) => !isMineSenderId(p.userId, myIds))
         .firstOrNull;
-    final identity = ConversationIdentity.of(convo, _myUserId);
+    final identity = ConversationIdentity.of(convo, myPrimaryId);
     final title = identity.name;
     final isGroupChat = identity.isGroup;
 
     final displayMessages = messagesState.messages.reversed.toList();
+    // Conversation appearance background drives the scaffold; bubble fills
+    // are composited over it (see MessageBubble palette).
+    final effectiveChatBg =
+        _bgColor ?? Theme.of(context).scaffoldBackgroundColor;
 
     return Scaffold(
+      backgroundColor: effectiveChatBg,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -920,7 +1406,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           if (widget.fromBuddyMessages) _promotionBanner(convo),
           Expanded(
             child: Container(
-              color: _bgColor,
+              color: effectiveChatBg,
               child: messagesState.isLoading
                   ? const Center(
                       child: CircularProgressIndicator(
@@ -959,40 +1445,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       controller: _scrollController,
                       reverse: true,
                       padding: const EdgeInsets.only(top: 8, bottom: 8),
-                      itemCount:
-                          displayMessages.length +
-                          (messagesState.isTyping ? 1 : 0),
+                      itemCount: displayMessages.length,
                       itemBuilder: (_, index) {
-                        if (index == 0 && messagesState.isTyping) {
-                          return const Padding(
-                            padding: EdgeInsets.only(left: 12, bottom: 8),
-                            child: TypingIndicator(),
-                          );
-                        }
-                        final msgIndex = messagesState.isTyping
-                            ? index - 1
-                            : index;
-                        final msg = displayMessages[msgIndex];
-                        final isMine = msg.senderId == _myUserId;
-                        final nextMsg = msgIndex < displayMessages.length - 1
-                            ? displayMessages[msgIndex + 1]
+                        final msg = displayMessages[index];
+                        final isMine = isMineMessage(msg, myIds);
+                        final nextMsg = index < displayMessages.length - 1
+                            ? displayMessages[index + 1]
                             : null;
                         final showSender =
                             !isMine &&
                             (nextMsg == null ||
                                 nextMsg.senderId != msg.senderId);
 
-                        return MessageBubble(
+                        final msgKey = _messageKeys.putIfAbsent(
+                          msg.id,
+                          GlobalKey.new,
+                        );
+                        Widget bubble = MessageBubble(
                           message: msg,
                           isMine: isMine,
                           showSender: showSender,
                           senderBubbleColor: _senderColor,
                           receiverBubbleColor: _receiverColor,
+                          conversationBackground: effectiveChatBg,
                           onOpenProfile: (username) =>
                               context.push('/$username'),
                           onReply: () => setState(() => _replyToMessage = msg),
                           onOpenViewOnce: _openViewOnce,
                           onCallAgain: _showCallAgainDialog,
+                          onRetry: _retryMediaUpload,
                           onReact: (emoji) {
                             final socket = ref.read(
                               chatSocketProvider(widget.conversationId),
@@ -1008,7 +1489,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 )
                                 .removeMessage(msg.id);
                           },
-                          onForward: () {},
+                          // No forward handler: the bubble action sheet
+                          // omits Forward rather than showing a dead item.
+                        );
+                        final highlighted = _highlightedMessageId == msg.id
+                            ? Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: BuddyColors.green,
+                                    width: 2,
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                padding: const EdgeInsets.all(2),
+                                child: bubble,
+                              )
+                            : bubble;
+                        return KeyedSubtree(
+                          key: msgKey,
+                          child: SwipeToReply(
+                            onReply: () =>
+                                setState(() => _replyToMessage = msg),
+                            child: highlighted,
+                          ),
                         );
                       },
                     ),
@@ -1064,54 +1567,55 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       ],
                     ),
                   ),
-                  // View-once toggle — image/video/audio only
-                  GestureDetector(
-                    onTap: () =>
-                        setState(() => _viewOncePending = !_viewOncePending),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _viewOncePending
-                            ? BuddyColors.green
-                            : Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: _viewOncePending
-                            ? null
-                            : Border.all(color: BuddyColors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.visibility_outlined,
-                            size: 12,
-                            color: _viewOncePending
-                                ? Theme.of(context).colorScheme.surface
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '1×',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                  // View-once toggle — image/video/audio only (never documents)
+                  if (!_pendingMediaIsDocument)
+                    GestureDetector(
+                      onTap: () =>
+                          setState(() => _viewOncePending = !_viewOncePending),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _viewOncePending
+                              ? BuddyColors.green
+                              : Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: _viewOncePending
+                              ? null
+                              : Border.all(color: BuddyColors.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.visibility_outlined,
+                              size: 12,
                               color: _viewOncePending
                                   ? Theme.of(context).colorScheme.surface
                                   : Theme.of(
                                       context,
                                     ).colorScheme.onSurfaceVariant,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 4),
+                            Text(
+                              '1×',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: _viewOncePending
+                                    ? Theme.of(context).colorScheme.surface
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                   const SizedBox(width: 4),
                   IconButton(
                     icon: Icon(
@@ -1130,6 +1634,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               message: _replyToMessage!,
               onDismiss: () => setState(() => _replyToMessage = null),
             ),
+          if (_pendingVoicePath != null)
+            _VoicePreviewBar(
+              key: const ValueKey('voice-preview-bar'),
+              filePath: _pendingVoicePath!,
+              durationMs: _pendingVoiceDurationMs,
+              viewOnce: _voiceViewOncePending,
+              onToggleViewOnce: () => setState(
+                () => _voiceViewOncePending = !_voiceViewOncePending,
+              ),
+              onDelete: _discardPendingVoice,
+              onSend: _sendPendingVoice,
+            ),
+          // Fixed typing slot directly above the composer: always laid out
+          // at kTypingIndicatorHeight so the composer never jumps.
+          SizedBox(
+            height: kTypingIndicatorHeight,
+            child: messagesState.isTyping
+                ? TypingIndicator(
+                    userName: messagesState.typingUserName,
+                    avatarUrl: messagesState.typingAvatarUrl,
+                  )
+                : const SizedBox.shrink(),
+          ),
           Container(
             decoration: const BoxDecoration(
               color: BuddyColors.surface,
@@ -1202,21 +1729,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
                       ),
                     ),
-                    if (_uploadingMedia)
-                      const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: BuddyColors.green,
-                          ),
-                        ),
-                      )
-                    else if (_textController.text.trim().isEmpty &&
-                        _pendingMedia == null)
+                    // Upload progress lives on the optimistic bubbles
+                    // themselves; no composer-level spinner needed.
+                    if (!_canSend)
                       IconButton(
+                        key: const ValueKey('composer-mic-button'),
                         icon: Icon(
                           Icons.mic_outlined,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1225,9 +1742,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       )
                     else
                       IconButton(
-                        icon: const Icon(
+                        key: const ValueKey('composer-send-button'),
+                        tooltip: 'Send',
+                        icon: Icon(
                           Icons.send_rounded,
-                          color: BuddyColors.green,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                         onPressed: () => _sendMessage(),
                       ),
@@ -1257,6 +1776,193 @@ class _AttachmentThumbIcon extends StatelessWidget {
       child: Icon(
         Icons.videocam_outlined,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+String _formatVoiceDuration(int ms) {
+  final secs = ms ~/ 1000;
+  return '${(secs ~/ 60).toString().padLeft(2, '0')}:${(secs % 60).toString().padLeft(2, '0')}';
+}
+
+/// Preview bar for a just-recorded voice note: play/pause, seek slider,
+/// delete, view-once toggle, and Send. Nothing uploads until Send.
+class _VoicePreviewBar extends StatefulWidget {
+  final String filePath;
+  final int durationMs;
+  final bool viewOnce;
+  final VoidCallback onToggleViewOnce;
+  final VoidCallback onDelete;
+  final VoidCallback onSend;
+
+  const _VoicePreviewBar({
+    super.key,
+    required this.filePath,
+    required this.durationMs,
+    required this.viewOnce,
+    required this.onToggleViewOnce,
+    required this.onDelete,
+    required this.onSend,
+  });
+
+  @override
+  State<_VoicePreviewBar> createState() => _VoicePreviewBarState();
+}
+
+class _VoicePreviewBarState extends State<_VoicePreviewBar> {
+  Player? _player;
+  bool _opened = false;
+  bool _playing = false;
+  bool _loading = false;
+  int _positionMs = 0;
+  StreamSubscription<bool>? _playingSub;
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<Duration>? _durationSub;
+  Duration? _streamDuration;
+
+  int get _durationMs {
+    final streamed = _streamDuration?.inMilliseconds ?? 0;
+    return streamed > 0 ? streamed : widget.durationMs;
+  }
+
+  @override
+  void dispose() {
+    _playingSub?.cancel();
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    _player?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _togglePlay() async {
+    if (_loading) return;
+    try {
+      if (!_opened) {
+        setState(() => _loading = true);
+        final player = Player();
+        _player = player;
+        _playingSub = player.stream.playing.listen((playing) {
+          if (mounted) setState(() => _playing = playing);
+        });
+        _positionSub = player.stream.position.listen((pos) {
+          if (mounted) setState(() => _positionMs = pos.inMilliseconds);
+        });
+        _durationSub = player.stream.duration.listen((dur) {
+          if (mounted) setState(() => _streamDuration = dur);
+        });
+        await player.setVolume(100);
+        await player.open(Media('file://${widget.filePath}'), play: false);
+        _opened = true;
+        if (!mounted) return;
+        setState(() => _loading = false);
+      }
+      if (_playing) {
+        await _player?.pause();
+      } else {
+        await _player?.play();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final durationMs = _durationMs;
+    final positionMs = _positionMs.clamp(0, durationMs == 0 ? 0 : durationMs);
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surface,
+        border: Border(top: BorderSide(color: cs.outlineVariant)),
+      ),
+      padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+      child: Row(
+        children: [
+          IconButton(
+            key: const ValueKey('voice-preview-play'),
+            tooltip: _playing ? 'Pause' : 'Play',
+            icon: _loading
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: cs.primary,
+                    ),
+                  )
+                : Icon(
+                    _playing
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_filled,
+                    color: cs.primary,
+                    size: 30,
+                  ),
+            onPressed: _togglePlay,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Slider(
+                  key: const ValueKey('voice-preview-seek'),
+                  value: durationMs == 0 ? 0 : positionMs.toDouble(),
+                  max: durationMs == 0 ? 1 : durationMs.toDouble(),
+                  onChanged: durationMs == 0
+                      ? null
+                      : (value) {
+                          setState(() => _positionMs = value.toInt());
+                          _player?.seek(Duration(milliseconds: value.toInt()));
+                        },
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _formatVoiceDuration(positionMs),
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                    Text(
+                      _formatVoiceDuration(durationMs),
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('voice-preview-viewonce'),
+            tooltip: 'View once',
+            icon: Icon(
+              widget.viewOnce ? Icons.visibility : Icons.visibility_outlined,
+              color: widget.viewOnce ? cs.primary : cs.onSurfaceVariant,
+            ),
+            onPressed: widget.onToggleViewOnce,
+          ),
+          IconButton(
+            key: const ValueKey('voice-preview-delete'),
+            tooltip: 'Delete recording',
+            icon: Icon(Icons.delete_outline, color: cs.onSurfaceVariant),
+            onPressed: widget.onDelete,
+          ),
+          FilledButton(
+            key: const ValueKey('voice-preview-send'),
+            onPressed: widget.onSend,
+            style: FilledButton.styleFrom(
+              backgroundColor: BuddyColors.green,
+              foregroundColor: readableTextColor(BuddyColors.green),
+            ),
+            child: const Text('Send'),
+          ),
+        ],
       ),
     );
   }
@@ -1316,6 +2022,24 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // Preview bubble text is computed exactly like the real bubbles
+    // (fill composited over the preview background, then contrast-adjusted)
+    // so the sheet never shows illegible preview text.
+    final cs = Theme.of(context).colorScheme;
+    final previewBg = _bg ?? cs.surface;
+    final previewSenderFill = compositeOver(
+      _sender ?? BuddyColors.green.withValues(alpha: 0.15),
+      previewBg,
+    );
+    final previewSenderText = contrastingColor(previewSenderFill, cs.onSurface);
+    final previewReceiverFill = compositeOver(
+      _receiver ?? cs.surface,
+      previewBg,
+    );
+    final previewReceiverText = contrastingColor(
+      previewReceiverFill,
+      cs.onSurface,
+    );
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -1344,7 +2068,7 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: _bg ?? Theme.of(context).colorScheme.surface,
+                      color: previewBg,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(
@@ -1357,9 +2081,7 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color:
-                                  _sender ??
-                                  BuddyColors.green.withValues(alpha: 0.15),
+                              color: previewSenderFill,
                               borderRadius: const BorderRadius.only(
                                 topLeft: Radius.circular(16),
                                 topRight: Radius.circular(16),
@@ -1367,9 +2089,12 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                                 bottomRight: Radius.circular(4),
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Hey! How is it going?',
-                              style: TextStyle(fontSize: 13),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: previewSenderText,
+                              ),
                             ),
                           ),
                         ),
@@ -1382,7 +2107,7 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color: _receiver ?? BuddyColors.surface,
+                              color: previewReceiverFill,
                               borderRadius: const BorderRadius.only(
                                 topLeft: Radius.circular(16),
                                 topRight: Radius.circular(16),
@@ -1394,7 +2119,7 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
                               'I am good, thanks!',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: Theme.of(context).colorScheme.onSurface,
+                                color: previewReceiverText,
                               ),
                             ),
                           ),

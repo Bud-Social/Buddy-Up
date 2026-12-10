@@ -137,7 +137,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 color: (i ~/ 2) < step
                     ? BuddyColors.green
-                    : BuddyColors.surfaceRaised,
+                    : Theme.of(context).colorScheme.surfaceContainerHighest,
               ),
             );
           }
@@ -150,7 +150,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 height: 24,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: done ? BuddyColors.green : BuddyColors.surfaceRaised,
+                  color: done ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
                 ),
                 child: done
                     ? const Icon(
@@ -227,7 +227,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -453,7 +453,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                         errorBuilder: (_, _, _) => Container(
                           width: 40,
                           height: 40,
-                          color: BuddyColors.surfaceRaised,
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         ),
                       ),
                     ),
@@ -504,7 +504,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           ),
         );
       }),
-      const Divider(color: BuddyColors.border, height: 16),
+      Divider(color: Theme.of(context).colorScheme.outlineVariant, height: 16),
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -571,14 +571,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       shape: BoxShape.circle,
                       color: isLatest
                           ? BuddyColors.green
-                          : BuddyColors.surfaceRaised,
+                          : Theme.of(context).colorScheme.surfaceContainerHighest,
                     ),
                   ),
                   if (i < timeline.length - 1)
                     Expanded(
                       child: Container(
                         width: 1,
-                        color: BuddyColors.surfaceRaised,
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                       ),
                     ),
                 ],
@@ -633,7 +633,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(

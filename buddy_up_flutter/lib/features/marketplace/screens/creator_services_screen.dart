@@ -14,8 +14,7 @@ class CreatorServicesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final servicesAsync = ref.watch(creatorServicesProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final cardBg = isDark ? BuddyColors.surface : theme.colorScheme.surface;
+    final cardBg = theme.colorScheme.surface;
 
     // The create affordances are gated on what the *server* will accept, not on
     // what looks reasonable: a verified trainer/practitioner or a gym operator may

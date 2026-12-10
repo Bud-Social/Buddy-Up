@@ -41,14 +41,14 @@ class OrdersScreen extends ConsumerWidget {
                   children: [
                     Icon(Icons.receipt_long_outlined,
                         size: 64,
-                        color: BuddyColors.textSecondary.withValues(alpha: 0.3)),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3)),
                     const SizedBox(height: 16),
-                    const Text('No orders yet',
-                        style: TextStyle(color: BuddyColors.textSecondary)),
+                    Text('No orders yet',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     const SizedBox(height: 8),
-                    const Text('Your purchases and tracking will appear here',
+                    Text('Your purchases and tracking will appear here',
                         style: TextStyle(
-                            color: BuddyColors.textSecondary, fontSize: 13)),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
                   ],
                 ),
               )
@@ -89,7 +89,7 @@ class _OrderCard extends StatelessWidget {
     return '${dt.month}/${dt.day}/${dt.year}';
   }
 
-  Color get _statusColor {
+  Color _statusColor(BuildContext context) {
     switch (order.status) {
       case 'paid':
       case 'delivered':
@@ -104,14 +104,14 @@ class _OrderCard extends StatelessWidget {
       case 'cancelled':
         return BuddyColors.red;
       default:
-        return BuddyColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
@@ -136,14 +136,14 @@ class _OrderCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: _statusColor.withValues(alpha: 0.15),
+                      color: _statusColor(context).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       order.statusLabel.isNotEmpty
                           ? order.statusLabel
                           : order.status.replaceAll('_', ' '),
-                      style: TextStyle(color: _statusColor, fontSize: 12),
+                      style: TextStyle(color: _statusColor(context), fontSize: 12),
                     ),
                   ),
                 ],
@@ -157,8 +157,8 @@ class _OrderCard extends StatelessWidget {
                     children: [
                       Text(
                         '${order.items.length} item${order.items.length == 1 ? '' : 's'} · ${_date(order.createdAt)}',
-                        style: const TextStyle(
-                            fontSize: 12, color: BuddyColors.textSecondary),
+                        style: TextStyle(
+                            fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -188,8 +188,8 @@ class _OrderCard extends StatelessWidget {
                           style: TextStyle(fontSize: 11),
                         ),
                       ),
-                      const Icon(Icons.chevron_right,
-                          color: BuddyColors.textSecondary),
+                      Icon(Icons.chevron_right,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ],
                   ),
                 ],

@@ -122,7 +122,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
 
   Widget _categorySalesCard(CreatorAnalytics analytics) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -156,7 +156,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
                     const SizedBox(height: 4),
                     LinearProgressIndicator(
                       value: pct / 100,
-                      backgroundColor: BuddyColors.surfaceRaised,
+                      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                       valueColor: AlwaysStoppedAnimation<Color>(color),
                       minHeight: 6,
                       borderRadius: BorderRadius.circular(3),
@@ -173,7 +173,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
 
   Widget _topServicesCard(CreatorAnalytics analytics) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(top: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -207,7 +207,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
   /// buyers thought of it, and whether there is any of it left.
   Widget _productPerformanceCard(CreatorAnalytics analytics) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(top: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -274,7 +274,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
 
   Widget _revenueOverTimeCard(CreatorAnalytics analytics) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(top: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -360,7 +360,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
 
   Widget _discountCodeTile(DiscountCode c) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ListTile(

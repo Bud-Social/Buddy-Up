@@ -1,7 +1,7 @@
 name: buddy_up_flutter
 description: Buddy-Up health & fitness social platform
 publish_to: 'none'
-version: 1.2.63+69
+version: 1.2.65+71
 
 environment:
   sdk: ^3.8.0
@@ -59,9 +59,12 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   record: ^7.2.0
   timezone: ^0.11.2
+  camera: ^0.12.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  camera_platform_interface: ^2.15.0
+  plugin_platform_interface: ^2.1.8
   flutter_lints: ^6.0.0
   build_runner: ^2.4.14
   freezed: ^3.2.6-dev.1

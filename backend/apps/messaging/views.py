@@ -479,6 +479,29 @@ class MessageListView(views.APIView):
             'errors': None, 'pagination': None,
         })
 
+    def delete(self, request, conversation_id):
+        """Clear chat (delete-for-me): hide every message in the thread
+        from the caller only, via the per-message ``deleted_for`` list the
+        GET above already filters on. Other participants keep their copies.
+        """
+        conv = get_object_or_404(
+            Conversation, id=conversation_id, participants=request.user.profile,
+        )
+        viewer_id = str(request.user.profile.user_id)
+        cleared = 0
+        for msg in conv.messages.filter(is_deleted=False).iterator():
+            deleted_for = msg.deleted_for or []
+            if viewer_id not in deleted_for:
+                msg.deleted_for = [*deleted_for, viewer_id]
+                msg.save(update_fields=['deleted_for'])
+                cleared += 1
+        return Response({
+            'success': True,
+            'data': {'cleared': cleared},
+            'message': 'Chat cleared.',
+            'errors': None, 'pagination': None,
+        })
+
     def post(self, request, conversation_id):
         conv = get_object_or_404(Conversation, id=conversation_id, participants=request.user.profile)
         if is_conversation_blocked(conv, request.user.profile):

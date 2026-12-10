@@ -610,7 +610,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
       <div className="absolute inset-0 bg-buddy-black/40 backdrop-blur-sm" onClick={onClose} />
       
       {/* Sheet Content */}
-      <div className="relative w-full h-[70vh] bg-buddy-surface rounded-t-3xl flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-buddy-surface-raised animate-in slide-in-from-bottom duration-300">
+      <div className="relative w-full h-[65dvh] bg-buddy-surface rounded-t-3xl flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-buddy-surface-raised animate-in slide-in-from-bottom duration-300">
         <div className="flex justify-center pt-3 pb-1">
           <div className="w-12 h-1.5 bg-buddy-surface-raised rounded-full" />
         </div>

@@ -15,10 +15,13 @@ from django.test import SimpleTestCase
 
 from common.video_card import (
     VideoCardError,
+    _rounded_mask,
     compose_video_card,
     new_job_id,
     parse_radius,
     parse_rect,
+    studio_audio_chain,
+    studio_filter_chain,
     submit_video_card,
     trim_start_seconds,
     video_card_path,
@@ -90,6 +93,71 @@ class RadiusParsingTests(SimpleTestCase):
         self.assertEqual(parse_radius('9999'), 200)
 
 
+class StudioFilterChainTests(SimpleTestCase):
+    """The exported card must carry the studio look the feed previews show."""
+
+    def test_identity_without_preset_or_adjustment(self):
+        self.assertEqual(studio_filter_chain(), '')
+        self.assertEqual(studio_filter_chain('none'), '')
+        self.assertEqual(studio_filter_chain('not-a-preset'), '')
+
+    def test_vivid_preset_saturates_and_adds_contrast(self):
+        chain = studio_filter_chain('vivid')
+        self.assertIn('saturation=1.55', chain)
+        self.assertIn('contrast=1.1', chain)
+
+    def test_strength_lerps_toward_identity(self):
+        chain = studio_filter_chain('vivid', filter_strength=0)
+        self.assertEqual(chain, '')
+        half = studio_filter_chain('vivid', filter_strength=50)
+        self.assertIn('saturation=1.275', half)
+
+    def test_mono_and_warm(self):
+        self.assertIn('saturation=0', studio_filter_chain('mono'))
+        warm = studio_filter_chain('warm')
+        self.assertIn('colorchannelmixer=', warm)
+        self.assertIn('hue=h=-10', warm)
+
+    def test_canonical_adjust_dict_multiplies(self):
+        chain = studio_filter_chain('', adjust={'saturation': 100, 'contrast': 25})
+        self.assertIn('saturation=2', chain)
+        self.assertIn('contrast=0.5', chain)
+
+    def test_flat_adjust_deltas(self):
+        chain = studio_filter_chain('', adjust={'adjust_brightness': 40})
+        self.assertIn('brightness=0.2', chain)
+
+
+class StudioAudioChainTests(SimpleTestCase):
+    def test_identity_chain_is_empty(self):
+        self.assertEqual(studio_audio_chain(), '')
+        self.assertEqual(studio_audio_chain(speed=1.0, volume=100), '')
+
+    def test_speed_reverse_volume_and_effects_compose(self):
+        chain = studio_audio_chain(
+            speed=1.5, reverse=True, voice_effect='chipmunk',
+            volume=50, enhance=True,
+        )
+        self.assertIn('areverse', chain)
+        self.assertIn('atempo=1.5', chain)
+        self.assertIn('asetrate=66000', chain)
+        self.assertIn('afftdn', chain)
+        self.assertIn('volume=0.5', chain)
+
+    def test_unknown_voice_effect_ignored(self):
+        self.assertEqual(studio_audio_chain(voice_effect='bogus'), '')
+
+
+class PlateMaskTests(SimpleTestCase):
+    def test_shapes_produce_distinct_masks(self):
+        rounded = _rounded_mask(100, 80, 12)
+        circle = _rounded_mask(100, 80, 12, shape='circle')
+        rect = _rounded_mask(100, 80, 12, shape='rect')
+        self.assertNotEqual(rounded, circle)
+        self.assertNotEqual(circle, rect)
+        self.assertTrue(rounded.startswith(b'\x89PNG'))
+
+
 class VideoCardResponseTests(SimpleTestCase):
     def test_response_carries_an_attachment(self):
         import tempfile
@@ -153,6 +221,33 @@ class ComposeVideoCardTests(SimpleTestCase):
         )
         self.assertIn(b'video', probe.stdout)
         self.assertIn(b'audio', probe.stdout)
+
+    def test_composes_with_a_studio_filter(self):
+        data = self._compose(filter_name='vivid', adjust={'saturation': 80})
+        self.assertTrue(data)
+        self.assertIn(b'ftyp', data[:32])
+
+    def test_speed_halves_the_duration(self):
+        # 2s source at 2x must land near 1s (audio follows via atempo).
+        data = self._compose(speed=2.0)
+        self.assertAlmostEqual(self._duration(data), 1.0, delta=0.35)
+
+    def test_reverse_and_opacity_compose(self):
+        data = self._compose(reverse=True, opacity=0.5, mask='circle')
+        self.assertTrue(data)
+        self.assertIn(b'ftyp', data[:32])
+        self.assertAlmostEqual(self._duration(data), 2.0, delta=0.35)
+
+    def test_freeze_frame_holds_the_tail(self):
+        # Freeze at 0.5s: head (0.5s) + cloned frame for the remaining
+        # 1.5s keeps the full 2s runtime instead of ending at the freeze.
+        data = self._compose(freeze_frame=True, freeze_at_ms=500)
+        self.assertAlmostEqual(self._duration(data), 2.0, delta=0.35)
+
+    def test_voice_effect_and_volume_compose(self):
+        data = self._compose(voice_effect='echo', volume=50, enhance=True)
+        self.assertTrue(data)
+        self.assertIn(b'ftyp', data[:32])
 
     def test_embeds_the_link_as_metadata(self):
         data = self._compose(link='https://buddyup.fit/videos?start=abc')

@@ -226,6 +226,50 @@ class CreateStructuredMediaTests(TestCase):
         self.assertNotIn('id', st)
         self.assertEqual(meta['captions_style']['preset'], 'pop')
 
+    def test_edit_meta_flat_adjust_keys_canonicalized(self):
+        # Flutter studio sliders are -100..100 deltas; they must land in the
+        # canonical adjust dict (0..100, neutral 50) web playback reads.
+        media = [{
+            'url': 'https://res.cloudinary.com/demo/video/upload/clip.mp4',
+            'edit_meta': {
+                'filter': 'vivid', 'retouch': 'bright',
+                'adjust_brightness': 20, 'adjust_contrast': -30,
+                'adjust_saturation': 999,
+            },
+        }]
+        res = self._create({'post_type': 'short_video', 'body': 'Flutter edits', 'media': media})
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        meta = PostMedia.objects.get(post_id=res.data['data']['id']).edit_meta
+        self.assertEqual(meta['adjust'], {'brightness': 60, 'contrast': 35, 'saturation': 100})
+        self.assertEqual(meta['retouch'], 'bright')
+        self.assertNotIn('adjust_brightness', meta)
+
+    def test_edit_meta_timeline_fx_stored(self):
+        media = [{
+            'url': 'https://res.cloudinary.com/demo/video/upload/clip.mp4',
+            'edit_meta': {
+                'freeze_frame': True, 'freeze_frame_ms': 1200,
+                'reverse': True, 'reduce_noise': True,
+                'opacity': 0.6, 'mask': 'circle', 'animation': 'pop',
+            },
+        }]
+        res = self._create({'post_type': 'short_video', 'body': 'FX edits', 'media': media})
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        meta = PostMedia.objects.get(post_id=res.data['data']['id']).edit_meta
+        self.assertEqual(meta['freeze_frame'], True)
+        self.assertEqual(meta['freeze_frame_ms'], 1200)
+        self.assertEqual(meta['reverse'], True)
+        self.assertEqual(meta['reduce_noise'], True)
+        self.assertEqual(meta['opacity'], 0.6)
+        self.assertEqual(meta['mask'], 'circle')
+        self.assertEqual(meta['animation'], 'pop')
+
+    def test_gif_cdn_hosts_allowed_as_media(self):
+        from apps.feed.media_types import is_allowed_media_host
+        self.assertTrue(is_allowed_media_host('https://media1.giphy.com/media/x/giphy.gif'))
+        self.assertTrue(is_allowed_media_host('https://media.tenor.com/abc/x.gif'))
+        self.assertFalse(is_allowed_media_host('https://evil.example.net/x.gif'))
+
     def test_edit_meta_audio_tracks_resolved_and_url_checked(self):
         sound = Sound.objects.create(
             name='Loop', audio_url='https://res.cloudinary.com/demo/video/upload/beat.mp3', is_active=True,

@@ -14,6 +14,7 @@ import '../../../../shared/widgets/post_share_card.dart';
 import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../providers/analytics_provider.dart';
 import '../services/activity_checkpoint_service.dart';
+import '../utils/activity_dates.dart';
 import '../utils/activity_share_card.dart';
 import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
@@ -489,28 +490,42 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     List<WorkoutRecent> workouts,
     List<Map<String, dynamic>> historyItems,
   ) {
+    // Merge newest-first. Workout dates fall back to the resolved raw
+    // history row's performed_at/created_at (WorkoutRecent carries no
+    // createdAt); equal/null dates tiebreak on id for a stable order.
     final entries =
-        <({DateTime? date, ActivityRecent? activity, WorkoutRecent? workout})>[
-          for (final a in activities)
-            (
-              date: DateTime.tryParse(a.startedAt ?? ''),
-              activity: a,
-              workout: null,
-            ),
-          for (final w in workouts)
-            (
-              date: DateTime.tryParse(w.performedAt ?? ''),
-              activity: null,
-              workout: w,
-            ),
-        ]..sort((a, b) {
-          final ad = a.date;
-          final bd = b.date;
-          if (ad == null && bd == null) return 0;
-          if (ad == null) return 1;
-          if (bd == null) return -1;
-          return bd.compareTo(ad);
-        });
+        <
+          ({
+            DateTime? date,
+            String id,
+            ActivityRecent? activity,
+            WorkoutRecent? workout,
+            Map<String, dynamic>? raw,
+          })
+        >[];
+    for (final a in activities) {
+      entries.add((
+        date: parseActivityWhen(a.startedAt, null),
+        id: a.id,
+        activity: a,
+        workout: null,
+        raw: null,
+      ));
+    }
+    for (final w in workouts) {
+      final raw = _resolveWorkoutRaw(w, historyItems);
+      entries.add((
+        date: parseActivityWhen(
+          w.performedAt,
+          (raw?['performed_at'] ?? raw?['created_at'])?.toString(),
+        ),
+        id: (raw?['id'] ?? w.id).toString(),
+        activity: null,
+        workout: w,
+        raw: raw,
+      ));
+    }
+    entries.sort((a, b) => compareActivityWhenDesc(a.date, a.id, b.date, b.id));
 
     final filtered = [
       for (final e in entries)
@@ -551,11 +566,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 onTap: () => _openDetail(e.activity!),
               )
             else
-              _workoutTile(
-                cs,
-                e.workout!,
-                _resolveWorkoutRaw(e.workout!, historyItems),
-              ),
+              _workoutTile(cs, e.workout!, e.raw),
       ],
     );
   }
@@ -620,7 +631,11 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 ),
               ),
               Text(
-                formatDate(w.performedAt),
+                formatActivityWhen(
+                  w.performedAt,
+                  fallbackIso: (raw?['performed_at'] ?? raw?['created_at'])
+                      ?.toString(),
+                ),
                 style: TextStyle(
                   color: cs.onSurface.withValues(alpha: 0.6),
                   fontSize: 12,
@@ -867,7 +882,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
         title:
             '${data.pendingPingCount} pending ping${data.pendingPingCount == 1 ? '' : 's'}',
         subtitle: 'Someone is waiting on your reply',
-        onTap: () => context.push('/notifications'),
+        onTap: () => context.push('/together'),
       );
     }
 
@@ -886,7 +901,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     final startedAt = (summary?['started_at'] ?? '').toString();
     final label = type.isEmpty
         ? 'Highlight'
-        : '${activityTypeLabel(type)} · ${formatDate(startedAt.isEmpty ? null : startedAt)}';
+        : '${activityTypeLabel(type)} · ${formatActivityWhen(startedAt.isEmpty ? null : startedAt)}';
     return SizedBox(
       width: 116,
       child: InkWell(

@@ -354,7 +354,7 @@ class _DeliveryPersonnelScreenState
                   border: Border.all(
                     color: _vehicleType == entry.value
                         ? BuddyColors.green
-                        : BuddyColors.border,
+                        : Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),
                 child: Row(

@@ -34,7 +34,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) => Padding(
@@ -57,7 +57,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                   children: [
                     CircleAvatar(
                       radius: 28,
-                      backgroundColor: BuddyColors.surfaceRaised,
+                      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                       backgroundImage: (avatarUrl?.isNotEmpty ?? false)
                           ? NetworkImage(avatarUrl!)
                           : null,
@@ -195,7 +195,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
     _inviteCode.clear();
     final code = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
         child: Column(
@@ -250,7 +250,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
         ? c.groupAvatarUrl
         : c.coverUrl;
     return Card(
-      color: BuddyColors.surfaceRaised,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         leading: imageUrl.isNotEmpty
@@ -267,7 +267,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: BuddyColors.surface,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(

@@ -9,6 +9,7 @@ import '../../../shared/widgets/post_share_card.dart';
 import '../../../shared/widgets/unified_share_sheet.dart';
 import '../../analytics/providers/analytics_provider.dart';
 import '../../together/buddy_multi_picker.dart';
+import '../models/countdown_colors.dart';
 import '../models/countdown_models.dart';
 import '../providers/countdown_provider.dart';
 
@@ -112,6 +113,21 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       _templateColors[template.code] ??
       Color(int.tryParse(template.color.replaceAll('#', '0xFF')) ?? 0xFF6366f1);
 
+  /// Counter colour by progress band (see [progressBandColor]): completed
+  /// or >=75% green, >=50% amber, >=25% pink, otherwise blue — except a
+  /// countdown with no target (or 0% progress), which keeps its template
+  /// colour. Backward countdowns use the same bands on elapsed percent
+  /// (`progressPercent` is current/target either way), so the colour warms
+  /// as the run elapses towards the target. Missed-checkin text stays
+  /// error-coloured regardless.
+  Color _progressColor(UserCountdown c, ColorScheme cs) {
+    if (c.completedAt != null) return countdownProgressGreen;
+    final template = c.templateDetail;
+    final fallback = template != null ? _colorFor(template) : cs.primary;
+    if (c.targetCount <= 0) return fallback;
+    return progressBandColor(c.progressPercent, fallback);
+  }
+
   String _signalLabel(List<({String key, String label})> signals, String? key) {
     if (key == null || key.isEmpty) return '';
     for (final signal in signals) {
@@ -142,6 +158,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     // visibility): mutated through the StatefulBuilder's setSheetState so
     // only the sheet subtree rebuilds.
     var selectedCountdownType = 'manual';
+    // 'Other' card selection: custom reason without requiring a platform
+    // custom template to exist (mapped to its id when one does).
+    var creatingIsOther = false;
     var selectedUnit = 'days';
     String? selectedSignal;
     var selectedStartDate = DateTime.now();
@@ -160,9 +179,53 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
       // selected template visually unselected.
       builder: (ctx) => StatefulBuilder(
         builder: (sheetCtx, setSheetState) => Consumer(
-          builder: (_, _, _) {
-            final templates = ref.watch(countdownsProvider).templates;
-            final isLoading = ref.watch(countdownsProvider).isLoading;
+          // Use the sheet Consumer's own ref for watching so provider
+          // changes (loading/error/templates) rebuild the sheet subtree
+          // in its overlay route, not just the page behind it.
+          builder: (_, sheetRef, _) {
+            final countdownState = sheetRef.watch(countdownsProvider);
+            final templates = countdownState.templates;
+            final isLoading = countdownState.isLoading;
+            // Active countdowns block their template (the server also
+            // 400s duplicates; this is the friendly client-side gate) and
+            // provide the custom-reason duplicate candidates.
+            final activeCountdowns = countdownState.countdowns
+                .where((c) => c.isActive && c.completedAt == null)
+                .toList();
+            final activeTemplateIds = <String>{
+              for (final c in activeCountdowns) ...[
+                if (c.templateId != null && c.templateId!.isNotEmpty)
+                  c.templateId!,
+                if (c.templateDetail?.id.isNotEmpty ?? false)
+                  c.templateDetail!.id,
+              ],
+            };
+            // The platform custom template is represented by the trailing
+            // 'Other' card rather than its own card.
+            CountdownTemplate? customTemplate;
+            final templateCards = <CountdownTemplate>[];
+            for (final t in templates) {
+              if (t.code == 'custom') {
+                customTemplate ??= t;
+              } else {
+                templateCards.add(t);
+              }
+            }
+            final selectedTemplate = creatingIsOther
+                ? customTemplate
+                : templates
+                      .where((t) => t.id == _creatingTemplateId)
+                      .firstOrNull;
+            final showCustomReason =
+                creatingIsOther || selectedTemplate?.code == 'custom';
+            final customDuplicate =
+                showCustomReason &&
+                hasDuplicateCustomReason(_customReasonController.text, [
+                  for (final c in activeCountdowns) ...[
+                    c.customReason,
+                    c.displayReason,
+                  ],
+                ]);
             return Padding(
               padding: EdgeInsets.only(
                 left: 16,
@@ -192,54 +255,28 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final t in templates)
-                          ChoiceChip(
-                            label: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  t.icon,
-                                  style: const TextStyle(fontSize: 18),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(t.title),
-                              ],
-                            ),
-                            selected: _creatingTemplateId == t.id,
-                            onSelected: (_) =>
-                                setSheetState(() => _creatingTemplateId = t.id),
-                            backgroundColor: Theme.of(ctx).colorScheme.surface,
-                            selectedColor: _colorFor(t).withValues(alpha: 0.2),
-                            labelStyle: TextStyle(
-                              color: _creatingTemplateId == t.id
-                                  ? _colorFor(t)
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(
-                                color: _creatingTemplateId == t.id
-                                    ? _colorFor(t)
-                                    : Theme.of(ctx).colorScheme.outlineVariant,
-                              ),
-                            ),
-                          ),
-                      ],
+                    _createTemplateRow(
+                      templates: templateCards,
+                      hasAnyTemplates: templates.isNotEmpty,
+                      isLoading: isLoading,
+                      error: countdownState.error,
+                      activeTemplateIds: activeTemplateIds,
+                      selectedTemplateId: _creatingTemplateId,
+                      isOtherSelected: creatingIsOther,
+                      onRetry: () =>
+                          sheetRef.read(countdownsProvider.notifier).load(),
+                      onSelectTemplate: (id) => setSheetState(() {
+                        _creatingTemplateId = id;
+                        creatingIsOther = false;
+                      }),
+                      onSelectOther: () => setSheetState(() {
+                        creatingIsOther = true;
+                        _creatingTemplateId = customTemplate?.id;
+                      }),
                     ),
                     const SizedBox(height: 16),
-                    if (_creatingTemplateId != null &&
-                        templates.any(
-                          (t) =>
-                              t.id == _creatingTemplateId && t.code == 'custom',
-                        )) ...[
-                      _customField(),
+                    if (showCustomReason) ...[
+                      _customField(onChanged: () => setSheetState(() {})),
                       const SizedBox(height: 4),
                       Text(
                         'Custom reason — required for a custom countdown.',
@@ -248,6 +285,17 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                           fontSize: 12,
                         ),
                       ),
+                      if (customDuplicate) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'You already have an active countdown with this reason.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 16),
                     Text(
@@ -365,6 +413,19 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                     context,
                                   ).colorScheme.onSurfaceVariant,
                                   fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              // Server gates automatic advances by unit
+                              // (local day / hour bucket); label it here.
+                              Text(
+                                automaticCadenceLabel(selectedUnit),
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -528,21 +589,26 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         Expanded(
                           child: FilledButton(
                             onPressed:
-                                _creatingTemplateId == null ||
+                                (!creatingIsOther &&
+                                        _creatingTemplateId == null) ||
                                     isLoading ||
+                                    customDuplicate ||
                                     (selectedCountdownType == 'automatic' &&
                                         (selectedSignal == null ||
                                             selectedSignal!.isEmpty))
                                 ? null
                                 : () async {
-                                    final t = templates.firstWhere(
-                                      (x) => x.id == _creatingTemplateId,
-                                      orElse: () => templates.first,
-                                    );
-                                    final custom = t.code == 'custom'
+                                    // 'Other' maps to the platform custom
+                                    // template when one exists, else an
+                                    // empty template id + custom reason
+                                    // (the provider sends template: null).
+                                    final isCustom =
+                                        creatingIsOther ||
+                                        selectedTemplate?.code == 'custom';
+                                    final custom = isCustom
                                         ? _customReasonController.text.trim()
                                         : null;
-                                    if (t.code == 'custom' && custom!.isEmpty) {
+                                    if (isCustom && custom!.isEmpty) {
                                       ScaffoldMessenger.of(ctx).showSnackBar(
                                         SnackBar(
                                           content: Text(
@@ -560,11 +626,16 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                       );
                                       return;
                                     }
+                                    final templateIdToUse = creatingIsOther
+                                        ? (customTemplate?.id ?? '')
+                                        : (selectedTemplate?.id ??
+                                              _creatingTemplateId ??
+                                              '');
                                     Navigator.pop(ctx);
-                                    await ref
+                                    await sheetRef
                                         .read(countdownsProvider.notifier)
                                         .create(
-                                          templateId: _creatingTemplateId!,
+                                          templateId: templateIdToUse,
                                           customReason: custom,
                                           countdownType: selectedCountdownType,
                                           unit: selectedUnit,
@@ -617,9 +688,208 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     targetController.dispose();
   }
 
-  Widget _customField() {
+  /// Fixed-height horizontal card row for the create sheet. Templates the
+  /// user already has an active countdown for render disabled with an
+  /// 'Active' ribbon; the row always ends with an 'Other' card that
+  /// reveals the custom-reason typer. Loading shows skeletons, a failed
+  /// load shows retry, and an empty template list shows an empty state
+  /// (plus 'Other', so a custom countdown is always possible).
+  Widget _createTemplateRow({
+    required List<CountdownTemplate> templates,
+    required bool hasAnyTemplates,
+    required bool isLoading,
+    required String? error,
+    required Set<String> activeTemplateIds,
+    required String? selectedTemplateId,
+    required bool isOtherSelected,
+    required VoidCallback onRetry,
+    required ValueChanged<String> onSelectTemplate,
+    required VoidCallback onSelectOther,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    const rowHeight = 104.0;
+
+    if (isLoading && templates.isEmpty && !hasAnyTemplates) {
+      return SizedBox(
+        key: const ValueKey('template-loading-skeleton'),
+        height: rowHeight,
+        child: Row(
+          children: [
+            for (var i = 0; i < 3; i++)
+              Container(
+                width: 96,
+                height: rowHeight,
+                margin: EdgeInsets.only(right: i == 2 ? 0 : 8),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (templates.isEmpty && !hasAnyTemplates && error != null) {
+      return SizedBox(
+        height: rowHeight,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Could not load templates.',
+              style: TextStyle(color: cs.error, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            TextButton(onPressed: onRetry, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+
+    Widget templateCard({
+      required String icon,
+      required String title,
+      required Color accent,
+      required bool selected,
+      required bool disabled,
+      required VoidCallback? onTap,
+      double width = 96,
+      bool showActiveRibbon = true,
+    }) {
+      return SizedBox(
+        width: width,
+        height: rowHeight,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: onTap,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? accent.withValues(alpha: 0.18)
+                        : cs.surfaceContainerHighest.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: selected ? accent : cs.outlineVariant,
+                      width: selected ? 2.5 : 1,
+                    ),
+                  ),
+                  child: Opacity(
+                    opacity: disabled ? 0.55 : 1,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(icon, style: const TextStyle(fontSize: 26)),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: disabled
+                                  ? cs.onSurfaceVariant
+                                  : selected
+                                  ? accent
+                                  : cs.onSurface,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (disabled && showActiveRibbon)
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.errorContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    'Active',
+                    style: TextStyle(
+                      color: cs.onErrorContainer,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final cards = <Widget>[];
+    if (templates.isEmpty && !hasAnyTemplates) {
+      cards.add(
+        templateCard(
+          icon: '📭',
+          title: 'No templates available',
+          accent: cs.onSurfaceVariant,
+          selected: false,
+          disabled: true,
+          onTap: null,
+          width: 120,
+          showActiveRibbon: false,
+        ),
+      );
+    }
+    for (final t in templates) {
+      final disabled = activeTemplateIds.contains(t.id);
+      cards.add(
+        templateCard(
+          icon: t.icon,
+          title: t.title,
+          accent: _colorFor(t),
+          selected: !isOtherSelected && selectedTemplateId == t.id,
+          disabled: disabled,
+          onTap: disabled ? null : () => onSelectTemplate(t.id),
+        ),
+      );
+    }
+    cards.add(
+      templateCard(
+        icon: '➕',
+        title: 'Other',
+        accent: cs.primary,
+        selected: isOtherSelected,
+        disabled: false,
+        onTap: onSelectOther,
+      ),
+    );
+
+    return SizedBox(
+      height: rowHeight,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: cards.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) => cards[i],
+      ),
+    );
+  }
+
+  Widget _customField({VoidCallback? onChanged}) {
     return TextField(
       controller: _customReasonController,
+      onChanged: onChanged == null ? null : (_) => onChanged(),
       maxLines: 2,
       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
@@ -821,10 +1091,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
   Widget _countdownCard(UserCountdown c) {
     final cs = Theme.of(context).colorScheme;
     final isCompleted = c.completedAt != null;
-    final color = _colorFor(
-      c.templateDetail ??
-          const CountdownTemplate(code: '', title: '', color: '#6B7280'),
-    );
+    // Hero counter + progress bar follow the progress bands; the missed
+    // sub-line below deliberately stays error-coloured.
+    final color = _progressColor(c, cs);
     final progress = c.progressPercent;
     final expanded = _expandedIds.contains(c.id);
     final nextCheckin = DateTime.tryParse(c.nextCheckinAt ?? '')?.toLocal();
@@ -2022,6 +2291,17 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                       context,
                                     ).colorScheme.onSurfaceVariant,
                               fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            automaticCadenceLabel(c.unit),
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],

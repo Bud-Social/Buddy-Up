@@ -240,9 +240,24 @@ class UserCountdown(TimestampedModel):
             occurred_at=now,
         )
 
+    def auto_cadence_open(self, now=None):
+        """Whether an automatic signal may advance this countdown now.
+
+        Cadence syncs to the unit: a daily countdown advances at most once
+        per local day and an hourly one at most once per hour, however many
+        matching activities are logged inside the window.
+        """
+        if not self.last_auto_advance_at:
+            return True
+        now = now or timezone.now()
+        interval = self.UNIT_SECONDS.get(self.unit, self.UNIT_SECONDS['days'])
+        return now >= self.last_auto_advance_at + timedelta(seconds=interval)
+
     def advance(self, amount=1, signal=None, note=''):
         """Advance the countdown by ``amount`` (manual or automatic)."""
         now = timezone.now()
+        if signal and not self.auto_cadence_open(now):
+            return self
         self.current_count = (self.current_count or 0) + amount
         self.highest_count = max(self.highest_count or 0, self.current_count)
         if signal:
@@ -571,7 +586,8 @@ class RoutineHighlight(TimestampedModel):
 
 
 class DayLog(TimestampedModel):
-    """One journal entry per user per day, with optional mood/text."""
+    """One journal entry. A day may hold several entries (mood/text/media);
+    the day's mood is the latest entry's mood."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -583,10 +599,7 @@ class DayLog(TimestampedModel):
 
     class Meta:
         db_table = 'countdowns_day_log'
-        ordering = ['-date']
-        constraints = [
-            models.UniqueConstraint(fields=['user', 'date'], name='unique_day_log_user_date'),
-        ]
+        ordering = ['-date', '-created_at']
         indexes = [
             models.Index(fields=['user', '-date']),
         ]

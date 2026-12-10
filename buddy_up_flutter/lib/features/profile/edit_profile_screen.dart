@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/envelope.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/profile.dart';
@@ -84,7 +85,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           ),
         }),
       );
-      final data = res['data'] as Map<String, dynamic>?;
+      final data = dataMap(res);
       final newUrl = data?['avatar_url'] as String? ?? '';
       if (newUrl.isNotEmpty) {
         setState(() => _avatarUrl = newUrl);

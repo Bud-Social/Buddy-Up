@@ -14,7 +14,7 @@ class ReviewCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -30,7 +30,7 @@ class ReviewCard extends StatelessWidget {
                   children: [
                     Text(
                       review.reviewerData.displayName,
-                      style: const TextStyle(color: BuddyColors.textPrimary, fontWeight: FontWeight.w500, fontSize: 13),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w500, fontSize: 13),
                     ),
                     Row(
                       children: List.generate(5, (i) => Icon(
@@ -46,14 +46,14 @@ class ReviewCard extends StatelessWidget {
           ),
           if (review.comment.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(review.comment, style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14)),
+            Text(review.comment, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14)),
           ],
           if (review.replyText.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
@@ -64,7 +64,7 @@ class ReviewCard extends StatelessWidget {
                     style: const TextStyle(color: BuddyColors.green, fontSize: 11, fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 4),
-                  Text(review.replyText, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 13)),
+                  Text(review.replyText, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
                 ],
               ),
             ),

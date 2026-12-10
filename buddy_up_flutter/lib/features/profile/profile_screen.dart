@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
@@ -12,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/models/post.dart';
 import '../../data/models/profile.dart';
 import '../../data/models/live.dart';
+import '../../data/models/messaging.dart';
 import '../../data/models/gym.dart';
 import '../../data/repositories/profile_repository.dart';
 import '../../data/repositories/live_repository.dart';
@@ -20,13 +23,17 @@ import '../../shared/navigation/app_nav.dart';
 import '../../shared/navigation/main_header.dart';
 import 'widgets/buddy_search_card.dart';
 import 'widgets/achievements_tab.dart';
-import '../../shared/widgets/avatar.dart';
+import 'widgets/profile_header.dart';
 import '../../shared/widgets/button.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/page_loader.dart';
+import '../../shared/widgets/toast.dart';
 import '../feed/providers/feed_provider.dart';
 import '../feed/widgets/post_card.dart';
+import '../messaging/providers/messaging_provider.dart';
+import '../messaging/widgets/story_strip.dart';
+import '../messaging/widgets/story_viewer.dart';
 import 'edit_profile_screen.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -56,6 +63,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   bool _repostsHasNext = false;
   bool _postsLoadingMore = false;
   bool _repostsLoadingMore = false;
+
+  bool _hasOwnStory = false;
+  bool _coverUploading = false;
+  final ImagePicker _picker = ImagePicker();
 
   List<BuddyLive> _lives = [];
   List<Gym> _gyms = [];
@@ -157,11 +168,105 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       });
       _loadPosts(profile.username);
       _loadReposts(profile.username);
+      _loadOwnStoryFlag();
     } catch (e) {
       setState(() {
         _error = 'Failed to load profile';
         _isLoading = false;
       });
+    }
+  }
+
+  // ── Own story / cover ─────────────────────────────────────────────────────
+
+  Future<List<StoryReel>> _fetchStoryReels() async {
+    final res = await ref.read(messagingRepositoryProvider).getStories();
+    return dataList(res).map(StoryReel.fromJson).toList();
+  }
+
+  Future<void> _loadOwnStoryFlag() async {
+    final username = _profile?.username;
+    if (username == null || username.isEmpty) return;
+    try {
+      final reels = await _fetchStoryReels();
+      final has = reels.any(
+        (r) => r.user.username == username && r.stories.isNotEmpty,
+      );
+      if (!mounted || has == _hasOwnStory) return;
+      setState(() => _hasOwnStory = has);
+    } catch (_) {
+      // No ring on failure; avatar tap falls back to story create.
+    }
+  }
+
+  Future<void> _onOwnAvatarTap() async {
+    if (_hasOwnStory) {
+      await _viewOwnStory();
+    } else if (mounted) {
+      context.push('/messages/story/create');
+    }
+  }
+
+  Future<void> _viewOwnStory() async {
+    final username = _profile?.username;
+    if (username == null) return;
+    try {
+      final reels = await _fetchStoryReels();
+      final index = reels.indexWhere(
+        (r) => r.user.username == username && r.stories.isNotEmpty,
+      );
+      if (!mounted) return;
+      if (index < 0) {
+        context.push('/messages/story/create');
+        return;
+      }
+      final nav = Navigator.of(context);
+      final ids = await loadSeenStories();
+      nav.push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) =>
+              StoryViewer(reels: reels, initialReelIndex: index, seenIds: ids),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showToast(context, 'Could not load story', type: ToastType.error);
+    }
+  }
+
+  Future<void> _pickCoverImage() async {
+    if (_coverUploading) return;
+    final file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+    );
+    if (file == null) return;
+    setState(() => _coverUploading = true);
+    try {
+      final res = await _profileRepo.uploadCover(
+        FormData.fromMap({
+          'cover': await MultipartFile.fromFile(
+            file.path,
+            filename: 'cover.jpg',
+          ),
+        }),
+      );
+      final url = dataMap(res)?['cover_url'] as String? ?? '';
+      if (url.isNotEmpty && _profile != null) {
+        setState(() => _profile = _profile!.copyWith(coverUrl: url));
+      } else {
+        await _loadProfile();
+      }
+      if (mounted) {
+        showToast(context, 'Cover updated!', type: ToastType.success);
+      }
+    } catch (_) {
+      if (mounted) {
+        showToast(context, 'Failed to upload cover.', type: ToastType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _coverUploading = false);
     }
   }
 
@@ -305,39 +410,133 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }
 
   Widget _buildAppBar(Profile p) {
+    final cs = Theme.of(context).colorScheme;
     return SliverAppBar(
-      expandedHeight: _kCoverHeight,
+      // Cover photo is _kCoverHeight tall; the bar expands a further
+      // kProfileCoverOverlap so the 96dp avatar can straddle the cover's
+      // bottom edge by layout (no transform, no sliver-overflow clipping).
+      expandedHeight: _kCoverHeight + kProfileCoverOverlap,
       pinned: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: cs.surface,
       leading: IconButton(
         icon: const Icon(LucideIcons.menu),
         tooltip: 'Menu',
         onPressed: () => AppNav.open(context),
       ),
       flexibleSpace: FlexibleSpaceBar(
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (p.coverUrl.isNotEmpty)
-              CachedNetworkImage(
-                imageUrl: p.coverUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, _) => _coverGradient(),
-                errorWidget: (_, _, _) => _coverGradient(),
-              )
-            else
-              _coverGradient(),
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black87],
-                  stops: [0.55, 1.0],
+        background: LayoutBuilder(
+          builder: (context, constraints) {
+            // Fade the avatar / cover-edit affordances out as the pinned
+            // bar collapses so no half-clipped avatar lingers in the toolbar.
+            final fade = ((constraints.maxHeight - 120) / 80).clamp(0.0, 1.0);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: _kCoverHeight,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (p.coverUrl.isNotEmpty)
+                          CachedNetworkImage(
+                            imageUrl: p.coverUrl,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => _coverGradient(),
+                            errorWidget: (_, _, _) => _coverGradient(),
+                          )
+                        else
+                          _coverGradient(),
+                        Container(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Colors.black87],
+                              stops: [0.55, 1.0],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                if (fade > 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Opacity(
+                      opacity: fade,
+                      child: Center(
+                        child: ProfileAvatar96(
+                          key: const ValueKey('profile-avatar'),
+                          src: p.avatarUrl,
+                          name: p.displayName,
+                          verificationStatus: p.verificationStatus,
+                          hasStory: _hasOwnStory,
+                          onTap: _onOwnAvatarTap,
+                          onCameraTap: () =>
+                              context.push('/messages/story/create'),
+                          semanticLabel: _hasOwnStory
+                              ? 'View your story'
+                              : 'Add a story',
+                        ),
+                      ),
+                    ),
+                  ),
+                if (fade > 0)
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: Opacity(
+                      opacity: fade,
+                      child: Semantics(
+                        button: true,
+                        label: 'Edit cover photo',
+                        child: Material(
+                          color: cs.surface.withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            onTap: _coverUploading ? null : _pickCoverImage,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LucideIcons.camera,
+                                    size: 14,
+                                    color: cs.onSurface,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _coverUploading
+                                        ? 'Uploading…'
+                                        : 'Edit cover',
+                                    style: TextStyle(
+                                      color: cs.onSurface,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
       actions: [
@@ -370,155 +569,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   );
 
   Widget _buildProfileHeader(Profile p) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-      child: Column(
-        children: [
-          Transform.translate(
-            offset: const Offset(0, -32),
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.surface,
-                  width: 4,
-                ),
-              ),
-              child: Avatar(
-                src: p.avatarUrl.isNotEmpty ? p.avatarUrl : null,
-                alt: p.displayName,
-                size: AvatarSize.xl,
-                verificationStatus: p.verificationStatus,
-              ),
-            ),
-          ),
-          Transform.translate(
-            offset: const Offset(0, -20),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        p.displayName,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (p.role != 'user') ...[
-                      const SizedBox(width: 8),
-                      _roleBadge(p.role),
-                    ],
-                  ],
-                ),
-                if (p.pronouns.isNotEmpty)
-                  Text(
-                    p.pronouns,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 13,
-                    ),
-                  ),
-                const SizedBox(height: 2),
-                Text(
-                  '@${p.username}',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                // Wrap (not Row) so the three actions reflow instead of
-                // overflowing on narrow screens.
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    BuddyButton(
-                      label: 'Add story',
-                      icon: LucideIcons.camera,
-                      onPressed: () => context.push('/messages/story/create'),
-                      variant: BuddyButtonVariant.primary,
-                      size: BuddyButtonSize.sm,
-                    ),
-                    BuddyButton(
-                      label: 'Edit Profile',
-                      icon: LucideIcons.pencil,
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => EditProfileScreen(profile: p),
-                          ),
-                        );
-                        _loadProfile();
-                      },
-                      variant: BuddyButtonVariant.outline,
-                      size: BuddyButtonSize.sm,
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => context.push('/post/new'),
-                      icon: const Icon(
-                        LucideIcons.plus,
-                        size: 16,
-                        color: BuddyColors.green,
-                      ),
-                      label: const Text(
-                        'New Post',
-                        style: TextStyle(
-                          color: BuddyColors.green,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: BuddyColors.green),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _roleBadge(String role) {
-    final label = switch (role) {
-      'trainer' => 'Trainer',
-      'coach' => 'Coach',
-      'gym_owner' => 'Gym Owner',
-      'creator' => 'Creator',
-      _ => role,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: BuddyColors.green,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-        ),
+    return ProfileHeaderBlock(
+      profile: p,
+      centerAlign: true,
+      actions: OwnProfileActions(
+        onAddStory: () => context.push('/messages/story/create'),
+        onEditProfile: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => EditProfileScreen(profile: p)),
+          );
+          _loadProfile();
+        },
+        onNewPost: () => context.push('/create'),
       ),
     );
   }
@@ -753,14 +815,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     if (!isReposts) ...[
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
-                        onPressed: () => context.push('/post/new'),
+                        onPressed: () => context.push('/create'),
                         icon: const Icon(LucideIcons.plus, size: 18),
                         label: const Text('Create First Post'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: BuddyColors.green,
                           foregroundColor: Theme.of(
                             context,
-                          ).colorScheme.surface,
+                          ).colorScheme.onPrimary,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),

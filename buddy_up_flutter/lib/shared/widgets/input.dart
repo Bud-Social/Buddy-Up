@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
 
 class BuddyInput extends StatefulWidget {
   final String? label;
@@ -48,6 +47,10 @@ class _BuddyInputState extends State<BuddyInput> {
 
   @override
   Widget build(BuildContext context) {
+    // Theme tokens, not the dark-only BuddyColors constants: in the light
+    // theme BuddyColors.textPrimary is white on the light fill, which made
+    // typed values invisible.
+    final cs = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -55,8 +58,8 @@ class _BuddyInputState extends State<BuddyInput> {
         if (widget.label != null) ...[
           Text(
             widget.label!,
-            style: const TextStyle(
-              color: BuddyColors.textSecondary,
+            style: TextStyle(
+              color: cs.onSurfaceVariant,
               fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
@@ -71,29 +74,30 @@ class _BuddyInputState extends State<BuddyInput> {
           maxLines: widget.maxLines,
           validator: widget.validator,
           onChanged: widget.onChanged,
-          style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 15),
+          style: TextStyle(color: cs.onSurface, fontSize: 15),
           decoration: InputDecoration(
             hintText: widget.hint,
+            hintStyle: TextStyle(color: cs.onSurfaceVariant),
             errorText: widget.error,
             prefixIcon: widget.prefixIcon != null
-                ? Icon(widget.prefixIcon, size: 18, color: BuddyColors.textSecondary)
+                ? Icon(widget.prefixIcon, size: 18, color: cs.onSurfaceVariant)
                 : null,
             suffixIcon: widget.obscureText
                 ? IconButton(
                     icon: Icon(
                       _obscured ? Icons.visibility_off : Icons.visibility,
                       size: 18,
-                      color: BuddyColors.textSecondary,
+                      color: cs.onSurfaceVariant,
                     ),
                     onPressed: () => setState(() => _obscured = !_obscured),
                   )
                 : widget.suffixIcon != null
-                    ? IconButton(
-                        icon: Icon(widget.suffixIcon, size: 18),
-                        color: BuddyColors.textSecondary,
-                        onPressed: widget.onSuffixTap,
-                      )
-                    : null,
+                ? IconButton(
+                    icon: Icon(widget.suffixIcon, size: 18),
+                    color: cs.onSurfaceVariant,
+                    onPressed: widget.onSuffixTap,
+                  )
+                : null,
           ),
         ),
       ],

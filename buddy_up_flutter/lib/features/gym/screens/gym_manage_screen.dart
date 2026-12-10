@@ -536,11 +536,11 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Promote a member to Trainer to post routines under the gym. '
                   'Moderators triage the queue but cannot touch tier, wallet or '
                   'deletion. Only owners and co-owners can change these roles.',
-                  style: TextStyle(fontSize: 10, color: BuddyColors.textSecondary),
+                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 10),
                 if (staff.isEmpty)
@@ -634,7 +634,7 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
     final target = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.black,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => const _InviteSheet(),
@@ -661,7 +661,7 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
     final payload = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BuddyColors.black,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => const _SchedulePostSheet(),
@@ -698,9 +698,9 @@ class _PanelEmpty extends StatelessWidget {
       child: Text(
         message,
         textAlign: TextAlign.center,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
-          color: BuddyColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -731,18 +731,18 @@ class _MemberCard extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
-        title: const Text('Remove member',
-            style: TextStyle(color: BuddyColors.textPrimary)),
-        content: const Text(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: Text('Remove member',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+        content: Text(
           'They lose access to this gym immediately and are notified.',
-          style: TextStyle(color: BuddyColors.textSecondary),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel',
-                style: TextStyle(color: BuddyColors.textSecondary)),
+            child: Text('Cancel',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           TextButton(
             key: const Key('manage-remove-confirm'),
@@ -761,16 +761,16 @@ class _MemberCard extends ConsumerWidget {
   Future<void> _changeRole(BuildContext context, WidgetRef ref) async {
     final role = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Text('Change role',
                   style: TextStyle(
-                      color: BuddyColors.textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontWeight: FontWeight.w700,
                       fontSize: 15)),
             ),
@@ -778,7 +778,7 @@ class _MemberCard extends ConsumerWidget {
               ListTile(
                 key: Key('manage-role-$option'),
                 title: Text(option.replaceAll('_', ' '),
-                    style: const TextStyle(color: BuddyColors.textPrimary)),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
                 onTap: () => Navigator.of(sheetContext).pop(option),
               ),
             const SizedBox(height: 8),
@@ -835,32 +835,32 @@ class _MemberCardBody extends StatelessWidget {
                 ),
                 Text(
                   '@${member.username}',
-                  style: const TextStyle(
-                      fontSize: 11, color: BuddyColors.textSecondary),
+                  style: TextStyle(
+                      fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
           ),
           BuddyBadge(
             label: membership.role.replaceAll('_', ' '),
-            color: _roleColor(membership.role),
+            color: _roleColor(context, membership.role),
           ),
           if (canManage)
             PopupMenuButton<String>(
               key: Key('manage-member-menu-${membership.memberId}'),
-              color: BuddyColors.surface,
-              icon: const Icon(Icons.more_horiz,
-                  color: BuddyColors.textSecondary, size: 18),
+              color: Theme.of(context).colorScheme.surface,
+              icon: Icon(Icons.more_horiz,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
               onSelected: (action) {
                 if (action == 'remove') onRemove?.call();
                 if (action == 'change_role') onChangeRole?.call();
               },
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem(
                     value: 'change_role',
                     child: Text('Change role',
-                        style: TextStyle(color: BuddyColors.textPrimary))),
-                PopupMenuItem(
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
+                const PopupMenuItem(
                     value: 'remove',
                     child:
                         Text('Remove', style: TextStyle(color: BuddyColors.red))),
@@ -887,8 +887,8 @@ class _MetricTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style: const TextStyle(
-                  fontSize: 11, color: BuddyColors.textSecondary)),
+              style: TextStyle(
+                  fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),
           Text(
             value,
@@ -944,8 +944,8 @@ class _JoinRequestCard extends StatelessWidget {
                     ),
                     Text(
                       '@${requester.username} · ${_day(request.createdAt)}',
-                      style: const TextStyle(
-                          fontSize: 11, color: BuddyColors.textSecondary),
+                      style: TextStyle(
+                          fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -956,9 +956,9 @@ class _JoinRequestCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               request.message,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: BuddyColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.4,
               ),
             ),
@@ -1050,20 +1050,20 @@ class _ScheduleCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(Icons.access_time,
-                    size: 13, color: BuddyColors.textSecondary),
+                Icon(Icons.access_time,
+                    size: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     _moment(post.startTime!),
-                    style: const TextStyle(
-                        fontSize: 12, color: BuddyColors.textSecondary),
+                    style: TextStyle(
+                        fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
                 if (post.locationMode.isNotEmpty)
                   BuddyBadge(
                     label: post.locationMode.replaceAll('_', ' '),
-                    color: BuddyColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
               ],
             ),
@@ -1131,14 +1131,14 @@ class _ReviewCardState extends State<_ReviewCard> {
                       children: [
                         Text(
                           '@${reviewer.username}',
-                          style: const TextStyle(
-                              fontSize: 11, color: BuddyColors.textSecondary),
+                          style: TextStyle(
+                              fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                         if (review.rating > 0) ...[
-                          const Text(' · ',
+                          Text(' · ',
                               style: TextStyle(
                                   fontSize: 11,
-                                  color: BuddyColors.textSecondary)),
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           Row(
                             children: [
                               for (var i = 0; i < review.rating; i++)
@@ -1165,7 +1165,7 @@ class _ReviewCardState extends State<_ReviewCard> {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: BuddyColors.surfaceRaised
+                color: Theme.of(context).colorScheme.surfaceContainerHighest
                     .withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(10),
                 border: const Border(
@@ -1182,9 +1182,9 @@ class _ReviewCardState extends State<_ReviewCard> {
                   const SizedBox(height: 4),
                   Text(
                     review.replyText,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: BuddyColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       height: 1.4,
                     ),
                   ),
@@ -1276,9 +1276,9 @@ class _InviteSheetState extends State<_InviteSheet> {
           const Text('Invite members',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Search by username, or enter an email address.',
-            style: TextStyle(fontSize: 12, color: BuddyColors.textSecondary),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
           TextField(
@@ -1483,18 +1483,18 @@ class _SchedulePostSheetState extends State<_SchedulePostSheet> {
   }
 }
 
-Color _roleColor(String role) {
+Color _roleColor(BuildContext context, String role) {
   switch (role) {
     case 'owner':
       return BuddyColors.gold;
     case 'co_owner':
       return BuddyColors.green;
     case 'trainer':
-      return BuddyColors.textSecondary;
+      return Theme.of(context).colorScheme.onSurfaceVariant;
     case 'moderator':
-      return BuddyColors.textSecondary;
+      return Theme.of(context).colorScheme.onSurfaceVariant;
     default:
-      return BuddyColors.textSecondary;
+      return Theme.of(context).colorScheme.onSurfaceVariant;
   }
 }
 
@@ -1556,9 +1556,9 @@ class _TeamCountTile extends StatelessWidget {
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
           Text(label.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 9,
-                  color: BuddyColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   letterSpacing: 0.5)),
         ],
       ),
@@ -1593,17 +1593,17 @@ class _TeamMemberCard extends ConsumerWidget {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          backgroundColor: BuddyColors.surface,
-          title: const Text('Remove from the gym?',
-              style: TextStyle(color: BuddyColors.textPrimary)),
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          title: Text('Remove from the gym?',
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
           content: Text(
             '${member.displayName.isEmpty ? member.username : member.displayName} loses access to this gym immediately.',
-            style: const TextStyle(color: BuddyColors.textSecondary),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep', style: TextStyle(color: BuddyColors.textSecondary)),
+              child: Text('Keep', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -1638,11 +1638,11 @@ class _TeamMemberCard extends ConsumerWidget {
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 Text('@${member.username}',
-                    style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ],
             ),
           ),
-          BuddyBadge(label: membership.role.replaceAll('_', ' '), color: _roleColor(membership.role)),
+          BuddyBadge(label: membership.role.replaceAll('_', ' '), color: _roleColor(context, membership.role)),
           if (editable) ...[
             _TeamActionPill(
               key: Key('team-demote-${membership.memberId}'),
@@ -1728,9 +1728,9 @@ class _ActionLogTileState extends State<_ActionLogTile> {
                     children: [
                       Text(
                         entry.action.replaceAll('.', ' · ').toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 9,
-                            color: BuddyColors.textSecondary,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             letterSpacing: 0.5),
                       ),
                       const SizedBox(height: 2),
@@ -1741,14 +1741,14 @@ class _ActionLogTileState extends State<_ActionLogTile> {
                               fontSize: 12, fontWeight: FontWeight.w500)),
                       const SizedBox(height: 2),
                       Text('@${entry.actor}${entry.createdAt != null ? ' · ${_moment(entry.createdAt!.toIso8601String())}' : ''}',
-                          style: const TextStyle(
-                              fontSize: 10, color: BuddyColors.textSecondary)),
+                          style: TextStyle(
+                              fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ],
                   ),
                 ),
                 if (hasDelta)
                   Icon(_open ? Icons.expand_less : Icons.expand_more,
-                      size: 18, color: BuddyColors.textSecondary),
+                      size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ],
             ),
           ),
@@ -1781,7 +1781,7 @@ class _TeamActionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = tint ?? BuddyColors.textSecondary;
+    final color = tint ?? Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.only(left: 6),
       child: OutlinedButton.icon(
@@ -1820,13 +1820,13 @@ class _DeltaTable extends StatelessWidget {
         Text(value == null ? '—' : '$value', maxLines: 3, overflow: TextOverflow.ellipsis);
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: BuddyColors.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(8),
       ),
       clipBehavior: Clip.antiAlias,
       child: Table(
-        border: const TableBorder(
-          horizontalInside: BorderSide(color: BuddyColors.border, width: 0.5),
+        border: TableBorder(
+          horizontalInside: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 0.5),
         ),
         columnWidths: const {
           0: FlexColumnWidth(0.9),
@@ -1834,12 +1834,12 @@ class _DeltaTable extends StatelessWidget {
           2: FlexColumnWidth(2),
         },
         children: [
-          const TableRow(
-            decoration: BoxDecoration(color: BuddyColors.surfaceRaised),
+          TableRow(
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest),
             children: [
-              Padding(padding: EdgeInsets.all(6), child: Text('Field', style: TextStyle(fontSize: 9, color: BuddyColors.textSecondary))),
-              Padding(padding: EdgeInsets.all(6), child: Text('Before', style: TextStyle(fontSize: 9, color: BuddyColors.textSecondary))),
-              Padding(padding: EdgeInsets.all(6), child: Text('After', style: TextStyle(fontSize: 9, color: BuddyColors.textSecondary))),
+              Padding(padding: const EdgeInsets.all(6), child: Text('Field', style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+              Padding(padding: const EdgeInsets.all(6), child: Text('Before', style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+              Padding(padding: const EdgeInsets.all(6), child: Text('After', style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant))),
             ],
           ),
           for (final key in keys)
@@ -1848,10 +1848,10 @@ class _DeltaTable extends StatelessWidget {
                 Padding(
                     padding: const EdgeInsets.all(6),
                     child: Text(key,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 9,
                             fontFamily: 'monospace',
-                            color: BuddyColors.textSecondary))),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant))),
                 Padding(padding: const EdgeInsets.all(6), child: cell(before?[key])),
                 Padding(padding: const EdgeInsets.all(6), child: cell(after?[key])),
               ],

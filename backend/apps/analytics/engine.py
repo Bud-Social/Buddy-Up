@@ -109,10 +109,15 @@ def summarize_workouts(profile, cutoff):
 
     by_type = [{'label': k, 'count': v} for k, v in types.most_common()]
 
+    from django.db.models import F
+
     recent = list(
-        WorkoutLog.objects.filter(user=profile).order_by('-performed_at')[:10]
+        # Null performed_at (manual backfills) sorts LAST (Postgres puts
+        # NULLs first on DESC by default), then falls back to created_at.
+        WorkoutLog.objects.filter(user=profile)
+        .order_by(F('performed_at').desc(nulls_last=True), '-created_at', '-id')[:10]
         .values(
-            'id', 'performed_at', 'workout_type', 'category', 'exercise',
+            'id', 'performed_at', 'created_at', 'workout_type', 'category', 'exercise',
             'sets', 'reps', 'weight_kg', 'duration_minutes', 'distance_meters',
             'calories_burned', 'provenance', 'notes',
         )

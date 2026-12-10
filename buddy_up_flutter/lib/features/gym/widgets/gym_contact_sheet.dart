@@ -18,7 +18,7 @@ class GymContactSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: _GymContactBody(gymName: gymName, gymSlug: gymSlug),
     );
@@ -146,7 +146,7 @@ class _GymContactBodyState extends ConsumerState<_GymContactBody> {
       child: Column(
         children: [
           AppBar(
-            backgroundColor: BuddyColors.surfaceRaised,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             title: const Text('Message the gym', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
             leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
           ),
@@ -156,16 +156,16 @@ class _GymContactBodyState extends ConsumerState<_GymContactBody> {
                 : _error != null
                     ? Padding(
                         padding: const EdgeInsets.all(24),
-                        child: Text(_error!, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 13)),
+                        child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
                       )
                     : _messages.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 28),
+                              padding: const EdgeInsets.symmetric(horizontal: 28),
                               child: Text(
                                 'Say hello — the owner and the team see this from their gym inbox, not your DMs.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: BuddyColors.textSecondary, fontSize: 13),
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
                               ),
                             ),
                           )
@@ -183,7 +183,7 @@ class _GymContactBodyState extends ConsumerState<_GymContactBody> {
                                   constraints: const BoxConstraints(maxWidth: 260),
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                   decoration: BoxDecoration(
-                                    color: mine ? BuddyColors.green.withValues(alpha: 0.14) : BuddyColors.surfaceRaised,
+                                    color: mine ? BuddyColors.green.withValues(alpha: 0.14) : Theme.of(context).colorScheme.surfaceContainerHighest,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(message.body, style: const TextStyle(fontSize: 12)),

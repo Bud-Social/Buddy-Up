@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -6,7 +7,96 @@ import 'package:media_kit/media_kit.dart';
 import '../../../data/models/messaging.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/contrast_helper.dart';
+import '../providers/messaging_provider.dart'
+    show kPendingUploadKey, kUploadFailedKey, kLocalPathKey;
 import 'message_reaction_bar.dart';
+
+/// Colours resolved once per bubble from its *effective* fill (custom
+/// appearance colour composited over the conversation background, or the
+/// theme default). Every text/icon colour inside the bubble derives from
+/// this palette via the contrast helper, so a white appearance bubble in
+/// the dark theme (or vice versa) never renders white-on-white.
+class _BubblePalette {
+  final Color fill;
+  final Color text;
+  final Color secondary;
+  final Color accent;
+  final Color danger;
+  final Color innerFill;
+  final Color innerText;
+  final Color innerSecondary;
+  final Color previewFill;
+  final Color previewText;
+  final Color previewSecondary;
+
+  const _BubblePalette({
+    required this.fill,
+    required this.text,
+    required this.secondary,
+    required this.accent,
+    required this.danger,
+    required this.innerFill,
+    required this.innerText,
+    required this.innerSecondary,
+    required this.previewFill,
+    required this.previewText,
+    required this.previewSecondary,
+  });
+
+  factory _BubblePalette.resolve({
+    required ThemeData theme,
+    required bool isMine,
+    required Color? senderBubbleColor,
+    required Color? receiverBubbleColor,
+    required Color conversationBackground,
+  }) {
+    final cs = theme.colorScheme;
+    final rawFill = isMine
+        ? (senderBubbleColor ?? BuddyColors.green.withValues(alpha: 0.15))
+        : (receiverBubbleColor ?? cs.surface);
+    final fill = compositeOver(rawFill, conversationBackground);
+    final text = contrastingColor(fill, cs.onSurface);
+    final secondary = contrastingColor(
+      fill,
+      cs.onSurfaceVariant,
+      minRatio: 3.0,
+    );
+    final accent = contrastingColor(fill, BuddyColors.green, minRatio: 3.0);
+    final danger = contrastingColor(fill, cs.error, minRatio: 3.0);
+    final innerFill = compositeOver(
+      cs.surfaceContainerHighest.withValues(alpha: 0.6),
+      fill,
+    );
+    final innerText = contrastingColor(innerFill, cs.onSurface);
+    final innerSecondary = contrastingColor(
+      innerFill,
+      cs.onSurfaceVariant,
+      minRatio: 3.0,
+    );
+    final previewFill = compositeOver(
+      cs.onSurface.withValues(alpha: 0.08),
+      fill,
+    );
+    return _BubblePalette(
+      fill: fill,
+      text: text,
+      secondary: secondary,
+      accent: accent,
+      danger: danger,
+      innerFill: innerFill,
+      innerText: innerText,
+      innerSecondary: innerSecondary,
+      previewFill: previewFill,
+      previewText: contrastingColor(previewFill, cs.onSurface),
+      previewSecondary: contrastingColor(
+        previewFill,
+        cs.onSurfaceVariant,
+        minRatio: 3.0,
+      ),
+    );
+  }
+}
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -18,10 +108,19 @@ class MessageBubble extends StatelessWidget {
   final void Function()? onForward;
   final void Function(Message message)? onOpenViewOnce;
   final void Function(Message message)? onCallAgain;
+
+  /// Retry tap for a failed optimistic (uploading) bubble.
+  final void Function(Message message)? onRetry;
+
   /// Navigate to the sender's profile (DM participants and group members).
   final void Function(String username)? onOpenProfile;
   final Color? senderBubbleColor;
   final Color? receiverBubbleColor;
+
+  /// Conversation (chat) background behind this bubble — translucent
+  /// appearance fills are composited over it before text colours are
+  /// computed. Defaults to the theme surface when not supplied.
+  final Color? conversationBackground;
 
   const MessageBubble({
     super.key,
@@ -34,9 +133,11 @@ class MessageBubble extends StatelessWidget {
     this.onForward,
     this.onOpenViewOnce,
     this.onCallAgain,
+    this.onRetry,
     this.onOpenProfile,
     this.senderBubbleColor,
     this.receiverBubbleColor,
+    this.conversationBackground,
   });
 
   void _openProfile() {
@@ -46,6 +147,16 @@ class MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final chatBg = conversationBackground ?? cs.surface;
+    final palette = _BubblePalette.resolve(
+      theme: theme,
+      isMine: isMine,
+      senderBubbleColor: senderBubbleColor,
+      receiverBubbleColor: receiverBubbleColor,
+      conversationBackground: chatBg,
+    );
     // Extra space above the first bubble of a run, tight space within it:
     // consecutive messages read as one thought instead of separate cards.
     return Padding(
@@ -56,7 +167,9 @@ class MessageBubble extends StatelessWidget {
         bottom: 2,
       ),
       child: Column(
-        crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        crossAxisAlignment: isMine
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
         children: [
           if (showSender && !isMine)
             Padding(
@@ -65,8 +178,10 @@ class MessageBubble extends StatelessWidget {
                 onTap: _openProfile,
                 child: Text(
                   message.senderData.displayName,
-                  style: const TextStyle(
-                    color: BuddyColors.green,
+                  style: TextStyle(
+                    // Name sits on the conversation background, not the
+                    // bubble fill — contrast against that.
+                    color: contrastingColor(chatBg, BuddyColors.green),
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -76,7 +191,9 @@ class MessageBubble extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
+            mainAxisAlignment: isMine
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
             children: [
               if (!isMine && showSender)
                 Padding(
@@ -95,11 +212,10 @@ class MessageBubble extends StatelessWidget {
                 child: GestureDetector(
                   onLongPress: () => _showActions(context),
                   child: Container(
+                    key: const ValueKey('message-bubble-container'),
                     padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                     decoration: BoxDecoration(
-                      color: isMine
-                          ? (senderBubbleColor ?? BuddyColors.green.withValues(alpha: 0.15))
-                          : (receiverBubbleColor ?? BuddyColors.surface),
+                      color: palette.fill,
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(18),
                         topRight: const Radius.circular(18),
@@ -107,14 +223,17 @@ class MessageBubble extends StatelessWidget {
                         bottomRight: Radius.circular(isMine ? 5 : 18),
                       ),
                     ),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.78,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (message.replyToId != null && message.replyData != null)
-                          _buildReplyPreview(),
-                        _buildContent(),
+                        if (message.replyToId != null &&
+                            message.replyData != null)
+                          _buildReplyPreview(palette),
+                        _buildContent(palette),
                         const SizedBox(height: 6),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -122,18 +241,20 @@ class MessageBubble extends StatelessWidget {
                             Text(
                               _formatTime(message.createdAt),
                               style: TextStyle(
-                                color: isMine
-                                    ? BuddyColors.textSecondary.withValues(alpha: 0.7)
-                                    : BuddyColors.textSecondary,
+                                color: palette.secondary,
                                 fontSize: 10,
                               ),
                             ),
                             if (isMine) ...[
                               const SizedBox(width: 4),
                               Icon(
-                                message.isRead ? Icons.check_circle : Icons.check_circle_outline,
+                                message.isRead
+                                    ? Icons.check_circle
+                                    : Icons.check_circle_outline,
                                 size: 12,
-                                color: message.isRead ? BuddyColors.green : BuddyColors.textSecondary,
+                                color: message.isRead
+                                    ? palette.accent
+                                    : palette.secondary,
                               ),
                             ],
                           ],
@@ -141,8 +262,12 @@ class MessageBubble extends StatelessWidget {
                         if (message.reactions.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           Align(
-                            alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-                            child: MessageReactionBar(reactions: message.reactions),
+                            alignment: isMine
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: MessageReactionBar(
+                              reactions: message.reactions,
+                            ),
                           ),
                         ],
                       ],
@@ -157,20 +282,20 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildReplyPreview() {
+  Widget _buildReplyPreview(_BubblePalette palette) {
     final reply = message.replyData!;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
-        color: isMine ? BuddyColors.green.withValues(alpha: 0.1) : BuddyColors.surfaceRaised,
+        color: palette.previewFill,
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(10),
           topRight: Radius.circular(10),
           bottomRight: Radius.circular(10),
           bottomLeft: Radius.circular(3),
         ),
-        border: const Border(left: BorderSide(color: BuddyColors.green, width: 3)),
+        border: Border(left: BorderSide(color: palette.accent, width: 3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,13 +303,15 @@ class MessageBubble extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.reply, size: 12, color: BuddyColors.green),
+              Icon(Icons.reply, size: 12, color: palette.accent),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  reply.senderName.isEmpty ? 'Original message' : reply.senderName,
-                  style: const TextStyle(
-                    color: BuddyColors.green,
+                  reply.senderName.isEmpty
+                      ? 'Original message'
+                      : reply.senderName,
+                  style: TextStyle(
+                    color: palette.accent,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -197,7 +324,7 @@ class MessageBubble extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             reply.body.isNotEmpty ? reply.body : '📎 ${reply.messageType}',
-            style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+            style: TextStyle(color: palette.previewSecondary, fontSize: 12),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -208,7 +335,7 @@ class MessageBubble extends StatelessWidget {
 
   /// View-once, recipient side: a pill until opened; a tombstone after. The
   /// sender always sees the media itself with a 1× badge.
-  Widget? _buildViewOnceGate() {
+  Widget? _buildViewOnceGate(_BubblePalette palette) {
     if (!message.viewOnce) return null;
     final opened = message.viewOnceOpenedAt != null;
     // The sender keeps the media until it is consumed, then it is removed
@@ -218,18 +345,28 @@ class MessageBubble extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.visibility_off_outlined,
-              size: 17, color: BuddyColors.textSecondary.withValues(alpha: 0.75)),
+          Icon(
+            Icons.visibility_off_outlined,
+            size: 17,
+            color: palette.secondary,
+          ),
           const SizedBox(width: 8),
-          const Column(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Opened',
-                  style: TextStyle(
-                      color: BuddyColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600)),
-              Text('View-once · media removed after viewing',
-                  style: TextStyle(color: BuddyColors.textSecondary, fontSize: 10)),
+              Text(
+                'Opened',
+                style: TextStyle(
+                  color: palette.text,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'View-once · media removed after viewing',
+                style: TextStyle(color: palette.secondary, fontSize: 10),
+              ),
             ],
           ),
         ],
@@ -246,31 +383,52 @@ class MessageBubble extends StatelessWidget {
             Container(
               width: 34,
               height: 34,
-              decoration: const BoxDecoration(
-                color: Color(0x264ADE80), // buddy green ~15%
+              decoration: BoxDecoration(
+                color: palette.accent.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.visibility_outlined, color: BuddyColors.green, size: 18),
+              child: Icon(
+                Icons.visibility_outlined,
+                color: palette.accent,
+                size: 18,
+              ),
             ),
             const SizedBox(width: 8),
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('View once',
-                    style: TextStyle(
-                        color: BuddyColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600)),
-                Text('Tap to view',
-                    style: TextStyle(color: BuddyColors.textSecondary, fontSize: 10)),
+                Text(
+                  'View once',
+                  style: TextStyle(
+                    color: palette.text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'Tap to view',
+                  style: TextStyle(color: palette.secondary, fontSize: 10),
+                ),
               ],
             ),
             const SizedBox(width: 10),
             Container(
               width: 20,
               height: 20,
-              decoration: const BoxDecoration(color: BuddyColors.green, shape: BoxShape.circle),
-              child: const Center(
-                child: Text('1×', style: TextStyle(color: BuddyColors.black, fontSize: 9, fontWeight: FontWeight.bold)),
+              decoration: const BoxDecoration(
+                color: BuddyColors.green,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: Text(
+                  '1×',
+                  style: TextStyle(
+                    color: readableTextColor(BuddyColors.green),
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ),
           ],
@@ -279,40 +437,72 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildPhoto() {
+  /// Local file for an optimistic (still uploading) bubble, if any.
+  File? get _localFile {
+    final path = message.metadata[kLocalPathKey] as String?;
+    if (message.mediaUrl.isNotEmpty || path == null || path.isEmpty) {
+      return null;
+    }
+    return File(path);
+  }
+
+  Widget _buildPhoto(_BubblePalette palette) {
+    final local = _localFile;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.network(
-        message.mediaUrl,
-        fit: BoxFit.cover,
-        width: 200,
-        height: 200,
-        errorBuilder: (_, _, _) => Container(
-          width: 200, height: 200,
-          color: BuddyColors.surfaceRaised,
-          child: const Icon(Icons.broken_image, color: BuddyColors.textSecondary),
-        ),
-      ),
+      child: local != null
+          ? Image.file(
+              local,
+              fit: BoxFit.cover,
+              width: 200,
+              height: 200,
+              errorBuilder: (_, _, _) => Container(
+                width: 200,
+                height: 200,
+                color: palette.innerFill,
+                child: Icon(Icons.broken_image, color: palette.innerSecondary),
+              ),
+            )
+          : Image.network(
+              message.mediaUrl,
+              fit: BoxFit.cover,
+              width: 200,
+              height: 200,
+              errorBuilder: (_, _, _) => Container(
+                width: 200,
+                height: 200,
+                color: palette.innerFill,
+                child: Icon(Icons.broken_image, color: palette.innerSecondary),
+              ),
+            ),
     );
   }
 
-  Widget _buildVideo() {
+  Widget _buildVideo(_BubblePalette palette) {
     final thumb = message.mediaUrl.isNotEmpty ? message.mediaUrl : null;
     return Container(
-      width: 200, height: 150,
+      width: 200,
+      height: 150,
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: palette.innerFill,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Stack(
         alignment: Alignment.center,
         children: [
           if (thumb != null)
-            Image.network(thumb, fit: BoxFit.cover, width: 200, height: 150,
-              errorBuilder: (_, _, _) => Container(color: BuddyColors.surfaceRaised),
+            Image.network(
+              thumb,
+              fit: BoxFit.cover,
+              width: 200,
+              height: 150,
+              errorBuilder: (_, _, _) => Container(color: palette.innerFill),
             ),
           Container(
-            decoration: const BoxDecoration(color: Colors.black38, shape: BoxShape.circle),
+            decoration: const BoxDecoration(
+              color: Colors.black38,
+              shape: BoxShape.circle,
+            ),
             padding: const EdgeInsets.all(8),
             child: const Icon(Icons.play_arrow, color: Colors.white, size: 28),
           ),
@@ -339,7 +529,11 @@ class MessageBubble extends StatelessWidget {
             ),
             child: Text(
               '1× · ${opened ? 'Opened' : 'Not opened'}',
-              style: const TextStyle(color: BuddyColors.green, fontSize: 9, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: readableTextColor(Colors.black),
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ),
@@ -347,64 +541,211 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildContent() {
-    final gated = _buildViewOnceGate();
+  /// Optimistic voice bubble (temp message): uploading spinner, or a
+  /// failed state whose tap retries the upload via [onRetry].
+  Widget _buildPendingVoice(_BubblePalette palette, int durMs) {
+    final secs = durMs ~/ 1000;
+    final formatted =
+        '${(secs ~/ 60).toString().padLeft(2, '0')}:${(secs % 60).toString().padLeft(2, '0')}';
+    final failed = message.metadata[kUploadFailedKey] == true;
+    if (failed) {
+      return InkWell(
+        key: const ValueKey('voice-upload-failed'),
+        onTap: onRetry == null ? null : () => onRetry!(message),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 20, color: palette.danger),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Voice note · $formatted',
+                    style: TextStyle(
+                      color: palette.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    'Failed to send — tap to retry',
+                    style: TextStyle(color: palette.secondary, fontSize: 11),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Row(
+      key: const ValueKey('voice-uploading'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: palette.accent,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Icon(Icons.mic, size: 18, color: palette.accent),
+        const SizedBox(width: 6),
+        Text(
+          formatted,
+          style: TextStyle(color: palette.secondary, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  /// Pending-upload chrome for optimistic media bubbles (photo/video/
+  /// document): spinner while sending, tappable failed chip on error.
+  /// Voice bubbles render their own pending UI in [_buildPendingVoice].
+  Widget _withPendingOverlay(Widget child, _BubblePalette palette) {
+    if (message.metadata[kPendingUploadKey] != true) return child;
+    final failed = message.metadata[kUploadFailedKey] == true;
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (failed)
+            const Icon(Icons.error_outline, size: 14, color: Colors.redAccent)
+          else
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            ),
+          const SizedBox(width: 6),
+          Text(
+            failed ? 'Failed · tap retry' : 'Sending…',
+            key: ValueKey(failed ? 'media-upload-failed' : 'media-uploading'),
+            style: const TextStyle(color: Colors.white, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+    final stacked = Stack(
+      children: [
+        child,
+        Positioned(right: 6, bottom: 6, child: chip),
+      ],
+    );
+    if (!failed) return stacked;
+    return InkWell(
+      onTap: onRetry == null ? null : () => onRetry!(message),
+      borderRadius: BorderRadius.circular(12),
+      child: stacked,
+    );
+  }
+
+  Widget _buildContent(_BubblePalette palette) {
+    final child = _buildContentInner(palette);
+    final type = message.messageType;
+    if (type == 'voice' ||
+        type == 'text' ||
+        type == 'location' ||
+        type == 'event') {
+      return child;
+    }
+    return _withPendingOverlay(child, palette);
+  }
+
+  Widget _buildContentInner(_BubblePalette palette) {
+    final gated = _buildViewOnceGate(palette);
     if (gated != null) return gated;
 
     switch (message.messageType) {
       case 'text':
         return Text(
           message.body,
-          style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 15),
+          style: TextStyle(color: palette.text, fontSize: 15),
         );
       case 'image':
       case 'photo':
-        return _withViewOnceBadge(_buildPhoto());
+        return _withViewOnceBadge(_buildPhoto(palette));
       case 'video':
-        return _withViewOnceBadge(_buildVideo());
+        return _withViewOnceBadge(_buildVideo(palette));
       case 'file':
       case 'document':
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.insert_drive_file, color: BuddyColors.green, size: 24),
+            Icon(Icons.insert_drive_file, color: palette.accent, size: 24),
             const SizedBox(width: 8),
             Flexible(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(message.fileName.isNotEmpty ? message.fileName : 'File',
-                    style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14),
-                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                  Text(
+                    message.fileName.isNotEmpty ? message.fileName : 'File',
+                    style: TextStyle(color: palette.text, fontSize: 14),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   if (message.mediaMime.isNotEmpty)
-                    Text(message.mediaMime, style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11)),
+                    Text(
+                      message.mediaMime,
+                      style: TextStyle(color: palette.secondary, fontSize: 11),
+                    ),
                 ],
               ),
             ),
           ],
         );
       case 'voice':
-        final durMs = (message.metadata['duration_ms'] as num?)?.toInt()
-            ?? (message.metadata['duration'] as num?)?.toInt()
-            ?? 0;
-        return _withViewOnceBadge(_VoiceBubble(message: message, durationMs: durMs, isMine: isMine));
+        final durMs =
+            (message.metadata['duration_ms'] as num?)?.toInt() ??
+            (message.metadata['duration'] as num?)?.toInt() ??
+            0;
+        if (message.metadata[kPendingUploadKey] == true) {
+          return _buildPendingVoice(palette, durMs);
+        }
+        return _withViewOnceBadge(
+          _VoiceBubble(
+            message: message,
+            durationMs: durMs,
+            isMine: isMine,
+            iconColor: palette.accent,
+            foregroundColor: palette.text,
+            secondaryColor: palette.secondary,
+            trackColor: palette.innerFill,
+          ),
+        );
       case 'location':
         return Container(
           width: 200,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: BuddyColors.surfaceRaised,
+            color: palette.innerFill,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
             children: [
-              const Icon(Icons.location_on, color: BuddyColors.green, size: 20),
+              Icon(Icons.location_on, color: palette.accent, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(message.body.isNotEmpty ? message.body : 'Location',
-                  style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14)),
+                child: Text(
+                  message.body.isNotEmpty ? message.body : 'Location',
+                  style: TextStyle(color: palette.innerText, fontSize: 14),
+                ),
               ),
             ],
           ),
@@ -412,11 +753,15 @@ class MessageBubble extends StatelessWidget {
       case 'event':
         // Backend writes call logs as `event` messages with metadata.call —
         // render the call row, tap to call back (the web's "call again").
-        final call = (message.metadata['call'] as Map?)?.cast<String, dynamic>();
+        final call = (message.metadata['call'] as Map?)
+            ?.cast<String, dynamic>();
         if (call != null) {
           final isVideo = call['call_type'] == 'video';
           final missed = call['status'] == 'missed';
-          final body = message.body.isNotEmpty ? message.body : (isVideo ? 'Video call' : 'Voice call');
+          final body = message.body.isNotEmpty
+              ? message.body
+              : (isVideo ? 'Video call' : 'Voice call');
+          final rowColor = missed ? palette.danger : palette.text;
           return InkWell(
             onTap: onCallAgain == null ? null : () => onCallAgain!(message),
             borderRadius: BorderRadius.circular(12),
@@ -428,15 +773,17 @@ class MessageBubble extends StatelessWidget {
                   Icon(
                     isVideo ? Icons.videocam_outlined : Icons.phone_outlined,
                     size: 18,
-                    color: missed ? BuddyColors.red : BuddyColors.green,
+                    color: missed ? palette.danger : palette.accent,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    body,
-                    style: TextStyle(
-                      color: missed ? BuddyColors.red : BuddyColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      body,
+                      style: TextStyle(
+                        color: rowColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
@@ -446,34 +793,41 @@ class MessageBubble extends StatelessWidget {
         }
         return Text(
           message.body,
-          style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 15),
+          style: TextStyle(color: palette.text, fontSize: 15),
         );
       case 'poll':
         return Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: BuddyColors.surfaceRaised,
+            color: palette.innerFill,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.poll, color: BuddyColors.green, size: 18),
+              Icon(Icons.poll, color: palette.accent, size: 18),
               const SizedBox(height: 4),
-              Text(message.body, style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14)),
+              Text(
+                message.body,
+                style: TextStyle(color: palette.innerText, fontSize: 14),
+              ),
             ],
           ),
         );
       default:
-        return Text(message.body, style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 15));
+        return Text(
+          message.body,
+          style: TextStyle(color: palette.text, fontSize: 15),
+        );
     }
   }
 
   void _showActions(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: cs.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -482,20 +836,33 @@ class MessageBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.reply, color: BuddyColors.textSecondary),
-              title: const Text('Reply', style: TextStyle(color: BuddyColors.textPrimary)),
-              onTap: () { Navigator.pop(context); onReply?.call(); },
+              leading: Icon(Icons.reply, color: cs.onSurfaceVariant),
+              title: Text('Reply', style: TextStyle(color: cs.onSurface)),
+              onTap: () {
+                Navigator.pop(context);
+                onReply?.call();
+              },
             ),
-            ListTile(
-              leading: const Icon(Icons.forward, color: BuddyColors.textSecondary),
-              title: const Text('Forward', style: TextStyle(color: BuddyColors.textPrimary)),
-              onTap: () { Navigator.pop(context); onForward?.call(); },
-            ),
+            // Forward only renders when a caller actually wires it — the
+            // chat screen has no forward flow, and a dead menu item that
+            // silently does nothing is worse than no item.
+            if (onForward != null)
+              ListTile(
+                leading: Icon(Icons.forward, color: cs.onSurfaceVariant),
+                title: Text('Forward', style: TextStyle(color: cs.onSurface)),
+                onTap: () {
+                  Navigator.pop(context);
+                  onForward?.call();
+                },
+              ),
             if (isMine)
               ListTile(
-                leading: const Icon(Icons.delete, color: BuddyColors.red),
-                title: const Text('Delete', style: TextStyle(color: BuddyColors.red)),
-                onTap: () { Navigator.pop(context); onDelete?.call(); },
+                leading: Icon(Icons.delete, color: cs.error),
+                title: Text('Delete', style: TextStyle(color: cs.error)),
+                onTap: () {
+                  Navigator.pop(context);
+                  onDelete?.call();
+                },
               ),
           ],
         ),
@@ -515,8 +882,20 @@ class _VoiceBubble extends StatefulWidget {
   final Message message;
   final int durationMs;
   final bool isMine;
+  final Color iconColor;
+  final Color foregroundColor;
+  final Color secondaryColor;
+  final Color trackColor;
 
-  const _VoiceBubble({required this.message, required this.durationMs, required this.isMine});
+  const _VoiceBubble({
+    required this.message,
+    required this.durationMs,
+    required this.isMine,
+    required this.iconColor,
+    required this.foregroundColor,
+    required this.secondaryColor,
+    required this.trackColor,
+  });
 
   @override
   State<_VoiceBubble> createState() => _VoiceBubbleState();
@@ -551,7 +930,11 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
       if (mounted) setState(() => _playing = playing);
     });
     await player.setVolume(100);
-    await player.open(Media(widget.message.mediaUrl), play: true);
+    final localPath = widget.message.metadata[kLocalPathKey] as String?;
+    final playable = widget.message.mediaUrl.isNotEmpty
+        ? widget.message.mediaUrl
+        : (localPath ?? '');
+    await player.open(Media(playable), play: true);
     if (!mounted) {
       await player.dispose();
       return;
@@ -573,14 +956,19 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
         GestureDetector(
           onTap: _toggle,
           child: _loading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: BuddyColors.green),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: widget.iconColor,
+                  ),
                 )
               : Icon(
-                  _playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-                  color: BuddyColors.green,
+                  _playing
+                      ? Icons.pause_circle_filled
+                      : Icons.play_circle_filled,
+                  color: widget.iconColor,
                   size: 26,
                 ),
         ),
@@ -589,13 +977,15 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
           width: 100,
           height: 6,
           decoration: BoxDecoration(
-            color: BuddyColors.surfaceRaised,
+            color: widget.trackColor,
             borderRadius: BorderRadius.circular(3),
           ),
         ),
         const SizedBox(width: 8),
-        Text(formatted,
-            style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11)),
+        Text(
+          formatted,
+          style: TextStyle(color: widget.secondaryColor, fontSize: 11),
+        ),
       ],
     );
   }

@@ -172,7 +172,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                       backgroundImage: NetworkImage(
                         event.creatorData.avatarUrl,
                       ),
-                      backgroundColor: BuddyColors.surfaceRaised,
+                      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -262,12 +262,12 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: BuddyColors.surface,
+                            color: Theme.of(context).colorScheme.surface,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selected
                                   ? BuddyColors.green
-                                  : BuddyColors.border,
+                                  : Theme.of(context).colorScheme.outlineVariant,
                             ),
                           ),
                           child: Row(
@@ -381,7 +381,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                         .map(
                           (t) => Chip(
                             label: Text(t),
-                            backgroundColor: BuddyColors.surfaceRaised,
+                            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
                           ),
@@ -398,15 +398,15 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
           ),
           bottomNavigationBar: Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            decoration: const BoxDecoration(
-              color: BuddyColors.surface,
-              border: Border(top: BorderSide(color: BuddyColors.border)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
             ),
             child: Row(
               children: [
                 Container(
                   decoration: BoxDecoration(
-                    border: Border.all(color: BuddyColors.border),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -497,7 +497,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: BuddyColors.green.withValues(alpha: 0.2)),
       ),
@@ -667,7 +667,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Container(
                           height: 220,
-                          color: BuddyColors.surfaceRaised,
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
                           child: Icon(
                             LucideIcons.video,
                             size: 48,
@@ -697,7 +697,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => Container(
                       height: 220,
-                      color: BuddyColors.surfaceRaised,
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
                       child: Icon(
                         LucideIcons.calendarDays,
                         size: 48,
@@ -878,7 +878,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
           child: LinearProgressIndicator(
             value: pct.clamp(0.0, 1.0),
             minHeight: 6,
-            backgroundColor: BuddyColors.surfaceRaised,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             valueColor: const AlwaysStoppedAnimation<Color>(BuddyColors.green),
           ),
         ),

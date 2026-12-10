@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/repositories/live_repository.dart';
 import '../../../data/models/live.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_error.dart';
+import '../../../core/api/envelope.dart';
 import '../../../core/analytics/analytics_service.dart';
+import 'live_parse.dart';
+
+export 'live_parse.dart';
 
 final liveRepositoryProvider = Provider<LiveRepository>((ref) {
   final dio = ref.watch(apiClientProvider3).dio;
@@ -10,9 +17,6 @@ final liveRepositoryProvider = Provider<LiveRepository>((ref) {
 });
 
 final apiClientProvider3 = Provider<ApiClient>((_) => ApiClient());
-
-List<BuddyLive> _parseLiveList(dynamic data) =>
-    (data as List).map((e) => BuddyLive.fromJson(e as Map<String, dynamic>)).toList();
 
 class LiveBrowserState {
   final List<BuddyLive> lives;
@@ -44,6 +48,8 @@ class LiveBrowserState {
     String? cursor,
     bool? hasMore,
     String? error,
+    bool clearError = false,
+    bool clearCursor = false,
   }) {
     return LiveBrowserState(
       lives: lives ?? this.lives,
@@ -51,16 +57,28 @@ class LiveBrowserState {
       category: category ?? this.category,
       replayScope: replayScope ?? this.replayScope,
       isLoading: isLoading ?? this.isLoading,
-      cursor: cursor ?? this.cursor,
+      cursor: clearCursor ? null : (cursor ?? this.cursor),
       hasMore: hasMore ?? this.hasMore,
-      error: error ?? this.error,
+      error: clearError ? null : (error ?? this.error),
     );
   }
 }
 
 class LiveBrowserNotifier extends Notifier<LiveBrowserState> {
+  Timer? _replayTimer;
+  int _replayPollAttempts = 0;
+
+  /// ~2 minutes at one poll every 5s.
+  static const _maxReplayPolls = 24;
+
   @override
-  LiveBrowserState build() => const LiveBrowserState();
+  LiveBrowserState build() {
+    ref.onDispose(() {
+      _replayTimer?.cancel();
+      _replayTimer = null;
+    });
+    return const LiveBrowserState();
+  }
 
   LiveRepository get _repository => ref.read(liveRepositoryProvider);
 
@@ -68,18 +86,32 @@ class LiveBrowserNotifier extends Notifier<LiveBrowserState> {
     final t = tab ?? state.activeTab;
     final c = category ?? state.category;
     final mine = t == 'replays' && state.replayScope == 'mine';
-    state = state.copyWith(isLoading: true, error: null, activeTab: t, category: c);
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      activeTab: t,
+      category: c,
+    );
     try {
       final raw = await _repository.browse(tab: t, category: c, mine: mine);
-      final pagination = raw['pagination'] as Map<String, dynamic>?;
+      final pagination = envelopePagination(raw);
+      final cursor = _extractCursor(pagination?['next'] as String?);
       state = state.copyWith(
-        lives: _parseLiveList(raw['data']),
+        lives: parseLiveList(raw),
         isLoading: false,
-        cursor: _extractCursor(pagination?['next'] as String?),
-        hasMore: pagination?['next'] != null,
+        clearError: true,
+        cursor: cursor,
+        clearCursor: cursor == null,
+        hasMore: hasNextPage(raw),
       );
+      _scheduleReplayPolling();
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      _replayTimer?.cancel();
+      _replayTimer = null;
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load lives.'),
+      );
     }
   }
 
@@ -92,18 +124,36 @@ class LiveBrowserNotifier extends Notifier<LiveBrowserState> {
         cursor: state.cursor,
         mine: state.activeTab == 'replays' && state.replayScope == 'mine',
       );
-      final pagination = raw['pagination'] as Map<String, dynamic>?;
+      final pagination = envelopePagination(raw);
+      final cursor = _extractCursor(pagination?['next'] as String?);
       state = state.copyWith(
-        lives: [...state.lives, ..._parseLiveList(raw['data'])],
-        cursor: _extractCursor(pagination?['next'] as String?),
-        hasMore: pagination?['next'] != null,
+        lives: [...state.lives, ...parseLiveList(raw)],
+        clearError: true,
+        cursor: cursor,
+        clearCursor: cursor == null,
+        hasMore: hasNextPage(raw),
       );
-    } catch (_) {}
+      _scheduleReplayPolling();
+    } catch (e) {
+      // Keep the loaded list and cursor so scrolling can retry; surface the
+      // failure instead of swallowing it.
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not load more lives.'),
+      );
+    }
   }
 
   void setTab(String tab) {
     if (tab != state.activeTab) {
-      state = state.copyWith(lives: [], cursor: null, hasMore: true, replayScope: tab == 'replays' ? state.replayScope : 'all');
+      _replayTimer?.cancel();
+      _replayTimer = null;
+      state = state.copyWith(
+        lives: [],
+        clearCursor: true,
+        clearError: true,
+        hasMore: true,
+        replayScope: tab == 'replays' ? state.replayScope : 'all',
+      );
       browse(tab: tab);
     }
   }
@@ -131,47 +181,122 @@ class LiveBrowserNotifier extends Notifier<LiveBrowserState> {
     }
   }
 
-  String? _extractCursor(String? url) {
-    if (url == null) return null;
-    final uri = Uri.tryParse(url);
-    return uri?.queryParameters['cursor'];
+  String? _extractCursor(String? next) {
+    if (next == null || next.isEmpty) return null;
+    final uri = Uri.tryParse(next);
+    final cursor = uri?.queryParameters['cursor'];
+    if (cursor != null && cursor.isNotEmpty) return cursor;
+    // A bare cursor value (not a URL) is returned as-is; a URL without a
+    // cursor param has no usable cursor.
+    if (uri != null && uri.hasScheme) return null;
+    return next;
+  }
+
+  // ── Replay processing polling ────────────────────────────────────────────
+
+  void _scheduleReplayPolling() {
+    _replayTimer?.cancel();
+    _replayTimer = null;
+    _replayPollAttempts = 0;
+    final ids = state.lives.where(isReplayProcessing).map((l) => l.id).toList();
+    if (ids.isEmpty) return;
+    _replayTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollProcessingReplays(ids),
+    );
+  }
+
+  Future<void> _pollProcessingReplays(List<String> ids) async {
+    if (_replayPollAttempts >= _maxReplayPolls) {
+      _replayTimer?.cancel();
+      _replayTimer = null;
+      return;
+    }
+    _replayPollAttempts++;
+    final updated = [...state.lives];
+    var changed = false;
+    for (final id in ids) {
+      final idx = updated.indexWhere((l) => l.id == id);
+      if (idx < 0 || !isReplayProcessing(updated[idx])) continue;
+      try {
+        final raw = await _repository.getLive(id);
+        final fresh = parseLiveDetail(raw);
+        final j = updated.indexWhere((l) => l.id == id);
+        if (j < 0) continue;
+        updated[j] = fresh;
+        changed = true;
+      } catch (_) {
+        // Keep polling; a failed detail fetch must not kill the timer.
+      }
+    }
+    if (changed) state = state.copyWith(lives: updated);
+    final remaining = state.lives.where(isReplayProcessing).toList();
+    if (remaining.isEmpty || _replayPollAttempts >= _maxReplayPolls) {
+      _replayTimer?.cancel();
+      _replayTimer = null;
+    }
   }
 }
 
-final liveBrowserProvider = NotifierProvider<LiveBrowserNotifier, LiveBrowserState>(LiveBrowserNotifier.new);
+final liveBrowserProvider =
+    NotifierProvider<LiveBrowserNotifier, LiveBrowserState>(
+      LiveBrowserNotifier.new,
+    );
 
-final liveDetailProvider = FutureProvider.family<BuddyLive, String>((ref, liveId) async {
+final liveDetailProvider = FutureProvider.family<BuddyLive, String>((
+  ref,
+  liveId,
+) async {
   final repo = ref.watch(liveRepositoryProvider);
   final raw = await repo.getLive(liveId);
-  return BuddyLive.fromJson(raw['data'] as Map<String, dynamic>);
+  return parseLiveDetail(raw);
 });
 
-final userLivesProvider = FutureProvider.family<List<BuddyLive>, String>((ref, username) async {
+final userLivesProvider = FutureProvider.family<List<BuddyLive>, String>((
+  ref,
+  username,
+) async {
   final repo = ref.watch(liveRepositoryProvider);
   final raw = await repo.getUserLives(username);
-  return _parseLiveList(raw['data']);
+  return parseLiveList(raw);
 });
 
-final gymScheduleLivesProvider = FutureProvider.family<List<BuddyLive>, String>((ref, gymId) async {
-  final repo = ref.watch(liveRepositoryProvider);
-  final raw = await repo.getGymSchedule(gymId);
-  return _parseLiveList(raw['data']);
-});
+final gymScheduleLivesProvider = FutureProvider.family<List<BuddyLive>, String>(
+  (ref, gymId) async {
+    final repo = ref.watch(liveRepositoryProvider);
+    final raw = await repo.getGymSchedule(gymId);
+    return parseLiveList(raw);
+  },
+);
 
 final randomDropStatusProvider = FutureProvider<RandomDropStatus?>((ref) async {
   final repo = ref.watch(liveRepositoryProvider);
   try {
     final raw = await repo.getRandomDropStatus();
-    return RandomDropStatus.fromJson(raw['data'] as Map<String, dynamic>);
+    final map = dataMap(raw);
+    return map == null ? null : RandomDropStatus.fromJson(map);
   } catch (_) {
     return null;
   }
 });
 
-final liveRoomProvider = FutureProvider.family<LiveRoomData, String>((ref, liveId) async {
+final liveRoomProvider = FutureProvider.family<LiveRoomData, String>((
+  ref,
+  liveId,
+) async {
   final repo = ref.watch(liveRepositoryProvider);
   final raw = await repo.joinLive(liveId);
-  AnalyticsService.instance.track('live.joined', surface: 'live_room', objectType: 'live', objectId: liveId);
-  return LiveRoomData.fromJson(raw['data'] as Map<String, dynamic>);
+  AnalyticsService.instance.track(
+    'live.joined',
+    surface: 'live_room',
+    objectType: 'live',
+    objectId: liveId,
+  );
+  return LiveRoomData.fromJson(_parseLiveDetailMap(raw));
 });
 
+Map<String, dynamic> _parseLiveDetailMap(dynamic raw) {
+  final map = dataMap(raw);
+  if (map == null) throw const FormatException('Live room payload missing');
+  return map;
+}

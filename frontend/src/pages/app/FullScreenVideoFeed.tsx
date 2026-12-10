@@ -183,6 +183,8 @@ export default function FullScreenVideoFeed() {
   // playback-heartbeat watch-time tracker).
   const [playing, setPlaying] = useState(false);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
+  // Double-tap heart burst: { idx, x%, y%, key } while animating.
+  const [heartBurst, setHeartBurst] = useState<{ idx: number; x: number; y: number; key: number } | null>(null);
   const [shareIdx, setShareIdx] = useState<number | null>(null);
   const [shareAnchor, setShareAnchor] = useState<{ top: number; left: number; bottom: number } | null>(null);
   const [progress, setProgress] = useState(0);
@@ -404,6 +406,20 @@ export default function FullScreenVideoFeed() {
       return { ...it, post };
     }));
 
+  /** Double-click/double-tap: like (never unlike) + heart burst at the tap
+   *  point, matching the mobile BudPress gesture. */
+  const handleDoubleTapLike = (idx: number, e: React.MouseEvent) => {
+    const item = items[idx];
+    if (!item) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = rect.width > 0 ? ((e.clientX - rect.left) / rect.width) * 100 : 50;
+    const y = rect.height > 0 ? ((e.clientY - rect.top) / rect.height) * 100 : 50;
+    setHeartBurst({ idx, x, y, key: Date.now() });
+    const src = engagementSourceOf(item.post);
+    const already = src.user_reaction ? toEmoji(src.user_reaction) === '💪' : false;
+    if (!already) void handleLike(idx);
+  };
+
   /** One-tap toggles 💪 (optimistic w/ rollback + count switching). */
   const handleLike = async (idx: number) => {
     const item = items[idx];
@@ -584,6 +600,7 @@ export default function FullScreenVideoFeed() {
             key={post.id}
             className="h-full w-full snap-start relative flex items-center justify-center bg-black overflow-hidden"
             onClick={() => togglePlay(idx)}
+            onDoubleClick={(e) => handleDoubleTapLike(idx, e)}
           >
             {item.photoMode ? (
               <PostPhotoCarousel post={post} className="absolute inset-0" counterClassName="top-16 right-3" />
@@ -598,6 +615,18 @@ export default function FullScreenVideoFeed() {
                   if (active && durSec > 0) setProgress((ms / 1000 / durSec) * 100);
                 }}
               />
+            )}
+
+            {/* Double-tap heart burst (fades/scales out via animation). */}
+            {heartBurst?.idx === idx && (
+              <div
+                key={heartBurst.key}
+                className="absolute z-30 pointer-events-none animate-ping"
+                style={{ left: `calc(${heartBurst.x}% - 36px)`, top: `calc(${heartBurst.y}% - 36px)` }}
+                onAnimationEnd={() => setHeartBurst(null)}
+              >
+                <Heart size={72} className="text-buddy-green fill-buddy-green drop-shadow-[0_2px_12px_rgba(0,255,157,0.6)]" />
+              </div>
             )}
 
             {/* Watch-time heartbeat (real playback time, active slide only). */}

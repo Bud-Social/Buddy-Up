@@ -37,7 +37,10 @@ TextStyle _fontFor(String? id) {
     case 'script':
     case 'satisfy':
     case 'kaushan':
-      return const TextStyle(fontStyle: FontStyle.italic, fontWeight: FontWeight.w600);
+      return const TextStyle(
+        fontStyle: FontStyle.italic,
+        fontWeight: FontWeight.w600,
+      );
     case 'serif':
       return const TextStyle(fontFamily: 'serif');
     case 'lucky':
@@ -71,7 +74,11 @@ class CreativeOverlays extends StatelessWidget {
   final Map<String, dynamic>? meta;
   final int positionMs;
 
-  const CreativeOverlays({super.key, required this.meta, required this.positionMs});
+  const CreativeOverlays({
+    super.key,
+    required this.meta,
+    required this.positionMs,
+  });
 
   bool _visible(int start, int end) =>
       positionMs >= start - 60 && positionMs <= end + 60;
@@ -103,16 +110,28 @@ class CreativeOverlays extends StatelessWidget {
         } else {
           text = content;
         }
-        children.add(Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          child: Align(
-            alignment: Alignment((x - 50) / 50, (y - 50) / 50),
-            child: Text(text, style: TextStyle(fontSize: 26 * scale, height: 1.0)),
+        final rotDeg = ((raw['rotation'] as num?)?.toDouble() ?? 0).clamp(
+          -180.0,
+          180.0,
+        );
+        children.add(
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            child: Align(
+              alignment: Alignment((x - 50) / 50, (y - 50) / 50),
+              child: Transform.rotate(
+                angle: rotDeg * 3.14159265 / 180,
+                child: Text(
+                  text,
+                  style: TextStyle(fontSize: 26 * scale, height: 1.0),
+                ),
+              ),
+            ),
           ),
-        ));
+        );
       }
     }
 
@@ -131,26 +150,35 @@ class CreativeOverlays extends StatelessWidget {
         final size = _overlayPx((raw['size'] as num?) ?? 1);
         final effect = raw['effect'] as String? ?? 'none';
         final bg = raw['bg'] as String? ?? 'none';
-        final bgColor = _hexColor(raw['bg_color'] as String?) ??
-            const Color(0x8C000000);
-        children.add(Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          child: Align(
-            alignment: Alignment((x - 50) / 50, (y - 50) / 50),
-            child: _StyledText(
-              text: text,
-              color: color,
-              size: size,
-              font: _fontFor(raw['font'] as String?),
-              effect: effect,
-              bg: bg,
-              bgColor: bgColor,
+        final bgColor =
+            _hexColor(raw['bg_color'] as String?) ?? const Color(0x8C000000);
+        final rotDeg = ((raw['rotation'] as num?)?.toDouble() ?? 0).clamp(
+          -180.0,
+          180.0,
+        );
+        children.add(
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            child: Align(
+              alignment: Alignment((x - 50) / 50, (y - 50) / 50),
+              child: Transform.rotate(
+                angle: rotDeg * 3.14159265 / 180,
+                child: _StyledText(
+                  text: text,
+                  color: color,
+                  size: size,
+                  font: _fontFor(raw['font'] as String?),
+                  effect: effect,
+                  bg: bg,
+                  bgColor: bgColor,
+                ),
+              ),
             ),
           ),
-        ));
+        );
       }
     }
 
@@ -206,11 +234,13 @@ class _StyledText extends StatelessWidget {
         child = Text(
           text,
           textAlign: TextAlign.center,
-          style: base.copyWith(shadows: [
-            Shadow(color: color, blurRadius: 6),
-            Shadow(color: color, blurRadius: 14),
-            Shadow(color: color, blurRadius: 28),
-          ]),
+          style: base.copyWith(
+            shadows: [
+              Shadow(color: color, blurRadius: 6),
+              Shadow(color: color, blurRadius: 14),
+              Shadow(color: color, blurRadius: 28),
+            ],
+          ),
         );
         break;
       case 'neon':
@@ -234,7 +264,10 @@ class _StyledText extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.92),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.9), width: 3),
+            border: Border.all(
+              color: Colors.black.withValues(alpha: 0.9),
+              width: 3,
+            ),
           ),
           child: Text(text, textAlign: TextAlign.center, style: base),
         );
@@ -257,19 +290,35 @@ class _StyledText extends StatelessWidget {
         child = Text(
           text,
           textAlign: TextAlign.center,
-          style: base.copyWith(shadows: const [
-            Shadow(color: Color(0x8C000000), offset: Offset(0, 4), blurRadius: 0),
-            Shadow(color: Color(0x73000000), offset: Offset(0, 8), blurRadius: 18),
-          ]),
+          style: base.copyWith(
+            shadows: const [
+              Shadow(
+                color: Color(0x8C000000),
+                offset: Offset(0, 4),
+                blurRadius: 0,
+              ),
+              Shadow(
+                color: Color(0x73000000),
+                offset: Offset(0, 8),
+                blurRadius: 18,
+              ),
+            ],
+          ),
         );
         break;
       default:
         child = Text(
           text,
           textAlign: TextAlign.center,
-          style: base.copyWith(shadows: const [
-            Shadow(color: Color(0x8C000000), offset: Offset(0, 1), blurRadius: 4),
-          ]),
+          style: base.copyWith(
+            shadows: const [
+              Shadow(
+                color: Color(0x8C000000),
+                offset: Offset(0, 1),
+                blurRadius: 4,
+              ),
+            ],
+          ),
         );
     }
 
@@ -287,4 +336,274 @@ class _StyledText extends StatelessWidget {
     }
     return child;
   }
+}
+
+/// ── Capture helpers (pure, unit-tested) ──────────────────────────────────
+
+/// Aspect value for a capture-ratio label ('9:16' → 9/16, …).
+double captureRatioValue(String label) => switch (label) {
+  '1:1' => 1.0,
+  '4:5' => 4 / 5,
+  '16:9' => 16 / 9,
+  _ => 9 / 16,
+};
+
+/// Duration cap (ms) for a capture mode; null = uncapped (Video/Photo/Text
+/// and any unknown label).
+int? captureModeDurationMs(String mode) => switch (mode) {
+  '15s' => 15 * 1000,
+  '60s' => 60 * 1000,
+  '3m' => 3 * 60 * 1000,
+  '10m' => 10 * 60 * 1000,
+  _ => null,
+};
+
+/// Filter presets shared by capture effects and the edit-mode Filters tool.
+const List<String> studioFilterPresets = [
+  'none',
+  'vivid',
+  'muted',
+  'warm',
+  'cool',
+  'dramatic',
+  'mono',
+  'chrome',
+];
+
+const List<String> studioRetouchPresets = [
+  'natural',
+  'smooth',
+  'bright',
+  'soft',
+];
+
+/// 4×5 colour matrix for a filter preset (identity for 'none'/unknown).
+/// Adjust values (brightness/contrast/saturation, -100..100) compose on top
+/// when present so Filters and Adjust share one preview reply; the same
+/// values are serialised into `editMeta` for the backend render pass.
+List<double> filterMatrixForPreset(
+  String? preset, {
+  double brightness = 0,
+  double contrast = 0,
+  double saturation = 0,
+}) {
+  const identity = <double>[
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+  List<double> saturate(double s) => [
+    0.213 + 0.787 * s,
+    0.715 - 0.715 * s,
+    0.072 - 0.072 * s,
+    0,
+    0,
+    0.213 - 0.213 * s,
+    0.715 + 0.285 * s,
+    0.072 - 0.072 * s,
+    0,
+    0,
+    0.213 - 0.213 * s,
+    0.715 - 0.715 * s,
+    0.072 + 0.928 * s,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+  List<double> base = switch (preset) {
+    'vivid' => saturate(1.6),
+    'muted' => saturate(0.45),
+    'warm' => [
+      1.12,
+      0,
+      0,
+      0,
+      8,
+      0,
+      1.02,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0.88,
+      0,
+      -6,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ],
+    'cool' => [
+      0.9,
+      0,
+      0,
+      0,
+      -4,
+      0,
+      1.0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1.16,
+      0,
+      10,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ],
+    'dramatic' => saturate(1.35),
+    'mono' => saturate(0),
+    'chrome' => [
+      1.25,
+      -0.1,
+      -0.1,
+      0,
+      12,
+      -0.05,
+      1.15,
+      -0.05,
+      0,
+      6,
+      -0.05,
+      -0.1,
+      1.35,
+      0,
+      16,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ],
+    _ => identity,
+  };
+  if (preset == 'dramatic') {
+    // Extra contrast baked into the dramatic preset.
+    const c = 1.22;
+    const offset = 128 * (1 - c);
+    base = [
+      base[0] * c,
+      base[1] * c,
+      base[2] * c,
+      0,
+      base[4] * c + offset,
+      base[5] * c,
+      base[6] * c,
+      base[7] * c,
+      0,
+      base[9] * c + offset,
+      base[10] * c,
+      base[11] * c,
+      base[12] * c,
+      0,
+      base[14] * c + offset,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ];
+  }
+  // Compose Adjust on top: out = in * contrastFactor + brightness, with a
+  // saturation blend on the first three rows.
+  if (brightness == 0 && contrast == 0 && saturation == 0) return base;
+  final cf = 1 + contrast / 100;
+  final sf = 1 + saturation / 100;
+  final b = brightness;
+  List<double> satRow(int row) {
+    final r = base.sublist(row * 5, row * 5 + 3);
+    // Apply saturation as row-wise blend toward luminance weights.
+    const lum = [0.213, 0.715, 0.072];
+    final applied = [
+      for (var j = 0; j < 3; j++) (r[j] + (lum[row] - r[j]) * (1 - sf)) * cf,
+    ];
+    return [...applied, 0.0, base[row * 5 + 4] * cf + b + 128 * (1 - cf)];
+  }
+
+  return [...satRow(0), ...satRow(1), ...satRow(2), 0, 0, 0, 1, 0];
+}
+
+/// Matrix stored in an editMeta map. Understands both adjustment shapes:
+/// the Flutter studio's flat `adjust_*` deltas (-100..100) and the canonical
+/// server dict `adjust` (0..100, neutral 50 — what the backend stores and
+/// web posts carry). `filter_strength` (0..100) lerps toward identity,
+/// matching the web preview and the server-side card render.
+List<double> filterMatrixForMeta(Map<String, dynamic>? meta) {
+  if (meta == null) return filterMatrixForPreset(null);
+  final canonical = meta['adjust'];
+  double deltaFor(String key) {
+    final flat = meta['adjust_$key'];
+    if (flat is num) return flat.toDouble().clamp(-100, 100);
+    if (canonical is Map) {
+      final v = canonical[key];
+      if (v is num) return ((v.toDouble() - 50) * 2).clamp(-100, 100);
+    }
+    return 0;
+  }
+
+  final matrix = filterMatrixForPreset(
+    meta['filter'] as String?,
+    brightness: deltaFor('brightness'),
+    contrast: deltaFor('contrast'),
+    saturation: deltaFor('saturation'),
+  );
+  final strength =
+      ((meta['filter_strength'] as num?)?.toDouble() ?? 100).clamp(0, 100) /
+      100;
+  if (strength >= 1) return matrix;
+  const identity = <double>[
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+  return [
+    for (var i = 0; i < matrix.length; i++)
+      i % 5 == 4
+          ? matrix[i] * strength
+          : identity[i] + (matrix[i] - identity[i]) * strength,
+  ];
 }

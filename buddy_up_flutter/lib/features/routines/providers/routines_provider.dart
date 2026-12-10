@@ -34,6 +34,10 @@ class RoutinesState {
   /// Most recently loaded/saved day journal entry (for the selected day).
   final DayLogEntry? currentDayLog;
 
+  /// All journal entries for the currently selected day (new backend shape:
+  /// multiple entries per day). Empty until a day is loaded.
+  final List<DayLogEntry> dayEntries;
+
   /// Rows the last routines parse had to skip (empty id / malformed).
   /// Debug visibility only — surfaces silently dropped server rows instead
   /// of letting them look like an empty workspace.
@@ -46,6 +50,7 @@ class RoutinesState {
     this.isLoading = false,
     this.error,
     this.currentDayLog,
+    this.dayEntries = const [],
     this.parseSkipped = 0,
   });
 
@@ -56,6 +61,7 @@ class RoutinesState {
     bool? isLoading,
     String? error,
     DayLogEntry? currentDayLog,
+    List<DayLogEntry>? dayEntries,
     int? parseSkipped,
     bool clearError = false,
     bool clearDayLog = false,
@@ -67,6 +73,7 @@ class RoutinesState {
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
       currentDayLog: clearDayLog ? null : (currentDayLog ?? this.currentDayLog),
+      dayEntries: dayEntries ?? (clearDayLog ? const [] : this.dayEntries),
       parseSkipped: parseSkipped ?? this.parseSkipped,
     );
   }
@@ -399,32 +406,46 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
 
   // ── Day journal ──────────────────────────────────────────────────────────
 
+  /// Normalizes a day-log payload into every entry it carries. The backend
+  /// is moving from one log per day (single map) to multiple entries per
+  /// day (list); both shapes parse here (see [normalizeDayLogEntries]).
+  static List<DayLogEntry> parseDayLogEntries(dynamic raw) =>
+      normalizeDayLogEntries(raw);
+
+  @visibleForTesting
+  static List<DayLogEntry> parseDayLogEntriesForTest(dynamic raw) =>
+      parseDayLogEntries(raw);
+
   static DayLogEntry? parseDayLog(dynamic raw) {
-    dynamic value = raw is Map ? raw['data'] : raw;
-    if (value is Map && value['data'] != null) value = value['data'];
-    if (value is Map && value['log'] != null) value = value['log'];
-    if (value is! Map || value.isEmpty) return null;
-    try {
-      return DayLogEntry.fromJson(Map<String, dynamic>.from(value));
-    } catch (_) {
-      return null;
-    }
+    final entries = parseDayLogEntries(raw);
+    return entries.isEmpty ? null : entries.first;
   }
 
   @visibleForTesting
   static DayLogEntry? parseDayLogForTest(dynamic raw) => parseDayLog(raw);
 
-  Future<DayLogEntry?> getDayLog(DateTime date) async {
+  /// All journal entries for [date] (possibly empty). Updates
+  /// [RoutinesState.dayEntries] and the legacy [RoutinesState.currentDayLog]
+  /// (first entry) so existing readers keep working.
+  Future<List<DayLogEntry>> getDayLogEntries(DateTime date) async {
     try {
       final raw = await _repo.getDayLog(routineIsoDate(date));
-      final log = parseDayLog(raw);
-      state = log == null
-          ? state.copyWith(clearDayLog: true)
-          : state.copyWith(currentDayLog: log);
-      return log;
+      final entries = parseDayLogEntries(raw);
+      state = state.copyWith(
+        dayEntries: entries,
+        currentDayLog: entries.isEmpty ? null : entries.first,
+        clearDayLog: entries.isEmpty,
+      );
+      return entries;
     } catch (_) {
-      return null;
+      return const [];
     }
+  }
+
+  /// Legacy single-entry accessor: the first entry for [date], or null.
+  Future<DayLogEntry?> getDayLog(DateTime date) async {
+    final entries = await getDayLogEntries(date);
+    return entries.isEmpty ? null : entries.first;
   }
 
   Future<List<DayLogEntry>> listDayLogs(DateTime from, DateTime to) async {
@@ -441,20 +462,42 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     }
   }
 
-  Future<DayLogEntry?> upsertDayLog({
+  /// Creates ONE journal entry for [date] (`POST {date, mood, text}`).
+  ///
+  /// The backend is changing POST from upsert-per-day to create-entry: the
+  /// returned entry is the one to attach captured media to (see
+  /// [uploadDayLogMedia]). Falls back to reloading the day and picking the
+  /// entry that wasn't there before when the POST response carries no
+  /// usable entry body.
+  Future<DayLogEntry?> createDayLogEntry({
     required DateTime date,
     String? mood,
     String? text,
   }) async {
+    final knownIds = state.dayEntries.map((e) => e.id).toSet();
     try {
       final raw = await _repo.upsertDayLog({
         'date': routineIsoDate(date),
         'mood': ?mood,
         'text': ?text,
       });
-      final log = parseDayLog(raw) ?? await getDayLog(date);
-      if (log != null) state = state.copyWith(currentDayLog: log);
-      return log;
+      var entry = parseDayLog(raw);
+      if (entry == null) {
+        final refreshed = await getDayLogEntries(date);
+        DayLogEntry? fresh;
+        for (final candidate in refreshed) {
+          if (!knownIds.contains(candidate.id)) fresh = candidate;
+        }
+        entry = fresh ?? (refreshed.isEmpty ? null : refreshed.first);
+      }
+      if (entry != null) {
+        final exists = state.dayEntries.any((e) => e.id == entry!.id);
+        state = state.copyWith(
+          dayEntries: exists ? state.dayEntries : [...state.dayEntries, entry],
+          currentDayLog: entry,
+        );
+      }
+      return entry;
     } catch (e) {
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not save your day log'),
@@ -462,6 +505,14 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       return null;
     }
   }
+
+  /// Legacy name for [createDayLogEntry] (POST semantics are changing from
+  /// upsert to create on the backend; callers should migrate).
+  Future<DayLogEntry?> upsertDayLog({
+    required DateTime date,
+    String? mood,
+    String? text,
+  }) => createDayLogEntry(date: date, mood: mood, text: text);
 
   Future<bool> uploadDayLogMedia({
     required String logId,
@@ -486,11 +537,9 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         (capturedAt ?? DateTime.now().toUtc()).toIso8601String(),
         clientId ?? 'mobile-${DateTime.now().microsecondsSinceEpoch}',
       );
-      // Refresh the cached journal for the log's date, preserving state.
-      final current = state.currentDayLog;
-      if (current != null && current.id == logId) {
-        await getDayLog(DateTime.parse(current.date));
-      }
+      // Refresh the cached journal for the entry's date, preserving state.
+      final entryDate = _entryDateFor(logId);
+      if (entryDate != null) await getDayLogEntries(entryDate);
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -500,18 +549,71 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     }
   }
 
+  /// Local date of the cached entry [entryId], if it is loaded.
+  DateTime? _entryDateFor(String entryId) {
+    for (final entry in state.dayEntries) {
+      if (entry.id == entryId) return DateTime.tryParse(entry.date);
+    }
+    final current = state.currentDayLog;
+    return (current != null && current.id == entryId)
+        ? DateTime.tryParse(current.date)
+        : null;
+  }
+
+  /// Deletes ONE journal entry (`DELETE /countdowns/day-logs/{entry_id}/`,
+  /// owner-only on the backend). The generated repository has no method for
+  /// this route yet, so it goes through the shared Dio client directly.
+  /// Optimistically removes the entry locally; restores it on failure.
+  Future<bool> deleteDayLogEntry(String entryId) async {
+    final previousEntries = state.dayEntries;
+    final previousCurrent = state.currentDayLog;
+    state = state.copyWith(
+      dayEntries: [
+        for (final e in state.dayEntries)
+          if (e.id != entryId) e,
+      ],
+      currentDayLog: previousCurrent?.id == entryId ? null : previousCurrent,
+      clearDayLog: previousCurrent?.id == entryId,
+    );
+    try {
+      await ref
+          .read(routineApiClientProvider)
+          .dio
+          .delete('/countdowns/day-logs/$entryId/');
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        dayEntries: previousEntries,
+        currentDayLog: previousCurrent,
+        error: apiErrorMessage(e, fallback: 'Could not delete that entry'),
+      );
+      return false;
+    }
+  }
+
   Future<bool> deleteDayLogMedia(String logId, String mediaId) async {
     try {
       await _repo.deleteDayLogMedia(logId, mediaId);
-      final current = state.currentDayLog;
-      if (current != null && current.id == logId) {
-        state = state.copyWith(
-          currentDayLog: current.copyWith(
-            media: current.media.where((m) => m.id != mediaId).toList(),
-          ),
-        );
-        await getDayLog(DateTime.parse(current.date));
-      }
+      // Optimistic local removal across the cached entries, then refresh.
+      final entryDate = _entryDateFor(logId);
+      state = state.copyWith(
+        dayEntries: [
+          for (final entry in state.dayEntries)
+            entry.id == logId
+                ? entry.copyWith(
+                    media: entry.media.where((m) => m.id != mediaId).toList(),
+                  )
+                : entry,
+        ],
+        currentDayLog: state.currentDayLog?.id == logId
+            ? state.currentDayLog!.copyWith(
+                media: state.currentDayLog!.media
+                    .where((m) => m.id != mediaId)
+                    .toList(),
+              )
+            : state.currentDayLog,
+      );
+      if (entryDate != null) await getDayLogEntries(entryDate);
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -619,9 +721,55 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     }
   }
 
+  /// [routines] reordered to match [orderedIds] (sortOrder reassigned by
+  /// position). Routines missing from [orderedIds] keep their relative
+  /// order after all listed ones. Pure — exposed for tests.
+  @visibleForTesting
+  static List<Routine> optimisticReorderedRoutines(
+    List<Routine> routines,
+    List<String> orderedIds,
+  ) => reorderedRoutinesWithSortOrder(routines, orderedIds);
+
+  /// Reorders routines by [orderedIds] (FULL active-id order only).
+  ///
+  /// Optimistically applies the new order locally, then persists it. On
+  /// failure the previous order is restored, [RoutinesState.error] carries
+  /// the server's message, and the list is reloaded from the server (the
+  /// error is re-applied afterwards, since [load] clears it).
   Future<void> reorder(List<String> orderedIds) async {
-    await _repo.reorder({'ordered_ids': orderedIds});
-    await load();
+    final previous = state.routines;
+    // Only active routines are reordered/sent; any active routine the
+    // caller missed is appended so the payload stays a full permutation.
+    final activeIds = previous
+        .where((r) => r.isActive)
+        .map((r) => r.id)
+        .toSet();
+    final sendIds = <String>[
+      for (final id in orderedIds)
+        if (activeIds.contains(id)) id,
+      for (final routine in previous)
+        if (routine.isActive && !orderedIds.contains(routine.id)) routine.id,
+    ];
+    state = state.copyWith(
+      routines: optimisticReorderedRoutines(previous, sendIds),
+      clearError: true,
+    );
+    try {
+      await _repo.reorder({'ordered_ids': sendIds});
+      await load();
+    } catch (e) {
+      final message = apiErrorMessage(
+        e,
+        fallback: 'Could not save the new order',
+      );
+      state = state.copyWith(routines: previous, error: message);
+      try {
+        await load();
+      } catch (_) {
+        // Keep the rollback + reorder error even if the reload also fails.
+      }
+      state = state.copyWith(error: message);
+    }
   }
 
   /// Share a routine as a post or story. Returns the created post's type on

@@ -44,7 +44,7 @@ class GymCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: BuddyColors.surface,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
@@ -64,8 +64,8 @@ class GymCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           gym.name,
-                          style: const TextStyle(
-                            color: BuddyColors.textPrimary,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
@@ -79,11 +79,11 @@ class GymCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.people, size: 14, color: BuddyColors.textSecondary),
+                      Icon(Icons.people, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       const SizedBox(width: 4),
                       Text(
                         '${gym.memberCount} members',
-                        style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                       ),
                       if (gym.averageRating != null) ...[
                         const SizedBox(width: 12),
@@ -103,14 +103,14 @@ class GymCard extends StatelessWidget {
                         Icon(
                           Icons.place,
                           size: 12,
-                          color: location.$3 ? BuddyColors.green : BuddyColors.textSecondary,
+                          color: location.$3 ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             location.$2,
                             style: TextStyle(
-                              color: location.$3 ? BuddyColors.green : BuddyColors.textSecondary,
+                              color: location.$3 ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
                               fontSize: 12,
                               fontWeight: location.$3 ? FontWeight.w600 : FontWeight.normal,
                             ),
@@ -171,7 +171,7 @@ class GymCard extends StatelessWidget {
                     followedCount > 1
                         ? '${shown.first.displayName.isNotEmpty ? shown.first.displayName : shown.first.username} +${followedCount - 1} others'
                         : (followed.first.displayName.isNotEmpty ? followed.first.displayName : followed.first.username),
-                    style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 10),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10),
                     textAlign: TextAlign.end,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -179,7 +179,7 @@ class GymCard extends StatelessWidget {
                 ],
               ),
             ] else
-              const Icon(Icons.chevron_right, color: BuddyColors.textSecondary, size: 20),
+              Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 20),
           ],
         ),
       ),

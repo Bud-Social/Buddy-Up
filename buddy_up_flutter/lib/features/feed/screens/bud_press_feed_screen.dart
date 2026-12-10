@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
@@ -21,6 +22,9 @@ import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/widgets/toast.dart';
 import '../providers/feed_provider.dart';
+import '../widgets/comment_tile.dart';
+import 'bud_press_studio_screen.dart';
+import '../../../shared/widgets/emoji_picker_sheet.dart';
 import '../widgets/repost_indicator.dart';
 import '../widgets/share_sheet.dart';
 
@@ -38,6 +42,35 @@ class BudPressFeedScreen extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<BudPressFeedScreen> createState() => _BudPressFeedScreenState();
+}
+
+
+/// Opens the Bud Press studio (capture-first when no layers are passed).
+void _openStudio(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => const BudPressStudioScreen(
+        initialLayers: [],
+        initialVisibility: 'public',
+      ),
+    ),
+  );
+}
+
+Widget _studioPlusButton(BuildContext context) {
+  return IconButton(
+    tooltip: 'Create',
+    icon: Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 1.6),
+      ),
+      child: const Icon(LucideIcons.plus, color: Colors.white, size: 20),
+    ),
+    onPressed: () => _openStudio(context),
+  );
 }
 
 class _BudPressFeedScreenState extends ConsumerState<BudPressFeedScreen> {
@@ -104,6 +137,7 @@ class _BudPressFeedScreenState extends ConsumerState<BudPressFeedScreen> {
         backgroundColor: Colors.black,
         appBar: AppBar(
           backgroundColor: Colors.black,
+          leading: _studioPlusButton(context),
           title: const Text('Bud Press'),
         ),
         body: Center(
@@ -124,6 +158,7 @@ class _BudPressFeedScreenState extends ConsumerState<BudPressFeedScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        leading: _studioPlusButton(context),
         title: const Text(
           'Bud Press',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -498,12 +533,8 @@ class _RailButton extends StatelessWidget {
   }
 }
 
-/// Shared rail actions (used by both video and photo pages).
-void _openComments(BuildContext context, Post post) {
-  if (post.commentsDisabled) {
-    showToast(context, 'Comments are turned off for this post');
-    return;
-  }
+/// Comments open as an in-feed scaled sheet (see [_BudPressCommentsSheet]).
+void _trackCommentOpen(Post post) {
   AnalyticsService.instance.track(
     'feed.post_opened',
     surface: 'bud_press',
@@ -524,7 +555,6 @@ void _openComments(BuildContext context, Post post) {
     objectType: 'post',
     objectId: post.id,
   );
-  context.push('/feed/${post.id}');
 }
 
 void _trackRailInteraction(Post post, String action) {
@@ -560,6 +590,279 @@ Future<void> _savePost(WidgetRef ref, Post post) async {
   } catch (_) {}
 }
 
+/// In-feed threaded comments sheet: opened over the (shrunk) video with a
+/// DraggableScrollableSheet (initial .65 / min .35 / max .92), comments list
+/// scrolling inside and the composer pinned to the bottom.
+class _BudPressCommentsSheet extends ConsumerStatefulWidget {
+  final String postId;
+  final VoidCallback onClose;
+  const _BudPressCommentsSheet({required this.postId, required this.onClose});
+
+  @override
+  ConsumerState<_BudPressCommentsSheet> createState() =>
+      _BudPressCommentsSheetState();
+}
+
+class _BudPressCommentsSheetState extends ConsumerState<_BudPressCommentsSheet> {
+  final TextEditingController _controller = TextEditingController();
+  final Set<String> _expanded = {};
+  String? _replyToId;
+  String? _replyToName;
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final body = _controller.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final repo = ref.read(feedRepositoryProvider);
+      await repo.addComment(
+        widget.postId,
+        CommentCreateInput(body: body, parentId: _replyToId),
+      );
+      _controller.clear();
+      final parent = _replyToId;
+      setState(() {
+        _replyToId = null;
+        _replyToName = null;
+      });
+      ref.invalidate(commentsProvider(widget.postId));
+      if (parent != null) {
+        ref.invalidate(commentRepliesProvider((widget.postId, parent)));
+      }
+      AnalyticsService.instance.track(
+        'feed.comment_submitted',
+        surface: 'bud_press',
+        objectType: 'post',
+        objectId: widget.postId,
+      );
+    } catch (e) {
+      if (mounted) showToast(context, 'Could not post your comment.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _handleCommentReact(Comment comment) async {
+    final repo = ref.read(feedRepositoryProvider);
+    try {
+      if (comment.userReaction != null) {
+        await repo.unreactToComment(widget.postId, comment.id);
+      } else {
+        await repo.reactToComment(
+          widget.postId,
+          comment.id,
+          const ReactionInput(reactionType: '💪'),
+        );
+      }
+      ref.invalidate(commentsProvider(widget.postId));
+      if (_expanded.contains(comment.id)) {
+        ref.invalidate(commentRepliesProvider((widget.postId, comment.id)));
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final commentsAsync = ref.watch(commentsProvider(widget.postId));
+    return DraggableScrollableSheet(
+      initialChildSize: 0.65,
+      minChildSize: 0.35,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (context, scrollController) => Container(
+        decoration: BoxDecoration(
+          color: cs.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          boxShadow: const [
+            BoxShadow(color: Colors.black45, blurRadius: 24, spreadRadius: 2),
+          ],
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        'Comments',
+                        style: TextStyle(
+                          color: cs.onSurface,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(LucideIcons.x, color: cs.onSurfaceVariant),
+                    onPressed: widget.onClose,
+                  ),
+                ],
+              ),
+            ),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: cs.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Expanded(
+              child: commentsAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(
+                  child: Text(
+                    'Could not load comments.',
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                ),
+                data: (comments) {
+                  if (comments.isEmpty) {
+                    return ListView(
+                      controller: scrollController,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Center(
+                            child: Text(
+                              'No comments yet. Be the first!',
+                              style: TextStyle(color: cs.onSurfaceVariant),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return ListView.builder(
+                    controller: scrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    itemCount: comments.length,
+                    itemBuilder: (_, i) {
+                      final c = comments[i];
+                      final isExpanded = _expanded.contains(c.id);
+                      final repliesAsync = isExpanded
+                          ? ref.watch(commentRepliesProvider((widget.postId, c.id)))
+                          : null;
+                      return CommentTile(
+                        comment: c,
+                        onReply: (comment) => setState(() {
+                          _replyToId = comment.id;
+                          _replyToName = comment.authorData.displayName;
+                        }),
+                        onReact: (comment, reaction) => _handleCommentReact(comment),
+                        onViewReplies: (comment) => setState(() {
+                          if (_expanded.contains(comment.id)) {
+                            _expanded.remove(comment.id);
+                          } else {
+                            _expanded.add(comment.id);
+                          }
+                        }),
+                        isRepliesExpanded: isExpanded,
+                        replies: isExpanded
+                            ? repliesAsync?.maybeWhen(data: (d) => d, orElse: () => null)
+                            : null,
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            if (_replyToId != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Row(
+                  children: [
+                    Text(
+                      'Replying to @${_replyToName ?? ''}',
+                      style: const TextStyle(color: BuddyColors.green, fontSize: 12),
+                    ),
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      onTap: () => setState(() {
+                        _replyToId = null;
+                        _replyToName = null;
+                      }),
+                      child: Icon(LucideIcons.x, size: 16, color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  border: Border(top: BorderSide(color: cs.outlineVariant)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        maxLines: 3,
+                        minLines: 1,
+                        style: TextStyle(color: cs.onSurface),
+                        decoration: InputDecoration(
+                          hintText: _replyToId != null ? 'Reply…' : 'Add a comment…',
+                          hintStyle: TextStyle(color: cs.onSurfaceVariant),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide(color: cs.outlineVariant),
+                          ),
+                          filled: true,
+                          fillColor: cs.surfaceContainerHighest,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        ),
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Add emoji',
+                      icon: Icon(LucideIcons.smile, color: cs.onSurfaceVariant),
+                      onPressed: () async {
+                        final emoji = await showEmojiPickerSheet(context);
+                        if (emoji == null) return;
+                        final text = _controller.text;
+                        final sel = _controller.selection;
+                        final start = sel.start < 0 ? text.length : sel.start;
+                        final end = sel.end < 0 ? text.length : sel.end;
+                        _controller.text = '${text.substring(0, start)}$emoji${text.substring(end)}';
+                        _controller.selection = TextSelection.collapsed(offset: start + emoji.length);
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Send',
+                      icon: _sending
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(LucideIcons.send, color: BuddyColors.green),
+                      onPressed: _sending ? null : _submit,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One full-screen video page. The player is created per page and disposed
 /// when the page scrolls out of the PageView cache; [active] gates playback.
 class _BudPressVideoPage extends ConsumerStatefulWidget {
@@ -592,6 +895,11 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
   int _lastTickMs = 0;
   Offset? _dragStart;
   final TrackAudioMixer _mixer = TrackAudioMixer();
+  bool _commentsOpen = false;
+  bool _showHeartBurst = false;
+  Offset _heartPosition = const Offset(0.5, 0.5);
+  Timer? _heartTimer;
+  bool _repostBusy = false;
   DateTime? _focusStart;
   String? _focusPostId;
 
@@ -816,8 +1124,28 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
   }
 
   void _handleRepost() {
+    if (_repostBusy) return;
+    _repostBusy = true;
+    HapticFeedback.lightImpact();
     _trackRailInteraction(_post, _post.isRepostedByMe ? 'unrepost' : 'repost');
     ref.read(feedProvider.notifier).toggleRepost(_post.id);
+    Future.delayed(const Duration(milliseconds: 450), () => _repostBusy = false);
+  }
+
+  void _onDoubleTapVideo(Offset localPosition) {
+    final size = context.size;
+    _heartTimer?.cancel();
+    setState(() {
+      _heartPosition = size == null
+          ? const Offset(0.5, 0.5)
+          : Offset(localPosition.dx / size.width, localPosition.dy / size.height);
+      _showHeartBurst = true;
+    });
+    HapticFeedback.mediumImpact();
+    _handleReact();
+    _heartTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _showHeartBurst = false);
+    });
   }
 
   void _handleShare() {
@@ -825,7 +1153,14 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
     ShareSheet.show(context, _post);
   }
 
-  void _handleComment() => _openComments(context, _post);
+  void _handleComment() {
+    if (_post.commentsDisabled) {
+      showToast(context, 'Comments are turned off for this post');
+      return;
+    }
+    _trackCommentOpen(_post);
+    setState(() => _commentsOpen = true);
+  }
 
   /// Visibility-based focus time for the active page, reported when the page
   /// loses focus or is disposed. Single track call, no per-frame work.
@@ -917,6 +1252,7 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
 
   @override
   void dispose() {
+    _heartTimer?.cancel();
     _watchTicker?.cancel();
     _reportFocus();
     _flushWatch();
@@ -952,8 +1288,23 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
       fit: StackFit.expand,
       children: [
         if (controller != null)
-          GestureDetector(
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: _commentsOpen ? 0.35 : 1.0),
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeInOut,
+            builder: (context, fraction, child) {
+              final h = MediaQuery.sizeOf(context).height;
+              return Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: h * fraction,
+                child: child!,
+              );
+            },
+            child: GestureDetector(
             onTap: _togglePlayPause,
+            onDoubleTapDown: (d) => _onDoubleTapVideo(d.localPosition),
             onHorizontalDragStart: (d) => _dragStart = d.globalPosition,
             onHorizontalDragEnd: (d) {
               final start = _dragStart;
@@ -967,11 +1318,19 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
                 context.push('/${_post.authorData.username}');
               }
             },
-            child: Video(
-              controller: controller,
-              fit: BoxFit.cover,
-              controls: NoVideoControls,
-              wakelock: true,
+            child: ColorFiltered(
+              // Replay the studio look (filter preset + adjustments stored
+              // in edit_meta) exactly as the studio preview and web show it.
+              colorFilter: ColorFilter.matrix(
+                filterMatrixForMeta(_media.editMeta),
+              ),
+              child: Video(
+                controller: controller,
+                fit: BoxFit.cover,
+                controls: NoVideoControls,
+                wakelock: true,
+              ),
+            ),
             ),
           )
         else
@@ -1052,6 +1411,65 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
             },
           ),
         ),
+        // Heart burst at double-tap point (sparkles included).
+        if (_showHeartBurst)
+          Positioned(
+            left: _heartPosition.dx * MediaQuery.sizeOf(context).width - 40,
+            top: _heartPosition.dy * MediaQuery.sizeOf(context).height - 40,
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.4, end: 1.25),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                builder: (context, scale, _) => Transform.scale(
+                  scale: scale,
+                  child: const Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(LucideIcons.heart, color: BuddyColors.red, size: 80),
+                      Positioned(top: -16, left: -14, child: Icon(LucideIcons.sparkles, color: Colors.amber, size: 20)),
+                      Positioned(top: -10, right: -16, child: Icon(LucideIcons.sparkles, color: Colors.white, size: 16)),
+                      Positioned(bottom: -8, right: -12, child: Icon(LucideIcons.sparkles, color: Colors.pinkAccent, size: 14)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // Centre-right floating like, synced with the rail reaction state.
+        if (!_commentsOpen)
+          Positioned(
+            right: 12,
+            top: MediaQuery.sizeOf(context).height * 0.42,
+            child: GestureDetector(
+              onTap: _handleReact,
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black.withValues(alpha: 0.38),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: Icon(
+                  LucideIcons.heart,
+                  color: _engagementReaction != null ? BuddyColors.red : Colors.white,
+                  size: 24,
+                ),
+              ),
+            ),
+          ),
+        if (_commentsOpen)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            top: MediaQuery.sizeOf(context).height * 0.35,
+            child: _BudPressCommentsSheet(
+              postId: _engagementId,
+              onClose: () => setState(() => _commentsOpen = false),
+            ),
+          ),
         // Progress bar.
         Positioned(
           left: 0,
@@ -1071,12 +1489,15 @@ class _BudPressVideoPageState extends ConsumerState<_BudPressVideoPage> {
   Widget _buildPoster() {
     final poster = _media.posterUrl;
     if (poster != null && poster.isNotEmpty) {
-      return Image.network(
-        poster,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black),
+      return ColorFiltered(
+        colorFilter: ColorFilter.matrix(filterMatrixForMeta(_media.editMeta)),
+        child: Image.network(
+          poster,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black),
+        ),
       );
     }
     return const ColoredBox(color: Colors.black);
@@ -1096,6 +1517,8 @@ class _BudPressPhotoPage extends ConsumerStatefulWidget {
 }
 
 class _BudPressPhotoPageState extends ConsumerState<_BudPressPhotoPage> {
+  bool _commentsOpen = false;
+  bool _repostBusy = false;
   final PageController _pageController = PageController();
   int _page = 0;
   Timer? _viewTimer;
@@ -1170,13 +1593,26 @@ class _BudPressPhotoPageState extends ConsumerState<_BudPressPhotoPage> {
   }
 
   void _handleRepost() {
+    if (_repostBusy) return;
+    _repostBusy = true;
+    HapticFeedback.lightImpact();
     _trackRailInteraction(_post, _post.isRepostedByMe ? 'unrepost' : 'repost');
     ref.read(feedProvider.notifier).toggleRepost(_post.id);
+    Future.delayed(const Duration(milliseconds: 450), () => _repostBusy = false);
   }
 
   void _handleShare() {
     _trackRailInteraction(_post, 'share');
     ShareSheet.show(context, _post);
+  }
+
+  void _handleComment() {
+    if (_post.commentsDisabled) {
+      showToast(context, 'Comments are turned off for this post');
+      return;
+    }
+    _trackCommentOpen(_post);
+    setState(() => _commentsOpen = true);
   }
 
   @override
@@ -1195,16 +1631,21 @@ class _BudPressPhotoPageState extends ConsumerState<_BudPressPhotoPage> {
             final src = item.posterUrl?.isNotEmpty == true && item.isVideo
                 ? item.posterUrl!
                 : item.url;
-            return Image.network(
-              src,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const ColoredBox(
-                color: BuddyColors.surface,
-                child: Center(
-                  child: Icon(
-                    Icons.broken_image,
-                    color: Colors.white38,
-                    size: 48,
+            return ColorFiltered(
+              colorFilter: ColorFilter.matrix(
+                filterMatrixForMeta(item.editMeta),
+              ),
+              child: Image.network(
+                src,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const ColoredBox(
+                  color: BuddyColors.surface,
+                  child: Center(
+                    child: Icon(
+                      Icons.broken_image,
+                      color: Colors.white38,
+                      size: 48,
+                    ),
                   ),
                 ),
               ),
@@ -1236,10 +1677,21 @@ class _BudPressPhotoPageState extends ConsumerState<_BudPressPhotoPage> {
             onLike: () => _reactToPost(ref, post),
             onRepost: _handleRepost,
             onSave: () => _savePost(ref, post),
-            onComment: () => _openComments(context, post),
+            onComment: _handleComment,
             onShare: _handleShare,
           ),
         ),
+        if (_commentsOpen)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            top: MediaQuery.sizeOf(context).height * 0.35,
+            child: _BudPressCommentsSheet(
+              postId: post.id,
+              onClose: () => setState(() => _commentsOpen = false),
+            ),
+          ),
         Positioned(
           left: 0,
           right: 64,

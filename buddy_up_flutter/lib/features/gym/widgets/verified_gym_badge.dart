@@ -37,6 +37,7 @@ class VerifiedGymBadge extends StatelessWidget {
         _ => Colors.white,
       };
 
+  // Black icon on the tier's white/blue/gold fill — intentional in both themes.
   Color get _iconColor => switch (tier) {
         'midlevel' => Colors.white,
         'executive' => BuddyColors.black,

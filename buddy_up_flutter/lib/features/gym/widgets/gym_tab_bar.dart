@@ -49,7 +49,7 @@ class GymTabBar extends StatelessWidget {
               child: Text(
                 tabs[i],
                 style: TextStyle(
-                  color: isActive ? BuddyColors.textPrimary : BuddyColors.textSecondary,
+                  color: isActive ? Theme.of(context).colorScheme.onSurface : Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
                   fontSize: 13,
                 ),

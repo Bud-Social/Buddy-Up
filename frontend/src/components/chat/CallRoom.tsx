@@ -11,7 +11,7 @@ import {
   Mic, MicOff, Video, VideoOff, PhoneOff, Users, X,
   Monitor, MonitorOff, UserPlus,
   MoreVertical, Circle, Camera, Type, Captions, Phone,
-  RefreshCw, Volume2,
+  RefreshCw, Volume2, Loader2,
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -34,7 +34,7 @@ export type CallTile = {
   isScreenSharing: boolean;
 };
 
-type LkCallState = 'idle' | 'calling' | 'ringing' | 'in_call' | 'ended';
+type LkCallState = 'idle' | 'calling' | 'ringing' | 'connecting' | 'in_call' | 'ended';
 
 type Recordable = {
   mic: MediaStreamTrack | null;
@@ -224,6 +224,7 @@ export function CallRoom({
 
   const isRinging = callState === 'ringing';
   const isCalling = callState === 'calling';
+  const isConnecting = callState === 'connecting';
   const isInCall = callState === 'in_call';
   const localTile = useMemo(() => tiles.find((t) => t.isLocal), [tiles]);
   // In-call text carries the sender's participant id; show their name.
@@ -442,6 +443,7 @@ export function CallRoom({
   const statusLabel = isCalling ? 'Calling…'
     : isRinging && isCallee ? 'Incoming call'
     : isRinging ? 'Ringing…'
+    : isConnecting ? 'Connecting…'
     : isInCall ? `${tiles.length} in call`
     : 'Call ended';
 
@@ -457,7 +459,7 @@ export function CallRoom({
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-buddy-green to-transparent" />
 
       {/* ── PRE-CALL ── */}
-      {(isCalling || isRinging || callState === 'ended') && (
+      {(isCalling || isRinging || isConnecting || callState === 'ended') && (
         <div className="flex-1 flex flex-col items-center justify-center gap-6 p-8 pt-[calc(2rem+env(safe-area-inset-top))]">
           {isRinging && <div className="absolute w-64 h-64 rounded-full border-2 border-buddy-green/20 animate-ping" />}
           <div className="relative">
@@ -472,6 +474,7 @@ export function CallRoom({
           <div className="text-center">
             <h2 className="text-2xl font-bold font-display text-white mb-1">{identityName}</h2>
             <p className={`text-sm font-medium ${isRinging ? 'text-buddy-green animate-pulse' : 'text-gray-400'}`}>{statusLabel}</p>
+            {isConnecting && <Loader2 size={20} className="animate-spin text-buddy-green mt-3 mx-auto" />}
             {tiles.length >= 3 && <p className="text-xs text-buddy-green/80 mt-1">Buddies call</p>}
           </div>
           {callState === 'ended' && <p className="text-gray-500 text-sm">Call ended</p>}

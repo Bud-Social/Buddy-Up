@@ -993,6 +993,51 @@ class ConversationPreferenceTests(TestCase):
         self.assertEqual(listed[0]['media_url'], '')
 
 
+class ClearChatTests(TestCase):
+    """DELETE messages/ clears the thread for the caller only."""
+
+    def setUp(self):
+        self.alice_user = User.objects.create_user(email='clear-alice@example.com', password='TestPass123!')
+        self.bob_user = User.objects.create_user(email='clear-bob@example.com', password='TestPass123!')
+        self.outsider_user = User.objects.create_user(email='clear-eve@example.com', password='TestPass123!')
+        self.alice = Profile.objects.create(user=self.alice_user, username='clear-alice', display_name='Alice')
+        self.bob = Profile.objects.create(user=self.bob_user, username='clear-bob', display_name='Bob')
+        Profile.objects.create(user=self.outsider_user, username='clear-eve', display_name='Eve')
+        self.conversation = Conversation.objects.create()
+        self.conversation.participants.add(self.alice, self.bob)
+        Message.objects.create(
+            conversation=self.conversation, sender=self.bob,
+            message_type='text', body='hello alice',
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.alice_user)
+
+    def test_clear_hides_thread_for_caller_only(self):
+        response = self.client.delete(
+            f'/api/v1/messaging/conversations/{self.conversation.id}/messages/',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['data']['cleared'], 1)
+
+        mine = self.client.get(
+            f'/api/v1/messaging/conversations/{self.conversation.id}/messages/',
+        )
+        self.assertEqual(mine.data['data'], [])
+
+        self.client.force_authenticate(self.bob_user)
+        theirs = self.client.get(
+            f'/api/v1/messaging/conversations/{self.conversation.id}/messages/',
+        )
+        self.assertEqual(len(theirs.data['data']), 1)
+
+    def test_clear_rejected_for_non_participant(self):
+        self.client.force_authenticate(self.outsider_user)
+        response = self.client.delete(
+            f'/api/v1/messaging/conversations/{self.conversation.id}/messages/',
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
 class ViewOnceServeTests(TestCase):
     """The one-shot link dies after a single serve; old URLs stop working too."""
 

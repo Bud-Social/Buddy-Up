@@ -129,6 +129,8 @@ def advance_matching_countdowns(profile, signal: str, amount: int = 1) -> list[s
     advanced: list[str] = []
     with transaction.atomic():
         for obj in qs:
+            if not obj.auto_cadence_open():
+                continue
             try:
                 obj.advance(amount=amount, signal=signal)
             except Exception:  # noqa: BLE001 — one bad countdown must not stop the rest

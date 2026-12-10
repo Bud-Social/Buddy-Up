@@ -22,6 +22,8 @@ import '../providers/livekit_call_provider.dart';
 import '../widgets/screen_record_button.dart';
 import '../providers/messaging_provider.dart';
 import '../utils/conversation_identity.dart';
+import '../utils/message_identity.dart';
+import '../widgets/call_phase_widgets.dart';
 
 /// Full-screen multi-party LiveKit call room. Participant grid for N people,
 /// camera-off placeholders with avatars, mute/camera/screen-share controls,
@@ -189,14 +191,20 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(liveKitCallProvider);
-    if (state.phase == LkCallPhase.inCall || state.phase == LkCallPhase.ended) {
+    if (state.phase == LkCallPhase.connecting ||
+        state.phase == LkCallPhase.inCall ||
+        state.phase == LkCallPhase.ended) {
       Ringtone.stop('ringback');
     }
     final conversations = ref.watch(conversationsProvider).conversations;
     final convo = conversations
         .where((c) => c.id == state.conversationId)
         .firstOrNull;
-    final myUserId = ref.watch(authProvider).user?.id;
+    final auth = ref.watch(authProvider);
+    final myUserId = primaryMyUserId(
+      authUserId: auth.user?.id,
+      profileUserId: auth.profile?.userId,
+    );
     final identity = ConversationIdentity.of(convo, myUserId);
 
     return Material(
@@ -205,7 +213,25 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
         child: Column(
           children: [
             const SizedBox(height: 12),
-            if (state.phase != LkCallPhase.inCall)
+            if (state.phase == LkCallPhase.calling)
+              Expanded(
+                child: CallCallingScreen(
+                  name: identity.name,
+                  avatarUrl: identity.avatarUrl,
+                  onCancel: () =>
+                      ref.read(liveKitCallProvider.notifier).leave(),
+                ),
+              )
+            else if (state.phase == LkCallPhase.connecting)
+              Expanded(
+                child: CallConnectingScreen(
+                  name: identity.name,
+                  avatarUrl: identity.avatarUrl,
+                  onCancel: () =>
+                      ref.read(liveKitCallProvider.notifier).leave(),
+                ),
+              )
+            else if (state.phase != LkCallPhase.inCall)
               Expanded(
                 child: _PreCall(state: state, identity: identity),
               )
@@ -331,12 +357,16 @@ class _PreCall extends StatelessWidget {
       case LkCallPhase.calling:
         label = 'Calling…';
         break;
+      case LkCallPhase.connecting:
+        label = 'Connecting…';
+        break;
       case LkCallPhase.ended:
         label = 'Call ended';
         break;
       default:
         label = '';
     }
+    final cs = Theme.of(context).colorScheme;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -349,18 +379,20 @@ class _PreCall extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             identity.name,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: cs.onSurface,
               fontSize: 22,
               fontWeight: FontWeight.bold,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 10)],
             ),
           ),
           const SizedBox(height: 8),
           Text(
             label,
             style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: cs.onSurface,
               fontSize: 14,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
             ),
           ),
         ],
@@ -400,18 +432,25 @@ class _StatusBarState extends State<_StatusBar> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: Colors.white10,
+            // Scrim + onSurface text stays legible over video and in the
+            // light theme (the old white-on-white10 vanished there).
+            color: Colors.black.withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
             _elapsed,
-            style: const TextStyle(color: Colors.white, fontSize: 12),
+            style: TextStyle(
+              color: cs.onSurface,
+              fontSize: 12,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+            ),
           ),
         ),
       ],

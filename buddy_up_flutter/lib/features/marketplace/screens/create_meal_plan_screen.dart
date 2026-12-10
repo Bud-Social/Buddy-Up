@@ -303,7 +303,7 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text('Meal Plan — ${stepLabels[_currentStep]}'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => context.pop()),
       ),
@@ -349,10 +349,10 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
             width: double.infinity,
             height: 140,
             decoration: BoxDecoration(
-              color: BuddyColors.surfaceRaised,
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                  color: _coverFile != null ? BuddyColors.green : BuddyColors.surfaceRaised, width: 2),
+                  color: _coverFile != null ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest, width: 2),
             ),
             clipBehavior: Clip.antiAlias,
             child: _coverFile != null
@@ -490,7 +490,7 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
                     onChanged: (v) => _priceArtifacts[e.key] = int.tryParse(v) ?? e.value,
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: BuddyColors.surface,
+                      fillColor: Theme.of(context).colorScheme.surface,
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                       contentPadding:
@@ -538,7 +538,7 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
             initialValue: _reminderTiming,
             decoration: InputDecoration(
               filled: true,
-              fillColor: BuddyColors.surface,
+              fillColor: Theme.of(context).colorScheme.surface,
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -556,7 +556,7 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
             initialValue: _reminderFrequency,
             decoration: InputDecoration(
               filled: true,
-              fillColor: BuddyColors.surface,
+              fillColor: Theme.of(context).colorScheme.surface,
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -654,11 +654,11 @@ class _MealBlockEditor extends StatelessWidget {
     this.onRemove,
   });
 
-  InputDecoration _dec(String hint) => InputDecoration(
+  InputDecoration _dec(BuildContext context, String hint) => InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(fontSize: 12),
         filled: true,
-        fillColor: BuddyColors.surfaceRaised,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -668,7 +668,7 @@ class _MealBlockEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final photoUrl = (block['photo_url'] ?? '') as String;
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
@@ -694,7 +694,7 @@ class _MealBlockEditor extends StatelessWidget {
               child: TextFormField(
                 initialValue: '${block['week'] ?? 1}',
                 keyboardType: TextInputType.number,
-                decoration: _dec('Week'),
+                decoration: _dec(context, 'Week'),
                 onChanged: (v) => onUpdate('week', int.tryParse(v) ?? 1),
               ),
             ),
@@ -703,7 +703,7 @@ class _MealBlockEditor extends StatelessWidget {
               child: TextFormField(
                 initialValue: '${block['day'] ?? 1}',
                 keyboardType: TextInputType.number,
-                decoration: _dec('Day'),
+                decoration: _dec(context, 'Day'),
                 onChanged: (v) => onUpdate('day', int.tryParse(v) ?? 1),
               ),
             ),
@@ -712,7 +712,7 @@ class _MealBlockEditor extends StatelessWidget {
               child: TextFormField(
                 initialValue: '${block['duration_mins'] ?? 15}',
                 keyboardType: TextInputType.number,
-                decoration: _dec('Prep (min)'),
+                decoration: _dec(context, 'Prep (min)'),
                 onChanged: (v) => onUpdate('duration_mins', int.tryParse(v) ?? 0),
               ),
             ),
@@ -722,7 +722,7 @@ class _MealBlockEditor extends StatelessWidget {
             Expanded(
               child: DropdownButtonFormField<String>(
                 initialValue: (block['slot'] ?? 'breakfast') as String,
-                decoration: _dec('Slot'),
+                decoration: _dec(context, 'Slot'),
                 items: _mealSlots
                     .map((s) => DropdownMenuItem(
                         value: s, child: Text(s[0].toUpperCase() + s.substring(1))))
@@ -734,7 +734,7 @@ class _MealBlockEditor extends StatelessWidget {
             Expanded(
               child: DropdownButtonFormField<String>(
                 initialValue: (block['timing'] ?? 'morning') as String,
-                decoration: _dec('Timing'),
+                decoration: _dec(context, 'Timing'),
                 items: _timings
                     .map((t) => DropdownMenuItem(
                         value: t, child: Text(t[0].toUpperCase() + t.substring(1))))
@@ -746,7 +746,7 @@ class _MealBlockEditor extends StatelessWidget {
           const SizedBox(height: 10),
           TextFormField(
             initialValue: (block['title'] ?? '') as String,
-            decoration: _dec('Meal title (e.g. Grilled chicken + quinoa)'),
+            decoration: _dec(context, 'Meal title (e.g. Grilled chicken + quinoa)'),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             onChanged: (v) => onUpdate('title', v),
           ),
@@ -755,7 +755,7 @@ class _MealBlockEditor extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 initialValue: photoUrl,
-                decoration: _dec('Photo URL (optional)'),
+                decoration: _dec(context, 'Photo URL (optional)'),
                 style: const TextStyle(fontSize: 12),
                 onChanged: (v) => onUpdate('photo_url', v),
               ),
@@ -785,14 +785,14 @@ class _MealBlockEditor extends StatelessWidget {
           const SizedBox(height: 10),
           TextFormField(
             initialValue: (block['alternatives'] ?? '') as String,
-            decoration: _dec('Alternatives (e.g. Swap chicken for tofu)'),
+            decoration: _dec(context, 'Alternatives (e.g. Swap chicken for tofu)'),
             style: const TextStyle(fontSize: 12),
             onChanged: (v) => onUpdate('alternatives', v),
           ),
           const SizedBox(height: 10),
           TextFormField(
             initialValue: (block['side_effects'] ?? '') as String,
-            decoration: _dec('Side effects / notes (e.g. High fibre — hydrate well)'),
+            decoration: _dec(context, 'Side effects / notes (e.g. High fibre — hydrate well)'),
             style: const TextStyle(fontSize: 12),
             onChanged: (v) => onUpdate('side_effects', v),
           ),

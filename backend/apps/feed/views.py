@@ -312,8 +312,8 @@ def _validate_media_items(items):
             edit_meta['voice_effect'] = _voice_effect
 
         _adjust_raw = edit_meta_raw.get('adjust')
+        adjust = {}
         if isinstance(_adjust_raw, dict):
-            adjust = {}
             for _key in ('brightness', 'contrast', 'saturation'):
                 if _key in _adjust_raw:
                     try:
@@ -325,8 +325,56 @@ def _validate_media_items(items):
                     adjust['vignette'] = max(0, min(100, int(_adjust_raw.get('vignette') or 0)))
                 except (TypeError, ValueError):
                     pass
-            if adjust:
-                edit_meta['adjust'] = adjust
+        # Flutter studio sliders are flat -100..100 deltas (adjust_* keys);
+        # canonicalise them into the dict (0..100, neutral 50) every client
+        # and the server renderer understand: canonical = delta / 2 + 50,
+        # the exact inverse of the client's (value - 50) * 2 delta decode.
+        # Flat keys win over the dict.
+        for _key in ('brightness', 'contrast', 'saturation'):
+            _flat = edit_meta_raw.get(f'adjust_{_key}')
+            if _flat is None:
+                continue
+            try:
+                _delta = max(-100, min(100, int(_flat)))
+                adjust[_key] = int(round(_delta / 2 + 50))
+            except (TypeError, ValueError):
+                continue
+        if adjust:
+            edit_meta['adjust'] = adjust
+
+        _RETOUCH_PRESETS = ('natural', 'smooth', 'bright', 'soft')
+        _retouch = str(edit_meta_raw.get('retouch') or '').strip()
+        if _retouch in _RETOUCH_PRESETS:
+            edit_meta['retouch'] = _retouch
+
+        # Timeline FX the server burns into exported cards (clients replay
+        # the same flags parametrically in-feed).
+        if edit_meta_raw.get('freeze_frame') is True:
+            edit_meta['freeze_frame'] = True
+            try:
+                edit_meta['freeze_frame_ms'] = max(
+                    0, min(600_000, int(edit_meta_raw.get('freeze_frame_ms') or 0)),
+                )
+            except (TypeError, ValueError):
+                pass
+        if edit_meta_raw.get('reverse') is True:
+            edit_meta['reverse'] = True
+        if edit_meta_raw.get('reduce_noise') is True:
+            edit_meta['reduce_noise'] = True
+        _opacity_raw = edit_meta_raw.get('opacity')
+        if _opacity_raw is not None:
+            try:
+                _opacity = max(0.1, min(1.0, float(_opacity_raw)))
+                if _opacity < 1.0:
+                    edit_meta['opacity'] = round(_opacity, 2)
+            except (TypeError, ValueError):
+                pass
+        _mask = str(edit_meta_raw.get('mask') or '').strip()
+        if _mask in ('circle', 'rect'):
+            edit_meta['mask'] = _mask
+        _animation = str(edit_meta_raw.get('animation') or '').strip()
+        if _animation in ('fade', 'pop', 'slide'):
+            edit_meta['animation'] = _animation
 
         _ASPECT_MODES = ('9:16', '1:1', '4:5', '16:9')
         _aspect = str(edit_meta_raw.get('aspect') or '').strip()
@@ -370,7 +418,7 @@ def _validate_media_items(items):
                         pass
                 if ov.get('rotation') is not None:
                     try:
-                        overlay_out['rotation'] = max(-15, min(15, int(ov.get('rotation') or 0)))
+                        overlay_out['rotation'] = max(-180, min(180, int(ov.get('rotation') or 0)))
                     except (TypeError, ValueError):
                         pass
                 _font = str(ov.get('font') or '').strip()[:24]
@@ -417,13 +465,21 @@ def _validate_media_items(items):
                     st_scale = max(0.5, min(2.0, float(st.get('scale') or 1)))
                 except (TypeError, ValueError):
                     st_x, st_y, st_scale = 50, 50, 1
-                stickers.append({
+                sticker_out = {
                     'kind': kind,
                     'content': content[:8] if kind == 'emoji' else content[:60],
                     'x': st_x, 'y': st_y,
                     'start_ms': st_start, 'end_ms': st_end,
                     'scale': round(st_scale, 2),
-                })
+                }
+                if st.get('rotation') is not None:
+                    try:
+                        sticker_out['rotation'] = max(
+                            -180, min(180, int(st.get('rotation') or 0)),
+                        )
+                    except (TypeError, ValueError):
+                        pass
+                stickers.append(sticker_out)
             if stickers:
                 edit_meta['stickers'] = stickers
 
@@ -3225,6 +3281,7 @@ class PostVideoCardView(views.APIView):
 
         media_url = None
         trim_start_ms = None
+        studio_meta = {}
         # post.media is the related manager of PostMedia rows (the serializer
         # flattens it into dicts, but here it is still the model relation).
         for row in post.media.all():
@@ -3233,6 +3290,9 @@ class PostVideoCardView(views.APIView):
                 # Where the author kept the clip when they trimmed it; the
                 # feed player seeks to the same offset.
                 trim_start_ms = row.trim_start_ms
+                # Studio look stored at publish time; the exported card
+                # renders the same preset/adjustments the feed previews.
+                studio_meta = row.edit_meta if isinstance(row.edit_meta, dict) else {}
                 break
         if not media_url and post.media_urls:
             candidate = post.media_urls[0]
@@ -3288,6 +3348,17 @@ class PostVideoCardView(views.APIView):
         caption = post.body or ''
         author = post.author.username
 
+        _adjust = {}
+        if isinstance(studio_meta.get('adjust'), dict):
+            _adjust.update(studio_meta['adjust'])
+        for _key in ('brightness', 'contrast', 'saturation'):
+            if studio_meta.get(f'adjust_{_key}') is not None:
+                _adjust[f'adjust_{_key}'] = studio_meta[f'adjust_{_key}']
+        try:
+            _strength = int(studio_meta.get('filter_strength', 100))
+        except (TypeError, ValueError):
+            _strength = 100
+
         def render():
             from common.video_card import compose_video_card
 
@@ -3295,6 +3366,19 @@ class PostVideoCardView(views.APIView):
                 media_url, base_bytes, over_bytes, rect, radius=radius,
                 link=link, caption=caption, author=author,
                 trim_start_ms=trim_start_ms,
+                filter_name=str(studio_meta.get('filter') or ''),
+                filter_strength=_strength,
+                adjust=_adjust or None,
+                speed=studio_meta.get('speed') or 1.0,
+                reverse=studio_meta.get('reverse') is True,
+                freeze_frame=studio_meta.get('freeze_frame') is True,
+                freeze_at_ms=studio_meta.get('freeze_frame_ms') or 0,
+                opacity=studio_meta.get('opacity') or 1.0,
+                mask=str(studio_meta.get('mask') or 'none'),
+                voice_effect=str(studio_meta.get('voice_effect') or ''),
+                volume=studio_meta.get('volume') or 100,
+                enhance=studio_meta.get('enhance') is True,
+                reduce_noise=studio_meta.get('reduce_noise') is True,
             )
 
         job_id = new_job_id()

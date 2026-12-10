@@ -684,9 +684,9 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                           width: 20,
                           height: 20,
                           decoration: BoxDecoration(
-                            color: BuddyColors.surfaceRaised,
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: BuddyColors.border),
+                            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10),

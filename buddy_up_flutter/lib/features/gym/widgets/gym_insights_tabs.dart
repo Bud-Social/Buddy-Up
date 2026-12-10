@@ -35,19 +35,19 @@ class _KpiTile extends StatelessWidget {
         children: [
           Text(
             label.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 9,
-              color: BuddyColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               letterSpacing: 0.4,
             ),
           ),
           const SizedBox(height: 3),
           Text(value,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: BuddyColors.textPrimary)),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
           if (sub != null) ...[
             const SizedBox(height: 2),
             Text(sub!,
-                style: const TextStyle(fontSize: 9, color: BuddyColors.textSecondary)),
+                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ],
         ],
       ),
@@ -90,7 +90,7 @@ class _GrowthChip extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(label.toUpperCase(),
-              style: const TextStyle(fontSize: 8, color: BuddyColors.textSecondary)),
+              style: TextStyle(fontSize: 8, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       ),
     );
@@ -108,11 +108,11 @@ class _BucketBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (series.isEmpty || series.every((p) => p.count == 0)) {
-      return const SizedBox(
+      return SizedBox(
         height: 80,
         child: Center(
           child: Text('Nothing yet in the last 30 days.',
-              style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
       );
     }
@@ -135,7 +135,7 @@ class _BucketBars extends StatelessWidget {
                     height: peak > 0 ? (point.count / peak) * 84 + 2 : 2,
                     decoration: BoxDecoration(
                       color: point.count == 0
-                          ? BuddyColors.surfaceRaised
+                          ? Theme.of(context).colorScheme.surfaceContainerHighest
                           : color,
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(2)),
                     ),
@@ -159,9 +159,9 @@ class _SectionLabel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
         child: Text(
           label.toUpperCase(),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 9,
-            color: BuddyColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             letterSpacing: 0.6,
             fontWeight: FontWeight.w700,
           ),
@@ -264,7 +264,7 @@ class _BookingTile extends StatelessWidget {
     final statusColor = switch (booking.status) {
       'confirmed' => BuddyColors.green,
       'pending' => BuddyColors.gold,
-      'completed' => BuddyColors.textSecondary,
+      'completed' => Theme.of(context).colorScheme.onSurfaceVariant,
       _ => BuddyColors.red,
     };
     final when = booking.scheduledAt == null
@@ -288,7 +288,7 @@ class _BookingTile extends StatelessWidget {
                   '$when${booking.durationMinutes != null ? ' · ${booking.durationMinutes} min' : ''}${booking.sessionType.isNotEmpty ? ' · ${booking.sessionType.replaceAll('_', ' ')}' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary),
+                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -496,7 +496,7 @@ class _GymInboxTile extends StatelessWidget {
     final audience = switch (conversation.conversationKind) {
       'team' => const (label: 'TEAM', color: BuddyColors.blue),
       'client' => const (label: 'CLIENT', color: BuddyColors.gold),
-      _ => const (label: 'MEMBER', color: BuddyColors.textSecondary),
+      _ => (label: 'MEMBER', color: Theme.of(context).colorScheme.onSurfaceVariant),
     };
     return RoleCard(
       padding: EdgeInsets.zero,
@@ -508,14 +508,14 @@ class _GymInboxTile extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor: BuddyColors.surfaceRaised,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                 backgroundImage:
                     conversation.avatarUrl.isNotEmpty ? NetworkImage(conversation.avatarUrl) : null,
                 child: conversation.avatarUrl.isEmpty
                     ? Icon(
                         conversation.isTeam ? Icons.groups_rounded : Icons.person,
                         size: 20,
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       )
                     : null,
               ),
@@ -572,7 +572,7 @@ class _GymInboxTile extends StatelessWidget {
                       '${conversation.memberCount} participants${conversation.lastMessage.isNotEmpty ? ' · ${conversation.lastMessage}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary),
+                      style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -628,9 +628,9 @@ class _MemberPicker extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (matches.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('No one matches that search.', style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('No one matches that search.', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             )
           else
             for (final member in matches)
@@ -644,7 +644,7 @@ class _MemberPicker extends ConsumerWidget {
                 title: Text(member.memberData.displayName,
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                 subtitle: Text('@${member.memberData.username} · ${member.role}',
-                    style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary)),
+                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 trailing: const Icon(Icons.chat_bubble_outline, size: 16),
                 onTap: () async {
                   try {
@@ -718,7 +718,7 @@ class _GymThreadViewState extends ConsumerState<_GymThreadView> {
               ),
               CircleAvatar(
                 radius: 20,
-                backgroundColor: BuddyColors.surfaceRaised,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                 backgroundImage:
                     conv.avatarUrl.isNotEmpty ? NetworkImage(conv.avatarUrl) : null,
                 child: conv.avatarUrl.isEmpty
@@ -759,10 +759,10 @@ class _GymThreadViewState extends ConsumerState<_GymThreadView> {
                     constraints: const BoxConstraints(maxWidth: 260),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: mine ? BuddyColors.green.withValues(alpha: 0.14) : BuddyColors.surfaceRaised,
+                      color: mine ? BuddyColors.green.withValues(alpha: 0.14) : Theme.of(context).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(message.body, style: const TextStyle(fontSize: 12, color: BuddyColors.textPrimary)),
+                    child: Text(message.body, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurface)),
                   ),
                 );
               },
@@ -847,7 +847,7 @@ class _ConversationTile extends StatelessWidget {
     final kindStyle = switch (conversation.kind) {
       'community' => const (label: 'COMMUNITY', color: BuddyColors.blue),
       'group' => const (label: 'GROUP', color: BuddyColors.gold),
-      _ => const (label: 'DIRECT', color: BuddyColors.textSecondary),
+      _ => (label: 'DIRECT', color: Theme.of(context).colorScheme.onSurfaceVariant),
     };
     return RoleCard(
       padding: EdgeInsets.zero,
@@ -897,7 +897,7 @@ class _ConversationTile extends StatelessWidget {
                       '${conversation.members.length} member${conversation.members.length == 1 ? '' : 's'}${conversation.lastMessage.isNotEmpty ? ' · ${conversation.lastMessage}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary),
+                      style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -937,7 +937,7 @@ class _InboundMessageTile extends StatelessWidget {
                     Text(message.body,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -1261,22 +1261,22 @@ class _GymCommunitiesTabState extends ConsumerState<GymCommunitiesTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (data.linked.isEmpty) ...[
-                const RoleCard(
+                RoleCard(
                   child: Column(
                     children: [
-                      SizedBox(height: 8),
-                      Icon(Icons.groups_rounded, size: 28, color: BuddyColors.textSecondary),
-                      SizedBox(height: 8),
-                      Text('No communities yet',
+                      const SizedBox(height: 8),
+                      Icon(Icons.groups_rounded, size: 28, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      const SizedBox(height: 8),
+                      const Text('No communities yet',
                           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
                         'Form your own with “New community”, or link one below — a local '
                         'run club, a lifting cohort, anything your members belong to.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary),
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
-                      SizedBox(height: 8),
+                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
@@ -1302,8 +1302,8 @@ class _GymCommunitiesTabState extends ConsumerState<GymCommunitiesTab> {
                 ],
               const _SectionLabel('Discover & link a community'),
               if (data.discoverable.isEmpty)
-                const Text('No public communities to discover right now.',
-                    style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary))
+                Text('No public communities to discover right now.',
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))
               else
                 _DiscoverGrid(
                   communities: data.discoverable,
@@ -1391,7 +1391,7 @@ class _LinkedCommunityCard extends StatelessWidget {
                           const _Badge(label: 'PRIMARY', color: BuddyColors.gold),
                         _Badge(
                           label: community.isPublic ? 'PUBLIC' : 'PRIVATE',
-                          color: BuddyColors.textSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ],
                     ),
@@ -1399,12 +1399,12 @@ class _LinkedCommunityCard extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(_clip(community.description, 88),
-                            style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       ),
                     const SizedBox(height: 4),
                     Text(
                       '${community.memberCount} member${community.memberCount == 1 ? '' : 's'}${community.postCount > 0 ? ' · ${community.postCount} posts' : ''}',
-                      style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary),
+                      style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -1434,7 +1434,7 @@ class _LinkedCommunityCard extends StatelessWidget {
             ],
           ),
           if (activeFeed) ...[
-            const Divider(height: 20, color: BuddyColors.surfaceRaised),
+            Divider(height: 20, color: Theme.of(context).colorScheme.surfaceContainerHighest),
             TextField(
               controller: draftController,
               minLines: 1,
@@ -1473,10 +1473,10 @@ class _LinkedCommunityCard extends StatelessWidget {
                   onOpenComments: () => onOpenCommentsPost(post),
                 )
             else
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text('No posts yet — be the first to say something.',
-                    style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
           ],
         ],
@@ -1522,7 +1522,7 @@ class _CommunityPostTile extends StatelessWidget {
                     Text(name, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
                     const SizedBox(width: 6),
                     Text(_relativeTime(created),
-                        style: const TextStyle(fontSize: 9, color: BuddyColors.textSecondary)),
+                        style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -1541,13 +1541,13 @@ class _CommunityPostTile extends StatelessWidget {
                             Icon(
                               likedByGym ? Icons.favorite : Icons.favorite_border,
                               size: 12,
-                              color: likedByGym ? BuddyColors.green : BuddyColors.textSecondary,
+                              color: likedByGym ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 3),
                             Text('$likes',
                                 style: TextStyle(
                                     fontSize: 9,
-                                    color: likedByGym ? BuddyColors.green : BuddyColors.textSecondary)),
+                                    color: likedByGym ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant)),
                           ],
                         ),
                       ),
@@ -1561,11 +1561,11 @@ class _CommunityPostTile extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.chat_bubble_outline,
-                                size: 11, color: BuddyColors.textSecondary),
+                            Icon(Icons.chat_bubble_outline,
+                                size: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
                             const SizedBox(width: 3),
                             Text('$comments',
-                                style: const TextStyle(fontSize: 9, color: BuddyColors.textSecondary)),
+                                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           ],
                         ),
                       ),
@@ -1623,11 +1623,11 @@ class _DiscoverGrid extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Text(_clip(community.description, 72),
-                                    style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary)),
+                                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                               ),
                             const SizedBox(height: 2),
                             Text('${community.memberCount} members',
-                                style: const TextStyle(fontSize: 9, color: BuddyColors.textSecondary)),
+                                style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                             const SizedBox(height: 6),
                             FilledButton.icon(
                               onPressed: busyId == community.id ? null : () => onLink(community),
@@ -1712,7 +1712,7 @@ class _MiniAction extends StatelessWidget {
             minimumSize: const Size(0, 28),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-            foregroundColor: BuddyColors.textSecondary,
+            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
           );
     return label.isNotEmpty
         ? filled
@@ -1911,9 +1911,9 @@ class _GymAnalyticsTabState extends ConsumerState<GymAnalyticsTab> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Routine posts and class sessions feed this curve; announcements and the gym feed live in the Posts tab.',
-                    style: TextStyle(fontSize: 9, color: BuddyColors.textSecondary),
+                    style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ] else if (_segment == 'messaging') ...[
                   _TileGrid(tiles: [
@@ -1943,8 +1943,8 @@ class _GymAnalyticsTabState extends ConsumerState<GymAnalyticsTab> {
                     error: (_, _) => const Text('Could not load messages.',
                         style: TextStyle(fontSize: 11, color: BuddyColors.red)),
                     data: (messages) => messages.recentInbound.isEmpty
-                        ? const Text('No client messages in the last 30 days.',
-                            style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary))
+                        ? Text('No client messages in the last 30 days.',
+                            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))
                         : Column(
                             children: [
                               for (final message in messages.recentInbound.take(4))
@@ -1974,9 +1974,9 @@ class _GymAnalyticsTabState extends ConsumerState<GymAnalyticsTab> {
                         now: k.mealPlansSold30d, total: k.mealPlansSold, color: BuddyColors.gold),
                   ]),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     '30-day vs all-time sales for events, products, programmes and meal plans sold by the shop(s) connected to this gym. Connect a shop from the Shops tab to see this fill in.',
-                    style: TextStyle(fontSize: 9, color: BuddyColors.textSecondary),
+                    style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ],
               ],
@@ -2009,7 +2009,7 @@ class _ConversionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title.toUpperCase(),
-              style: const TextStyle(fontSize: 8, color: BuddyColors.textSecondary, letterSpacing: 0.5)),
+              style: TextStyle(fontSize: 8, color: Theme.of(context).colorScheme.onSurfaceVariant, letterSpacing: 0.5)),
           const SizedBox(height: 4),
           Text('${percent.toStringAsFixed(1)}%',
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -2019,13 +2019,13 @@ class _ConversionCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: (percent / 100).clamp(0.0, 1.0),
               minHeight: 5,
-              backgroundColor: BuddyColors.surfaceRaised,
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
               valueColor: AlwaysStoppedAnimation(color),
             ),
           ),
           const SizedBox(height: 4),
           Text(caption,
-              style: const TextStyle(fontSize: 8, color: BuddyColors.textSecondary),
+              style: TextStyle(fontSize: 8, color: Theme.of(context).colorScheme.onSurfaceVariant),
               maxLines: 2,
               overflow: TextOverflow.ellipsis),
         ],
@@ -2071,9 +2071,9 @@ class _ShopCategoryTile extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 8,
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         letterSpacing: 0.4,
                       ),
                       maxLines: 1,
@@ -2087,7 +2087,7 @@ class _ShopCategoryTile extends StatelessWidget {
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
               Text('$total all-time',
-                  style: const TextStyle(fontSize: 9, color: BuddyColors.textSecondary)),
+                  style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           ),
         ],

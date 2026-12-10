@@ -55,17 +55,17 @@ class _Empty extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
       child: Column(
         children: [
-          const Icon(Icons.link_off_outlined, size: 40, color: BuddyColors.textSecondary),
+          Icon(Icons.link_off_outlined, size: 40, color: Theme.of(context).colorScheme.onSurfaceVariant),
           const SizedBox(height: 12),
           Text(
             shopHandle == null ? 'No gym link requests yet' : 'No link requests for this shop',
-            style: const TextStyle(fontWeight: FontWeight.w600, color: BuddyColors.textPrimary),
+            style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'A gym can ask to link your shop for attribution; approving is one tap.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: BuddyColors.textSecondary),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -119,7 +119,7 @@ class _GymLinkCard extends ConsumerWidget {
     }
 
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
@@ -131,11 +131,11 @@ class _GymLinkCard extends ConsumerWidget {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: BuddyColors.surfaceRaised,
+                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                   backgroundImage:
                       link.gymAvatar.isNotEmpty ? NetworkImage(link.gymAvatar) : null,
                   child: link.gymAvatar.isEmpty
-                      ? const Icon(LucideIcons.dumbbell, size: 18, color: BuddyColors.textSecondary)
+                      ? Icon(LucideIcons.dumbbell, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant)
                       : null,
                 ),
                 const SizedBox(width: 10),
@@ -146,7 +146,7 @@ class _GymLinkCard extends ConsumerWidget {
                       Text(link.gymName,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       Text('@${link.gymHandle}',
-                          style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                          style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ],
                   ),
                 ),
@@ -164,7 +164,7 @@ class _GymLinkCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(title, style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+            Text(title, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             if (link.status == 'pending') ...[
               const SizedBox(height: 10),
               Row(

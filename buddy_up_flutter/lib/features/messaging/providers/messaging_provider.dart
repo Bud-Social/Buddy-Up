@@ -8,6 +8,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/chat/chat_socket.dart';
 import '../services/user_channel_socket.dart';
+import '../utils/message_identity.dart' show normalizeUserId;
 import 'livekit_call_provider.dart';
 
 final messagingRepositoryProvider = Provider<MessagingRepository>((ref) {
@@ -17,10 +18,12 @@ final messagingRepositoryProvider = Provider<MessagingRepository>((ref) {
 
 final apiClientProvider4 = Provider<ApiClient>((_) => ApiClient());
 
-List<Conversation> _parseConvList(dynamic data) =>
-    (data as List).map((e) => Conversation.fromJson(e as Map<String, dynamic>)).toList();
-List<Message> _parseMsgList(dynamic data) =>
-    (data as List).map((e) => Message.fromJson(e as Map<String, dynamic>)).toList();
+List<Conversation> _parseConvList(dynamic data) => (data as List)
+    .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
+    .toList();
+List<Message> _parseMsgList(dynamic data) => (data as List)
+    .map((e) => Message.fromJson(e as Map<String, dynamic>))
+    .toList();
 
 class ConversationsState {
   final List<Conversation> conversations;
@@ -91,7 +94,9 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
       clearFilter: clearFilter,
     );
     try {
-      final raw = await _repository.getConversations(archived: archived ? 'true' : null);
+      final raw = await _repository.getConversations(
+        archived: archived ? 'true' : null,
+      );
       final all = _parseConvList(raw['data']);
       state = state.copyWith(
         conversations: _apply(state.filter, all),
@@ -117,7 +122,9 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
   /// also rewrites `origin`, so the row can enter or leave a filtered list —
   /// [filter] decides, not the update.
   void updateConversation(Conversation updated) {
-    final existing = state.conversations.where((c) => c.id == updated.id).toList();
+    final existing = state.conversations
+        .where((c) => c.id == updated.id)
+        .toList();
     final next = [
       for (final c in state.conversations)
         if (c.id != updated.id) c,
@@ -145,13 +152,19 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
 
   /// Accept or decline a pending promotion. Only the invited participant may
   /// respond; on accept both become confirmed buddies.
-  Future<String?> respondToPromotion(String promotionId, {required bool accept}) async {
+  Future<String?> respondToPromotion(
+    String promotionId, {
+    required bool accept,
+  }) async {
     try {
       await _repository.respondToPromotion(promotionId, {'accept': accept});
       await load();
       return null;
     } catch (e) {
-      return _promotionError(e, accept ? 'Could not accept.' : 'Could not decline.');
+      return _promotionError(
+        e,
+        accept ? 'Could not accept.' : 'Could not decline.',
+      );
     }
   }
 
@@ -179,7 +192,17 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
   }
 }
 
-final conversationsProvider = NotifierProvider<ConversationsNotifier, ConversationsState>(ConversationsNotifier.new);
+final conversationsProvider =
+    NotifierProvider<ConversationsNotifier, ConversationsState>(
+      ConversationsNotifier.new,
+    );
+
+/// Metadata keys marking a locally-inserted (optimistic) message that is
+/// still uploading / failed to upload. Kept in `Message.metadata` so no
+/// wire-model change is needed; the server never sends these keys.
+const String kPendingUploadKey = 'pending_upload';
+const String kUploadFailedKey = 'upload_failed';
+const String kLocalPathKey = 'local_path';
 
 class MessagesState {
   final List<Message> messages;
@@ -190,6 +213,7 @@ class MessagesState {
   final String? error;
   final bool isTyping;
   final String? typingUserName;
+  final String? typingAvatarUrl;
   final String? replyToId;
   final Message? replyToMessage;
 
@@ -202,6 +226,7 @@ class MessagesState {
     this.error,
     this.isTyping = false,
     this.typingUserName,
+    this.typingAvatarUrl,
     this.replyToId,
     this.replyToMessage,
   });
@@ -215,6 +240,8 @@ class MessagesState {
     String? error,
     bool? isTyping,
     String? typingUserName,
+    String? typingAvatarUrl,
+    bool clearTypingAvatar = false,
     String? replyToId,
     Message? replyToMessage,
   }) {
@@ -227,10 +254,58 @@ class MessagesState {
       error: error ?? this.error,
       isTyping: isTyping ?? this.isTyping,
       typingUserName: typingUserName ?? this.typingUserName,
+      typingAvatarUrl: clearTypingAvatar
+          ? null
+          : (typingAvatarUrl ?? this.typingAvatarUrl),
       replyToId: replyToId ?? this.replyToId,
       replyToMessage: replyToMessage ?? this.replyToMessage,
     );
   }
+}
+
+/// Find the server copy of an optimistic (temp) bubble among freshly
+/// fetched REST messages: same type + sender, preferably the same
+/// `duration_ms` metadata, never an id the UI already shows and never
+/// another still-pending temp. Returns the newest acceptable candidate.
+Message? findServerAckForTemp(
+  Message temp,
+  List<Message> candidates,
+  Set<String> knownIds,
+) {
+  final tempSender = normalizeUserId(temp.senderId);
+  if (tempSender.isEmpty) return null;
+  final tempDuration = temp.metadata['duration_ms'];
+  final tempCreated = DateTime.tryParse(temp.createdAt);
+  Message? best;
+  DateTime? bestCreated;
+  for (final c in candidates) {
+    if (c.id == temp.id || knownIds.contains(c.id)) continue;
+    if (c.metadata[kPendingUploadKey] == true) continue;
+    if (c.messageType != temp.messageType) continue;
+    if (normalizeUserId(c.senderId) != tempSender) continue;
+    final created = DateTime.tryParse(c.createdAt);
+    final durationMatch =
+        tempDuration is num &&
+        c.metadata['duration_ms'] is num &&
+        (c.metadata['duration_ms'] as num) == tempDuration;
+    if (!durationMatch) {
+      // Without a metadata match, only accept messages at/after the temp
+      // (with a small clock-skew allowance) so older history can't ack it.
+      if (tempCreated != null &&
+          created != null &&
+          created.isBefore(tempCreated.subtract(const Duration(seconds: 10)))) {
+        continue;
+      }
+      if (tempCreated != null && created == null) continue;
+    }
+    if (best == null ||
+        (created != null &&
+            (bestCreated == null || created.isAfter(bestCreated)))) {
+      best = c;
+      bestCreated = created;
+    }
+  }
+  return best;
 }
 
 class MessagesNotifier extends Notifier<MessagesState> {
@@ -238,8 +313,53 @@ class MessagesNotifier extends Notifier<MessagesState> {
 
   MessagesNotifier(this.conversationId);
 
+  /// Pending optimistic-send ack watchdogs (temp id → timer). If the
+  /// socket echo never arrives, the watchdog reconciles via REST instead
+  /// of leaving the bubble spinning forever.
+  final Map<String, Timer> _ackWatchdogs = {};
+
   @override
-  MessagesState build() => const MessagesState();
+  MessagesState build() {
+    ref.onDispose(() {
+      for (final timer in _ackWatchdogs.values) {
+        timer.cancel();
+      }
+      _ackWatchdogs.clear();
+    });
+    return const MessagesState();
+  }
+
+  /// Arm the ack watchdog for an optimistic bubble whose upload + socket
+  /// send succeeded. On timeout: fetch the thread head over REST and swap
+  /// in the server copy if it landed; otherwise mark the bubble failed so
+  /// the user can retry (no silent forever-spinner).
+  void watchOptimisticAck(
+    String tempId, {
+    Duration timeout = const Duration(seconds: 25),
+  }) {
+    _ackWatchdogs[tempId]?.cancel();
+    _ackWatchdogs[tempId] = Timer(timeout, () => _reconcileOptimistic(tempId));
+  }
+
+  Future<void> _reconcileOptimistic(String tempId) async {
+    _ackWatchdogs.remove(tempId);
+    final idx = state.messages.indexWhere((m) => m.id == tempId);
+    if (idx < 0) return;
+    final temp = state.messages[idx];
+    try {
+      final raw = await _repository.getMessages(conversationId);
+      final serverMsgs = _parseMsgList(raw['data']);
+      final known = state.messages.map((m) => m.id).toSet();
+      final ack = findServerAckForTemp(temp, serverMsgs, known);
+      if (ack != null) {
+        replaceOptimisticMessage(tempId, ack);
+        return;
+      }
+    } catch (_) {
+      // Offline/fetch failure: fall through to the failed (retry) state.
+    }
+    setMessageUploadState(tempId, uploading: true, failed: true);
+  }
 
   MessagingRepository get _repository => ref.read(messagingRepositoryProvider);
 
@@ -265,7 +385,10 @@ class MessagesNotifier extends Notifier<MessagesState> {
     if (state.isLoadingMore || !state.hasMore) return;
     state = state.copyWith(isLoadingMore: true);
     try {
-      final raw = await _repository.getMessages(conversationId, before: state.beforeCursor);
+      final raw = await _repository.getMessages(
+        conversationId,
+        before: state.beforeCursor,
+      );
       final msgs = _parseMsgList(raw['data']);
       state = state.copyWith(
         messages: [...state.messages, ...msgs],
@@ -279,7 +402,73 @@ class MessagesNotifier extends Notifier<MessagesState> {
   }
 
   void addMessage(Message msg) {
+    // Exact re-delivery: replace in place instead of duplicating.
+    final existing = state.messages.indexWhere((m) => m.id == msg.id);
+    if (existing >= 0) {
+      final next = [...state.messages];
+      next[existing] = msg;
+      state = state.copyWith(messages: next);
+      return;
+    }
+    // Socket echo of an optimistic send: the server copy replaces the
+    // oldest still-pending local bubble of the same type from the same
+    // sender (FIFO), rather than appearing next to it.
+    for (var i = state.messages.length - 1; i >= 0; i--) {
+      final m = state.messages[i];
+      if (m.metadata[kPendingUploadKey] == true &&
+          m.metadata[kUploadFailedKey] != true &&
+          m.messageType == msg.messageType &&
+          normalizeUserId(m.senderId) == normalizeUserId(msg.senderId) &&
+          normalizeUserId(msg.senderId).isNotEmpty) {
+        _ackWatchdogs.remove(m.id)?.cancel();
+        final next = [...state.messages];
+        next[i] = msg;
+        state = state.copyWith(messages: next);
+        return;
+      }
+    }
     state = state.copyWith(messages: [msg, ...state.messages]);
+  }
+
+  /// Insert a locally-built message (temp id) ahead of server messages so
+  /// the bubble shows immediately while the upload runs in the background.
+  void addOptimisticMessage(Message msg) {
+    if (state.messages.any((m) => m.id == msg.id)) return;
+    state = state.copyWith(messages: [msg, ...state.messages]);
+  }
+
+  /// Swap the optimistic bubble at [tempId] for its server copy, keeping
+  /// its position if [addMessage]'s echo matching has not already run.
+  void replaceOptimisticMessage(String tempId, Message serverMessage) {
+    _ackWatchdogs.remove(tempId)?.cancel();
+    final idx = state.messages.indexWhere((m) => m.id == tempId);
+    if (idx < 0) {
+      addMessage(serverMessage);
+      return;
+    }
+    final next = [...state.messages];
+    next[idx] = serverMessage;
+    state = state.copyWith(messages: next);
+  }
+
+  /// Flip an optimistic bubble between uploading and failed (retry).
+  void setMessageUploadState(
+    String tempId, {
+    required bool uploading,
+    required bool failed,
+  }) {
+    state = state.copyWith(
+      messages: state.messages.map((m) {
+        if (m.id != tempId) return m;
+        return m.copyWith(
+          metadata: {
+            ...m.metadata,
+            kPendingUploadKey: uploading,
+            kUploadFailedKey: failed,
+          },
+        );
+      }).toList(),
+    );
   }
 
   void updateMessage(String msgId, Map<String, int> reactions) {
@@ -292,9 +481,20 @@ class MessagesNotifier extends Notifier<MessagesState> {
   }
 
   void removeMessage(String msgId) {
+    _ackWatchdogs.remove(msgId)?.cancel();
     state = state.copyWith(
       messages: state.messages.where((m) => m.id != msgId).toList(),
     );
+  }
+
+  /// Local half of "clear chat" (server already hid the thread for this
+  /// user via deleted_for): drop everything shown, cancel ack watchdogs.
+  void clearMessagesLocally() {
+    for (final timer in _ackWatchdogs.values) {
+      timer.cancel();
+    }
+    _ackWatchdogs.clear();
+    state = state.copyWith(messages: const []);
   }
 
   void setReplyTo(Message? msg) {
@@ -307,7 +507,9 @@ class MessagesNotifier extends Notifier<MessagesState> {
     state = state.copyWith(
       messages: state.messages.map((m) {
         if (m.id == messageId && m.viewOnceOpenedAt == null) {
-          return m.copyWith(viewOnceOpenedAt: DateTime.now().toUtc().toIso8601String());
+          return m.copyWith(
+            viewOnceOpenedAt: DateTime.now().toUtc().toIso8601String(),
+          );
         }
         return m;
       }).toList(),
@@ -318,8 +520,13 @@ class MessagesNotifier extends Notifier<MessagesState> {
     state = state.copyWith(replyToId: null, replyToMessage: null);
   }
 
-  void setTyping(bool typing, String? userName) {
-    state = state.copyWith(isTyping: typing, typingUserName: userName);
+  void setTyping(bool typing, String? userName, {String? avatarUrl}) {
+    state = state.copyWith(
+      isTyping: typing,
+      typingUserName: userName,
+      typingAvatarUrl: typing ? avatarUrl : null,
+      clearTypingAvatar: !typing || avatarUrl == null,
+    );
   }
 
   void setRead(String readerId) {
@@ -332,11 +539,15 @@ class MessagesNotifier extends Notifier<MessagesState> {
   }
 }
 
-final messagesProvider = NotifierProvider.family<MessagesNotifier, MessagesState, String>(
-  MessagesNotifier.new,
-);
+final messagesProvider =
+    NotifierProvider.family<MessagesNotifier, MessagesState, String>(
+      MessagesNotifier.new,
+    );
 
-final chatSocketProvider = Provider.family<ChatSocket?, String>((ref, conversationId) {
+final chatSocketProvider = Provider.family<ChatSocket?, String>((
+  ref,
+  conversationId,
+) {
   final token = ref.watch(accessTokenProvider);
   final socket = ChatSocket(conversationId: conversationId, token: token);
   ref.onDispose(() => socket.dispose());
@@ -352,7 +563,9 @@ final chatSocketProvider = Provider.family<ChatSocket?, String>((ref, conversati
 /// Snapshot of an incoming call invite awaiting the user's decision.
 /// Auto-dismisses after 30 seconds if unanswered.
 final pendingInviteProvider =
-    NotifierProvider<PendingInviteNotifier, IncomingCallDetails?>(PendingInviteNotifier.new);
+    NotifierProvider<PendingInviteNotifier, IncomingCallDetails?>(
+      PendingInviteNotifier.new,
+    );
 
 class PendingInviteNotifier extends Notifier<IncomingCallDetails?> {
   Timer? _dismissTimer;
@@ -376,7 +589,10 @@ class PendingInviteNotifier extends Notifier<IncomingCallDetails?> {
   }
 }
 
-final userChannelSocketProvider = Provider.family<UserChannelSocket?, String>((ref, userId) {
+final userChannelSocketProvider = Provider.family<UserChannelSocket?, String>((
+  ref,
+  userId,
+) {
   final token = ref.watch(accessTokenProvider);
   if (token.isEmpty) return null;
   final socket = UserChannelSocket(
@@ -427,7 +643,8 @@ class CallState {
     return CallState(
       pendingCall: pendingCall ?? this.pendingCall,
       inCall: inCall ?? this.inCall,
-      activeCallConversationId: activeCallConversationId ?? this.activeCallConversationId,
+      activeCallConversationId:
+          activeCallConversationId ?? this.activeCallConversationId,
     );
   }
 }
@@ -441,7 +658,11 @@ class CallNotifier extends Notifier<CallState> {
   }
 
   void startCall(String conversationId) {
-    state = state.copyWith(inCall: true, activeCallConversationId: conversationId, pendingCall: null);
+    state = state.copyWith(
+      inCall: true,
+      activeCallConversationId: conversationId,
+      pendingCall: null,
+    );
   }
 
   void endCall() {
@@ -449,7 +670,9 @@ class CallNotifier extends Notifier<CallState> {
   }
 }
 
-final callProvider = NotifierProvider<CallNotifier, CallState>(CallNotifier.new);
+final callProvider = NotifierProvider<CallNotifier, CallState>(
+  CallNotifier.new,
+);
 
 class UnreadCountNotifier extends Notifier<int> {
   @override
@@ -460,4 +683,6 @@ class UnreadCountNotifier extends Notifier<int> {
   void setCount(int count) => state = count;
 }
 
-final unreadCountProvider = NotifierProvider<UnreadCountNotifier, int>(UnreadCountNotifier.new);
+final unreadCountProvider = NotifierProvider<UnreadCountNotifier, int>(
+  UnreadCountNotifier.new,
+);

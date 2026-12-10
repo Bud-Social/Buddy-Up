@@ -6,9 +6,14 @@ import 'package:dio/dio.dart' as dio;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:uuid/uuid.dart';
+
+import '../../../core/api/api_error.dart';
+import '../../countdowns/providers/countdown_provider.dart';
+import '../../routines/providers/routines_provider.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -114,6 +119,14 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
   double _overallProgress = 0;
 
   String? _serverDraftId;
+
+  /// Prepared share draft (countdown/activity/routine) attached in-composer.
+  /// Mutable copy of `widget.initialDraftId` so attaching from the paperclip
+  /// menu and detaching both work; publish uses this when non-null.
+  String? _attachedDraftId;
+  String? _attachedLabel;
+  String? _attachedKind;
+  String? _publishedPostId;
   Timer? _draftDebounce;
   Player? _remoteVideoPlayer;
   VideoController? _remoteVideoController;
@@ -125,10 +138,17 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       TextEditingController(),
       TextEditingController(),
     ]);
+    _attachedDraftId = widget.initialDraftId;
     _restoreServerDraftIfAny();
     // Per-account draft sync (mirrors the web composer).
     _bodyController.addListener(_scheduleDraftSave);
+    // Live rebuild so the "Fix grammar" button appears as soon as text exists.
+    _bodyController.addListener(_onBodyChanged);
     _pollQuestionController.addListener(_scheduleDraftSave);
+  }
+
+  void _onBodyChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _restoreServerDraftIfAny() async {
@@ -352,6 +372,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
   void dispose() {
     _draftDebounce?.cancel();
     _bodyController.removeListener(_scheduleDraftSave);
+    _bodyController.removeListener(_onBodyChanged);
     _bodyController.dispose();
     _pollQuestionController.dispose();
     for (final c in _pollOptionControllers) {
@@ -534,29 +555,441 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
 
   // ── Visibility ───────────────────────────────────────────────────────────
 
+  static const Map<String, ({IconData icon, Color color, String label})>
+  _visibilityMeta = {
+    'public': (
+      icon: LucideIcons.globe,
+      color: Color(0xFF22C55E),
+      label: 'Public',
+    ),
+    'followers': (
+      icon: LucideIcons.users,
+      color: Color(0xFF3B82F6),
+      label: 'Followers',
+    ),
+    'buddies': (
+      icon: LucideIcons.handshake,
+      color: Color(0xFFA78BFA),
+      label: 'Buddies',
+    ),
+    'gym_members': (
+      icon: LucideIcons.dumbbell,
+      color: Color(0xFFF97316),
+      label: 'Gym members',
+    ),
+    'private': (
+      icon: LucideIcons.lock,
+      color: Color(0xFF9CA3AF),
+      label: 'Private',
+    ),
+  };
+
   void _pickVisibility() {
+    final cs = Theme.of(context).colorScheme;
     showModalBottomSheet(
       context: context,
-      backgroundColor: BuddyColors.surface,
-      builder: (_) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: visibilityOptions.map((opt) {
-          return ListTile(
-            title: Text(
-              opt,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-            trailing: _visibility == opt
-                ? const Icon(LucideIcons.check, color: BuddyColors.green)
-                : null,
-            onTap: () {
-              setState(() => _visibility = opt);
-              Navigator.of(context).pop();
-            },
-          );
-        }).toList(),
+      backgroundColor: cs.surface,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: visibilityOptions.map((opt) {
+            final meta = _visibilityMeta[opt];
+            final color = meta?.color ?? cs.primary;
+            return ListTile(
+              leading: Icon(meta?.icon ?? LucideIcons.eye, color: color),
+              title: Text(
+                meta?.label ?? opt,
+                style: TextStyle(color: cs.onSurface),
+              ),
+              trailing: _visibility == opt
+                  ? Icon(LucideIcons.check, color: color)
+                  : null,
+              onTap: () {
+                setState(() => _visibility = opt);
+                Navigator.of(sheetContext).pop();
+              },
+            );
+          }).toList(),
+        ),
       ),
     );
+  }
+
+  // ── Attach: activity / countdown / routine, GIF, sticker ───────────────
+
+  Future<void> _detachAttached() async {
+    final draftId = _attachedDraftId;
+    setState(() {
+      _attachedDraftId = null;
+      _attachedLabel = null;
+      _attachedKind = null;
+    });
+    if (draftId != null && draftId != widget.initialDraftId) {
+      try {
+        await ref.read(feedRepositoryProvider).deleteDraft(draftId);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _attachShareDraft({
+    required String kind,
+    required String objId,
+    required String label,
+  }) async {
+    try {
+      final prepared = await ref.read(analyticsRepositoryProvider).sharePrepare({
+        'kind': kind,
+        'obj_id': objId,
+        'visibility': _visibility,
+        'body': _bodyController.text.trim(),
+      });
+      final data = prepared is Map ? prepared['data'] : null;
+      final draftId = data is Map
+          ? (data['draft_id'] ?? data['id'])?.toString()
+          : (prepared is Map ? (prepared['draft_id'] ?? prepared['id'])?.toString() : null);
+      if (!mounted) return;
+      if (draftId == null || draftId.isEmpty) {
+        _snack('Could not attach that item. Please try again.');
+        return;
+      }
+      setState(() {
+        _attachedDraftId = draftId;
+        _attachedLabel = label;
+        _attachedKind = kind;
+      });
+    } catch (e) {
+      if (mounted) {
+        _snack(apiErrorMessage(e, fallback: 'Could not attach that item.'));
+      }
+    }
+  }
+
+  Future<void> _showAttachPicker() async {
+    // Kick loads so the sheet has data to list (providers fail soft to empty).
+    unawaited(ref.read(analyticsSummaryProvider.notifier).load());
+    unawaited(ref.read(analyticsLogProvider.notifier).loadWorkouts());
+    unawaited(ref.read(countdownsProvider.notifier).load());
+    unawaited(ref.read(routinesProvider.notifier).load());
+    if (!mounted) return;
+    final cs = Theme.of(context).colorScheme;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cs.surface,
+      builder: (sheetContext) => Consumer(
+        builder: (context, ref, _) {
+        final summary = ref.watch(analyticsSummaryProvider).summary;
+        final logItems = ref.watch(analyticsLogProvider).items;
+        final countdowns = ref.watch(countdownsProvider).countdowns;
+        final routines = ref.watch(routinesProvider).routines;
+        Widget header(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: cs.onSurface,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+        );
+        Widget empty(String text) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Text(text, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+        );
+        return SafeArea(
+          child: DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.75,
+            minChildSize: 0.4,
+            maxChildSize: 0.92,
+            builder: (_, scrollController) => ListView(
+              controller: scrollController,
+              children: [
+                header('Recent activities'),
+                if (summary == null || summary.activity.recent.isEmpty)
+                  empty('No recent activities yet')
+                else
+                  for (final a in summary.activity.recent.take(8))
+                    if (a.id.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(LucideIcons.activity, color: Color(0xFF38BDF8)),
+                        title: Text(a.activityType.isEmpty ? 'Activity' : a.activityType, style: TextStyle(color: cs.onSurface)),
+                        subtitle: Text('${a.distanceKm.toStringAsFixed(1)} km · ${a.durationSeconds}s', style: TextStyle(color: cs.onSurfaceVariant)),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _attachShareDraft(kind: 'activity', objId: a.id, label: a.activityType.isEmpty ? 'Activity' : a.activityType);
+                        },
+                      ),
+                header('Recent workouts'),
+                if (summary?.workouts.recent.isEmpty ?? true)
+                  if (logItems.isEmpty)
+                    empty('No recent workouts yet'),
+                for (final w in (summary?.workouts.recent ?? const []).take(8))
+                  if (w.id.isNotEmpty)
+                    ListTile(
+                      leading: const Icon(LucideIcons.dumbbell, color: Color(0xFFA78BFA)),
+                      title: Text(w.workoutType.isEmpty ? (w.category.isEmpty ? 'Workout' : w.category) : w.workoutType, style: TextStyle(color: cs.onSurface)),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _attachShareDraft(kind: 'workout', objId: w.id, label: w.workoutType.isEmpty ? 'Workout' : w.workoutType);
+                      },
+                    ),
+                for (final w in logItems.take(8))
+                  if (((w['id'] ?? '').toString().isNotEmpty) &&
+                      !(summary?.workouts.recent.any((r) => r.id == w['id']?.toString()) ?? false))
+                    ListTile(
+                      leading: const Icon(LucideIcons.dumbbell, color: Color(0xFFA78BFA)),
+                      title: Text((w['workout_type'] ?? w['category'] ?? 'Workout').toString(), style: TextStyle(color: cs.onSurface)),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _attachShareDraft(kind: 'workout', objId: w['id'].toString(), label: (w['workout_type'] ?? 'Workout').toString());
+                      },
+                    ),
+                header('Countdowns'),
+                if (countdowns.isEmpty)
+                  empty('No countdowns yet')
+                else
+                  for (final c in countdowns.take(8))
+                    if (c.id.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(LucideIcons.timer, color: Color(0xFFF59E0B)),
+                        title: Text(c.displayReason.isEmpty ? (c.customReason.isEmpty ? 'Countdown' : c.customReason) : c.displayReason, style: TextStyle(color: cs.onSurface)),
+                        subtitle: Text('${c.currentCount}/${c.targetCount} ${c.unit}', style: TextStyle(color: cs.onSurfaceVariant)),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _attachShareDraft(kind: 'countdown', objId: c.id, label: c.displayReason.isEmpty ? 'Countdown' : c.displayReason);
+                        },
+                      ),
+                header('Routines'),
+                if (routines.isEmpty)
+                  empty('No routines yet')
+                else
+                  for (final r in routines.take(8))
+                    ListTile(
+                      leading: const Icon(LucideIcons.repeat, color: Color(0xFFF472B6)),
+                      title: Text(r.displayName.isNotEmpty ? r.displayName : (r.customName.isNotEmpty ? r.customName : (r.name.isNotEmpty ? r.name : r.typeLabel)), style: TextStyle(color: cs.onSurface)),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _attachShareDraft(kind: 'routine', objId: r.id, label: r.typeLabel);
+                      },
+                    ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showAttachMenu() async {
+    final cs = Theme.of(context).colorScheme;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: cs.surface,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(LucideIcons.paperclip, color: Color(0xFF38BDF8)),
+              title: Text('Attach activity, countdown or routine', style: TextStyle(color: cs.onSurface)),
+              onTap: () => Navigator.of(sheetContext).pop('share'),
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.image, color: Color(0xFFF472B6)),
+              title: Text('GIF', style: TextStyle(color: cs.onSurface)),
+              onTap: () => Navigator.of(sheetContext).pop('gif'),
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.video, color: Color(0xFFA78BFA)),
+              title: Text('Sticker from video', style: TextStyle(color: cs.onSurface)),
+              onTap: () => Navigator.of(sheetContext).pop('sticker'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'share':
+        await _showAttachPicker();
+      case 'gif':
+        await _pickGif();
+      case 'sticker':
+        await _pickStickerFromVideo();
+    }
+  }
+
+  /// GIF attach: search the backend proxy; when unconfigured (or the search
+  /// fails) fall back to a local .gif picked from the gallery.
+  Future<void> _pickGif() async {
+    final queryCtrl = TextEditingController();
+    var configured = true;
+    var results = <Map<String, dynamic>>[];
+    var loading = false;
+    String? error;
+    if (!mounted) return;
+    final cs = Theme.of(context).colorScheme;
+    final picked = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cs.surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> search() async {
+            final q = queryCtrl.text.trim();
+            setSheetState(() {
+              loading = true;
+              error = null;
+            });
+            try {
+              final res = await ref
+                  .read(apiClientProvider2)
+                  .dio
+                  .get('/feed/comments/gif-search/', queryParameters: {'q': q});
+              final raw = res.data;
+              final data = raw is Map ? raw['data'] : null;
+              configured = data is Map
+                  ? data['configured'] != false
+                  : (raw is Map ? raw['configured'] != false : true);
+              final list = data is Map
+                  ? (data['results'] as List? ?? const [])
+                  : (raw is Map ? raw['results'] as List? ?? const [] : const []);
+              results = [
+                for (final e in list)
+                  if (e is Map) Map<String, dynamic>.from(e),
+              ];
+            } catch (e) {
+              error = apiErrorMessage(e, fallback: 'GIF search failed.');
+              configured = false;
+            } finally {
+              if (context.mounted) {
+                setSheetState(() => loading = false);
+              }
+            }
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                14,
+                16,
+                12 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Search GIFs', style: TextStyle(color: cs.onSurface, fontWeight: FontWeight.w700, fontSize: 16)),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: queryCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(hintText: 'Search GIFs…'),
+                    onSubmitted: (_) => search(),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(onPressed: loading ? null : search, child: const Text('Search')),
+                  ),
+                  if (loading) const Center(child: CircularProgressIndicator()),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(error!, style: TextStyle(color: cs.error, fontSize: 12)),
+                    ),
+                  if (!loading && !configured)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: OutlinedButton.icon(
+                        icon: const Icon(LucideIcons.image),
+                        label: const Text('Upload a GIF from your gallery'),
+                        onPressed: () => Navigator.of(sheetContext).pop({'__local__': true}),
+                      ),
+                    ),
+                  if (results.isNotEmpty)
+                    SizedBox(
+                      height: 180,
+                      child: GridView.builder(
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 6, mainAxisSpacing: 6),
+                        itemCount: results.length,
+                        itemBuilder: (_, i) {
+                          final r = results[i];
+                          final url = (r['url'] ?? r['gif_url'] ?? r['preview_url'] ?? '').toString();
+                          return GestureDetector(
+                            onTap: url.isEmpty ? null : () => Navigator.of(sheetContext).pop(r),
+                            child: url.isEmpty
+                                ? const ColoredBox(color: Colors.black12)
+                                : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black12)),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    queryCtrl.dispose();
+    if (!mounted || picked == null) return;
+    if (picked['__local__'] == true) {
+      await _pickLocalGif();
+      return;
+    }
+    final url = (picked['url'] ?? picked['gif_url'] ?? picked['preview_url'] ?? '').toString();
+    if (url.isEmpty) return;
+    setState(() {
+      _media.add(ComposerMedia(path: '', name: 'gif.gif', type: 'image', remoteUrl: url, studioItemId: const Uuid().v4(), editMeta: {'gif': true}));
+      if (_postType == 'text') _postType = 'photo';
+    });
+  }
+
+  Future<void> _pickLocalGif() async {
+    final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['gif']);
+    final f = result.firstOrNull;
+    if (f == null || !mounted) return;
+    final bytes = f.path == null ? await f.xFile.readAsBytes() : null;
+    if (!mounted) return;
+    setState(() {
+      _media.add(ComposerMedia(path: f.path ?? '', name: f.name, type: 'image', bytes: bytes, studioItemId: const Uuid().v4(), editMeta: {'gif': true}));
+      if (_postType == 'text') _postType = 'photo';
+    });
+  }
+
+  /// Sticker from video: pick a clip, POST it to the sticker endpoint via
+  /// the feed repository multipart binding, attach the returned remote URL.
+  Future<void> _pickStickerFromVideo() async {
+    final file = await _picker.pickVideo(source: ImageSource.gallery);
+    if (file == null || !mounted) return;
+    try {
+      final result = await ref
+          .read(feedRepositoryProvider)
+          .stickerFromVideo(File(file.path), '0', '3000');
+      final data = result is Map ? result['data'] : null;
+      final url = data is Map
+          ? (data['media_url'] ?? data['url'] ?? '').toString()
+          : (result is Map ? (result['media_url'] ?? result['url'] ?? '').toString() : '');
+      if (!mounted) return;
+      if (url.isEmpty) {
+        _snack('Could not create a sticker from that video.');
+        return;
+      }
+      setState(() {
+        _media.add(ComposerMedia(path: '', name: 'sticker.webp', type: 'image', remoteUrl: url, studioItemId: const Uuid().v4(), editMeta: {'sticker': true}));
+        if (_postType == 'text') _postType = 'photo';
+      });
+    } catch (e) {
+      if (mounted) {
+        _snack(apiErrorMessage(e, fallback: 'Could not create a sticker from that video.'));
+      }
+    }
   }
 
   // ── Destination (share drafts only) ──────────────────────────────────────
@@ -604,7 +1037,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: const Icon(LucideIcons.home, color: BuddyColors.green),
+            leading: const Icon(LucideIcons.home, color: Color(0xFF22C55E)),
             title: Text('My feed', style: TextStyle(color: cs.onSurface)),
             subtitle: Text(
               'Post to your normal audience',
@@ -638,7 +1071,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               ListTile(
                 leading: const Icon(
                   LucideIcons.dumbbell,
-                  color: BuddyColors.green,
+                  color: Color(0xFFF97316),
                 ),
                 title: Text(gym.name, style: TextStyle(color: cs.onSurface)),
                 subtitle: Text(
@@ -684,7 +1117,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               ListTile(
                 leading: const Icon(
                   LucideIcons.users,
-                  color: BuddyColors.green,
+                  color: Color(0xFFA78BFA),
                 ),
                 title: Text(
                   community.name,
@@ -722,9 +1155,135 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     return dio.MultipartFile.fromBytes(m.bytes ?? const [], filename: m.name);
   }
 
+  /// Reads a post id out of createPost / sharePublish envelopes defensively:
+  /// canonical `{data:{id}}`, share drafts may use `{data:{post_id}}`.
+  static String? _extractPostId(dynamic raw) {
+    if (raw is! Map) return null;
+    final data = raw['data'];
+    if (data is Map) {
+      final v = data['post_id'] ?? data['id'];
+      if (v != null && v.toString().isNotEmpty) return v.toString();
+    }
+    final v = raw['post_id'] ?? raw['id'];
+    return (v != null && v.toString().isNotEmpty) ? v.toString() : null;
+  }
+
+  void _resetComposer() {
+    setState(() {
+      _bodyController.clear();
+      _pollQuestionController.clear();
+      for (final c in _pollOptionControllers) {
+        c.clear();
+      }
+      _media.clear();
+      _uploadProgress.clear();
+      _correctedCaption = null;
+      _publishedPostId = null;
+      _attachedDraftId = null;
+      _attachedLabel = null;
+      _attachedKind = null;
+      _isSubmitting = false;
+      _publishStage = '';
+      _overallProgress = 0;
+      _uploadStatus = '';
+      _idempotencyKey = null;
+      _postType = 'text';
+      _mediaKind = 'image';
+    });
+  }
+
+  /// Success sheet shown after a publish: animated check, View post and
+  /// New post (reset) actions. View post routes to `/feed/{postId}` when an
+  /// id was captured from the publish response.
+  Future<void> _showPublishSuccess(String? postId) async {
+    if (!mounted) return;
+    setState(() {
+      _publishedPostId = postId;
+      _isSubmitting = false;
+      _publishStage = 'done';
+    });
+    final cs = Theme.of(context).colorScheme;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: cs.surface,
+      isDismissible: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 550),
+                curve: Curves.elasticOut,
+                builder: (_, t, child) =>
+                    Transform.scale(scale: t.clamp(0.0, 1.2), child: child),
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: BuddyColors.green.withValues(alpha: 0.18),
+                  ),
+                  child: const Icon(
+                    LucideIcons.check,
+                    color: BuddyColors.green,
+                    size: 36,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Post published',
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: BuddyColors.green,
+                  foregroundColor: cs.onPrimary,
+                  minimumSize: const Size.fromHeight(46),
+                ),
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  if (postId != null && postId.isNotEmpty) {
+                    context.go('/feed/$postId');
+                  } else if (mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: const Text('View post'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                ),
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  _resetComposer();
+                },
+                child: const Text('New post'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _submitPost() async {
     if (!_canPost || _isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _publishedPostId = null;
+      _publishStage = '';
+    });
 
     final body = _bodyController.text.trim();
     final data = <String, dynamic>{
@@ -772,26 +1331,57 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           .toList();
       data['comments_disabled'] = '${!_commentsEnabled}';
     } else {
-      // text / photo / video
+      // text / photo / video. Remote items (GIF search results, stickers
+      // cut server-side) never touch local upload: they travel as plain
+      // media_urls like the long_video branch, or as structured entries
+      // appended to the uploaded media JSON when locals also exist.
+      final remoteItems = _media
+          .where(
+            (m) =>
+                m.remoteUrl != null &&
+                m.remoteUrl!.isNotEmpty &&
+                m.path.isEmpty,
+          )
+          .toList();
+      final localItems = _media.where((m) => !remoteItems.contains(m)).toList();
       final uploadable =
-          _media.isNotEmpty &&
-          !_media.any((m) => m.type == 'file' || m.type == 'document');
+          localItems.isNotEmpty &&
+          !localItems.any((m) => m.type == 'file' || m.type == 'document');
       data['comments_disabled'] = '${!_commentsEnabled}';
+      if (remoteItems.isNotEmpty && localItems.isEmpty) {
+        data['media_urls'] = remoteItems.map((m) => m.remoteUrl!).toList();
+        publishedMediaCount = remoteItems.length;
+      }
       var mediaJson = const <Map<String, dynamic>>[];
       if (uploadable) {
         mediaJson = await _uploadMediaViaCloudinary();
         if (!mounted) return;
       }
       if (mediaJson.isNotEmpty) {
-        // Direct Cloudinary upload succeeded — submit the media JSON.
-        data['media'] = jsonEncode(mediaJson);
-        publishedMediaCount = mediaJson.length;
+        // Direct Cloudinary upload succeeded — submit the media JSON,
+        // with remote GIF/sticker entries appended as plain-url items.
+        final entries = <Map<String, dynamic>>[
+          ...mediaJson,
+          for (final m in remoteItems)
+            <String, dynamic>{
+              'url': m.remoteUrl,
+              'media_type': m.type == 'video' ? 'video' : 'image',
+              if (m.editMeta != null && m.editMeta!.isNotEmpty)
+                'edit_meta': m.editMeta,
+            },
+        ];
+        data['media'] = jsonEncode(entries);
+        publishedMediaCount = entries.length;
         publishedSoundId = _media
             .map((m) => m.soundId)
             .firstWhere((s) => s != null, orElse: () => null);
-      } else {
-        // Legacy multipart fallback (sign unavailable / upload failed).
-        data['media'] = _media.map(_fileToMultipart).toList();
+      } else if (localItems.isNotEmpty) {
+        // Legacy multipart fallback (sign unavailable / upload failed) for
+        // locals only; remote urls ride along as media_urls.
+        data['media'] = localItems.map(_fileToMultipart).toList();
+        if (remoteItems.isNotEmpty) {
+          data['media_urls'] = remoteItems.map((m) => m.remoteUrl!).toList();
+        }
       }
     }
 
@@ -813,28 +1403,31 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       // Prepared share drafts (countdown/activity/routine) publish through
       // the share endpoint so the post carries the live source link and
       // real metrics — the generic create path would lose both.
-      if (widget.initialDraftId != null) {
-        await ref
+      if (_attachedDraftId != null) {
+        final shareRaw = await ref
             .read(analyticsRepositoryProvider)
-            .sharePublish(widget.initialDraftId!, {
+            .sharePublish(_attachedDraftId!, {
               'body': body,
               'visibility': _visibility,
               'gym_id': _gymTag ?? '',
               'community_slug': _communitySlug ?? '',
               'tags': const <String>[],
             });
+        final sharePostId = _extractPostId(shareRaw);
         try {
-          await repo.deleteDraft(widget.initialDraftId!);
+          await repo.deleteDraft(_attachedDraftId!);
         } catch (_) {}
+        _attachedDraftId = null;
         ref.invalidate(feedProvider);
         widget.onPostCreated?.call();
-        if (mounted) Navigator.of(context).pop();
+        await _showPublishSuccess(sharePostId);
         return;
       }
       // Same key on every retry: the backend returns the original post instead
       // of duplicating it if the first request succeeded but the response was lost.
       _idempotencyKey ??= 'flutter-${DateTime.now().microsecondsSinceEpoch}';
       final raw = await repo.createPost(data, idempotencyKey: _idempotencyKey);
+      final createdPostId = _extractPostId(raw);
       final post = Post.fromJson(raw['data'] as Map<String, dynamic>);
       ref.read(feedProvider.notifier).addPostToTop(post);
       AnalyticsService.instance.track(
@@ -856,13 +1449,20 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         _serverDraftId = null;
         _idempotencyKey = null;
       }
-      if (mounted) Navigator.of(context).pop();
+      await _showPublishSuccess(createdPostId ?? post.id);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to create post: $e')));
+      setState(() {
+        _isSubmitting = false;
+        _publishStage = '';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            apiErrorMessage(e, fallback: 'Failed to create post.'),
+          ),
+        ),
+      );
     }
   }
 
@@ -893,7 +1493,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Caption correction failed: $e'),
+          content: Text(
+            apiErrorMessage(e, fallback: 'Caption correction failed.'),
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -930,6 +1532,13 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           <({ComposerMedia m, File file, int? width, int? height})>[];
       var totalBytes = 0;
       for (final m in _media) {
+        // Remote GIF/sticker items are appended by the caller as plain-url
+        // media entries — never sent through the local uploader.
+        if (m.remoteUrl != null &&
+            m.remoteUrl!.isNotEmpty &&
+            m.path.isEmpty) {
+          continue;
+        }
         final isVideo = m.type == 'video';
         var file = File(m.path);
         int? width;
@@ -1094,6 +1703,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _buildPublishStepper(),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1138,6 +1748,10 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
             if (_postType == 'poll') _buildPollBuilder(),
             if (_postType != 'poll') _buildTextPost(),
             const SizedBox(height: 16),
+            if (_attachedDraftId != null) ...[
+              _buildAttachedChip(),
+              const SizedBox(height: 8),
+            ],
             const Divider(),
             _buildOptionTile(
               LucideIcons.pin,
@@ -1153,7 +1767,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               null,
               _pickVisibility,
             ),
-            if (widget.initialDraftId != null)
+            if (_attachedDraftId != null)
               _buildOptionTile(
                 LucideIcons.send,
                 _communitySlug != null
@@ -1170,12 +1784,206 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     );
   }
 
+  /// 4-step publish timeline pinned in the footer: Details → Media →
+  /// Uploading (with %) → Done. Completed steps show a check.
+  Widget _buildPublishStepper() {
+    final cs = Theme.of(context).colorScheme;
+    final int currentStep;
+    if (_publishedPostId != null || _publishStage == 'done') {
+      currentStep = 3;
+    } else if (_isSubmitting && _publishStage == 'uploading') {
+      currentStep = 2;
+    } else if (_isSubmitting) {
+      currentStep = 1;
+    } else {
+      currentStep = 0;
+    }
+    const labels = ['Details', 'Media', 'Uploading', 'Done'];
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        decoration: BoxDecoration(
+          color: cs.surface,
+          border: Border(top: BorderSide(color: cs.outlineVariant)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                for (var i = 0; i < labels.length; i++) ...[
+                  if (i > 0)
+                    Expanded(
+                      child: Container(height: 2, color: i <= currentStep ? BuddyColors.green : cs.outlineVariant),
+                    ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i < currentStep || currentStep == 3 && i == 3
+                              ? BuddyColors.green
+                              : i == currentStep
+                              ? BuddyColors.green.withValues(alpha: 0.25)
+                              : cs.surfaceContainerHighest,
+                          border: Border.all(color: i <= currentStep ? BuddyColors.green : cs.outlineVariant),
+                        ),
+                        child: i < currentStep || (currentStep == 3 && i == 3)
+                            ? const Icon(LucideIcons.check, size: 14, color: Colors.white)
+                            : Center(
+                                child: Text(
+                                  '${i + 1}',
+                                  style: TextStyle(fontSize: 11, color: i == currentStep ? BuddyColors.green : cs.onSurfaceVariant, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        labels[i],
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: i == currentStep ? cs.onSurface : cs.onSurfaceVariant,
+                          fontWeight: i == currentStep ? FontWeight.w700 : FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+            if (_isSubmitting && _publishStage == 'uploading')
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(value: _overallProgress, minHeight: 4, backgroundColor: cs.surfaceContainerHighest, color: BuddyColors.green),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('${(_overallProgress * 100).round()}%', style: const TextStyle(color: BuddyColors.green, fontSize: 12, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttachedChip() {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _attachedKind == 'countdown'
+                ? LucideIcons.timer
+                : _attachedKind == 'routine'
+                ? LucideIcons.repeat
+                : LucideIcons.activity,
+            color: BuddyColors.green,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Attached: ${_attachedLabel ?? _attachedKind ?? 'item'}',
+              style: TextStyle(color: cs.onSurface, fontSize: 13, fontWeight: FontWeight.w600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Detach',
+            icon: Icon(LucideIcons.x, color: cs.onSurfaceVariant, size: 18),
+            onPressed: _detachAttached,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Grammar diff preview: original struck-through grey vs corrected
+  /// green-tinted, with Apply / Dismiss.
+  Widget _buildCorrectionCard() {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Suggested correction',
+            style: TextStyle(color: cs.onSurface, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _bodyController.text.trim(),
+            style: TextStyle(
+              color: cs.onSurfaceVariant,
+              fontSize: 14,
+              decoration: TextDecoration.lineThrough,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: BuddyColors.green.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              _correctedCaption!,
+              style: TextStyle(color: cs.onSurface, fontSize: 14),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => setState(() => _correctedCaption = null),
+                child: const Text('Dismiss'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: BuddyColors.green, foregroundColor: cs.onPrimary),
+                onPressed: _applyCorrectedCaption,
+                child: const Text('Apply'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTypeSelector() {
     final types = [
-      ('text', LucideIcons.type, 'Text'),
-      ('photo', LucideIcons.image, 'Photo'),
-      ('video', LucideIcons.video, 'Video'),
-      ('poll', LucideIcons.barChart3, 'Poll'),
+      ('text', LucideIcons.type, 'Text', const Color(0xFF38BDF8)),
+      ('photo', LucideIcons.image, 'Photo', const Color(0xFFA78BFA)),
+      ('video', LucideIcons.video, 'Video', const Color(0xFFF472B6)),
+      ('poll', LucideIcons.barChart3, 'Poll', const Color(0xFFF59E0B)),
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1185,6 +1993,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
+              avatar: Icon(t.$2, size: 16, color: isActive ? Colors.white : t.$4),
               label: Text(t.$3),
               selected: isActive,
               onSelected: (_) => setState(() {
@@ -1192,11 +2001,13 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 if (t.$1 == 'photo') _mediaKind = 'image';
                 if (t.$1 == 'video') _mediaKind = 'video';
               }),
-              selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+              selectedColor: t.$4,
+              backgroundColor: BuddyColors.surfaceRaised,
               labelStyle: TextStyle(
                 color: isActive
-                    ? BuddyColors.green
+                    ? Colors.white
                     : Theme.of(context).colorScheme.onSurfaceVariant,
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
           );
@@ -1264,6 +2075,15 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                     ),
             const SizedBox(width: 6),
             IconButton(
+              tooltip: 'Attach activity, countdown, routine, GIF or sticker',
+              icon: Icon(
+                LucideIcons.paperclip,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                size: 20,
+              ),
+              onPressed: _showAttachMenu,
+            ),
+            IconButton(
               tooltip: 'Add emoji',
               icon: const Icon(
                 Icons.emoji_emotions_outlined,
@@ -1271,7 +2091,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 size: 20,
               ),
               onPressed: () async {
-                final emoji = await showEmojiPickerSheet(context);
+                final emoji = await showEmojiMultiPickerSheet(context);
                 if (emoji == null) return;
                 final text = _bodyController.text;
                 final selection = _bodyController.selection;
@@ -1286,27 +2106,12 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 );
               },
             ),
-            if (_correctedCaption != null && _correctedCaption!.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.only(left: 8),
-                child: OutlinedButton.icon(
-                  onPressed: _applyCorrectedCaption,
-                  icon: const Icon(LucideIcons.checkCircle, size: 16),
-                  label: const Text('Apply', style: TextStyle(fontSize: 12)),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: BuddyColors.green,
-                    side: const BorderSide(color: BuddyColors.green),
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ),
           ],
         ),
+        if (_correctedCaption != null && _correctedCaption!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _buildCorrectionCard(),
+        ],
         if (_media.isNotEmpty) ...[
           const SizedBox(height: 12),
           _buildMediaGallery(_media, (i) => setState(() => _media.removeAt(i))),
@@ -1613,7 +2418,15 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     double? progress,
   }) {
     Widget preview;
-    if (m.type == 'image') {
+    if (m.remoteUrl != null && m.remoteUrl!.isNotEmpty && m.path.isEmpty) {
+      preview = Image.network(
+        m.remoteUrl!,
+        width: 100,
+        height: 100,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _fileThumb(m),
+      );
+    } else if (m.type == 'image') {
       preview = m.path.isNotEmpty
           ? Image.file(File(m.path), width: 100, height: 100, fit: BoxFit.cover)
           : (m.bytes != null

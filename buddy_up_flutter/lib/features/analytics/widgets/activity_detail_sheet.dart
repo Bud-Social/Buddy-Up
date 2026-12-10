@@ -13,6 +13,7 @@ import '../../../../data/models/analytics.dart';
 import '../../../../data/repositories/analytics_repository.dart';
 import '../../../../shared/widgets/unified_share_sheet.dart';
 import '../providers/analytics_provider.dart';
+import '../utils/activity_dates.dart';
 import '../utils/activity_share_card.dart';
 import '../utils/analytics_format.dart';
 import '../utils/analytics_share.dart';
@@ -312,7 +313,7 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
               spacing: 16,
               runSpacing: 6,
               children: [
-                _metric('Date', formatDate(a.startedAt, includeTime: true)),
+                _metric('Date', formatActivityWhen(a.startedAt)),
                 _metric(
                   'Distance',
                   '${formatNumber(a.distanceKm, decimals: 2)} km',

@@ -96,10 +96,10 @@ class _SubTab extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: active ? BuddyColors.green : BuddyColors.surface,
+          color: active ? BuddyColors.green : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: active ? BuddyColors.green : BuddyColors.surfaceRaised,
+            color: active ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
           ),
         ),
         child: Text(
@@ -107,7 +107,7 @@ class _SubTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: active ? BuddyColors.black : BuddyColors.textSecondary,
+            color: active ? BuddyColors.black : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),

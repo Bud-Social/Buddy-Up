@@ -828,14 +828,25 @@ class RoutineReorderView(views.APIView):
         serializer = RoutineReorderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         profile = request.user.profile
-        owned = set(
-            Routine.objects.filter(user=profile, id__in=serializer.validated_data['ordered_ids'])
-            .values_list('id', flat=True)
-        )
-        for index, routine_id in enumerate(serializer.validated_data['ordered_ids']):
-            if routine_id not in owned:
-                continue
+        # Assign contiguous positions to OWNED ids only, in submitted order.
+        # (Previously non-owned ids consumed vacation positions, so a list
+        # containing partner routines left gaps/collisions and the client
+        # saw the order snap back after refetch.)
+        owned_ids = [
+            rid for rid in serializer.validated_data['ordered_ids']
+            if Routine.objects.filter(id=rid, user=profile).exists()
+        ]
+        for index, routine_id in enumerate(owned_ids):
             Routine.objects.filter(id=routine_id, user=profile).update(sort_order=index)
+        # Normalise any owned active routines missing from the submitted
+        # list after them, keeping their current relative order.
+        missing = Routine.objects.filter(user=profile, is_active=True).exclude(
+            id__in=owned_ids,
+        )
+        for offset, routine in enumerate(missing):
+            Routine.objects.filter(id=routine.id).update(
+                sort_order=len(owned_ids) + offset,
+            )
         qs = Routine.objects.filter(user=profile, is_active=True)
         return Response({
             'success': True,
@@ -1319,11 +1330,12 @@ def _parse_day_date(raw):
 
 
 class DayLogListCreateView(views.APIView):
-    """Day journal: GET one day / a range, POST upsert.
+    """Day journal: GET one day / a range, POST a new entry.
 
-    ``GET ?date=YYYY-MM-DD`` returns ``data`` = the log or None.
-    ``GET ?from=&to=`` (either bound optional) returns a list. ``POST``
-    upserts the caller's log for ``date`` ({date, mood, text}).
+    ``GET ?date=YYYY-MM-DD`` returns ``data`` = list of that day's entries
+    (newest first). ``GET ?from=&to=`` (either bound optional) returns a
+    list. ``POST`` creates a new entry for ``date`` ({date, mood, text});
+    a day may hold many entries.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -1339,11 +1351,12 @@ class DayLogListCreateView(views.APIView):
                     'success': False, 'data': None, 'message': 'Invalid date.',
                     'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
                 }, status=status.HTTP_400_BAD_REQUEST)
-            log = qs.filter(date=parsed).first()
+            data = DayLogSerializer(qs.filter(date=parsed)[:50], many=True).data
             return Response({
                 'success': True,
-                'data': DayLogSerializer(log).data if log else None,
-                'message': 'OK', 'errors': None, 'pagination': None,
+                'data': data,
+                'message': 'OK', 'errors': None,
+                'pagination': {'count': len(data)},
             })
         from_param = request.query_params.get('from')
         to_param = request.query_params.get('to')
@@ -1371,18 +1384,57 @@ class DayLogListCreateView(views.APIView):
                 'success': False, 'data': None, 'message': 'A valid date is required.',
                 'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
-        existing = DayLog.objects.filter(
-            user=request.user.profile, date=parsed,
-        ).first()
-        serializer = DayLogSerializer(
-            existing, data=request.data, partial=existing is not None,
-        )
+        serializer = DayLogSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         log = serializer.save(user=request.user.profile, date=parsed)
         return Response({
             'success': True, 'data': DayLogSerializer(log).data,
             'message': 'Day log saved.', 'errors': None, 'pagination': None,
-        }, status=status.HTTP_200_OK if existing else status.HTTP_201_CREATED)
+        }, status=status.HTTP_201_CREATED)
+
+    def delete(self, request):
+        entry_id = request.data.get('id') or request.query_params.get('id')
+        if not entry_id:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'An entry id is required.',
+                'errors': {'id': ['This field is required.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        deleted, _ = DayLog.objects.filter(
+            user=request.user.profile, id=entry_id,
+        ).delete()
+        if not deleted:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Day log entry not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            'success': True, 'data': None,
+            'message': 'Day log entry removed.',
+            'errors': None, 'pagination': None,
+        })
+
+
+class DayLogDetailView(views.APIView):
+    """Delete one journal entry (owner only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, pk):
+        entry = DayLog.objects.filter(user=request.user.profile, id=pk).first()
+        if entry is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Day log entry not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        entry.delete()
+        return Response({
+            'success': True, 'data': None,
+            'message': 'Day log entry removed.',
+            'errors': None, 'pagination': None,
+        })
 
 
 class DayLogMediaListCreateView(views.APIView):

@@ -360,20 +360,20 @@ class DayLogTests(TestCase):
         resp = self.client.post('/api/v1/countdowns/day-logs/', {
             'date': '2026-12-09', 'mood': 'great',
         }, format='json')
-        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
         self.assertEqual(resp.data['data']['mood'], 'great')
-        self.assertEqual(resp.data['data']['text'], 'A solid day.')
-        self.assertEqual(DayLog.objects.filter(user=self.profile).count(), 1)
+        self.assertEqual(DayLog.objects.filter(user=self.profile).count(), 2)
 
         resp = self.client.get('/api/v1/countdowns/day-logs/?date=2026-12-09')
-        self.assertEqual(resp.data['data']['mood'], 'great')
+        self.assertEqual(len(resp.data['data']), 2)
+        self.assertEqual(resp.data['data'][0]['mood'], 'great')
 
         resp = self.client.get('/api/v1/countdowns/day-logs/?date=2026-12-10')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertIsNone(resp.data['data'])
+        self.assertEqual(resp.data['data'], [])
 
         resp = self.client.get('/api/v1/countdowns/day-logs/?from=2026-12-01&to=2026-12-31')
-        self.assertEqual(len(resp.data['data']), 1)
+        self.assertEqual(len(resp.data['data']), 2)
 
         resp = self.client.post('/api/v1/countdowns/day-logs/', {
             'date': 'not-a-date',
@@ -415,7 +415,7 @@ class DayLogTests(TestCase):
         self.assertEqual(len(listed.data['data']), 1)
 
         one = self.client.get('/api/v1/countdowns/day-logs/?date=2026-12-09')
-        self.assertEqual(len(one.data['data']['media']), 1)
+        self.assertEqual(len(one.data['data'][0]['media']), 1)
 
         deleted = self.client.delete(
             f"/api/v1/countdowns/day-logs/{log['id']}/media/{media_id}/",

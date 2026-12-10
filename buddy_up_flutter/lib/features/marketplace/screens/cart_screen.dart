@@ -125,8 +125,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final hasCode = cart.discountCode != null;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: BuddyColors.border)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -166,12 +166,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               Expanded(
                 child: TextField(
                   controller: _discountController,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Discount code',
                     filled: true,
-                    fillColor: BuddyColors.surface,
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    fillColor: Theme.of(context).colorScheme.surface,
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                   ),
                   style: const TextStyle(fontSize: 14),
                 ),
@@ -223,7 +223,7 @@ class _TotalsSummary extends StatelessWidget {
     if (!hasArtifacts && usd <= 0) return const SizedBox.shrink();
 
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
@@ -252,7 +252,7 @@ class _TotalsSummary extends StatelessWidget {
                         ),
                       )),
             if (usd > 0) ...[
-              const Divider(height: 16, color: BuddyColors.border),
+              Divider(height: 16, color: Theme.of(context).colorScheme.outlineVariant),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -324,7 +324,7 @@ class _CartItemCard extends StatelessWidget {
     final hasArtifacts = totalArt.isNotEmpty;
 
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
@@ -342,7 +342,7 @@ class _CartItemCard extends StatelessWidget {
                   height: 64,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Container(
-                    color: BuddyColors.surfaceRaised,
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
                     child: Icon(Icons.image,
                         color: Theme.of(context).colorScheme.onSurfaceVariant, size: 24),
                   ),
@@ -418,7 +418,7 @@ class _MiniQtyButton extends StatelessWidget {
         width: 28,
         height: 28,
         decoration: BoxDecoration(
-          border: Border.all(color: BuddyColors.border),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Icon(icon, size: 14, color: Theme.of(context).colorScheme.onSurface),

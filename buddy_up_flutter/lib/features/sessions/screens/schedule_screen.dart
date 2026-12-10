@@ -52,7 +52,7 @@ class ScheduleScreen extends ConsumerWidget {
               ),
               if (data.ownedPlanCount == 0)
                 Card(
-                  color: BuddyColors.surface,
+                  color: Theme.of(context).colorScheme.surface,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
@@ -132,7 +132,7 @@ class _EntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isBooking = entry.kind == 'booking';
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
@@ -214,7 +214,7 @@ class _PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(

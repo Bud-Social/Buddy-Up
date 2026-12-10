@@ -49,7 +49,7 @@ const _assignableRoles = ['member', 'trainer', 'moderator'];
 Future<String?> _pickRole(BuildContext context, String current) {
   return showModalBottomSheet<String>(
     context: context,
-    backgroundColor: BuddyColors.surface,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     builder: (sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -94,7 +94,7 @@ Future<bool?> _confirmRemove(BuildContext context, String userId) {
   return showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: Text(
         'Remove member',
         style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -306,7 +306,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
               actions: [
                 if (gym.isMember)
                   PopupMenuButton<String>(
-                    color: BuddyColors.surface,
+                    color: Theme.of(context).colorScheme.surface,
                     icon: const Icon(LucideIcons.ellipsis),
                     onSelected: (v) async {
                       if (v == 'leave') {
@@ -345,7 +345,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
 
   Widget _coverPlaceholder() {
     return Container(
-      color: BuddyColors.surfaceRaised,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Center(
         child: Icon(
           LucideIcons.dumbbell,
@@ -810,7 +810,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              border: const Border(top: BorderSide(color: BuddyColors.border)),
+              border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
             ),
             child: Row(
               children: [
@@ -1006,8 +1006,8 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                         fontSize: 12,
                       ),
                     ),
-                    backgroundColor: BuddyColors.surface,
-                    side: const BorderSide(color: BuddyColors.border),
+                    backgroundColor: Theme.of(context).colorScheme.surface,
+                    side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                   ),
                 )
                 .toList(),
@@ -1071,9 +1071,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                 margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: BuddyColors.surface,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: BuddyColors.border),
+                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1094,7 +1094,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                             errorBuilder: (_, _, _) => Container(
                               width: 150,
                               height: 110,
-                              color: BuddyColors.surfaceRaised,
+                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
                               alignment: Alignment.center,
                               child: Icon(
                                 LucideIcons.image,
@@ -1142,7 +1142,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           'Donate',
           style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -1217,9 +1217,9 @@ class _GymEventCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Container(
         decoration: BoxDecoration(
-          color: BuddyColors.surface,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: BuddyColors.border),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1233,7 +1233,7 @@ class _GymEventCard extends StatelessWidget {
                 height: 88,
                 margin: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: BuddyColors.surfaceRaised,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                   image: event.coverImageUrl.isNotEmpty
                       ? DecorationImage(
@@ -1374,7 +1374,7 @@ class _GymEventCard extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: capacity > 0 ? pct : null,
                                 minHeight: 4,
-                                backgroundColor: BuddyColors.surfaceRaised,
+                                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                                 valueColor: AlwaysStoppedAnimation<Color>(
                                   pct >= 1
                                       ? BuddyColors.red

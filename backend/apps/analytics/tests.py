@@ -40,6 +40,38 @@ class SummaryContractTests(TestCase):
         self.assertIn('nutrition', resp.data['data'])
 
 
+class WorkoutRecentOrderingTests(TestCase):
+    """Recent workouts order by performed_at, then created_at — a null
+    performed_at (backfill) sinks last instead of hiding newer rows."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(email='recent@example.com', password='TestPass123!')
+        self.profile = Profile.objects.create(user=self.user, username='recentuser', display_name='Recent User')
+
+    def test_recent_orders_by_performed_then_created_and_includes_created_at(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        old = WorkoutLog.objects.create(
+            user=self.profile, exercise='Old performed', workout_type='strength',
+            performed_at=datetime(2026, 12, 1, 10, 0, tzinfo=dt_timezone.utc),
+        )
+        backfill = WorkoutLog.objects.create(
+            user=self.profile, exercise='Backfilled', workout_type='strength',
+            performed_at=None,
+        )
+        newest = WorkoutLog.objects.create(
+            user=self.profile, exercise='Newest performed', workout_type='strength',
+            performed_at=datetime(2026, 12, 5, 10, 0, tzinfo=dt_timezone.utc),
+        )
+
+        from . import engine
+        summary = engine.build_summary(self.profile, 'all')
+        recent = summary['workouts']['recent']
+        ids = [row['id'] for row in recent]
+        self.assertEqual(ids, [str(newest.id), str(old.id), str(backfill.id)])
+        self.assertIn('created_at', recent[0])
+
+
 class SharedPostDraftTests(TestCase):
     """A shared countdown/activity/workout is reviewed before it is posted."""
 

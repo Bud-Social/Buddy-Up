@@ -25,7 +25,7 @@ class ProgrammeWeeksScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Card(
-                  color: BuddyColors.surface,
+                  color: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -37,7 +37,7 @@ class ProgrammeWeeksScreen extends ConsumerWidget {
                             value: weeks.isEmpty ? 0 : completed / weeks.length,
                             strokeWidth: 6,
                             color: BuddyColors.green,
-                            backgroundColor: BuddyColors.surfaceRaised,
+                            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                           ),
                           Center(child: Text('$completed/${weeks.length}', style: const TextStyle(fontWeight: FontWeight.bold))),
                         ]),
@@ -54,12 +54,12 @@ class ProgrammeWeeksScreen extends ConsumerWidget {
                 ...List.generate(weeks.length, (i) {
                   final w = weeks[i];
                   return Card(
-                    color: BuddyColors.surface,
+                    color: Theme.of(context).colorScheme.surface,
                     margin: const EdgeInsets.only(bottom: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     child: ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: w.isCompleted ? BuddyColors.green.withValues(alpha: 0.2) : BuddyColors.surfaceRaised,
+                        backgroundColor: w.isCompleted ? BuddyColors.green.withValues(alpha: 0.2) : Theme.of(context).colorScheme.surfaceContainerHighest,
                         child: Icon(w.isCompleted ? Icons.check_circle : Icons.lock_outline, color: w.isCompleted ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant, size: 20),
                       ),
                       title: Text('Week ${w.weekNumber}: ${w.title}'),
@@ -110,7 +110,7 @@ class MyEnrollmentsScreen extends ConsumerWidget {
               final e = enrollments[i];
               final progress = e.totalWeeks > 0 ? e.completedWeeks / e.totalWeeks : 0.0;
               return Card(
-                color: BuddyColors.surface,
+                color: Theme.of(context).colorScheme.surface,
                 margin: const EdgeInsets.only(bottom: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 child: InkWell(
@@ -131,7 +131,7 @@ class MyEnrollmentsScreen extends ConsumerWidget {
                                 value: progress,
                                 minHeight: 8,
                                 color: BuddyColors.green,
-                                backgroundColor: BuddyColors.surfaceRaised,
+                                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                               ),
                             ),
                           ),

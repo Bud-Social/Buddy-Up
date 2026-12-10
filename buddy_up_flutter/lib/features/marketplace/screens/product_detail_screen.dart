@@ -53,7 +53,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Container(
                   height: 250,
-                  color: BuddyColors.surfaceRaised,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: Center(
                     child: Icon(
                       LucideIcons.shoppingBag,
@@ -92,7 +92,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               const SizedBox(height: 8),
               Chip(
                 label: Text(product.category),
-                backgroundColor: BuddyColors.surfaceRaised,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
               ),
             ],
             if (product.stockTrackingEnabled || product.reviewCount > 0) ...[
@@ -163,9 +163,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       ),
       bottomNavigationBar: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        decoration: const BoxDecoration(
-          color: BuddyColors.surface,
-          border: Border(top: BorderSide(color: BuddyColors.border)),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
         ),
         child: Row(
           children: [
@@ -175,7 +175,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
             if (!soldOut) ...[
               Container(
                 decoration: BoxDecoration(
-                  border: Border.all(color: BuddyColors.border),
+                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -320,7 +320,7 @@ class _ReviewTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(

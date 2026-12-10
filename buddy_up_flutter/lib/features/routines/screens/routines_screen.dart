@@ -180,11 +180,9 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  if (_view == 'notes') ...[
-                    DayJournal(state: state),
-                    const SizedBox(height: 24),
-                    _RoutineLogs(state: state),
-                  ] else if (_view == 'public')
+                  if (_view == 'notes')
+                    DayJournal(state: state)
+                  else if (_view == 'public')
                     _PublicRoutineList(routines: state.publicRoutines)
                   else ...[
                     if (_view == 'active') ...[
@@ -198,8 +196,23 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         onSkip: _skipRoutine,
                         onUncheck: (routine, checkIn) =>
                             _uncheckRoutine(routine, checkIn),
-                        onReorder: (ids) =>
-                            ref.read(routinesProvider.notifier).reorder(ids),
+                        // Normalize whatever order the checklist proposes
+                        // to the FULL active-id order from provider state
+                        // (missing actives appended, non-actives dropped)
+                        // before persisting.
+                        onReorder: (ids) {
+                          final activeIds = state.routines
+                              .where((r) => r.isActive)
+                              .map((r) => r.id)
+                              .toList();
+                          final ordered = <String>[
+                            for (final id in ids)
+                              if (activeIds.contains(id)) id,
+                            for (final id in activeIds)
+                              if (!ids.contains(id)) id,
+                          ];
+                          ref.read(routinesProvider.notifier).reorder(ordered);
+                        },
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -2014,157 +2027,6 @@ class _SummaryBar extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _RoutineLogs extends ConsumerWidget {
-  final RoutinesState state;
-
-  const _RoutineLogs({required this.state});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rows = <({Routine routine, RoutineCheckIn log})>[];
-    for (final routine in state.routines) {
-      for (final log
-          in state.checkIns[routine.id] ?? const <RoutineCheckIn>[]) {
-        rows.add((routine: routine, log: log));
-      }
-    }
-    rows.sort((a, b) => b.log.occurredAt.compareTo(a.log.occurredAt));
-    Future<void> addLog() async {
-      if (state.routines.isEmpty) return;
-      var selected = state.routines.first;
-      final valueController = TextEditingController();
-      final noteController = TextEditingController();
-      final result = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-            title: const Text('Add routine log'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<Routine>(
-                    initialValue: selected,
-                    decoration: const InputDecoration(labelText: 'Routine'),
-                    items: [
-                      for (final routine in state.routines)
-                        DropdownMenuItem(
-                          value: routine,
-                          child: Text(routine.displayName),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setDialogState(() => selected = value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: valueController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Value (${selected.unit})',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: noteController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Note',
-                      hintText: 'How did it go?',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Save log'),
-              ),
-            ],
-          ),
-        ),
-      );
-      final value = int.tryParse(valueController.text.trim());
-      final note = noteController.text.trim();
-      valueController.dispose();
-      noteController.dispose();
-      if (result == true) {
-        await ref
-            .read(routinesProvider.notifier)
-            .checkIn(selected.id, value: value, note: note);
-      }
-    }
-
-    final header = Row(
-      children: [
-        Expanded(
-          child: Text(
-            'Logs & notes',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        FilledButton.icon(
-          onPressed: state.routines.isEmpty ? null : addLog,
-          icon: const Icon(Icons.add, size: 17),
-          label: const Text('New log'),
-        ),
-      ],
-    );
-    if (rows.isEmpty) {
-      return Column(
-        children: [
-          header,
-          const SizedBox(height: 28),
-          const EmptyState(
-            icon: Icons.notes_outlined,
-            title: 'No routine logs yet',
-            subtitle:
-                'Add a log or check in to a routine to start your history.',
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        const SizedBox(height: 8),
-        for (final row in rows)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                child: Icon(
-                  Icons.check,
-                  color: Theme.of(context).colorScheme.onPrimary,
-                ),
-              ),
-              title: Text(row.routine.displayName),
-              subtitle: Text(
-                [
-                  if (row.log.value != null)
-                    '${row.log.value} ${row.routine.unit}',
-                  if (row.log.note.isNotEmpty) row.log.note,
-                  _formatLogTime(row.log.occurredAt),
-                ].join(' · '),
-              ),
-            ),
-          ),
       ],
     );
   }

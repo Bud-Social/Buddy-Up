@@ -13,7 +13,8 @@ class IncomingCallOverlay extends ConsumerStatefulWidget {
   const IncomingCallOverlay({super.key});
 
   @override
-  ConsumerState<IncomingCallOverlay> createState() => _IncomingCallOverlayState();
+  ConsumerState<IncomingCallOverlay> createState() =>
+      _IncomingCallOverlayState();
 }
 
 class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
@@ -38,10 +39,9 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
       final details = invite;
       await Ringtone.stop('incoming');
       ref.read(pendingInviteProvider.notifier).set(null);
-      await ref.read(liveKitCallProvider.notifier).join(
-            details.conversationId,
-            details.callType,
-          );
+      await ref
+          .read(liveKitCallProvider.notifier)
+          .join(details.conversationId, details.callType, isIncoming: true);
     }
 
     Future<void> decline() async {
@@ -56,7 +56,11 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Avatar(src: invite.fromAvatar, alt: invite.fromName, size: AvatarSize.xl),
+              Avatar(
+                src: invite.fromAvatar,
+                alt: invite.fromName,
+                size: AvatarSize.xl,
+              ),
               const SizedBox(height: 20),
               Text(
                 invite.fromName,
@@ -79,7 +83,9 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _ActionButton(
-                    icon: invite.callType == 'video' ? Icons.videocam : Icons.phone,
+                    icon: invite.callType == 'video'
+                        ? Icons.videocam
+                        : Icons.phone,
                     label: 'Accept',
                     color: BuddyColors.green,
                     onTap: () => accept(),
@@ -127,10 +133,7 @@ class _ActionButton extends StatelessWidget {
           child: Icon(icon),
         ),
         const SizedBox(height: 6),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white, fontSize: 12),
-        ),
+        Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
       ],
     );
   }

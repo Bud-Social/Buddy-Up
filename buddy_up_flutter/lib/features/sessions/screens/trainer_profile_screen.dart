@@ -100,7 +100,7 @@ class TrainerProfileScreen extends ConsumerWidget {
                       .map(
                         (s) => Chip(
                           label: Text(s),
-                          backgroundColor: BuddyColors.surfaceRaised,
+                          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                         ),
@@ -214,7 +214,7 @@ class TrainerProfileScreen extends ConsumerWidget {
                     children: reviews
                         .map(
                           (r) => Card(
-                            color: BuddyColors.surface,
+                            color: Theme.of(context).colorScheme.surface,
                             margin: const EdgeInsets.only(bottom: 8),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),

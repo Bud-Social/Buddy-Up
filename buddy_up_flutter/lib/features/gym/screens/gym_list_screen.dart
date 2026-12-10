@@ -230,13 +230,13 @@ class _GymListScreenState extends ConsumerState<GymListScreen> {
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: BuddyColors.surface,
+            color: scheme.surface,
             borderRadius: BorderRadius.circular(12),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: state.ordering,
-              dropdownColor: BuddyColors.surface,
+              dropdownColor: scheme.surface,
               icon: Icon(LucideIcons.chevronDown, size: 15, color: scheme.onSurfaceVariant),
               style: TextStyle(color: scheme.onSurface, fontSize: 12),
               items: [
@@ -288,13 +288,13 @@ class _GymListScreenState extends ConsumerState<GymListScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: BuddyColors.surface,
+                color: scheme.surface,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<double?>(
                   value: state.radiusKm,
-                  dropdownColor: BuddyColors.surface,
+                  dropdownColor: scheme.surface,
                   icon: Icon(LucideIcons.chevronDown, size: 13, color: scheme.onSurfaceVariant),
                   style: TextStyle(color: scheme.onSurface, fontSize: 11),
                   items: const [
@@ -427,7 +427,7 @@ class _ScopeToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -476,7 +476,7 @@ class _FormatTabs extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(

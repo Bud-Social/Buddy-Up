@@ -163,9 +163,9 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: BuddyColors.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: BuddyColors.surface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(_isEdit ? 'Edit Product' : 'Create Product'),
       ),
       body: _loading
@@ -211,7 +211,7 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
                       initialValue: _category,
-                      dropdownColor: BuddyColors.surface,
+                      dropdownColor: Theme.of(context).colorScheme.surface,
                       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                       decoration: const InputDecoration(labelText: 'Category'),
                       items: const [

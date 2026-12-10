@@ -27,6 +27,7 @@ import '../../shared/widgets/toast.dart';
 import '../../shared/widgets/button.dart';
 import '../feed/widgets/post_card.dart';
 import 'widgets/buddy_search_card.dart';
+import 'widgets/profile_header.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 // ---------------------------------------------------------------------------
@@ -253,7 +254,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   late final TabController _tabController;
   late final ProfileRepository _profileRepo;
 
-  static const _kCoverHeight = 200.0;
+  static const _kCoverHeight = 180.0;
 
   @override
   void initState() {
@@ -605,7 +606,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
       return (
         label: 'Pending',
         icon: LucideIcons.hourglass,
-        bg: BuddyColors.surfaceRaised,
+        bg: Theme.of(context).colorScheme.surfaceContainerHighest,
         fg: Theme.of(context).colorScheme.onSurfaceVariant,
         border: Theme.of(context).colorScheme.outlineVariant,
         isHighlighted: false,
@@ -616,7 +617,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         label: 'Accept Buddy',
         icon: LucideIcons.circleCheck,
         bg: BuddyColors.green,
-        fg: Theme.of(context).colorScheme.surface,
+        fg: Theme.of(context).colorScheme.onPrimary,
         border: null,
         isHighlighted: true,
       );
@@ -625,7 +626,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
       label: 'Buddy Up',
       icon: LucideIcons.userRoundPlus,
       bg: BuddyColors.green,
-      fg: Theme.of(context).colorScheme.surface,
+      fg: Theme.of(context).colorScheme.onPrimary,
       border: null,
       isHighlighted: false,
     );
@@ -804,7 +805,10 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
 
   Widget _buildSliverAppBar(Profile p) {
     return SliverAppBar(
-      expandedHeight: _kCoverHeight,
+      // Cover photo is _kCoverHeight tall; the bar expands a further
+      // kProfileCoverOverlap so the 96dp avatar can straddle the cover's
+      // bottom edge by layout (no transform, no sliver-overflow clipping).
+      expandedHeight: _kCoverHeight + kProfileCoverOverlap,
       pinned: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       leading: IconButton(
@@ -818,29 +822,62 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         ),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (p.coverUrl.isNotEmpty)
-              CachedNetworkImage(
-                imageUrl: p.coverUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, _) => _coverGradient(),
-                errorWidget: (_, _, _) => _coverGradient(),
-              )
-            else
-              _coverGradient(),
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black87],
-                  stops: [0.55, 1.0],
+        background: LayoutBuilder(
+          builder: (context, constraints) {
+            final fade = ((constraints.maxHeight - 120) / 80).clamp(0.0, 1.0);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: _kCoverHeight,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (p.coverUrl.isNotEmpty)
+                          CachedNetworkImage(
+                            imageUrl: p.coverUrl,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => _coverGradient(),
+                            errorWidget: (_, _, _) => _coverGradient(),
+                          )
+                        else
+                          _coverGradient(),
+                        Container(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Colors.black87],
+                              stops: [0.55, 1.0],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                if (fade > 0)
+                  Positioned(
+                    left: 20,
+                    bottom: 0,
+                    child: Opacity(
+                      opacity: fade,
+                      child: ProfileAvatar96(
+                        key: const ValueKey('profile-avatar'),
+                        src: p.avatarUrl,
+                        name: p.displayName,
+                        verificationStatus: p.verificationStatus,
+                        onTap: _viewStory,
+                        semanticLabel: 'View story',
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -862,103 +899,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
   // ── Profile Info ──────────────────────────────────────────────────────────
 
   Widget _buildProfileInfo(Profile p) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Transform.translate(
-            offset: const Offset(0, -36),
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.surface,
-                  width: 4,
-                ),
-              ),
-              child: Avatar(
-                src: p.avatarUrl.isNotEmpty ? p.avatarUrl : null,
-                alt: p.displayName,
-                size: AvatarSize.xl,
-                verificationStatus: p.verificationStatus,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Transform.translate(
-              offset: const Offset(0, -12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          p.displayName,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (p.role != 'user') ...[
-                        const SizedBox(width: 6),
-                        _roleBadge(p.role),
-                      ],
-                    ],
-                  ),
-                  Text(
-                    '@${p.username}',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 13,
-                    ),
-                  ),
-                  if (p.pronouns.isNotEmpty)
-                    Text(
-                      p.pronouns,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _roleBadge(String role) {
-    final label = switch (role) {
-      'trainer' => 'Trainer',
-      'coach' => 'Coach',
-      'gym_owner' => 'Gym Owner',
-      'creator' => 'Creator',
-      _ => role,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: BuddyColors.green,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
+    return ProfileHeaderBlock(profile: p);
   }
 
   // ── Stats Row ─────────────────────────────────────────────────────────────
@@ -1039,22 +980,15 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     final repo = ref.read(messagingRepositoryProvider);
     try {
       final res = await repo.getStories();
-      final reels = (res['data'] as List? ?? const []);
-      final match = reels.cast<Map<String, dynamic>>().firstWhere(
-        (r) =>
-            (r['user']?['username'] ?? '').toString() == widget.username &&
-            ((r['stories'] as List?)?.isNotEmpty ?? false),
-        orElse: () => const <String, dynamic>{},
+      final parsed = dataList(res).map(StoryReel.fromJson).toList();
+      final match = parsed.where(
+        (r) => r.user.username == widget.username && r.stories.isNotEmpty,
       );
       if (match.isEmpty) {
         if (!mounted) return;
         showToast(context, 'No story in the last 24h', type: ToastType.info);
         return;
       }
-      // Build a lightweight viewer payload; reuse the existing StoryViewer.
-      final parsed = reels
-          .map((r) => StoryReel.fromJson(Map<String, dynamic>.from(r as Map)))
-          .toList();
       final index = parsed.indexWhere(
         (r) => r.user.username == widget.username,
       );
@@ -1082,9 +1016,9 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
       label: p.isFollowing ? 'Following' : 'Follow',
       icon: p.isFollowing ? LucideIcons.check : LucideIcons.userRoundPlus,
       backgroundColor: p.isFollowing
-          ? BuddyColors.surfaceRaised
+          ? cs.surfaceContainerHighest
           : BuddyColors.green,
-      foregroundColor: p.isFollowing ? cs.onSurface : cs.surface,
+      foregroundColor: p.isFollowing ? cs.onSurface : cs.onPrimary,
       borderColor: p.isFollowing ? cs.outlineVariant : null,
       onPressed: _handleFollow,
       isLoading: _followLoading,
@@ -1102,7 +1036,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     final messageButton = AnimatedProfileButton(
       label: 'Message',
       icon: LucideIcons.messageCircle,
-      backgroundColor: BuddyColors.surfaceRaised,
+      backgroundColor: cs.surfaceContainerHighest,
       foregroundColor: cs.onSurface,
       borderColor: cs.outlineVariant,
       onPressed: _openMessage,
@@ -1110,7 +1044,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     final storyButton = AnimatedProfileButton(
       label: 'Story',
       icon: LucideIcons.sparkles,
-      backgroundColor: BuddyColors.surfaceRaised,
+      backgroundColor: cs.surfaceContainerHighest,
       foregroundColor: BuddyColors.green,
       borderColor: cs.outlineVariant,
       onPressed: _viewStory,
@@ -1176,7 +1110,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: BuddyColors.surfaceRaised,
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: Theme.of(context).colorScheme.outlineVariant,

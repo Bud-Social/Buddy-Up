@@ -24,7 +24,7 @@ Future<void> showGymCommentSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: BuddyColors.surface,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -253,18 +253,18 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
         child: Column(
           children: [
             const SizedBox(height: 10),
-            Container(width: 48, height: 5, decoration: BoxDecoration(color: BuddyColors.border, borderRadius: BorderRadius.circular(3))),
+            Container(width: 48, height: 5, decoration: BoxDecoration(color: Theme.of(context).colorScheme.outlineVariant, borderRadius: BorderRadius.circular(3))),
             const SizedBox(height: 8),
             Row(
               children: [
                 const SizedBox(width: 16),
                 Text(
                   'Comments${_comments != null ? ' (${_comments!.length})' : ''}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: BuddyColors.textPrimary),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Theme.of(context).colorScheme.onSurface),
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.close, color: BuddyColors.textSecondary),
+                  icon: Icon(Icons.close, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   onPressed: () {
                     // Counts on cards refresh next time the panel reloads.
                     ref.invalidate(gymSavedFeedProvider(widget.slug));
@@ -314,12 +314,12 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                   Expanded(
                     child: TextField(
                       controller: _bodyController,
-                      style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: 'Add a comment…',
-                        hintStyle: const TextStyle(color: BuddyColors.textSecondary),
+                        hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         filled: true,
-                        fillColor: BuddyColors.surfaceRaised,
+                        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
                         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: BuddyColors.green, width: 1)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -352,7 +352,7 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Could not load comments.', style: TextStyle(color: BuddyColors.textSecondary)),
+            Text('Could not load comments.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 8),
             OutlinedButton(onPressed: _load, child: const Text('Retry')),
           ],
@@ -360,14 +360,14 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
       );
     }
     if (comments.isEmpty) {
-      return const Center(
-        child: Text('No comments yet. Be the first!', style: TextStyle(color: BuddyColors.textSecondary)),
+      return Center(
+        child: Text('No comments yet. Be the first!', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       );
     }
     return ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       itemCount: comments.length,
-      separatorBuilder: (_, _) => const Divider(color: BuddyColors.border, height: 14),
+      separatorBuilder: (_, _) => Divider(color: Theme.of(context).colorScheme.outlineVariant, height: 14),
       itemBuilder: (_, i) {
         final c = comments[i];
         return Column(
@@ -388,7 +388,7 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                             child: Text(
                               c.displayName,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: BuddyColors.textPrimary),
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
                             ),
                           ),
                           if (c.isGym && c.isGymVerified) ...[
@@ -397,15 +397,15 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                           ],
                           const SizedBox(width: 6),
                           if (c.username.isNotEmpty)
-                            Text('@${c.username}', style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                            Text('@${c.username}', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         ],
                       ),
                       const SizedBox(height: 2),
-                      Text(c.body, style: const TextStyle(fontSize: 13, color: BuddyColors.textPrimary)),
+                      Text(c.body, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface)),
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Text(_formatDate(c.createdAt), style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                          Text(_formatDate(c.createdAt), style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           const SizedBox(width: 14),
                           InkWell(
                             onTap: () => _toggleLike(c),
@@ -414,10 +414,10 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                                 Icon(
                                   c.likedByGym ? Icons.favorite : Icons.favorite_border,
                                   size: 15,
-                                  color: c.likedByGym ? BuddyColors.green : BuddyColors.textSecondary,
+                                  color: c.likedByGym ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 3),
-                                Text('${c.likeCount}', style: TextStyle(fontSize: 11, color: c.likedByGym ? BuddyColors.green : BuddyColors.textSecondary)),
+                                Text('${c.likeCount}', style: TextStyle(fontSize: 11, color: c.likedByGym ? BuddyColors.green : Theme.of(context).colorScheme.onSurfaceVariant)),
                               ],
                             ),
                           ),
@@ -426,9 +426,9 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                             onTap: () => setState(() => _replyingTo = _replyingTo == c.id ? null : c.id),
                             child: Row(
                               children: [
-                                const Icon(Icons.chat_bubble_outline, size: 13, color: BuddyColors.textSecondary),
+                                Icon(Icons.chat_bubble_outline, size: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
                                 const SizedBox(width: 3),
-                                Text('${c.replyCount}', style: const TextStyle(fontSize: 11, color: BuddyColors.textSecondary)),
+                                Text('${c.replyCount}', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                               ],
                             ),
                           ),
@@ -448,12 +448,12 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                       child: TextField(
                         controller: _replyController,
                         autofocus: true,
-                        style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 13),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13),
                         decoration: InputDecoration(
                           hintText: 'Write a reply…',
-                          hintStyle: const TextStyle(color: BuddyColors.textSecondary),
+                          hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                           filled: true,
-                          fillColor: BuddyColors.surfaceRaised,
+                          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: BuddyColors.green, width: 1)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -517,7 +517,7 @@ class _SortChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? BuddyColors.green : BuddyColors.surfaceRaised,
+          color: active ? BuddyColors.green : Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Text(
@@ -525,7 +525,7 @@ class _SortChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: active ? FontWeight.bold : FontWeight.normal,
-            color: active ? BuddyColors.black : BuddyColors.textSecondary,
+            color: active ? BuddyColors.black : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),

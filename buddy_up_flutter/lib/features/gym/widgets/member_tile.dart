@@ -38,11 +38,11 @@ class MemberTile extends StatelessWidget {
               children: [
                 Text(
                   membership.memberData.displayName,
-                  style: const TextStyle(color: BuddyColors.textPrimary, fontWeight: FontWeight.w500, fontSize: 14),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w500, fontSize: 14),
                 ),
                 Text(
                   '@${membership.memberData.username}',
-                  style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                 ),
               ],
             ),
@@ -50,21 +50,21 @@ class MemberTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: _roleColor.withValues(alpha: 0.15),
+              color: _roleColor(context).withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
               membership.role.replaceAll('_', ' '),
-              style: TextStyle(color: _roleColor, fontSize: 11, fontWeight: FontWeight.w500),
+              style: TextStyle(color: _roleColor(context), fontSize: 11, fontWeight: FontWeight.w500),
             ),
           ),
           if (canManage)
             PopupMenuButton<String>(
-              color: BuddyColors.surface,
-              icon: const Icon(Icons.more_horiz, color: BuddyColors.textSecondary, size: 18),
+              color: Theme.of(context).colorScheme.surface,
+              icon: Icon(Icons.more_horiz, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
               onSelected: (action) => onManage?.call(membership.memberId, action),
               itemBuilder: (_) => [
-                const PopupMenuItem(value: 'change_role', child: Text('Change role', style: TextStyle(color: BuddyColors.textPrimary))),
+                PopupMenuItem(value: 'change_role', child: Text('Change role', style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
                 const PopupMenuItem(value: 'remove', child: Text('Remove', style: TextStyle(color: BuddyColors.red))),
               ],
             ),
@@ -73,7 +73,7 @@ class MemberTile extends StatelessWidget {
     );
   }
 
-  Color get _roleColor {
+  Color _roleColor(BuildContext context) {
     switch (membership.role) {
       case 'owner':
         return BuddyColors.green;
@@ -84,7 +84,7 @@ class MemberTile extends StatelessWidget {
       case 'moderator':
         return Colors.purple;
       default:
-        return BuddyColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 }

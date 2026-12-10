@@ -272,7 +272,7 @@ class _GridCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Card(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -289,9 +289,9 @@ class _GridCard extends StatelessWidget {
                     height: 120,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => Container(
-                      color: BuddyColors.surfaceRaised,
-                      child: const Center(
-                        child: Icon(Icons.image, color: BuddyColors.textSecondary, size: 32),
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      child: Center(
+                        child: Icon(Icons.image, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 32),
                       ),
                     ),
                   ),
@@ -301,6 +301,7 @@ class _GridCard extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
+                        // Photo scrim: badge sits over the product image in both themes.
                         color: BuddyColors.black.withValues(alpha: 0.75),
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -357,7 +358,7 @@ class _GridCard extends StatelessWidget {
                   if (subtitle != null) ...[
                     const SizedBox(height: 4),
                     Text(subtitle!,
-                        style: const TextStyle(fontSize: 12, color: BuddyColors.textSecondary),
+                        style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                   ],
@@ -378,8 +379,8 @@ class _GridCard extends StatelessWidget {
                   if (usd > 0) ...[
                     const SizedBox(height: 2),
                     Text('~USD ${usd.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                            fontSize: 11, color: BuddyColors.textSecondary)),
+                        style: TextStyle(
+                            fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ],
                   if (ratingLabel != null) ...[
                     const SizedBox(height: 4),
@@ -408,20 +409,20 @@ class _GridCard extends StatelessWidget {
                       child: OutlinedButton(
                         onPressed: null,
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: BuddyColors.border),
+                          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                           shape:
                               RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.check_circle_outline, size: 14, color: BuddyColors.green),
-                            SizedBox(width: 4),
+                            const Icon(Icons.check_circle_outline, size: 14, color: BuddyColors.green),
+                            const SizedBox(width: 4),
                             Text('Owned',
                                 style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: BuddyColors.textSecondary)),
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           ],
                         ),
                       ),
@@ -692,7 +693,7 @@ class _EventsTabState extends ConsumerState<_EventsTab> {
                       ),
                       const SizedBox(height: 2),
                       Text(geo.message!,
-                          style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 11)),
+                          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)),
                     ],
                   ),
                 ),
@@ -801,7 +802,7 @@ class _EventsTabState extends ConsumerState<_EventsTab> {
                   : allEvents.where((e) => e.category.toLowerCase() == _selectedCategory.toLowerCase()).toList();
 
               if (events.isEmpty) {
-                return _emptyState('No events in this category');
+                return _emptyState(context, 'No events in this category');
               }
 
               return Padding(
@@ -863,7 +864,7 @@ class _MealPlansTab extends ConsumerWidget {
     final plansAsync = ref.watch(mealPlansProvider);
     return plansAsync.when(
       data: (plans) => plans.isEmpty
-          ? _emptyState('No meal plans available')
+          ? _emptyState(context, 'No meal plans available')
           : Padding(
               padding: const EdgeInsets.all(16),
               child: GridView.builder(
@@ -913,7 +914,7 @@ class _ProgrammesTab extends ConsumerWidget {
     final programmesAsync = ref.watch(programmesProvider);
     return programmesAsync.when(
       data: (programmes) => programmes.isEmpty
-          ? _emptyState('No programmes available')
+          ? _emptyState(context, 'No programmes available')
           : Padding(
               padding: const EdgeInsets.all(16),
               child: GridView.builder(
@@ -963,7 +964,7 @@ class _ProductsTab extends ConsumerWidget {
     final productsAsync = ref.watch(productsProvider);
     return productsAsync.when(
       data: (products) => products.isEmpty
-          ? _emptyState('No products available')
+          ? _emptyState(context, 'No products available')
           : Padding(
               padding: const EdgeInsets.all(16),
               child: GridView.builder(
@@ -1005,15 +1006,15 @@ class _ProductsTab extends ConsumerWidget {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-Widget _emptyState(String message) {
+Widget _emptyState(BuildContext context, String message) {
   return Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(Icons.storefront_outlined,
-            size: 64, color: BuddyColors.textSecondary.withValues(alpha: 0.3)),
+            size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3)),
         const SizedBox(height: 16),
-        Text(message, style: const TextStyle(color: BuddyColors.textSecondary)),
+        Text(message, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],
     ),
   );

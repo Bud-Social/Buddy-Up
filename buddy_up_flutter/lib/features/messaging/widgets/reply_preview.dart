@@ -10,11 +10,12 @@ class ReplyPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        color: BuddyColors.surface,
-        border: Border(top: BorderSide(color: BuddyColors.border)),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        border: Border(top: BorderSide(color: cs.outlineVariant)),
       ),
       child: Row(
         children: [
@@ -27,11 +28,17 @@ class ReplyPreview extends StatelessWidget {
               children: [
                 Text(
                   message.senderData.displayName,
-                  style: const TextStyle(color: BuddyColors.green, fontSize: 12, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: cs.onSurface,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 Text(
-                  message.body.isNotEmpty ? message.body : _typeLabel(message.messageType),
-                  style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 13),
+                  message.body.isNotEmpty
+                      ? message.body
+                      : _typeLabel(message.messageType),
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -39,7 +46,7 @@ class ReplyPreview extends StatelessWidget {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close, size: 18, color: BuddyColors.textSecondary),
+            icon: Icon(Icons.close, size: 18, color: cs.onSurfaceVariant),
             onPressed: onDismiss,
           ),
         ],
@@ -49,12 +56,18 @@ class ReplyPreview extends StatelessWidget {
 
   String _typeLabel(String type) {
     switch (type) {
-      case 'image': return '📷 Photo';
-      case 'video': return '🎥 Video';
-      case 'voice': return '🎤 Voice note';
-      case 'file': return '📄 File';
-      case 'location': return '📍 Location';
-      default: return 'Message';
+      case 'image':
+        return '📷 Photo';
+      case 'video':
+        return '🎥 Video';
+      case 'voice':
+        return '🎤 Voice note';
+      case 'file':
+        return '📄 File';
+      case 'location':
+        return '📍 Location';
+      default:
+        return 'Message';
     }
   }
 }

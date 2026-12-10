@@ -139,8 +139,7 @@ class _CreatorOrdersScreenState extends ConsumerState<CreatorOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final cardBg = isDark ? BuddyColors.surface : theme.colorScheme.surface;
+    final cardBg = theme.colorScheme.surface;
     final ordersAsync = ref.watch(creatorOrdersProvider(_selectedStatus));
 
     return Column(

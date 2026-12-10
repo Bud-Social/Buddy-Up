@@ -94,7 +94,7 @@ class CheckoutReceiptView extends ConsumerWidget {
                     value: kPaymentLabels[paymentMethod] ?? paymentMethod,
                     badge: MiniBadge(
                       label: paymentStatusLabel(status),
-                      color: _statusColor(status),
+                      color: _statusColor(context, status),
                     ),
                   ),
                 ),
@@ -264,7 +264,7 @@ class CheckoutReceiptView extends ConsumerWidget {
     return '$lead The order stays $lowered until they do.';
   }
 
-  static Color _statusColor(String status) {
+  static Color _statusColor(BuildContext context, String status) {
     switch (status) {
       case 'paid':
       case 'succeeded':
@@ -276,9 +276,9 @@ class CheckoutReceiptView extends ConsumerWidget {
       case 'failed':
         return BuddyColors.red;
       case 'refunded':
-        return BuddyColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
       default:
-        return BuddyColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 
@@ -321,10 +321,10 @@ class _FactBox extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             value.isEmpty ? '—' : value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: BuddyColors.textPrimary,
+              color: cs.onSurface,
             ),
           ),
           if (badge != null) ...[const SizedBox(height: 6), badge!],

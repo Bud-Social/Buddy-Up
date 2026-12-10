@@ -26,7 +26,7 @@ class ProgrammeDetailScreen extends ConsumerWidget {
             SliverAppBar(
               expandedHeight: 260,
               pinned: true,
-              backgroundColor: BuddyColors.surface,
+              backgroundColor: Theme.of(context).colorScheme.surface,
               flexibleSpace: FlexibleSpaceBar(
                 background: Stack(
                   fit: StackFit.expand,
@@ -35,7 +35,7 @@ class ProgrammeDetailScreen extends ConsumerWidget {
                       programme.coverImageUrl,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => Container(
-                        color: BuddyColors.surfaceRaised,
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         child: Center(
                           child: Icon(
                             LucideIcons.dumbbell,
@@ -317,7 +317,7 @@ class _CreatorRow extends StatelessWidget {
         CircleAvatar(
           backgroundImage: NetworkImage(creator.avatarUrl),
           radius: 20,
-          backgroundColor: BuddyColors.surfaceRaised,
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         ),
         const SizedBox(width: 10),
         Column(
@@ -389,7 +389,7 @@ class _WeekScheduleCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -429,7 +429,7 @@ class _WeekScheduleCard extends ConsumerWidget {
                         decoration: BoxDecoration(
                           color: isActive
                               ? const Color(0xFF60A5FA).withValues(alpha: 0.2)
-                              : BuddyColors.surfaceRaised,
+                              : Theme.of(context).colorScheme.surfaceContainerHighest,
                           shape: BoxShape.circle,
                           border: isActive
                               ? Border.all(

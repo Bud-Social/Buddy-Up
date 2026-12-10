@@ -56,6 +56,13 @@ def is_allowed_media_host(url: str) -> bool:
     if host == 'res.cloudinary.com':
         return True
 
+    # GIF search results (Tenor/Giphy CDNs) are fixed public media hosts the
+    # composer attaches directly; same rationale as Cloudinary above.
+    if host == 'giphy.com' or host.endswith('.giphy.com'):
+        return True
+    if host == 'tenor.com' or host.endswith('.tenor.com'):
+        return True
+
     public_api = os.environ.get('PUBLIC_API_URL', '')
     if public_api:
         api_host = urlparse(public_api).hostname or ''

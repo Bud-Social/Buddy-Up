@@ -185,18 +185,18 @@ class _ShopManageScreenState extends ConsumerState<ShopManageScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: BuddyColors.surface,
-        title: const Text('Remove member',
-            style: TextStyle(color: BuddyColors.textPrimary)),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: Text('Remove member',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
         content: Text(
           'Remove @$username from this shop? They lose access immediately.',
-          style: const TextStyle(color: BuddyColors.textSecondary),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel',
-                style: TextStyle(color: BuddyColors.textSecondary)),
+            child: Text('Cancel',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -294,14 +294,14 @@ class _OverviewTab extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        const Row(
+        Row(
           children: [
-            Icon(Icons.info_outline, size: 14, color: BuddyColors.textSecondary),
-            SizedBox(width: 6),
+            Icon(Icons.info_outline, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            const SizedBox(width: 6),
             Expanded(
               child: Text(
                 'Shop\u2019s sales are visible in gym revenue tabs once a gym link is approved.',
-                style: TextStyle(fontSize: 11, color: BuddyColors.textSecondary),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
           ],
@@ -329,9 +329,9 @@ class _StatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: BuddyColors.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -341,7 +341,7 @@ class _StatTile extends StatelessWidget {
           Text(stat.value,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           Text(stat.label,
-              style: const TextStyle(fontSize: 9, color: BuddyColors.textSecondary)),
+              style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       ),
     );
@@ -372,7 +372,7 @@ class _InventoryTabState extends ConsumerState<_InventoryTab> {
           widget.canManage
               ? 'Update stock quantities with an audit reason. Checkout reservations remain server-controlled.'
               : 'Current stock levels for this shop.',
-          style: const TextStyle(fontSize: 12, color: BuddyColors.textSecondary),
+          style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 10),
         TextField(
@@ -435,7 +435,7 @@ class _InventoryRowState extends State<_InventoryRow> {
   Widget build(BuildContext context) {
     final product = widget.product;
     final color = !product.stockTrackingEnabled
-        ? BuddyColors.textSecondary
+        ? Theme.of(context).colorScheme.onSurfaceVariant
         : product.stockQuantity == 0
             ? BuddyColors.red
             : product.stockQuantity <= 5
@@ -452,7 +452,7 @@ class _InventoryRowState extends State<_InventoryRow> {
                 Text(product.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 3),
                 if (product.barcode.isNotEmpty)
-                  Text('Barcode: ${product.barcode}', style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary)),
+                  Text('Barcode: ${product.barcode}', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 Text(
                   product.stockTrackingEnabled ? '${product.stockQuantity} in stock' : 'Stock tracking off',
                   style: TextStyle(fontSize: 12, color: color),
@@ -552,14 +552,14 @@ class _TeamTab extends StatelessWidget {
     required this.onRemove,
   });
 
-  Color _roleColor(String role) {
+  Color _roleColor(BuildContext context, String role) {
     switch (role) {
       case 'owner':
         return BuddyColors.gold;
       case 'manager':
         return BuddyColors.blue;
       default:
-        return BuddyColors.textSecondary;
+        return Theme.of(context).colorScheme.onSurfaceVariant;
     }
   }
 
@@ -612,14 +612,14 @@ class _TeamTab extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         if (members.isEmpty)
-          const Text('Just you so far.',
-              style: TextStyle(fontSize: 12, color: BuddyColors.textSecondary)),
-        for (final member in members) _memberRow(member),
+          Text('Just you so far.',
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        for (final member in members) _memberRow(context, member),
       ],
     );
   }
 
-  Widget _memberRow(ShopMember member) {
+  Widget _memberRow(BuildContext context, ShopMember member) {
     final p = member.profileData;
     final username = p?['username']?.toString() ?? '';
     final display = p?['display_name']?.toString() ?? username;
@@ -628,7 +628,7 @@ class _TeamTab extends StatelessWidget {
     final editable = canManage && !isOwner;
 
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -651,11 +651,11 @@ class _TeamTab extends StatelessWidget {
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   if (username.isNotEmpty)
                     Text('@$username',
-                        style: const TextStyle(fontSize: 10, color: BuddyColors.textSecondary)),
+                        style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
-            BuddyBadge(label: member.role, color: _roleColor(member.role)),
+            BuddyBadge(label: member.role, color: _roleColor(context, member.role)),
             if (editable) ...[
               const SizedBox(width: 6),
               _TeamPill(
@@ -695,7 +695,7 @@ class _TeamPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = tint ?? BuddyColors.textSecondary;
+    final color = tint ?? Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.only(left: 6),
       child: OutlinedButton.icon(

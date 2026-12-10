@@ -24,7 +24,7 @@ class CallHost extends ConsumerWidget {
     final invite = ref.watch(pendingInviteProvider);
 
     Widget? overlay;
-    if (callState.phase == LkCallPhase.calling || callState.phase == LkCallPhase.inCall) {
+    if (callState.isActive) {
       overlay = const Positioned.fill(child: CallRoomScreen());
     } else if (invite != null && callState.phase == LkCallPhase.idle) {
       overlay = const Positioned.fill(child: IncomingCallOverlay());
@@ -34,12 +34,7 @@ class CallHost extends ConsumerWidget {
 
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: Stack(
-        children: [
-          child,
-          overlay,
-        ],
-      ),
+      child: Stack(children: [child, overlay]),
     );
   }
 }

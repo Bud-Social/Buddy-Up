@@ -25,8 +25,7 @@ class _CreatorPayoutsScreenState extends ConsumerState<CreatorPayoutsScreen> {
     final balanceAsync = ref.watch(balanceProvider);
     final payoutsAsync = ref.watch(creatorPayoutsProvider);
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final cardBg = isDark ? BuddyColors.surface : theme.colorScheme.surface;
+    final cardBg = theme.colorScheme.surface;
 
     return RefreshIndicator(
       onRefresh: () async {

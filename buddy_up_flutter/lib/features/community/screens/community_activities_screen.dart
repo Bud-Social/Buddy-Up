@@ -1101,7 +1101,7 @@ class _ActivityCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: BuddyColors.surfaceRaised,
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: leading,
         ),
         title: Text(

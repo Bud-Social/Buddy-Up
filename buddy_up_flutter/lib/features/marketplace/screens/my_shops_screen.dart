@@ -154,10 +154,10 @@ class _ConsoleTab extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? BuddyColors.green.withValues(alpha: 0.12) : BuddyColors.surface,
+          color: selected ? BuddyColors.green.withValues(alpha: 0.12) : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? BuddyColors.green : BuddyColors.border,
+            color: selected ? BuddyColors.green : Theme.of(context).colorScheme.outlineVariant,
           ),
         ),
         child: Row(
@@ -197,7 +197,7 @@ class _ShopCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
@@ -213,7 +213,7 @@ class _ShopCard extends StatelessWidget {
                 height: 56,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  color: BuddyColors.surfaceRaised,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: shop.logoUrl != null && shop.logoUrl!.isNotEmpty

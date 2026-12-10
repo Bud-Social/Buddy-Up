@@ -24,13 +24,13 @@ class ShopDetailScreen extends ConsumerWidget {
             response.events.isNotEmpty ||
             response.products.isNotEmpty;
         return Scaffold(
-          backgroundColor: BuddyColors.black,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           body: CustomScrollView(
             slivers: [
               SliverAppBar(
                 expandedHeight: 220,
                 pinned: true,
-                backgroundColor: BuddyColors.surface,
+                backgroundColor: Theme.of(context).colorScheme.surface,
                 flexibleSpace: FlexibleSpaceBar(
                   background: Stack(
                     fit: StackFit.expand,
@@ -40,7 +40,7 @@ class ShopDetailScreen extends ConsumerWidget {
                           shop.bannerUrl!,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) =>
-                              Container(color: BuddyColors.surfaceRaised),
+                              Container(color: Theme.of(context).colorScheme.surfaceContainerHighest),
                         )
                       else
                         Container(
@@ -50,7 +50,7 @@ class ShopDetailScreen extends ConsumerWidget {
                               end: Alignment.bottomRight,
                               colors: [
                                 BuddyColors.green.withValues(alpha: 0.3),
-                                BuddyColors.surface,
+                                Theme.of(context).colorScheme.surface,
                               ],
                             ),
                           ),
@@ -74,7 +74,7 @@ class ShopDetailScreen extends ConsumerWidget {
                               height: 64,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
-                                color: BuddyColors.surface,
+                                color: Theme.of(context).colorScheme.surface,
                                 border: Border.all(
                                   color: Colors.white24,
                                   width: 1.5,
@@ -160,8 +160,8 @@ class ShopDetailScreen extends ConsumerWidget {
                       if (shop.description.isNotEmpty) ...[
                         Text(
                           shop.description,
-                          style: const TextStyle(
-                            color: BuddyColors.textSecondary,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             height: 1.5,
                           ),
                         ),
@@ -179,11 +179,11 @@ class ShopDetailScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 8),
                         if (shop.contactEmail.isNotEmpty)
-                          _infoRow(LucideIcons.mail, shop.contactEmail),
+                          _infoRow(context, LucideIcons.mail, shop.contactEmail),
                         if (shop.contactPhone.isNotEmpty)
-                          _infoRow(LucideIcons.phone, shop.contactPhone),
+                          _infoRow(context, LucideIcons.phone, shop.contactPhone),
                         if (shop.websiteUrl.isNotEmpty)
-                          _infoRow(LucideIcons.globe, shop.websiteUrl),
+                          _infoRow(context, LucideIcons.globe, shop.websiteUrl),
                         const SizedBox(height: 20),
                       ],
                       // Items
@@ -197,7 +197,7 @@ class ShopDetailScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 12),
                         if (response.mealPlans.isNotEmpty) ...[
-                          _sectionHeader(
+                          _sectionHeader(context,
                             'Meal Plans (${response.mealPlans.length})',
                           ),
                           ...response.mealPlans.map(
@@ -213,7 +213,7 @@ class ShopDetailScreen extends ConsumerWidget {
                         ],
                         if (response.programmes.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          _sectionHeader(
+                          _sectionHeader(context,
                             'Programmes (${response.programmes.length})',
                           ),
                           ...response.programmes.map(
@@ -229,7 +229,7 @@ class ShopDetailScreen extends ConsumerWidget {
                         ],
                         if (response.events.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          _sectionHeader('Events (${response.events.length})'),
+                          _sectionHeader(context, 'Events (${response.events.length})'),
                           ...response.events.map(
                             (e) => _itemCard(
                               context,
@@ -243,7 +243,7 @@ class ShopDetailScreen extends ConsumerWidget {
                         ],
                         if (response.products.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          _sectionHeader(
+                          _sectionHeader(context,
                             'Products (${response.products.length})',
                           ),
                           ...response.products.map(
@@ -261,18 +261,18 @@ class ShopDetailScreen extends ConsumerWidget {
                       if (!hasItems)
                         Container(
                           padding: const EdgeInsets.all(24),
-                          child: const Column(
+                          child: Column(
                             children: [
                               Icon(
                                 LucideIcons.store,
                                 size: 48,
-                                color: BuddyColors.textSecondary,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                               ),
-                              SizedBox(height: 12),
+                              const SizedBox(height: 12),
                               Text(
                                 'No items yet',
                                 style: TextStyle(
-                                  color: BuddyColors.textSecondary,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ],
@@ -295,15 +295,15 @@ class ShopDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _sectionHeader(String text) {
+  Widget _sectionHeader(BuildContext context, String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: BuddyColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -319,7 +319,7 @@ class ShopDetailScreen extends ConsumerWidget {
   }) {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      color: BuddyColors.surface,
+      color: Theme.of(context).colorScheme.surface,
       child: ListTile(
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(8),
@@ -332,22 +332,22 @@ class ShopDetailScreen extends ConsumerWidget {
                   errorBuilder: (_, _, _) => Container(
                     width: 48,
                     height: 48,
-                    color: BuddyColors.surfaceRaised,
-                    child: const Icon(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    child: Icon(
                       LucideIcons.image,
                       size: 20,
-                      color: BuddyColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 )
               : Container(
                   width: 48,
                   height: 48,
-                  color: BuddyColors.surfaceRaised,
-                  child: const Icon(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: Icon(
                     LucideIcons.image,
                     size: 20,
-                    color: BuddyColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
         ),
@@ -373,12 +373,12 @@ class ShopDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _infoRow(IconData icon, String text) {
+  Widget _infoRow(BuildContext context, IconData icon, String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: BuddyColors.textSecondary),
+          Icon(icon, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
           const SizedBox(width: 8),
           Flexible(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
