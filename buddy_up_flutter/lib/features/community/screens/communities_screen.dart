@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart';
+import '../../../core/api/api_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../data/models/gym.dart';
 import '../../../data/models/messaging.dart';
+import '../../gym/providers/gym_provider.dart';
 import '../../messaging/providers/messaging_provider.dart';
 import '../providers/community_provider.dart';
 import '../../../shared/navigation/main_header.dart';
@@ -31,6 +34,11 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
     var isPublic = true;
     String? avatarUrl;
     var uploadingAvatar = false;
+    var createStep = 0;
+    final gymSearch = TextEditingController();
+    var gymResults = <Gym>[];
+    final selectedGyms = <String, String>{};
+    var searchingGyms = false;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -44,126 +52,378 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
               top: 20,
               bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Create Community',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 16),
-                Row(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                      backgroundImage: (avatarUrl?.isNotEmpty ?? false)
-                          ? NetworkImage(avatarUrl!)
-                          : null,
-                      child: (avatarUrl?.isEmpty ?? true)
-                          ? const Icon(Icons.group, color: BuddyColors.green)
-                          : null,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: uploadingAvatar
-                            ? null
-                            : () async {
-                                final picked = await ImagePicker().pickImage(
-                                  source: ImageSource.gallery,
-                                  imageQuality: 85,
-                                  maxWidth: 1024,
-                                );
-                                if (picked == null) return;
-                                setSheetState(() => uploadingAvatar = true);
-                                try {
-                                  final dio = ref.read(apiClientProvider4).dio;
-                                  final form = FormData.fromMap({
-                                    'file': await MultipartFile.fromFile(
-                                      picked.path,
-                                      filename: picked.name,
-                                    ),
-                                  });
-                                  final res = await dio.post(
-                                    '/messaging/upload/',
-                                    data: form,
-                                  );
-                                  final url =
-                                      (res.data['data']
-                                              as Map<String, dynamic>)['url']
-                                          as String;
-                                  setSheetState(() => avatarUrl = url);
-                                } catch (_) {
-                                  if (ctx.mounted) {
-                                    ScaffoldMessenger.of(ctx).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Image upload failed'),
-                                      ),
-                                    );
-                                  }
-                                } finally {
-                                  setSheetState(() => uploadingAvatar = false);
-                                }
-                              },
-                        icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                        label: Text(
-                          uploadingAvatar
-                              ? 'Uploading...'
-                              : (avatarUrl?.isNotEmpty ?? false)
-                              ? 'Change picture'
-                              : 'Add a community picture',
-                        ),
+                    const Text(
+                      'Create Community',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: desc,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Description'),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Checkbox(
-                      value: isPublic,
-                      onChanged: (v) =>
-                          setSheetState(() => isPublic = v ?? true),
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(
+                      value: (createStep + 1) / 3,
+                      minHeight: 6,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
+                      valueColor: const AlwaysStoppedAnimation(
+                        BuddyColors.green,
+                      ),
                     ),
-                    const Text('Public community'),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: BuddyColors.green,
-                      foregroundColor: Theme.of(context).colorScheme.surface,
+                    const SizedBox(height: 8),
+                    Text(
+                      'Step ${createStep + 1} of 3: ${createStep == 0
+                          ? 'Basics'
+                          : createStep == 1
+                          ? 'Link gyms'
+                          : 'Review'}',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
                     ),
-                    onPressed: () {
-                      if (name.text.trim().isEmpty) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                            content: Text('Enter a community name'),
+                    const SizedBox(height: 16),
+                    if (createStep == 0) ...[
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 28,
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                            backgroundImage: (avatarUrl?.isNotEmpty ?? false)
+                                ? NetworkImage(avatarUrl!)
+                                : null,
+                            child: (avatarUrl?.isEmpty ?? true)
+                                ? const Icon(
+                                    Icons.group,
+                                    color: BuddyColors.green,
+                                  )
+                                : null,
                           ),
-                        );
-                        return;
-                      }
-                      Navigator.pop(ctx, true);
-                    },
-                    child: const Text('Create'),
-                  ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: TextButton.icon(
+                              onPressed: uploadingAvatar
+                                  ? null
+                                  : () async {
+                                      final picked = await ImagePicker()
+                                          .pickImage(
+                                            source: ImageSource.gallery,
+                                            imageQuality: 85,
+                                            maxWidth: 1024,
+                                          );
+                                      if (picked == null) return;
+                                      setSheetState(
+                                        () => uploadingAvatar = true,
+                                      );
+                                      try {
+                                        final dio = ref
+                                            .read(apiClientProvider4)
+                                            .dio;
+                                        final form = FormData.fromMap({
+                                          'file': await MultipartFile.fromFile(
+                                            picked.path,
+                                            filename: picked.name,
+                                          ),
+                                        });
+                                        final res = await dio.post(
+                                          '/messaging/upload/',
+                                          data: form,
+                                        );
+                                        final url =
+                                            (res.data['data']
+                                                    as Map<
+                                                      String,
+                                                      dynamic
+                                                    >)['url']
+                                                as String;
+                                        setSheetState(() => avatarUrl = url);
+                                      } catch (_) {
+                                        if (ctx.mounted) {
+                                          ScaffoldMessenger.of(
+                                            ctx,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Image upload failed',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      } finally {
+                                        setSheetState(
+                                          () => uploadingAvatar = false,
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                uploadingAvatar
+                                    ? 'Uploading...'
+                                    : (avatarUrl?.isNotEmpty ?? false)
+                                    ? 'Change picture'
+                                    : 'Add a community picture',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: name,
+                        decoration: const InputDecoration(labelText: 'Name'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: desc,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Description',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: isPublic,
+                            onChanged: (v) =>
+                                setSheetState(() => isPublic = v ?? true),
+                          ),
+                          const Text('Public community'),
+                        ],
+                      ),
+                    ],
+                    if (createStep == 1) ...[
+                      const Text(
+                        'Link gyms',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Optional — link the gyms this community trains at.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: gymSearch,
+                        decoration: InputDecoration(
+                          labelText: 'Search gyms',
+                          suffixIcon: IconButton(
+                            key: const Key('community-gym-search-button'),
+                            icon: searchingGyms
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.search),
+                            onPressed: searchingGyms
+                                ? null
+                                : () async {
+                                    setSheetState(() => searchingGyms = true);
+                                    try {
+                                      final q = gymSearch.text.trim();
+                                      final raw = await ref
+                                          .read(gymRepositoryProvider)
+                                          .getGyms(query: q.isEmpty ? null : q);
+                                      final data = raw is Map
+                                          ? raw['data']
+                                          : raw;
+                                      final results = data is List
+                                          ? data
+                                                .whereType<Map>()
+                                                .map(
+                                                  (e) => Gym.fromJson(
+                                                    Map<String, dynamic>.from(
+                                                      e,
+                                                    ),
+                                                  ),
+                                                )
+                                                .toList()
+                                          : <Gym>[];
+                                      if (ctx.mounted) {
+                                        setSheetState(
+                                          () => gymResults = results,
+                                        );
+                                      }
+                                    } catch (_) {
+                                      if (ctx.mounted) {
+                                        setSheetState(() => gymResults = []);
+                                      }
+                                    } finally {
+                                      if (ctx.mounted) {
+                                        setSheetState(
+                                          () => searchingGyms = false,
+                                        );
+                                      }
+                                    }
+                                  },
+                          ),
+                        ),
+                      ),
+                      if (selectedGyms.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: selectedGyms.entries
+                              .map(
+                                (e) => Chip(
+                                  label: Text(e.value),
+                                  onDeleted: () => setSheetState(
+                                    () => selectedGyms.remove(e.key),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      if (gymResults.isEmpty && !searchingGyms)
+                        Text(
+                          'Search to find gyms to link.',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      for (final gym in gymResults)
+                        CheckboxListTile(
+                          key: Key('community-link-gym-${gym.id}'),
+                          value: selectedGyms.containsKey(gym.id),
+                          title: Text(gym.name),
+                          subtitle: Text('@${gym.handle}'),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          onChanged: (_) => setSheetState(() {
+                            if (selectedGyms.containsKey(gym.id)) {
+                              selectedGyms.remove(gym.id);
+                            } else {
+                              selectedGyms[gym.id] = gym.name;
+                            }
+                          }),
+                        ),
+                    ],
+                    if (createStep == 2) ...[
+                      const Text(
+                        'Review',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        name.text.trim().isEmpty
+                            ? 'Untitled community'
+                            : name.text.trim(),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isPublic ? 'Public community' : 'Private community',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                      if (desc.text.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          desc.text.trim(),
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Text(
+                        selectedGyms.isEmpty
+                            ? 'No gyms linked'
+                            : 'Linked gyms: ${selectedGyms.values.join(', ')}',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        if (createStep > 0) ...[
+                          Expanded(
+                            child: OutlinedButton(
+                              key: const Key('community-create-back'),
+                              onPressed: () =>
+                                  setSheetState(() => createStep--),
+                              child: const Text('Back'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: FilledButton(
+                            key: const Key('community-create-next'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: BuddyColors.green,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.surface,
+                            ),
+                            onPressed: () {
+                              if (name.text.trim().isEmpty) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Enter a community name'),
+                                  ),
+                                );
+                                if (createStep > 0) {
+                                  setSheetState(() => createStep = 0);
+                                }
+                                return;
+                              }
+                              if (createStep < 2) {
+                                setSheetState(() => createStep++);
+                                return;
+                              }
+                              Navigator.pop(ctx, true);
+                            },
+                            child: Text(createStep < 2 ? 'Continue' : 'Create'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
@@ -178,15 +438,20 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
             description: desc.text.trim(),
             isPublic: isPublic,
             groupAvatarUrl: avatarUrl,
+            gymIds: selectedGyms.keys,
           );
       if (created != null && mounted) {
         context.push('/communities/${created.id}');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              apiErrorMessage(e, fallback: 'Could not create this community.'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -348,7 +613,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                '$e',
+                apiErrorMessage(e, fallback: 'Could not load communities.'),
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),

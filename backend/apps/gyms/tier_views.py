@@ -34,6 +34,186 @@ from .models import Gym, GymMembership, GymTierSubscription
 logger = logging.getLogger(__name__)
 
 
+class _InsufficientArtifacts(Exception):
+    pass
+
+
+def _artifact_cost(request, plan, currency):
+    """Artifact cost of a tier plan.
+
+    Precedence: (1) explicit client-supplied cost (``price_artifacts`` /
+    ``artifacts`` dict, or ``artifact_type`` + ``quantity``); (2) the plan's
+    stored ``artifact_type``/``artifact_quantity`` (ops-editable per tier +
+    currency, seeded once from the USD base price); (3) legacy fallback —
+    convert the money price at the canonical artifact values, charged in
+    dumbbells ($0.10 each in ``ARTIFACT_VALUES``).
+    """
+    explicit = (
+        request.data.get('price_artifacts')
+        or request.data.get('artifacts')
+        or request.data.get('artifact_cost')
+    )
+    if isinstance(explicit, dict) and explicit:
+        cost = {}
+        for key, value in explicit.items():
+            try:
+                qty = int(value or 0)
+            except (TypeError, ValueError):
+                continue
+            if qty > 0:
+                cost[str(key)] = qty
+        if cost:
+            return cost
+
+    artifact_type = (request.data.get('artifact_type') or '').strip()
+    quantity = request.data.get('artifact_quantity') or request.data.get('quantity')
+    if artifact_type and quantity:
+        try:
+            qty = int(quantity)
+        except (TypeError, ValueError):
+            qty = 0
+        if qty > 0:
+            return {artifact_type: qty}
+
+    # Stored per-plan artifact price (ops-editable in the DB/admin).
+    stored_qty = getattr(plan, 'artifact_quantity', None)
+    if stored_qty:
+        try:
+            stored_qty = int(stored_qty)
+        except (TypeError, ValueError):
+            stored_qty = 0
+        if stored_qty > 0:
+            return {(getattr(plan, 'artifact_type', '') or 'dumbbell'): stored_qty}
+
+    import math
+
+    from apps.wallet.serializers import ARTIFACT_VALUES
+
+    amount_major = (plan.amount_minor or 0) / 100.0
+    currency_code = (currency or 'USD').upper()
+    if currency_code != 'USD':
+        amount_major = amount_major / tier_pricing.fx_for(currency_code)
+    unit = ARTIFACT_VALUES.get('dumbbell') or 0.10
+    qty = int(math.ceil(amount_major / unit)) if amount_major > 0 else 0
+    return {'dumbbell': qty} if qty > 0 else {}
+
+
+def _debit_tier_artifacts(request, gym, cost):
+    """Charge a tier purchase in artifacts. Returns 'profile' or 'gym_wallet'.
+
+    Prefers the owner's own artifact balance (the ``deduct_artifacts``
+    flow every other gym payment uses); when that cannot cover the cost
+    it falls back to the gym's own artifact purse via the existing
+    ``capacity.debit_gym_wallet`` helper. Raises ``_InsufficientArtifacts``
+    when neither covers it — the caller wraps this in a transaction so a
+    multi-artifact cost never debits partially.
+    """
+    profile = request.user.profile
+    balance = profile.artifact_balance or {}
+    if cost and all(
+        int(balance.get(artifact_type, 0) or 0) >= quantity
+        for artifact_type, quantity in cost.items()
+    ):
+        from apps.wallet.utils import deduct_artifacts
+
+        for artifact_type, quantity in cost.items():
+            if not deduct_artifacts(
+                profile, artifact_type, quantity,
+                reference_id=f'gym_tier:{gym.id}',
+            ):
+                raise _InsufficientArtifacts()
+        return 'profile'
+
+    from .models import GymWallet
+
+    wallet, _ = GymWallet.objects.get_or_create(gym=gym, defaults={'balance': {}})
+    wallet_balance = wallet.balance or {}
+    if cost and all(
+        int(wallet_balance.get(artifact_type, 0) or 0) >= quantity
+        for artifact_type, quantity in cost.items()
+    ):
+        for artifact_type, quantity in cost.items():
+            if not capacity.debit_gym_wallet(
+                gym, artifact_type, quantity,
+                kind='subscription_fee',
+                reference_id=f'gym:{gym.id}',
+            ):
+                raise _InsufficientArtifacts()
+        return 'gym_wallet'
+
+    raise _InsufficientArtifacts()
+
+
+def _activate_tier_with_artifacts(request, gym, tier):
+    """Wallet/artifacts tier purchase: debit artifacts, then activate."""
+    currency = tier_pricing.currency_for_country(gym.location_country)
+    plan = tier_pricing.seeded_plan(tier, currency)
+    cost = _artifact_cost(request, plan, currency)
+    method = (request.data.get('method') or 'wallet').strip().lower()
+
+    sub, _ = GymTierSubscription.objects.get_or_create(
+        gym=gym,
+        defaults={'tier': 'regular', 'currency': 'USD', 'amount_minor': 0},
+    )
+    now = timezone.now()
+    if (
+        sub.tier == tier and sub.status == GymTierSubscription.ACTIVE
+        and sub.current_period_end and sub.current_period_end > now
+    ):
+        return Response({
+            'success': True,
+            'data': {
+                'tier': gym.tier,
+                'current_period_end': sub.current_period_end.isoformat(),
+                'auto_renew': sub.auto_renew,
+                'method': method,
+                'artifacts': cost,
+                'already_active': True,
+            },
+            'message': f'{tier} already active.',
+            'errors': None, 'pagination': None,
+        })
+
+    try:
+        with transaction.atomic():
+            charged_from = _debit_tier_artifacts(request, gym, cost)
+            sub.tier = tier
+            sub.currency = currency
+            sub.amount_minor = plan.amount_minor
+            sub.flutterwave_tx_ref = f'tier-{uuid4().hex[:12]}'
+            sub.flutterwave_subscription_id = ''
+            base = sub.current_period_end if sub.current_period_end and sub.current_period_end > now else now
+            sub.current_period_end = base + datetime.timedelta(days=30)
+            sub.status = GymTierSubscription.ACTIVE
+            sub.grace_deadline = None
+            sub.auto_renew = False
+            sub.save()
+            gym.tier = tier
+            gym.save(update_fields=['tier', 'updated_at'])
+    except _InsufficientArtifacts:
+        return Response({
+            'success': False,
+            'message': 'Insufficient artifact balance to pay for this tier.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_402_PAYMENT_REQUIRED)
+
+    return Response({
+        'success': True,
+        'data': {
+            'tier': gym.tier,
+            'current_period_end': sub.current_period_end.isoformat(),
+            'auto_renew': sub.auto_renew,
+            'method': method,
+            'artifacts': cost,
+            'charged_from': charged_from,
+            'currency': currency,
+            'amount_minor': plan.amount_minor,
+        },
+        'message': f'{tier} verified. Badge upgraded and capacity raised.',
+        'errors': None, 'pagination': None,
+    })
+
+
 def _owner_gym(request, gym_slug) -> tuple[Gym, GymMembership | None]:
     gym = Gym.objects.filter(handle__iexact=gym_slug).first()
     if gym is None:
@@ -69,15 +249,17 @@ class TierOverviewView(views.APIView):
         if gym is None:
             return Response({'success': False, 'message': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
         currency = tier_pricing.currency_for_country(gym.location_country)
-        plans = {
-            tier: {
+        plans = {}
+        for tier in ('regular', 'midlevel', 'executive'):
+            plan = tier_pricing.seeded_plan(tier, currency)
+            plans[tier] = {
                 'tier': tier,
-                'amount_minor': tier_pricing.price_for(tier, gym.location_country)[1],
+                'amount_minor': plan.amount_minor,
                 'currency': currency,
                 'cap': capacity.member_cap_for_tier(tier),
+                'artifact_type': plan.artifact_type or 'dumbbell',
+                'artifact_quantity': plan.artifact_quantity,
             }
-            for tier in ('regular', 'midlevel', 'executive')
-        }
         try:
             sub = gym.tier_subscription
         except GymTierSubscription.DoesNotExist:
@@ -110,6 +292,10 @@ class TierCheckoutView(views.APIView):
         if tier not in ('midlevel', 'executive'):
             return Response({'success': False, 'message': 'tier must be midlevel or executive (regular is free).'},
                             status=status.HTTP_400_BAD_REQUEST)
+
+        method = (request.data.get('method') or 'card').strip().lower()
+        if method in ('wallet', 'artifacts', 'artifact'):
+            return _activate_tier_with_artifacts(request, gym, tier)
 
         currency = tier_pricing.currency_for_country(gym.location_country)
         plan = tier_pricing.seeded_plan(tier, currency)
@@ -165,7 +351,7 @@ class TierCheckoutView(views.APIView):
                 'message': push.message or 'M-Pesa prompt sent.', 'errors': None, 'pagination': None,
             }, status=status.HTTP_200_OK if push.success else status.HTTP_402_PAYMENT_REQUIRED)
 
-        return Response({'success': False, 'message': 'method must be card or mpesa.'},
+        return Response({'success': False, 'message': 'method must be wallet, artifacts, card or mpesa.'},
                         status=status.HTTP_400_BAD_REQUEST)
 
     def _ensure_payment_plan(self, tier, currency, plan):
@@ -203,6 +389,16 @@ class TierConfirmView(views.APIView):
         gym, membership = _owner_gym(request, gym_slug)
         if gym is None or membership is None:
             return Response({'success': False, 'message': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        method = (request.data.get('method') or '').strip().lower()
+        if method in ('wallet', 'artifacts', 'artifact'):
+            tier = (request.data.get('tier') or '').strip().lower()
+            if tier not in ('midlevel', 'executive'):
+                existing_sub = GymTierSubscription.objects.filter(gym=gym).first()
+                tier = existing_sub.tier if existing_sub and existing_sub.tier in ('midlevel', 'executive') else ''
+            if tier not in ('midlevel', 'executive'):
+                return Response({'success': False, 'message': 'tier must be midlevel or executive (regular is free).'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            return _activate_tier_with_artifacts(request, gym, tier)
         tx_ref = (request.data.get('tx_ref') or '').strip()
         flutterwave_id = str(request.data.get('flutterwave_id') or '')
         if not tx_ref or not flutterwave_id:

@@ -211,7 +211,7 @@ function ParticipantTile({ tile, big, shotRef }: {
         </div>
       )}
       <div className="absolute bottom-2 left-2 right-2 flex items-center gap-1.5">
-        <span className="text-[11px] font-semibold text-buddy-text-primary bg-buddy-black/60 rounded-full px-2 py-0.5 truncate max-w-[70%]">
+        <span className="text-[11px] font-semibold text-buddy-white bg-buddy-black/60 rounded-full px-2 py-0.5 truncate max-w-[70%]">
           {tile.isLocal ? 'You' : tile.name}
           {tile.isScreenSharing ? ' (screen)' : ''}
         </span>
@@ -264,6 +264,7 @@ export function CallRoom({
 }: CallRoomProps) {
   const { toast } = useToast();
   const username = useAuthStore((s) => s.profile?.username ?? '');
+  const profileDisplayName = useAuthStore((s) => s.profile?.display_name ?? '');
 
   const [showAddPeople, setShowAddPeople] = useState(false);
   const [buddies, setBuddies] = useState<Array<{ user_id: string; username: string; display_name: string; avatar_url: string }>>([]);
@@ -305,6 +306,12 @@ export function CallRoom({
     return tile?.name ?? liveCaption.from;
   }, [liveCaption, tiles]);
   const localId = localTile?.identity ?? myUserId;
+  // In-call text/captions carry the sender's display name (Flutter renders
+  // `from` verbatim), falling back to the LiveKit participant name.
+  const myDisplayName = profileDisplayName.trim()
+    || (localTile?.name && localTile.name !== 'You' ? localTile.name : '')
+    || username
+    || 'You';
   const isMuted = localTile ? !localTile.isAudioEnabled : false;
   const isCameraOff = localTile ? !localTile.isVideoEnabled : true;
   const isSharingScreen = tiles.some((t) => t.isLocal && t.isScreenSharing);
@@ -398,12 +405,12 @@ export function CallRoom({
       const latest = e.results[e.results.length - 1];
       const text = (latest[0]?.transcript ?? '').trim();
       if (!text) return;
-      publishCallEvent({ kind: 'caption', text: text.slice(0, 200), from: localTile?.name || 'You', final: latest.isFinal });
+      publishCallEvent({ kind: 'caption', text: text.slice(0, 200), from: myDisplayName, final: latest.isFinal });
       setLiveCaption({ kind: 'caption', text, from: 'You', final: latest.isFinal, at: Date.now() });
     };
     rec.onend = () => setCaptionsOn(false);
     try { rec.start(); setCaptionsOn(true); } catch { toast('error', 'Could not start captions'); }
-  }, [captionsOn, publishCallEvent, toast, localTile?.name]);
+  }, [captionsOn, publishCallEvent, toast, myDisplayName]);
 
   // Server-side egress recording: start/stop are POSTs to the session's
   // recording endpoint; the finished file appears as `recording_url`, which
@@ -443,13 +450,13 @@ export function CallRoom({
         if (recordingPollRef.current !== token) return;
         if (url) {
           setRecordingUrl(url);
-          toast('success', 'Recording ready');
+          toast('success', 'Recording saved · Share/Download');
         } else {
           toast('info', 'Recording stopped — it will appear here once processed');
         }
-      } catch (err) {
-        const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-        toast('error', serverMsg || 'Could not stop the recording — try again');
+      } catch {
+        // Friendly copy only — never surface raw server error text.
+        toast('error', 'Could not stop the recording — try again');
       } finally {
         setRecordingBusy(false);
       }
@@ -469,9 +476,9 @@ export function CallRoom({
       setRecSecs(0);
       setRecording(true);
       toast('success', 'Recording started');
-    } catch (err) {
-      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      toast('error', serverMsg || 'Could not start recording');
+    } catch {
+      // Friendly copy only — never surface raw server error text.
+      toast('error', 'Could not start recording — try again');
     } finally {
       setRecordingBusy(false);
     }
@@ -519,24 +526,29 @@ export function CallRoom({
       ctx.fillText(label, x + paddingX, y + pillH / 2 + 1);
     }
     canvas.toBlob((blob) => {
-      if (!blob) return;
+      if (!blob) {
+        toast('error', 'Could not save the snapshot — try again');
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `buddyup-call-${Date.now()}.png`;
       a.click();
-      URL.revokeObjectURL(url);
+      // Revoke after the click has had a chance to start the download.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('success', 'Snapshot saved');
     }, 'image/png');
   }, [toast]);
 
   const sendTextOnScreen = useCallback(() => {
     const text = textDraft.trim().slice(0, 140);
     if (!text) return;
-    publishCallEvent({ kind: 'text', text, from: localTile?.name || 'You' });
+    publishCallEvent({ kind: 'text', text, from: myDisplayName });
     setLiveText({ kind: 'text', text, from: 'You', at: Date.now() });
     setTextDraft('');
     setTextMode(false);
-  }, [publishCallEvent, textDraft, localTile?.name]);
+  }, [publishCallEvent, textDraft, myDisplayName]);
 
   // Buddies for the add-people panel.
   useEffect(() => {
@@ -606,12 +618,15 @@ export function CallRoom({
         <div className="flex-1 relative overflow-hidden flex flex-col pt-[calc(1rem+env(safe-area-inset-top))] px-3 pb-2">
           {/* Status bar */}
           <div className="flex items-center gap-2 mb-2 shrink-0">
-            <div className="bg-buddy-black/60 text-buddy-text-primary text-xs font-mono px-3 py-1.5 rounded-lg backdrop-blur-sm flex items-center gap-2">
+            <div className="bg-buddy-black/60 text-buddy-white text-xs font-mono px-3 py-1.5 rounded-lg backdrop-blur-sm flex items-center gap-2">
               {isSharingScreen && <Monitor size={12} className="text-buddy-green" />}
               {fmt(durationSecs)}
             </div>
-            <div className="bg-buddy-black/60 text-buddy-text-primary/80 text-xs px-3 py-1.5 rounded-lg backdrop-blur-sm flex items-center gap-1.5">
+            <div className="bg-buddy-black/60 text-buddy-white/90 text-xs px-3 py-1.5 rounded-lg backdrop-blur-sm flex items-center gap-1.5">
               <Users size={12} />{tiles.length}
+            </div>
+            <div data-testid="bud-calls-chip" className="bg-buddy-black/60 border border-buddy-green/40 text-buddy-green text-xs font-semibold px-3 py-1.5 rounded-lg backdrop-blur-sm">
+              Bud Calls
             </div>
             {cameraError && (
               <div className="bg-buddy-gold/15 border border-buddy-gold/40 rounded-xl px-3 py-1.5 text-xs text-buddy-gold truncate">{cameraError} — audio only</div>
@@ -692,7 +707,7 @@ export function CallRoom({
                     </div>
                   )}
                   <div className="absolute bottom-3 left-3 flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-buddy-text-primary bg-buddy-black/60 rounded-full px-2.5 py-1">{focusTile.isLocal ? 'You' : focusTile.name}</span>
+                    <span className="text-xs font-semibold text-buddy-white bg-buddy-black/60 rounded-full px-2.5 py-1">{focusTile.isLocal ? 'You' : focusTile.name}</span>
                     {!focusTile.isAudioEnabled && <span className="bg-buddy-black/60 rounded-full p-1"><MicOff size={12} className="text-buddy-red" /></span>}
                   </div>
                 </div>
@@ -715,7 +730,7 @@ export function CallRoom({
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-buddy-surface-raised/50 to-buddy-surface"><Avatar src={overlayTile.avatarUrl} alt="" size="md" /></div>
                   )}
-                  <span className="absolute bottom-1 left-1 right-1 text-[9px] font-semibold text-buddy-text-primary bg-buddy-black/60 rounded px-1 truncate">{overlayTile.isLocal ? 'You' : overlayTile.name}</span>
+                  <span className="absolute bottom-1 left-1 right-1 text-[9px] font-semibold text-buddy-white bg-buddy-black/60 rounded px-1 truncate">{overlayTile.isLocal ? 'You' : overlayTile.name}</span>
                 </button>
               )}
             </div>
@@ -828,7 +843,7 @@ export function CallRoom({
         {recordingUrl && (
           <div data-testid="recording-ready" className="mb-3 flex items-center gap-2 bg-buddy-surface-raised border border-buddy-green/40 rounded-2xl px-3 py-2.5">
             <Circle size={14} className="text-buddy-green shrink-0" fill="currentColor" />
-            <span className="flex-1 min-w-0 text-xs font-semibold text-buddy-text-primary truncate">Recording ready</span>
+            <span className="flex-1 min-w-0 text-xs font-semibold text-buddy-text-primary truncate">Recording saved</span>
             <a href={recordingUrl} download="buddy-call-recording" target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-full bg-buddy-green text-buddy-black text-[11px] font-bold px-3 py-1.5 hover:bg-buddy-green-deep transition-colors shrink-0">
               <Download size={12} /> Download
@@ -854,7 +869,7 @@ export function CallRoom({
           {callType === 'audio' && isInCall && (
             <button onClick={onRequestVideoSwitch} disabled={switchPending}
               aria-label={switchPending ? 'Waiting for video switch' : 'Switch to video'}
-              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface transition-all disabled:opacity-60"
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all disabled:opacity-60 ${switchPending ? 'bg-buddy-green/15 border border-buddy-green/50 text-buddy-green' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
               title="Switch to video">
               {switchPending ? <Loader2 size={20} className="animate-spin text-buddy-green" /> : <Video size={20} />}
             </button>

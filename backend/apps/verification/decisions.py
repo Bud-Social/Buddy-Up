@@ -59,8 +59,13 @@ DECISION_ACTION = 'verification_decision'
 # at the wrong endpoint would strand a business verification in a queue meant
 # for personal certifications.
 CATEGORY_APPLICATION_TYPES = (
-    'trainer', 'practitioner', 'distributor', 'gym_owner', 'shop_owner', 'delivery_partner',
+    'trainer', 'coach', 'practitioner', 'therapist',
+    'distributor', 'gym_owner', 'shop_owner', 'delivery_partner',
 )
+
+# Professional roles listed in the trainer directory (sessions.TrainerListView
+# `tab=` values). Approval of one of these types grants the matching role.
+DIRECTORY_VERIFICATION_TYPES = ('trainer', 'coach', 'practitioner', 'therapist')
 
 CATEGORY_APPLICATION_PATH = '/api/v1/verification/category-applications/'
 
@@ -76,7 +81,16 @@ REQUIRED_FIELDS_BY_TYPE = {
         'credential_title', 'credential_issuer', 'credential_id',
         'issued_date', 'scope_of_practice',
     ),
+    # Coach applications carry the same credential pack as trainer ones.
+    'coach': (
+        'credential_title', 'credential_issuer', 'credential_id',
+        'issued_date', 'scope_of_practice',
+    ),
     'practitioner': (
+        'credential_title', 'credential_issuer', 'credential_id',
+        'issued_date', 'scope_of_practice',
+    ),
+    'therapist': (
         'credential_title', 'credential_issuer', 'credential_id',
         'issued_date', 'scope_of_practice',
     ),
@@ -100,7 +114,9 @@ REQUIRES_GYM_TYPES = frozenset({'gym_owner'})
 VERIFICATION_STATUS_BY_TYPE = {
     'id': 'id',
     'trainer': 'trainer',
+    'coach': 'coach',
     'practitioner': 'practitioner',
+    'therapist': 'therapist',
     'distributor': 'distributor',
     'shop': 'shop',
     'gym': 'gym',
@@ -115,7 +131,9 @@ VERIFICATION_STATUS_BY_TYPE = {
 # would fail the corrected permission class that demands both.
 ROLE_ON_APPROVAL = {
     'trainer': 'trainer',
+    'coach': 'coach',
     'practitioner': 'practitioner',
+    'therapist': 'therapist',
     'distributor': 'distributor',
 }
 
@@ -410,6 +428,14 @@ def _apply_effect(request_row, actor, decision):
         if fields:
             profile.save(update_fields=fields + ['updated_at'])
 
+        # Copy the serving location claimed on the application onto the
+        # directory profile, so nearby search / serving gym & venue work
+        # from the approved application without re-asking the applicant.
+        # Only non-empty values overwrite: an application that named no
+        # serving gym must not wipe one recorded earlier.
+        if submission.verification_type in DIRECTORY_VERIFICATION_TYPES:
+            _copy_serving_location_to_trainer_profile(submission, profile)
+
         # Only a `gym` verification certifies the business. A `gym_owner`
         # application verifies the *person*; it does not verify the gym, which
         # would let anyone become a gym owner and thereby verify it in one step.
@@ -426,6 +452,29 @@ def _apply_effect(request_row, actor, decision):
     if submission.verification_type == 'gym' and submission.gym_id:
         _sync_registered_gym_status(submission.gym_id, 'rejected', actor, now, applicant_reason)
     return 'The application was rejected.'
+
+
+def _copy_serving_location_to_trainer_profile(submission, profile):
+    """Mirror the application's serving gym/venue + coords onto TrainerProfile."""
+    from apps.sessions.models import TrainerProfile
+
+    trainer_profile, _created = TrainerProfile.objects.get_or_create(profile=profile)
+    updates = []
+    if submission.serving_gym_id is not None:
+        trainer_profile.serving_gym = submission.serving_gym
+        updates.append('serving_gym')
+    if submission.serving_venue_id is not None:
+        trainer_profile.serving_venue = submission.serving_venue
+        updates.append('serving_venue')
+    if submission.latitude is not None:
+        trainer_profile.latitude = submission.latitude
+        updates.append('latitude')
+    if submission.longitude is not None:
+        trainer_profile.longitude = submission.longitude
+        updates.append('longitude')
+    if updates:
+        trainer_profile.save(update_fields=updates + ['updated_at'])
+    return trainer_profile
 
 
 def _sync_registered_gym_status(gym_id, status, actor, now, reason):

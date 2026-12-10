@@ -26,7 +26,8 @@ class VerificationRequirementsTests(TestCase):
         data = resp.data['data']
         categories = [entry['category'] for entry in data]
         self.assertEqual(categories, [
-            'trainer', 'practitioner', 'gym_owner', 'shop_owner', 'delivery_partner',
+            'trainer', 'coach', 'practitioner', 'therapist',
+            'gym_owner', 'shop_owner', 'delivery_partner',
         ])
         for entry in data:
             self.assertEqual(

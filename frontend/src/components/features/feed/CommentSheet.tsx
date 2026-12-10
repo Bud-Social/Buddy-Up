@@ -6,7 +6,11 @@ import { Avatar } from '@/components/ui/Avatar';
 import { VerifiedGymBadge } from '@/components/gym/VerifiedGymBadge';
 import { RichText } from '@/components/ui/RichText';
 import { feedApi } from '@/api';
-import { messagingApi } from '@/api/messaging';
+import {
+  messagingApi, buildFeedCommentPayload, threadRootId, COMMENT_REPORT_REASONS,
+  type CommentReportReason,
+} from '@/api/messaging';
+import { useToast } from '@/components/ui/Toast';
 import { gymFeedApi } from '@/api/gyms';
 import { profilesApi } from '@/api/profiles';
 import { track } from '@/lib/analytics';
@@ -75,6 +79,8 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
   const [gifConfigured, setGifConfigured] = useState<boolean | null>(null);
   const [gifLoading, setGifLoading] = useState(false);
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
+  const [reportFor, setReportFor] = useState<string | null>(null);
+  const { toast } = useToast();
   const replyFileRef = useRef<HTMLInputElement>(null);
   const replyFileType = useRef<'image' | 'video' | 'gif'>('image');
   const topFileRef = useRef<HTMLInputElement>(null);
@@ -182,9 +188,11 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         // staff member kept as the audit trail).
         newComment = await gymFeedApi.comment(gymSlug, { post_id: postId, body: text }).then((c) => c as unknown as Comment);
       } else {
+        // Only the fields this submission needs: media-only omits `body`,
+        // text-only omits every media field (never the all-fields shape).
         const res = await feedApi.comment(
           postId,
-          media ? { body: text, ...payload } : { body: text },
+          buildFeedCommentPayload({ body: text, media: media ? payload : undefined }) as unknown as Parameters<typeof feedApi.comment>[1],
         );
         newComment = ((res as unknown as { data?: Comment })?.data ?? (res as unknown as Comment)) as Comment;
       }
@@ -213,12 +221,16 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     if ((!userText && !media) || (uploadingMedia && !override)) return;
     const payload = payloadForMedia(media);
     const mediaArg = media ? payload : undefined;
+    // Flatten reply-to-reply to the thread root: media/text replies attach
+    // to the root comment, whether the user tapped the root or a reply.
+    const tapped = comments.find((c) => c.id === commentId) ?? null;
+    const rootId = threadRootId(tapped) || commentId;
     const tempId = `temp-${Date.now()}`;
-    const optimistic = makeOptimisticComment(text, commentId, media, tempId);
+    const optimistic = makeOptimisticComment(text, rootId, media, tempId);
     const showsInline = Boolean(communityId);
     setCommentError(null);
     setComments((prev) => {
-      const updated = prev.map((c) => (c.id === commentId ? { ...c, reply_count: (c.reply_count || 0) + 1 } : c));
+      const updated = prev.map((c) => (c.id === rootId ? { ...c, reply_count: (c.reply_count || 0) + 1 } : c));
       // The community endpoint returns replies inline, so show the new
       // reply immediately. Feed comments only list top-level rows — there
       // the optimistic change is the parent reply count.
@@ -232,18 +244,22 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
       let newComment: Comment | null = null;
       if (gymSlug && communityId) {
         // Gym identity on a community post — replies are text-only.
-        newComment = await gymFeedApi.commentCommunityPost(gymSlug, communityId, postId, text, commentId).then((c) => c as unknown as Comment);
+        newComment = await gymFeedApi.commentCommunityPost(gymSlug, communityId, postId, text, rootId).then((c) => c as unknown as Comment);
       } else if (communityId) {
-        const res = await messagingApi.addPostComment(communityId, postId, text, commentId, mediaArg);
+        const res = await messagingApi.addPostComment(communityId, postId, text, rootId, mediaArg);
         newComment = res as unknown as Comment;
       } else if (gymSlug) {
-        newComment = await gymFeedApi.comment(gymSlug, { post_id: postId, body: text, parent_id: commentId }).then((c) => c as unknown as Comment);
+        newComment = await gymFeedApi.comment(gymSlug, { post_id: postId, body: text, parent_id: rootId }).then((c) => c as unknown as Comment);
       } else {
-        const res = await feedApi.comment(postId, {
+        // Media replies must carry parent_id = thread root; text-only and
+        // media-only are both valid — builder omits the unneeded fields.
+        const res = await feedApi.comment(postId, buildFeedCommentPayload({
+          target: tapped ?? { id: commentId },
+          // `text` carries the sticker-emoji body for emoji stickers; plain
+          // media-only replies pass '' here and the builder omits `body`.
           body: text,
-          parent_id: commentId,
-          ...mediaArg,
-        });
+          media: mediaArg,
+        }) as unknown as Parameters<typeof feedApi.comment>[1]);
         newComment = ((res as unknown as { data?: Comment })?.data ?? (res as unknown as Comment)) as Comment;
       }
       if (newComment && (newComment as Comment).id && showsInline) {
@@ -255,7 +271,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
       setComments((prev) => {
         const withoutTemp = showsInline ? prev.filter((c) => c.id !== tempId) : prev;
         return withoutTemp.map((c) =>
-          c.id === commentId ? { ...c, reply_count: Math.max(0, (c.reply_count || 1) - 1) } : c,
+          c.id === rootId ? { ...c, reply_count: Math.max(0, (c.reply_count || 1) - 1) } : c,
         );
       });
       setReplyBody(userText);
@@ -452,12 +468,17 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
           return next;
         });
       } else if (communityId) {
-        const res = wasLiked
-          ? await feedApi.unreactComment(postId, commentId)
-          : await feedApi.reactComment(postId, commentId, LIKE_REACTION);
+        // Community comments like through the community endpoint (the feed
+        // react endpoint 404s for community post ids).
+        const res = await messagingApi.toggleCommunityCommentLike(communityId, postId, commentId);
         setComments((prev) => prev.map((c) => c.id === commentId
-          ? { ...c, reaction_counts: res.data || {}, user_reaction: wasLiked ? null : LIKE_REACTION }
+          ? { ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }
           : c));
+        setLikedComments((prev) => {
+          const next = new Set(prev);
+          if (res.is_liked) next.add(commentId); else next.delete(commentId);
+          return next;
+        });
       }
     } catch {
       // Restore server truth if the request failed.
@@ -473,16 +494,26 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     } catch {}
   };
 
-  const handleReportComment = async (comment: Comment) => {
+  const handleReportComment = async (comment: Comment, reason: CommentReportReason) => {
     try {
-      await feedApi.submitReport({
-        target_user: comment.author_id,
-        reason: 'other',
-        description: `Comment ${comment.id} on post ${postId} — ${comment.body.slice(0, 200)}`,
-      });
+      if (!communityId && !gymSlug) {
+        // Feed comments report through the dedicated comment endpoint.
+        await messagingApi.reportFeedComment(postId, comment.id, reason);
+      } else {
+        await feedApi.submitReport({
+          target_user: comment.author_id,
+          reason,
+          description: `Comment ${comment.id} on post ${postId} — ${comment.body.slice(0, 200)}`,
+        });
+      }
+      toast('success', 'Report received. Thank you.');
+      track('feed.comment_report', { object_id: comment.id, properties: { post_id: postId, reason } });
+    } catch {
+      toast('error', 'Could not submit your report. Please try again.');
+    } finally {
       setMoreOptionsOpen(null);
-      track('feed.comment_report', { object_id: comment.id, properties: { post_id: postId } });
-    } catch {}
+      setReportFor(null);
+    }
   };
 
   const renderEmojiPicker = (target: 'top' | 'reply') => (
@@ -695,13 +726,17 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                         <Heart size={12} className={`${likedComments.has(c.id) ? 'fill-buddy-electric' : ''}`} />
                         <span className="ml-0.5">{likeCount(c)}</span>
                       </button>
-                      <button className="text-xs text-buddy-text-secondary hover:text-buddy-text-primary">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setReplyingTo(c.id); }}
+                        className="text-xs text-buddy-text-secondary hover:text-buddy-text-primary"
+                        aria-label="Reply to comment"
+                      >
                         <MessageCircle size={12} />
                         <span className="ml-0.5">{c.reply_count || 0}</span>
                       </button>
                       <div className="relative">
                         <button
-                          onClick={(e) => { e.stopPropagation(); setMoreOptionsOpen(c.id); }}
+                          onClick={(e) => { e.stopPropagation(); setMoreOptionsOpen(c.id); setReportFor(null); }}
                           className="w-6 h-6 rounded-lg bg-buddy-surface hover:bg-buddy-surface/80 flex items-center justify-center text-buddy-text-secondary hover:text-buddy-text-primary transition-colors"
                           aria-label="More options"
                         >
@@ -709,26 +744,49 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                         </button>
                         {moreOptionsOpen === c.id && (
                           <div className="absolute right-0 mt-2 w-48 bg-buddy-surface rounded-xl border border-buddy-border shadow-xl py-2 z-50">
-                            <button
-                              onClick={() => { setReplyingTo(c.id); setMoreOptionsOpen(null); }}
-                              className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-green/10 hover:text-buddy-green transition-colors flex items-center gap-2"
-                            >
-                              <MessageCircle size={14} className="mr-2" /> Reply
-                            </button>
-                            {c.author_id && (
-                              <button
-                                onClick={() => { handleFollowCommenter(c.author_data?.username || ''); }}
-                                className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-green/10 hover:text-buddy-green transition-colors flex items-center gap-2"
-                              >
-                                <UserPlus size={14} className="mr-2" /> Follow {c.author_data?.display_name || 'user'}
-                              </button>
+                            {reportFor === c.id ? (
+                              <>
+                                <p className="px-3 py-1.5 text-xs font-semibold text-buddy-text-secondary">Report this comment</p>
+                                {COMMENT_REPORT_REASONS.map((r) => (
+                                  <button
+                                    key={r.value}
+                                    onClick={() => { void handleReportComment(c, r.value); }}
+                                    className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-red/10 hover:text-buddy-red transition-colors"
+                                  >
+                                    {r.label}
+                                  </button>
+                                ))}
+                                <button
+                                  onClick={() => setReportFor(null)}
+                                  className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-surface-raised transition-colors"
+                                >
+                                  Back
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => { setReplyingTo(c.id); setMoreOptionsOpen(null); }}
+                                  className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-green/10 hover:text-buddy-green transition-colors flex items-center gap-2"
+                                >
+                                  <MessageCircle size={14} className="mr-2" /> Reply
+                                </button>
+                                {c.author_id && (
+                                  <button
+                                    onClick={() => { handleFollowCommenter(c.author_data?.username || ''); }}
+                                    className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-green/10 hover:text-buddy-green transition-colors flex items-center gap-2"
+                                  >
+                                    <UserPlus size={14} className="mr-2" /> Follow {c.author_data?.display_name || 'user'}
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => setReportFor(c.id)}
+                                  className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-red/10 hover:text-buddy-red transition-colors flex items-center gap-2"
+                                >
+                                  <Flag size={14} className="mr-2" /> Report Comment
+                                </button>
+                              </>
                             )}
-                            <button
-                              onClick={() => { handleReportComment(c); }}
-                              className="w-full text-left px-3 py-2 text-sm text-buddy-text-secondary hover:bg-buddy-red/10 hover:text-buddy-red transition-colors flex items-center gap-2"
-                            >
-                              <Flag size={14} className="mr-2" /> Report Comment
-                            </button>
                           </div>
                         )}
                       </div>

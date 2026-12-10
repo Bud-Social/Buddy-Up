@@ -322,6 +322,30 @@ class CommunityCreateView(views.APIView):
             ConversationMembership.objects.create(
                 conversation=conv, profile=request.user.profile, role='owner',
             )
+
+            # Optional gym links: each requested gym gets a pending
+            # GymCommunityLink pointing at this community's conversation
+            # (which shares the Community's id), requested by the creator.
+            gym_ids = request.data.get('gym_ids') or []
+            if isinstance(gym_ids, (str,)):
+                gym_ids = [gym_ids]
+            if isinstance(gym_ids, list) and gym_ids:
+                import uuid as _uuid
+                from apps.gyms.models import Gym, GymCommunityLink
+                parsed_ids = []
+                for raw_id in gym_ids:
+                    try:
+                        parsed_ids.append(_uuid.UUID(str(raw_id)))
+                    except (ValueError, TypeError, AttributeError):
+                        continue
+                for gym in Gym.objects.filter(id__in=parsed_ids):
+                    GymCommunityLink.objects.get_or_create(
+                        gym=gym, community=conv,
+                        defaults={
+                            'status': 'pending',
+                            'requested_by': request.user.profile,
+                        },
+                    )
         data = CommunitySerializer(community, context={'request': request}).data
         return Response({'success': True, 'data': data, 'message': 'Community created.', 'errors': None, 'pagination': None}, status=status.HTTP_201_CREATED)
 

@@ -987,6 +987,9 @@ class StationApplication(TimestampedModel):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
 
     # Business + site details
+    # The station name the applicant asked for (e.g. gym creation's
+    # pickup_station.name). Approval uses it as the PickupStation's name.
+    station_name = models.CharField(max_length=120, blank=True)
     business_registration_number = models.CharField(max_length=100, blank=True)
     contact_phone = models.CharField(max_length=30, blank=True)
     address = models.TextField(blank=True)

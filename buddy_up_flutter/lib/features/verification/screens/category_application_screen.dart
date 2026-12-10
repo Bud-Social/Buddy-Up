@@ -2,15 +2,166 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/verification.dart';
+import '../../feed/screens/location_picker_screen.dart';
 import '../../gym/providers/gym_provider.dart' show gymRepositoryProvider;
 import '../../../shared/widgets/button.dart';
 import '../../../shared/widgets/input.dart' show BuddyInput;
 import '../../../shared/navigation/main_header.dart';
 import '../providers/verification_provider.dart';
+
+/// A venue row (`{id, name, city}`) offered for a serving gym.
+class ServingVenueOption {
+  final String id;
+  final String name;
+  final String city;
+
+  const ServingVenueOption({
+    required this.id,
+    required this.name,
+    this.city = '',
+  });
+}
+
+/// Category choices shown on the form: the model's
+/// `kCategoryApplicationChoices` plus the directory's `coach`/`therapist`
+/// types, which the backend accepts as distinct category applications
+/// (same credential pack as trainer/practitioner) but the shared model
+/// constants do not list yet.
+List<({String value, String label})> categoryApplicationChoices() {
+  final choices = <({String value, String label})>[];
+  for (final choice in kCategoryApplicationChoices) {
+    choices.add(choice);
+    if (choice.value == 'trainer') {
+      choices.add((value: 'coach', label: 'Coach'));
+    }
+    if (choice.value == 'practitioner') {
+      choices.add((value: 'therapist', label: 'Therapist'));
+    }
+  }
+  return choices;
+}
+
+/// Required fields for a category, mirroring the backend
+/// `REQUIRED_FIELDS_BY_TYPE`: coach carries the trainer pack and therapist
+/// the practitioner pack.
+List<String> categoryRequiredFields(String category) {
+  return switch (category) {
+    'coach' => kCategoryRequiredFields['trainer'] ?? const [],
+    'therapist' => kCategoryRequiredFields['practitioner'] ?? const [],
+    _ => kCategoryRequiredFields[category] ?? const [],
+  };
+}
+
+/// Map a trainer-list tab / route value onto a category-application value.
+/// `coach` and `therapist` are distinct backend types, so they pass
+/// through; plurals / the "Medical practitioners" tab label normalise.
+String? normalizeApplicationCategory(String? raw) {
+  final value = raw?.trim().toLowerCase();
+  if (value == null || value.isEmpty) return null;
+  return switch (value) {
+    'coach' || 'coaches' => 'coach',
+    'trainer' || 'trainers' => 'trainer',
+    'therapist' || 'therapists' => 'therapist',
+    'practitioner' ||
+    'practitioners' ||
+    'medical_practitioner' ||
+    'medical-practitioner' ||
+    'medical practitioners' => 'practitioner',
+    'gym_owner' || 'shop_owner' || 'delivery_partner' => value,
+    _ =>
+      categoryApplicationChoices().any((c) => c.value == value) ? value : null,
+  };
+}
+
+/// Pure payload builder for `POST /verification/category-applications/`.
+///
+/// Extracted from the form so the serving fields (`location_label`,
+/// `latitude`, `longitude`, `serving_gym_id`, `serving_venue_id`) can be
+/// unit-tested without driving the screen. Empty/blank optional values are
+/// omitted, matching what the form has always sent.
+Map<String, dynamic> buildApplicationPayload({
+  required String category,
+  String credentialTitle = '',
+  String credentialIssuer = '',
+  String credentialId = '',
+  String? issuedDate,
+  String scopeOfPractice = '',
+  String? gymHandle,
+  List<String> documentIds = const [],
+  String notes = '',
+  String locationLabel = '',
+  double? latitude,
+  double? longitude,
+  String? servingGymId,
+  String? servingVenueId,
+}) {
+  final handle = gymHandle?.trim();
+  final servingGym = servingGymId?.trim();
+  final servingVenue = servingVenueId?.trim();
+  return {
+    'category': category,
+    if (credentialTitle.trim().isNotEmpty)
+      'credential_title': credentialTitle.trim(),
+    if (credentialIssuer.trim().isNotEmpty)
+      'credential_issuer': credentialIssuer.trim(),
+    if (credentialId.trim().isNotEmpty) 'credential_id': credentialId.trim(),
+    if (issuedDate != null && issuedDate.isNotEmpty) 'issued_date': issuedDate,
+    if (scopeOfPractice.isNotEmpty) 'scope_of_practice': scopeOfPractice,
+    if (handle != null && handle.isNotEmpty) 'gym_handle': handle,
+    'document_ids': documentIds,
+    if (notes.trim().isNotEmpty) 'notes': notes.trim(),
+    if (locationLabel.trim().isNotEmpty) 'location_label': locationLabel.trim(),
+    'latitude': ?latitude,
+    'longitude': ?longitude,
+    if (servingGym != null && servingGym.isNotEmpty)
+      'serving_gym_id': servingGym,
+    if (servingVenue != null && servingVenue.isNotEmpty)
+      'serving_venue_id': servingVenue,
+  };
+}
+
+/// Tolerant reader for venue rows in any of the shapes a gym can return
+/// them: a bare list, `{venues: [...]}`, `{results|data: [...]}`, or nested
+/// inside a gym detail body (`{data: {venues: [...]}}`).
+List<ServingVenueOption> parseServingVenueRows(dynamic raw) {
+  List<dynamic>? extract(dynamic value) {
+    if (value is List) return value;
+    if (value is Map) {
+      for (final key in const [
+        'venues',
+        'results',
+        'data',
+        'locations',
+        'items',
+      ]) {
+        final found = extract(value[key]);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  final rows = extract(raw);
+  if (rows == null) return const [];
+  final out = <ServingVenueOption>[];
+  for (final row in rows) {
+    if (row is! Map) continue;
+    final id = '${row['id'] ?? ''}'.trim();
+    if (id.isEmpty) continue;
+    final name = '${row['name'] ?? row['title'] ?? ''}'.trim();
+    final city = '${row['city'] ?? row['location_city'] ?? ''}'.trim();
+    out.add(
+      ServingVenueOption(id: id, name: name.isEmpty ? id : name, city: city),
+    );
+  }
+  return out;
+}
 
 /// `POST /api/v1/verification/category-applications/` — apply for an elevated
 /// role.
@@ -35,7 +186,12 @@ import '../providers/verification_provider.dart';
 /// mandatory for every category — a credential number with no document behind
 /// it is not reviewable.
 class CategoryApplicationScreen extends ConsumerStatefulWidget {
-  const CategoryApplicationScreen({super.key});
+  /// Preselected category (e.g. from the trainer list's "Become a …"
+  /// button). When null the screen falls back to the `?category=` route
+  /// query parameter, then to `trainer`.
+  final String? initialCategory;
+
+  const CategoryApplicationScreen({super.key, this.initialCategory});
 
   @override
   ConsumerState<CategoryApplicationScreen> createState() =>
@@ -50,6 +206,8 @@ class _CategoryApplicationScreenState
   final _credentialId = TextEditingController();
   final _gymHandle = TextEditingController();
   final _gymSearch = TextEditingController();
+  final _locationLabel = TextEditingController();
+  final _servingGymSearch = TextEditingController();
   final _notes = TextEditingController();
 
   String _category = 'trainer';
@@ -61,20 +219,56 @@ class _CategoryApplicationScreenState
   String? _error;
   String? _notice;
 
-  /// Gym picked from search suggestions; its handle is what gets filed.
-  ({String handle, String name})? _selectedGym;
-  List<({String handle, String name})> _gymSuggestions = const [];
+  /// Gym picked from search suggestions; its handle is what gets filed
+  /// (and its id, for the serving-gym field).
+  ({String id, String handle, String name})? _selectedGym;
+  List<({String id, String handle, String name})> _gymSuggestions = const [];
   bool _gymSearching = false;
   Timer? _gymDebounce;
+
+  // ── Where you'll serve (optional; never gates required fields) ──────────
+  String _servingChoice = 'independent';
+  double? _latitude;
+  double? _longitude;
+  bool _locatingServing = false;
+  String? _servingLocationError;
+  ({String id, String handle, String name})? _servingGym;
+  List<({String id, String handle, String name})> _servingGymSuggestions =
+      const [];
+  bool _servingGymSearching = false;
+  Timer? _servingGymDebounce;
+  List<ServingVenueOption> _servingVenues = const [];
+  String? _selectedServingVenueId;
+  bool _venuesLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial =
+        normalizeApplicationCategory(widget.initialCategory) ??
+        normalizeApplicationCategory(_routeCategory());
+    if (initial != null) _category = initial;
+  }
+
+  String? _routeCategory() {
+    try {
+      return GoRouterState.of(context).uri.queryParameters['category'];
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void dispose() {
     _gymDebounce?.cancel();
+    _servingGymDebounce?.cancel();
     _credentialTitle.dispose();
     _credentialIssuer.dispose();
     _credentialId.dispose();
     _gymHandle.dispose();
     _gymSearch.dispose();
+    _locationLabel.dispose();
+    _servingGymSearch.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -94,9 +288,7 @@ class _CategoryApplicationScreenState
     }
     if (mounted) setState(() => _gymSearching = true);
     try {
-      final raw = await ref
-          .read(gymRepositoryProvider)
-          .getGyms(query: q);
+      final raw = await ref.read(gymRepositoryProvider).getGyms(query: q);
       if (!mounted) return;
       setState(() {
         _gymSearching = false;
@@ -111,17 +303,20 @@ class _CategoryApplicationScreenState
     }
   }
 
-  static List<({String handle, String name})> _parseGymRows(dynamic raw) {
+  static List<({String id, String handle, String name})> _parseGymRows(
+    dynamic raw,
+  ) {
     dynamic data = raw;
     if (raw is Map) data = raw['data'] ?? raw['results'] ?? raw;
     if (data is! List) return const [];
-    final out = <({String handle, String name})>[];
+    final out = <({String id, String handle, String name})>[];
     for (final row in data) {
       if (row is! Map) continue;
       final handle = '${row['handle'] ?? row['slug'] ?? ''}'.trim();
       if (handle.isEmpty) continue;
       final name = '${row['name'] ?? ''}'.trim();
-      out.add((handle: handle, name: name.isEmpty ? handle : name));
+      final id = '${row['id'] ?? ''}'.trim();
+      out.add((id: id, handle: handle, name: name.isEmpty ? handle : name));
     }
     return out;
   }
@@ -134,7 +329,7 @@ class _CategoryApplicationScreenState
     );
   }
 
-  void _selectGym(({String handle, String name}) gym) {
+  void _selectGym(({String id, String handle, String name}) gym) {
     setState(() {
       _selectedGym = gym;
       _gymHandle.text = gym.handle;
@@ -152,10 +347,163 @@ class _CategoryApplicationScreenState
     });
   }
 
+  // ── Serving gym / venue ──────────────────────────────────────────────────
+
+  Future<void> _searchServingGyms(String query) async {
+    final q = query.trim();
+    if (q.length < 2) {
+      if (mounted) {
+        setState(() {
+          _servingGymSuggestions = const [];
+          _servingGymSearching = false;
+        });
+      }
+      return;
+    }
+    if (mounted) setState(() => _servingGymSearching = true);
+    try {
+      final raw = await ref.read(gymRepositoryProvider).getGyms(query: q);
+      if (!mounted) return;
+      setState(() {
+        _servingGymSearching = false;
+        _servingGymSuggestions = _parseGymRows(raw);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _servingGymSearching = false;
+        _servingGymSuggestions = const [];
+      });
+    }
+  }
+
+  void _onServingGymSearchChanged(String value) {
+    _servingGymDebounce?.cancel();
+    _servingGymDebounce = Timer(
+      const Duration(milliseconds: 300),
+      () => _searchServingGyms(value),
+    );
+  }
+
+  void _selectServingGym(({String id, String handle, String name}) gym) {
+    setState(() {
+      _servingGym = gym;
+      _servingGymSuggestions = const [];
+      _selectedServingVenueId = null;
+      _servingVenues = const [];
+      _error = null;
+    });
+    _loadServingVenues(gym);
+  }
+
+  void _clearServingGym() {
+    setState(() {
+      _servingGym = null;
+      _servingGymSearch.clear();
+      _servingGymSuggestions = const [];
+      _selectedServingVenueId = null;
+      _servingVenues = const [];
+      _venuesLoading = false;
+    });
+  }
+
+  /// Venues for the serving gym. There is no typed venues endpoint on
+  /// `GymRepository`, so try `/gyms/{handle}/venues/` via Dio first (the
+  /// same direct-Dio pattern `verificationRequirementsProvider` uses) and
+  /// fall back to any venue list carried on the gym detail body.
+  Future<void> _loadServingVenues(
+    ({String id, String handle, String name}) gym,
+  ) async {
+    if (mounted) setState(() => _venuesLoading = true);
+    var venues = <ServingVenueOption>[];
+    try {
+      final dio = ref.read(apiClientProvider8).dio;
+      try {
+        final response = await dio.get<dynamic>('/gyms/${gym.handle}/venues/');
+        venues = parseServingVenueRows(response.data);
+      } catch (_) {}
+      if (venues.isEmpty) {
+        final raw = await ref.read(gymRepositoryProvider).getGym(gym.handle);
+        venues = parseServingVenueRows(raw);
+      }
+    } catch (_) {
+      venues = const [];
+    }
+    if (!mounted) return;
+    if (_servingGym?.handle != gym.handle) return;
+    setState(() {
+      _servingVenues = venues;
+      _venuesLoading = false;
+    });
+  }
+
+  Future<void> _pickLocationOnMap() async {
+    final result = await Navigator.of(context).push<LocationResult>(
+      MaterialPageRoute(builder: (_) => const LocationPickerScreen()),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result.label.isNotEmpty) _locationLabel.text = result.label;
+      _latitude = result.lat;
+      _longitude = result.lng;
+      _servingLocationError = null;
+    });
+  }
+
+  Future<void> _useMyLocationForServing() async {
+    if (_locatingServing) return;
+    setState(() {
+      _locatingServing = true;
+      _servingLocationError = null;
+    });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw Exception('Location services are turned off.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        throw Exception(
+          'Location is blocked — allow it in system settings, or pick a '
+          'place on the map / type it below.',
+        );
+      }
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        throw Exception(
+          'Location permission denied — pick a place on the map or type '
+          'your location instead.',
+        );
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _latitude = pos.latitude;
+        _longitude = pos.longitude;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _servingLocationError = e.toString().replaceFirst(
+          'Exception: ',
+          '',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _locatingServing = false);
+    }
+  }
+
   /// The credential fields this category must carry, per
   /// `REQUIRED_FIELDS_BY_TYPE`.
-  List<String> get _required =>
-      kCategoryRequiredFields[_category] ?? const <String>[];
+  List<String> get _required => categoryRequiredFields(_category);
 
   bool get _requiresGym => kCategoryRequiresGym.contains(_category);
 
@@ -221,20 +569,28 @@ class _CategoryApplicationScreenState
       _notice = null;
     });
     try {
-      await ref.read(verificationRepositoryProvider).createCategoryApplication({
-        'category': _category,
-        if (_credentialTitle.text.trim().isNotEmpty)
-          'credential_title': _credentialTitle.text.trim(),
-        if (_credentialIssuer.text.trim().isNotEmpty)
-          'credential_issuer': _credentialIssuer.text.trim(),
-        if (_credentialId.text.trim().isNotEmpty)
-          'credential_id': _credentialId.text.trim(),
-        if (_issuedDate != null) 'issued_date': _isoDate(_issuedDate!),
-        if (_scope.isNotEmpty) 'scope_of_practice': _scope,
-        if (_selectedGym != null) 'gym_handle': _selectedGym!.handle,
-        'document_ids': _selectedDocumentIds.toList(),
-        if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-      });
+      await ref
+          .read(verificationRepositoryProvider)
+          .createCategoryApplication(
+            buildApplicationPayload(
+              category: _category,
+              credentialTitle: _credentialTitle.text,
+              credentialIssuer: _credentialIssuer.text,
+              credentialId: _credentialId.text,
+              issuedDate: _issuedDate == null ? null : _isoDate(_issuedDate!),
+              scopeOfPractice: _scope,
+              gymHandle: _selectedGym?.handle,
+              documentIds: _selectedDocumentIds.toList(),
+              notes: _notes.text,
+              locationLabel: _locationLabel.text,
+              latitude: _latitude,
+              longitude: _longitude,
+              servingGymId: _servingChoice == 'gym' ? _servingGym?.id : null,
+              servingVenueId: _servingChoice == 'gym'
+                  ? _selectedServingVenueId
+                  : null,
+            ),
+          );
       ref.invalidate(myApplicationsProvider);
       if (!mounted) return;
       // Filed: lock the form against resubmission, go back to the hub
@@ -243,7 +599,8 @@ class _CategoryApplicationScreenState
       setState(() {
         _busy = false;
         _filed = true;
-        _notice = 'Application filed. It is now in front of a reviewer, and a '
+        _notice =
+            'Application filed. It is now in front of a reviewer, and a '
             'second member of staff has to approve it before anything changes '
             'on your account. Track it under My applications.';
       });
@@ -298,7 +655,7 @@ class _CategoryApplicationScreenState
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final choice in kCategoryApplicationChoices)
+                for (final choice in categoryApplicationChoices())
                   ChoiceChip(
                     label: Text(
                       choice.label,
@@ -314,16 +671,18 @@ class _CategoryApplicationScreenState
                     side: BorderSide(
                       color: _category == choice.value
                           ? BuddyColors.green
-                          : Theme.of(context)
-                              .colorScheme
-                              .outline
-                              .withValues(alpha: 0.3),
+                          : Theme.of(
+                              context,
+                            ).colorScheme.outline.withValues(alpha: 0.3),
                     ),
                   ),
               ],
             ),
             const SizedBox(height: 18),
-            _RequirementsAccordion(category: _category, requirement: requirement),
+            _RequirementsAccordion(
+              category: _category,
+              requirement: requirement,
+            ),
             const SizedBox(height: 18),
             BuddyInput(
               controller: _credentialTitle,
@@ -363,7 +722,9 @@ class _CategoryApplicationScreenState
                 onPressed: _pickIssuedDate,
                 icon: const Icon(Icons.event_outlined, size: 16),
                 label: Text(
-                  _issuedDate == null ? 'Pick the issue date' : _isoDate(_issuedDate!),
+                  _issuedDate == null
+                      ? 'Pick the issue date'
+                      : _isoDate(_issuedDate!),
                   style: const TextStyle(fontSize: 13),
                 ),
               ),
@@ -385,7 +746,10 @@ class _CategoryApplicationScreenState
                 children: [
                   for (final choice in kScopeOfPracticeChoices)
                     ChoiceChip(
-                      label: Text(choice.label, style: const TextStyle(fontSize: 11)),
+                      label: Text(
+                        choice.label,
+                        style: const TextStyle(fontSize: 11),
+                      ),
                       selected: _scope == choice.value,
                       onSelected: (_) => setState(() => _scope = choice.value),
                       selectedColor: BuddyColors.green.withValues(alpha: 0.2),
@@ -459,7 +823,10 @@ class _CategoryApplicationScreenState
                           ListTile(
                             dense: true,
                             leading: const Icon(Icons.fitness_center, size: 18),
-                            title: Text(gym.name, style: const TextStyle(fontSize: 13)),
+                            title: Text(
+                              gym.name,
+                              style: const TextStyle(fontSize: 13),
+                            ),
                             subtitle: Text(
                               '@${gym.handle}',
                               style: const TextStyle(fontSize: 11),
@@ -478,6 +845,229 @@ class _CategoryApplicationScreenState
               ],
               const SizedBox(height: 14),
             ],
+            Text(
+              "Where you'll serve",
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Optional — tell reviewers where you will be based and whether '
+              'you serve independently or from a gym. This never replaces the '
+              'credential checks above.',
+              style: TextStyle(fontSize: 11, height: 1.35),
+            ),
+            const SizedBox(height: 10),
+            BuddyInput(
+              controller: _locationLabel,
+              label: 'Location label',
+              hint: 'e.g. Lekki Phase 1, Lagos',
+              enabled: !_busy && !_filed,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _busy || _filed ? null : _pickLocationOnMap,
+                  icon: const Icon(Icons.map_outlined, size: 16),
+                  label: const Text(
+                    'Pick on map',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy || _filed || _locatingServing
+                      ? null
+                      : _useMyLocationForServing,
+                  icon: _locatingServing
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_outlined, size: 16),
+                  label: Text(
+                    _locatingServing ? 'Locating…' : 'Use my location',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+            if (_latitude != null && _longitude != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Latitude ${_latitude!.toStringAsFixed(5)} · '
+                'Longitude ${_longitude!.toStringAsFixed(5)}',
+                style: const TextStyle(fontSize: 11),
+              ),
+            ],
+            if (_servingLocationError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _servingLocationError!,
+                style: const TextStyle(fontSize: 11, color: BuddyColors.red),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Text(
+              'How will you serve?',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text(
+                    'Independent',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  selected: _servingChoice == 'independent',
+                  onSelected: _busy || _filed
+                      ? null
+                      : (_) => setState(() => _servingChoice = 'independent'),
+                  selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                ),
+                ChoiceChip(
+                  label: const Text('At a gym', style: TextStyle(fontSize: 12)),
+                  selected: _servingChoice == 'gym',
+                  onSelected: _busy || _filed
+                      ? null
+                      : (_) => setState(() => _servingChoice = 'gym'),
+                  selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                ),
+              ],
+            ),
+            if (_servingChoice == 'gym') ...[
+              const SizedBox(height: 10),
+              if (_servingGym != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Chip(
+                    avatar: const Icon(Icons.fitness_center, size: 16),
+                    label: Text(
+                      '${_servingGym!.name} (@${_servingGym!.handle})',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onDeleted: _busy || _filed ? null : _clearServingGym,
+                  ),
+                )
+              else ...[
+                TextField(
+                  controller: _servingGymSearch,
+                  enabled: !_busy && !_filed,
+                  onChanged: _onServingGymSearchChanged,
+                  decoration: InputDecoration(
+                    labelText: 'Search for your serving gym',
+                    hintText: 'Start typing the gym name…',
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    suffixIcon: _servingGymSearching
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : null,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                if (_servingGymSuggestions.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.outline.withValues(alpha: 0.3),
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final gym in _servingGymSuggestions)
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.fitness_center, size: 18),
+                            title: Text(
+                              gym.name,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            subtitle: Text(
+                              '@${gym.handle}',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            onTap: () => _selectServingGym(gym),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+              if (_servingGym != null) ...[
+                const SizedBox(height: 10),
+                if (_venuesLoading)
+                  const Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 8),
+                      Text('Loading venues…', style: TextStyle(fontSize: 12)),
+                    ],
+                  )
+                else if (_servingVenues.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('serving-venue-${_servingGym!.handle}'),
+                    initialValue: _selectedServingVenueId,
+                    decoration: const InputDecoration(
+                      labelText: 'Venue (optional)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    hint: const Text('Select venue'),
+                    items: [
+                      for (final venue in _servingVenues)
+                        DropdownMenuItem<String>(
+                          value: venue.id,
+                          child: Text(
+                            venue.city.isNotEmpty
+                                ? '${venue.name}, ${venue.city}'
+                                : venue.name,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                    ],
+                    onChanged: _busy || _filed
+                        ? null
+                        : (value) =>
+                              setState(() => _selectedServingVenueId = value),
+                  )
+                else
+                  const Text(
+                    'No venues listed for this gym — the venue is optional.',
+                    style: TextStyle(fontSize: 11, height: 1.4),
+                  ),
+              ],
+            ],
+            const SizedBox(height: 18),
             Text(
               'Supporting evidence',
               style: TextStyle(
@@ -508,7 +1098,10 @@ class _CategoryApplicationScreenState
               ],
               error: (e, _) => [
                 Text(
-                  apiErrorMessage(e, fallback: 'Could not load your documents.'),
+                  apiErrorMessage(
+                    e,
+                    fallback: 'Could not load your documents.',
+                  ),
                   style: const TextStyle(fontSize: 11, color: BuddyColors.red),
                 ),
               ],
@@ -553,17 +1146,11 @@ class _CategoryApplicationScreenState
             ),
             const SizedBox(height: 16),
             if (_error != null) ...[
-              _Banner(
-                message: _error!,
-                colour: BuddyColors.red,
-              ),
+              _Banner(message: _error!, colour: BuddyColors.red),
               const SizedBox(height: 12),
             ],
             if (_notice != null) ...[
-              _Banner(
-                message: _notice!,
-                colour: BuddyColors.green,
-              ),
+              _Banner(message: _notice!, colour: BuddyColors.green),
               const SizedBox(height: 12),
             ],
             const _TwoPersonNote(),
@@ -603,7 +1190,9 @@ class _RequirementsAccordion extends StatelessWidget {
 
   static const _fallbackDocs = <String, List<String>>{
     'trainer': ['Certificate', 'Professional licence', 'ID document'],
+    'coach': ['Certificate', 'Professional licence', 'ID document'],
     'practitioner': ['Certificate', 'Professional licence', 'ID document'],
+    'therapist': ['Certificate', 'Professional licence', 'ID document'],
     'gym_owner': ['Professional licence', 'ID document'],
     'shop_owner': ['Professional licence', 'ID document'],
     'delivery_partner': ['Professional licence', 'ID document'],
@@ -613,30 +1202,34 @@ class _RequirementsAccordion extends StatelessWidget {
   Widget build(BuildContext context) {
     final req = requirement;
     final cs = Theme.of(context).colorScheme;
-    final why =
-        (req?.why.trim().isNotEmpty ?? false)
+    final why = (req?.why.trim().isNotEmpty ?? false)
         ? req!.why
         : 'We check every $category application the same way: the '
               'credential details below plus supporting evidence a reviewer '
               'can open. Two members of staff have to agree before your '
               'role changes.';
-    final docs = (req?.requiredDocuments ?? const <VerificationRequiredDocument>[])
-        .isNotEmpty
+    final docs =
+        (req?.requiredDocuments ?? const <VerificationRequiredDocument>[])
+            .isNotEmpty
         ? req!.requiredDocuments
-            .map((d) => d.help.isNotEmpty ? '${d.label} — ${d.help}' : d.label)
-            .toList()
+              .map(
+                (d) => d.help.isNotEmpty ? '${d.label} — ${d.help}' : d.label,
+              )
+              .toList()
         : (_fallbackDocs[category] ?? const ['Certificate']);
-    final fields = (req?.requiredFields ?? const <VerificationRequiredField>[])
-        .isNotEmpty
+    final fields =
+        (req?.requiredFields ?? const <VerificationRequiredField>[]).isNotEmpty
         ? req!.requiredFields
               .map((f) => f.label.isNotEmpty ? f.label : f.field)
               .toList()
-        : (kCategoryRequiredFields[category] ??
-              const <String>[])
-            .map((f) => f.replaceAll('_', ' '))
-            .toList();
-    TextStyle sectionStyle() =>
-        TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onSurface);
+        : categoryRequiredFields(
+            category,
+          ).map((f) => f.replaceAll('_', ' ')).toList();
+    TextStyle sectionStyle() => TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: cs.onSurface,
+    );
     return Container(
       decoration: BoxDecoration(
         color: cs.surface,
@@ -656,7 +1249,11 @@ class _RequirementsAccordion extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Text(
                 why,
-                style: TextStyle(fontSize: 12, height: 1.45, color: cs.onSurface),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: cs.onSurface,
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -668,7 +1265,10 @@ class _RequirementsAccordion extends StatelessWidget {
             for (final doc in docs)
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text('• $doc', style: const TextStyle(fontSize: 12, height: 1.4)),
+                child: Text(
+                  '• $doc',
+                  style: const TextStyle(fontSize: 12, height: 1.4),
+                ),
               ),
             const SizedBox(height: 10),
             Align(
@@ -679,7 +1279,10 @@ class _RequirementsAccordion extends StatelessWidget {
             for (final field in fields)
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text('• $field', style: const TextStyle(fontSize: 12, height: 1.4)),
+                child: Text(
+                  '• $field',
+                  style: const TextStyle(fontSize: 12, height: 1.4),
+                ),
               ),
             if ((req?.reviewSteps ?? const []).isNotEmpty) ...[
               const SizedBox(height: 10),

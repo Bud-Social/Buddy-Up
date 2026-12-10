@@ -1463,7 +1463,7 @@ class StationApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StationApplication
-        fields = ['id', 'shop', 'gym', 'submitted_by', 'status',
+        fields = ['id', 'shop', 'gym', 'submitted_by', 'status', 'station_name',
                   'business_registration_number', 'contact_phone',
                   'address', 'city', 'country', 'latitude', 'longitude',
                   'opening_hours', 'documents',

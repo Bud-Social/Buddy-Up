@@ -13,9 +13,819 @@ part of 'session.dart';
 T _$identity<T>(T value) => value;
 
 /// @nodoc
+mixin _$EndorsedGym {
+
+@JsonKey(name: 'id', fromJson: _optIdString) String? get id; String get name; String get handle;@JsonKey(name: 'logo_url') String get logoUrl;
+/// Create a copy of EndorsedGym
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$EndorsedGymCopyWith<EndorsedGym> get copyWith => _$EndorsedGymCopyWithImpl<EndorsedGym>(this as EndorsedGym, _$identity);
+
+  /// Serializes this EndorsedGym to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EndorsedGym&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.logoUrl, logoUrl) || other.logoUrl == logoUrl));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,handle,logoUrl);
+
+@override
+String toString() {
+  return 'EndorsedGym(id: $id, name: $name, handle: $handle, logoUrl: $logoUrl)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $EndorsedGymCopyWith<$Res>  {
+  factory $EndorsedGymCopyWith(EndorsedGym value, $Res Function(EndorsedGym) _then) = _$EndorsedGymCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'id', fromJson: _optIdString) String? id, String name, String handle,@JsonKey(name: 'logo_url') String logoUrl
+});
+
+
+
+
+}
+/// @nodoc
+class _$EndorsedGymCopyWithImpl<$Res>
+    implements $EndorsedGymCopyWith<$Res> {
+  _$EndorsedGymCopyWithImpl(this._self, this._then);
+
+  final EndorsedGym _self;
+  final $Res Function(EndorsedGym) _then;
+
+/// Create a copy of EndorsedGym
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? name = null,Object? handle = null,Object? logoUrl = null,}) {
+  return _then(_self.copyWith(
+id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String?,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,handle: null == handle ? _self.handle : handle // ignore: cast_nullable_to_non_nullable
+as String,logoUrl: null == logoUrl ? _self.logoUrl : logoUrl // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [EndorsedGym].
+extension EndorsedGymPatterns on EndorsedGym {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _EndorsedGym value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _EndorsedGym() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _EndorsedGym value)  $default,){
+final _that = this;
+switch (_that) {
+case _EndorsedGym():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _EndorsedGym value)?  $default,){
+final _that = this;
+switch (_that) {
+case _EndorsedGym() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: _optIdString)  String? id,  String name,  String handle, @JsonKey(name: 'logo_url')  String logoUrl)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _EndorsedGym() when $default != null:
+return $default(_that.id,_that.name,_that.handle,_that.logoUrl);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id', fromJson: _optIdString)  String? id,  String name,  String handle, @JsonKey(name: 'logo_url')  String logoUrl)  $default,) {final _that = this;
+switch (_that) {
+case _EndorsedGym():
+return $default(_that.id,_that.name,_that.handle,_that.logoUrl);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id', fromJson: _optIdString)  String? id,  String name,  String handle, @JsonKey(name: 'logo_url')  String logoUrl)?  $default,) {final _that = this;
+switch (_that) {
+case _EndorsedGym() when $default != null:
+return $default(_that.id,_that.name,_that.handle,_that.logoUrl);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _EndorsedGym implements EndorsedGym {
+  const _EndorsedGym({@JsonKey(name: 'id', fromJson: _optIdString) this.id, this.name = '', this.handle = '', @JsonKey(name: 'logo_url') this.logoUrl = ''});
+  factory _EndorsedGym.fromJson(Map<String, dynamic> json) => _$EndorsedGymFromJson(json);
+
+@override@JsonKey(name: 'id', fromJson: _optIdString) final  String? id;
+@override@JsonKey() final  String name;
+@override@JsonKey() final  String handle;
+@override@JsonKey(name: 'logo_url') final  String logoUrl;
+
+/// Create a copy of EndorsedGym
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$EndorsedGymCopyWith<_EndorsedGym> get copyWith => __$EndorsedGymCopyWithImpl<_EndorsedGym>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$EndorsedGymToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _EndorsedGym&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.logoUrl, logoUrl) || other.logoUrl == logoUrl));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,handle,logoUrl);
+
+@override
+String toString() {
+  return 'EndorsedGym(id: $id, name: $name, handle: $handle, logoUrl: $logoUrl)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$EndorsedGymCopyWith<$Res> implements $EndorsedGymCopyWith<$Res> {
+  factory _$EndorsedGymCopyWith(_EndorsedGym value, $Res Function(_EndorsedGym) _then) = __$EndorsedGymCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'id', fromJson: _optIdString) String? id, String name, String handle,@JsonKey(name: 'logo_url') String logoUrl
+});
+
+
+
+
+}
+/// @nodoc
+class __$EndorsedGymCopyWithImpl<$Res>
+    implements _$EndorsedGymCopyWith<$Res> {
+  __$EndorsedGymCopyWithImpl(this._self, this._then);
+
+  final _EndorsedGym _self;
+  final $Res Function(_EndorsedGym) _then;
+
+/// Create a copy of EndorsedGym
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? name = null,Object? handle = null,Object? logoUrl = null,}) {
+  return _then(_EndorsedGym(
+id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String?,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,handle: null == handle ? _self.handle : handle // ignore: cast_nullable_to_non_nullable
+as String,logoUrl: null == logoUrl ? _self.logoUrl : logoUrl // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ServingGymRef {
+
+@JsonKey(fromJson: _idString) String get id; String get name; String get handle;
+/// Create a copy of ServingGymRef
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ServingGymRefCopyWith<ServingGymRef> get copyWith => _$ServingGymRefCopyWithImpl<ServingGymRef>(this as ServingGymRef, _$identity);
+
+  /// Serializes this ServingGymRef to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ServingGymRef&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.handle, handle) || other.handle == handle));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,handle);
+
+@override
+String toString() {
+  return 'ServingGymRef(id: $id, name: $name, handle: $handle)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ServingGymRefCopyWith<$Res>  {
+  factory $ServingGymRefCopyWith(ServingGymRef value, $Res Function(ServingGymRef) _then) = _$ServingGymRefCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(fromJson: _idString) String id, String name, String handle
+});
+
+
+
+
+}
+/// @nodoc
+class _$ServingGymRefCopyWithImpl<$Res>
+    implements $ServingGymRefCopyWith<$Res> {
+  _$ServingGymRefCopyWithImpl(this._self, this._then);
+
+  final ServingGymRef _self;
+  final $Res Function(ServingGymRef) _then;
+
+/// Create a copy of ServingGymRef
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? handle = null,}) {
+  return _then(_self.copyWith(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,handle: null == handle ? _self.handle : handle // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ServingGymRef].
+extension ServingGymRefPatterns on ServingGymRef {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ServingGymRef value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ServingGymRef() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ServingGymRef value)  $default,){
+final _that = this;
+switch (_that) {
+case _ServingGymRef():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ServingGymRef value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ServingGymRef() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: _idString)  String id,  String name,  String handle)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ServingGymRef() when $default != null:
+return $default(_that.id,_that.name,_that.handle);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: _idString)  String id,  String name,  String handle)  $default,) {final _that = this;
+switch (_that) {
+case _ServingGymRef():
+return $default(_that.id,_that.name,_that.handle);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: _idString)  String id,  String name,  String handle)?  $default,) {final _that = this;
+switch (_that) {
+case _ServingGymRef() when $default != null:
+return $default(_that.id,_that.name,_that.handle);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ServingGymRef implements ServingGymRef {
+  const _ServingGymRef({@JsonKey(fromJson: _idString) required this.id, this.name = '', this.handle = ''});
+  factory _ServingGymRef.fromJson(Map<String, dynamic> json) => _$ServingGymRefFromJson(json);
+
+@override@JsonKey(fromJson: _idString) final  String id;
+@override@JsonKey() final  String name;
+@override@JsonKey() final  String handle;
+
+/// Create a copy of ServingGymRef
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ServingGymRefCopyWith<_ServingGymRef> get copyWith => __$ServingGymRefCopyWithImpl<_ServingGymRef>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ServingGymRefToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ServingGymRef&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.handle, handle) || other.handle == handle));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,handle);
+
+@override
+String toString() {
+  return 'ServingGymRef(id: $id, name: $name, handle: $handle)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ServingGymRefCopyWith<$Res> implements $ServingGymRefCopyWith<$Res> {
+  factory _$ServingGymRefCopyWith(_ServingGymRef value, $Res Function(_ServingGymRef) _then) = __$ServingGymRefCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(fromJson: _idString) String id, String name, String handle
+});
+
+
+
+
+}
+/// @nodoc
+class __$ServingGymRefCopyWithImpl<$Res>
+    implements _$ServingGymRefCopyWith<$Res> {
+  __$ServingGymRefCopyWithImpl(this._self, this._then);
+
+  final _ServingGymRef _self;
+  final $Res Function(_ServingGymRef) _then;
+
+/// Create a copy of ServingGymRef
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? handle = null,}) {
+  return _then(_ServingGymRef(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,handle: null == handle ? _self.handle : handle // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ServingVenueRef {
+
+@JsonKey(fromJson: _idString) String get id; String get name; String get city;
+/// Create a copy of ServingVenueRef
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ServingVenueRefCopyWith<ServingVenueRef> get copyWith => _$ServingVenueRefCopyWithImpl<ServingVenueRef>(this as ServingVenueRef, _$identity);
+
+  /// Serializes this ServingVenueRef to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ServingVenueRef&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.city, city) || other.city == city));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,city);
+
+@override
+String toString() {
+  return 'ServingVenueRef(id: $id, name: $name, city: $city)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ServingVenueRefCopyWith<$Res>  {
+  factory $ServingVenueRefCopyWith(ServingVenueRef value, $Res Function(ServingVenueRef) _then) = _$ServingVenueRefCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(fromJson: _idString) String id, String name, String city
+});
+
+
+
+
+}
+/// @nodoc
+class _$ServingVenueRefCopyWithImpl<$Res>
+    implements $ServingVenueRefCopyWith<$Res> {
+  _$ServingVenueRefCopyWithImpl(this._self, this._then);
+
+  final ServingVenueRef _self;
+  final $Res Function(ServingVenueRef) _then;
+
+/// Create a copy of ServingVenueRef
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? city = null,}) {
+  return _then(_self.copyWith(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,city: null == city ? _self.city : city // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ServingVenueRef].
+extension ServingVenueRefPatterns on ServingVenueRef {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ServingVenueRef value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ServingVenueRef() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ServingVenueRef value)  $default,){
+final _that = this;
+switch (_that) {
+case _ServingVenueRef():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ServingVenueRef value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ServingVenueRef() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: _idString)  String id,  String name,  String city)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ServingVenueRef() when $default != null:
+return $default(_that.id,_that.name,_that.city);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: _idString)  String id,  String name,  String city)  $default,) {final _that = this;
+switch (_that) {
+case _ServingVenueRef():
+return $default(_that.id,_that.name,_that.city);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: _idString)  String id,  String name,  String city)?  $default,) {final _that = this;
+switch (_that) {
+case _ServingVenueRef() when $default != null:
+return $default(_that.id,_that.name,_that.city);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ServingVenueRef implements ServingVenueRef {
+  const _ServingVenueRef({@JsonKey(fromJson: _idString) required this.id, this.name = '', this.city = ''});
+  factory _ServingVenueRef.fromJson(Map<String, dynamic> json) => _$ServingVenueRefFromJson(json);
+
+@override@JsonKey(fromJson: _idString) final  String id;
+@override@JsonKey() final  String name;
+@override@JsonKey() final  String city;
+
+/// Create a copy of ServingVenueRef
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ServingVenueRefCopyWith<_ServingVenueRef> get copyWith => __$ServingVenueRefCopyWithImpl<_ServingVenueRef>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ServingVenueRefToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ServingVenueRef&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.city, city) || other.city == city));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,city);
+
+@override
+String toString() {
+  return 'ServingVenueRef(id: $id, name: $name, city: $city)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ServingVenueRefCopyWith<$Res> implements $ServingVenueRefCopyWith<$Res> {
+  factory _$ServingVenueRefCopyWith(_ServingVenueRef value, $Res Function(_ServingVenueRef) _then) = __$ServingVenueRefCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(fromJson: _idString) String id, String name, String city
+});
+
+
+
+
+}
+/// @nodoc
+class __$ServingVenueRefCopyWithImpl<$Res>
+    implements _$ServingVenueRefCopyWith<$Res> {
+  __$ServingVenueRefCopyWithImpl(this._self, this._then);
+
+  final _ServingVenueRef _self;
+  final $Res Function(_ServingVenueRef) _then;
+
+/// Create a copy of ServingVenueRef
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? city = null,}) {
+  return _then(_ServingVenueRef(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,city: null == city ? _self.city : city // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$TrainerProfile {
 
- String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'bio') String get bio;@JsonKey(name: 'specialties') List<String> get specialties;@JsonKey(name: 'experience_years') int get experienceYears;@JsonKey(name: 'certifications') List<String> get certifications;@JsonKey(name: 'average_rating') double get averageRating;@JsonKey(name: 'review_count') int get reviewCount;@JsonKey(name: 'session_count') int get sessionCount;@JsonKey(name: 'hourly_rate') double get hourlyRate;@JsonKey(name: 'currency') String get currency;@JsonKey(name: 'location') String get location;@JsonKey(name: 'is_available') bool get isAvailable;
+ String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'bio') String get bio;@JsonKey(name: 'specialties') List<String> get specialties;@JsonKey(name: 'experience_years') int get experienceYears;@JsonKey(name: 'certifications') List<String> get certifications;@JsonKey(name: 'average_rating') double get averageRating;@JsonKey(name: 'review_count') int get reviewCount;@JsonKey(name: 'session_count') int get sessionCount;@JsonKey(name: 'hourly_rate') double get hourlyRate;@JsonKey(name: 'currency') String get currency;@JsonKey(name: 'location') String get location;@JsonKey(name: 'is_available') bool get isAvailable; String get role;@JsonKey(name: 'verification_status') String get verificationStatus;@JsonKey(name: 'is_certified') bool get isCertified;@JsonKey(name: 'endorsed_by_gyms') List<EndorsedGym> get endorsedByGyms;@JsonKey(name: 'serving_gym') ServingGymRef? get servingGym;@JsonKey(name: 'serving_venue') ServingVenueRef? get servingVenue;@JsonKey(name: 'distance_km', fromJson: _optDouble) double? get distanceKm;@JsonKey(name: 'professional_role') String get professionalRole;@JsonKey(name: 'latitude', fromJson: _optDouble) double? get latitude;@JsonKey(name: 'longitude', fromJson: _optDouble) double? get longitude;
 /// Create a copy of TrainerProfile
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +838,16 @@ $TrainerProfileCopyWith<TrainerProfile> get copyWith => _$TrainerProfileCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TrainerProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.bio, bio) || other.bio == bio)&&const DeepCollectionEquality().equals(other.specialties, specialties)&&(identical(other.experienceYears, experienceYears) || other.experienceYears == experienceYears)&&const DeepCollectionEquality().equals(other.certifications, certifications)&&(identical(other.averageRating, averageRating) || other.averageRating == averageRating)&&(identical(other.reviewCount, reviewCount) || other.reviewCount == reviewCount)&&(identical(other.sessionCount, sessionCount) || other.sessionCount == sessionCount)&&(identical(other.hourlyRate, hourlyRate) || other.hourlyRate == hourlyRate)&&(identical(other.currency, currency) || other.currency == currency)&&(identical(other.location, location) || other.location == location)&&(identical(other.isAvailable, isAvailable) || other.isAvailable == isAvailable));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TrainerProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.bio, bio) || other.bio == bio)&&const DeepCollectionEquality().equals(other.specialties, specialties)&&(identical(other.experienceYears, experienceYears) || other.experienceYears == experienceYears)&&const DeepCollectionEquality().equals(other.certifications, certifications)&&(identical(other.averageRating, averageRating) || other.averageRating == averageRating)&&(identical(other.reviewCount, reviewCount) || other.reviewCount == reviewCount)&&(identical(other.sessionCount, sessionCount) || other.sessionCount == sessionCount)&&(identical(other.hourlyRate, hourlyRate) || other.hourlyRate == hourlyRate)&&(identical(other.currency, currency) || other.currency == currency)&&(identical(other.location, location) || other.location == location)&&(identical(other.isAvailable, isAvailable) || other.isAvailable == isAvailable)&&(identical(other.role, role) || other.role == role)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isCertified, isCertified) || other.isCertified == isCertified)&&const DeepCollectionEquality().equals(other.endorsedByGyms, endorsedByGyms)&&(identical(other.servingGym, servingGym) || other.servingGym == servingGym)&&(identical(other.servingVenue, servingVenue) || other.servingVenue == servingVenue)&&(identical(other.distanceKm, distanceKm) || other.distanceKm == distanceKm)&&(identical(other.professionalRole, professionalRole) || other.professionalRole == professionalRole)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,username,displayName,avatarUrl,bio,const DeepCollectionEquality().hash(specialties),experienceYears,const DeepCollectionEquality().hash(certifications),averageRating,reviewCount,sessionCount,hourlyRate,currency,location,isAvailable);
+int get hashCode => Object.hashAll([runtimeType,username,displayName,avatarUrl,bio,const DeepCollectionEquality().hash(specialties),experienceYears,const DeepCollectionEquality().hash(certifications),averageRating,reviewCount,sessionCount,hourlyRate,currency,location,isAvailable,role,verificationStatus,isCertified,const DeepCollectionEquality().hash(endorsedByGyms),servingGym,servingVenue,distanceKm,professionalRole,latitude,longitude]);
 
 @override
 String toString() {
-  return 'TrainerProfile(username: $username, displayName: $displayName, avatarUrl: $avatarUrl, bio: $bio, specialties: $specialties, experienceYears: $experienceYears, certifications: $certifications, averageRating: $averageRating, reviewCount: $reviewCount, sessionCount: $sessionCount, hourlyRate: $hourlyRate, currency: $currency, location: $location, isAvailable: $isAvailable)';
+  return 'TrainerProfile(username: $username, displayName: $displayName, avatarUrl: $avatarUrl, bio: $bio, specialties: $specialties, experienceYears: $experienceYears, certifications: $certifications, averageRating: $averageRating, reviewCount: $reviewCount, sessionCount: $sessionCount, hourlyRate: $hourlyRate, currency: $currency, location: $location, isAvailable: $isAvailable, role: $role, verificationStatus: $verificationStatus, isCertified: $isCertified, endorsedByGyms: $endorsedByGyms, servingGym: $servingGym, servingVenue: $servingVenue, distanceKm: $distanceKm, professionalRole: $professionalRole, latitude: $latitude, longitude: $longitude)';
 }
 
 
@@ -48,11 +858,11 @@ abstract mixin class $TrainerProfileCopyWith<$Res>  {
   factory $TrainerProfileCopyWith(TrainerProfile value, $Res Function(TrainerProfile) _then) = _$TrainerProfileCopyWithImpl;
 @useResult
 $Res call({
- String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'bio') String bio,@JsonKey(name: 'specialties') List<String> specialties,@JsonKey(name: 'experience_years') int experienceYears,@JsonKey(name: 'certifications') List<String> certifications,@JsonKey(name: 'average_rating') double averageRating,@JsonKey(name: 'review_count') int reviewCount,@JsonKey(name: 'session_count') int sessionCount,@JsonKey(name: 'hourly_rate') double hourlyRate,@JsonKey(name: 'currency') String currency,@JsonKey(name: 'location') String location,@JsonKey(name: 'is_available') bool isAvailable
+ String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'bio') String bio,@JsonKey(name: 'specialties') List<String> specialties,@JsonKey(name: 'experience_years') int experienceYears,@JsonKey(name: 'certifications') List<String> certifications,@JsonKey(name: 'average_rating') double averageRating,@JsonKey(name: 'review_count') int reviewCount,@JsonKey(name: 'session_count') int sessionCount,@JsonKey(name: 'hourly_rate') double hourlyRate,@JsonKey(name: 'currency') String currency,@JsonKey(name: 'location') String location,@JsonKey(name: 'is_available') bool isAvailable, String role,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_certified') bool isCertified,@JsonKey(name: 'endorsed_by_gyms') List<EndorsedGym> endorsedByGyms,@JsonKey(name: 'serving_gym') ServingGymRef? servingGym,@JsonKey(name: 'serving_venue') ServingVenueRef? servingVenue,@JsonKey(name: 'distance_km', fromJson: _optDouble) double? distanceKm,@JsonKey(name: 'professional_role') String professionalRole,@JsonKey(name: 'latitude', fromJson: _optDouble) double? latitude,@JsonKey(name: 'longitude', fromJson: _optDouble) double? longitude
 });
 
 
-
+$ServingGymRefCopyWith<$Res>? get servingGym;$ServingVenueRefCopyWith<$Res>? get servingVenue;
 
 }
 /// @nodoc
@@ -65,7 +875,7 @@ class _$TrainerProfileCopyWithImpl<$Res>
 
 /// Create a copy of TrainerProfile
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? bio = null,Object? specialties = null,Object? experienceYears = null,Object? certifications = null,Object? averageRating = null,Object? reviewCount = null,Object? sessionCount = null,Object? hourlyRate = null,Object? currency = null,Object? location = null,Object? isAvailable = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? bio = null,Object? specialties = null,Object? experienceYears = null,Object? certifications = null,Object? averageRating = null,Object? reviewCount = null,Object? sessionCount = null,Object? hourlyRate = null,Object? currency = null,Object? location = null,Object? isAvailable = null,Object? role = null,Object? verificationStatus = null,Object? isCertified = null,Object? endorsedByGyms = null,Object? servingGym = freezed,Object? servingVenue = freezed,Object? distanceKm = freezed,Object? professionalRole = null,Object? latitude = freezed,Object? longitude = freezed,}) {
   return _then(_self.copyWith(
 username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
@@ -81,10 +891,44 @@ as int,hourlyRate: null == hourlyRate ? _self.hourlyRate : hourlyRate // ignore:
 as double,currency: null == currency ? _self.currency : currency // ignore: cast_nullable_to_non_nullable
 as String,location: null == location ? _self.location : location // ignore: cast_nullable_to_non_nullable
 as String,isAvailable: null == isAvailable ? _self.isAvailable : isAvailable // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as String,verificationStatus: null == verificationStatus ? _self.verificationStatus : verificationStatus // ignore: cast_nullable_to_non_nullable
+as String,isCertified: null == isCertified ? _self.isCertified : isCertified // ignore: cast_nullable_to_non_nullable
+as bool,endorsedByGyms: null == endorsedByGyms ? _self.endorsedByGyms : endorsedByGyms // ignore: cast_nullable_to_non_nullable
+as List<EndorsedGym>,servingGym: freezed == servingGym ? _self.servingGym : servingGym // ignore: cast_nullable_to_non_nullable
+as ServingGymRef?,servingVenue: freezed == servingVenue ? _self.servingVenue : servingVenue // ignore: cast_nullable_to_non_nullable
+as ServingVenueRef?,distanceKm: freezed == distanceKm ? _self.distanceKm : distanceKm // ignore: cast_nullable_to_non_nullable
+as double?,professionalRole: null == professionalRole ? _self.professionalRole : professionalRole // ignore: cast_nullable_to_non_nullable
+as String,latitude: freezed == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
+as double?,longitude: freezed == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
+as double?,
   ));
 }
+/// Create a copy of TrainerProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ServingGymRefCopyWith<$Res>? get servingGym {
+    if (_self.servingGym == null) {
+    return null;
+  }
 
+  return $ServingGymRefCopyWith<$Res>(_self.servingGym!, (value) {
+    return _then(_self.copyWith(servingGym: value));
+  });
+}/// Create a copy of TrainerProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ServingVenueRefCopyWith<$Res>? get servingVenue {
+    if (_self.servingVenue == null) {
+    return null;
+  }
+
+  return $ServingVenueRefCopyWith<$Res>(_self.servingVenue!, (value) {
+    return _then(_self.copyWith(servingVenue: value));
+  });
+}
 }
 
 
@@ -166,10 +1010,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'bio')  String bio, @JsonKey(name: 'specialties')  List<String> specialties, @JsonKey(name: 'experience_years')  int experienceYears, @JsonKey(name: 'certifications')  List<String> certifications, @JsonKey(name: 'average_rating')  double averageRating, @JsonKey(name: 'review_count')  int reviewCount, @JsonKey(name: 'session_count')  int sessionCount, @JsonKey(name: 'hourly_rate')  double hourlyRate, @JsonKey(name: 'currency')  String currency, @JsonKey(name: 'location')  String location, @JsonKey(name: 'is_available')  bool isAvailable)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'bio')  String bio, @JsonKey(name: 'specialties')  List<String> specialties, @JsonKey(name: 'experience_years')  int experienceYears, @JsonKey(name: 'certifications')  List<String> certifications, @JsonKey(name: 'average_rating')  double averageRating, @JsonKey(name: 'review_count')  int reviewCount, @JsonKey(name: 'session_count')  int sessionCount, @JsonKey(name: 'hourly_rate')  double hourlyRate, @JsonKey(name: 'currency')  String currency, @JsonKey(name: 'location')  String location, @JsonKey(name: 'is_available')  bool isAvailable,  String role, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_certified')  bool isCertified, @JsonKey(name: 'endorsed_by_gyms')  List<EndorsedGym> endorsedByGyms, @JsonKey(name: 'serving_gym')  ServingGymRef? servingGym, @JsonKey(name: 'serving_venue')  ServingVenueRef? servingVenue, @JsonKey(name: 'distance_km', fromJson: _optDouble)  double? distanceKm, @JsonKey(name: 'professional_role')  String professionalRole, @JsonKey(name: 'latitude', fromJson: _optDouble)  double? latitude, @JsonKey(name: 'longitude', fromJson: _optDouble)  double? longitude)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TrainerProfile() when $default != null:
-return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that.specialties,_that.experienceYears,_that.certifications,_that.averageRating,_that.reviewCount,_that.sessionCount,_that.hourlyRate,_that.currency,_that.location,_that.isAvailable);case _:
+return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that.specialties,_that.experienceYears,_that.certifications,_that.averageRating,_that.reviewCount,_that.sessionCount,_that.hourlyRate,_that.currency,_that.location,_that.isAvailable,_that.role,_that.verificationStatus,_that.isCertified,_that.endorsedByGyms,_that.servingGym,_that.servingVenue,_that.distanceKm,_that.professionalRole,_that.latitude,_that.longitude);case _:
   return orElse();
 
 }
@@ -187,10 +1031,10 @@ return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'bio')  String bio, @JsonKey(name: 'specialties')  List<String> specialties, @JsonKey(name: 'experience_years')  int experienceYears, @JsonKey(name: 'certifications')  List<String> certifications, @JsonKey(name: 'average_rating')  double averageRating, @JsonKey(name: 'review_count')  int reviewCount, @JsonKey(name: 'session_count')  int sessionCount, @JsonKey(name: 'hourly_rate')  double hourlyRate, @JsonKey(name: 'currency')  String currency, @JsonKey(name: 'location')  String location, @JsonKey(name: 'is_available')  bool isAvailable)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'bio')  String bio, @JsonKey(name: 'specialties')  List<String> specialties, @JsonKey(name: 'experience_years')  int experienceYears, @JsonKey(name: 'certifications')  List<String> certifications, @JsonKey(name: 'average_rating')  double averageRating, @JsonKey(name: 'review_count')  int reviewCount, @JsonKey(name: 'session_count')  int sessionCount, @JsonKey(name: 'hourly_rate')  double hourlyRate, @JsonKey(name: 'currency')  String currency, @JsonKey(name: 'location')  String location, @JsonKey(name: 'is_available')  bool isAvailable,  String role, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_certified')  bool isCertified, @JsonKey(name: 'endorsed_by_gyms')  List<EndorsedGym> endorsedByGyms, @JsonKey(name: 'serving_gym')  ServingGymRef? servingGym, @JsonKey(name: 'serving_venue')  ServingVenueRef? servingVenue, @JsonKey(name: 'distance_km', fromJson: _optDouble)  double? distanceKm, @JsonKey(name: 'professional_role')  String professionalRole, @JsonKey(name: 'latitude', fromJson: _optDouble)  double? latitude, @JsonKey(name: 'longitude', fromJson: _optDouble)  double? longitude)  $default,) {final _that = this;
 switch (_that) {
 case _TrainerProfile():
-return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that.specialties,_that.experienceYears,_that.certifications,_that.averageRating,_that.reviewCount,_that.sessionCount,_that.hourlyRate,_that.currency,_that.location,_that.isAvailable);case _:
+return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that.specialties,_that.experienceYears,_that.certifications,_that.averageRating,_that.reviewCount,_that.sessionCount,_that.hourlyRate,_that.currency,_that.location,_that.isAvailable,_that.role,_that.verificationStatus,_that.isCertified,_that.endorsedByGyms,_that.servingGym,_that.servingVenue,_that.distanceKm,_that.professionalRole,_that.latitude,_that.longitude);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +1051,10 @@ return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'bio')  String bio, @JsonKey(name: 'specialties')  List<String> specialties, @JsonKey(name: 'experience_years')  int experienceYears, @JsonKey(name: 'certifications')  List<String> certifications, @JsonKey(name: 'average_rating')  double averageRating, @JsonKey(name: 'review_count')  int reviewCount, @JsonKey(name: 'session_count')  int sessionCount, @JsonKey(name: 'hourly_rate')  double hourlyRate, @JsonKey(name: 'currency')  String currency, @JsonKey(name: 'location')  String location, @JsonKey(name: 'is_available')  bool isAvailable)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'bio')  String bio, @JsonKey(name: 'specialties')  List<String> specialties, @JsonKey(name: 'experience_years')  int experienceYears, @JsonKey(name: 'certifications')  List<String> certifications, @JsonKey(name: 'average_rating')  double averageRating, @JsonKey(name: 'review_count')  int reviewCount, @JsonKey(name: 'session_count')  int sessionCount, @JsonKey(name: 'hourly_rate')  double hourlyRate, @JsonKey(name: 'currency')  String currency, @JsonKey(name: 'location')  String location, @JsonKey(name: 'is_available')  bool isAvailable,  String role, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_certified')  bool isCertified, @JsonKey(name: 'endorsed_by_gyms')  List<EndorsedGym> endorsedByGyms, @JsonKey(name: 'serving_gym')  ServingGymRef? servingGym, @JsonKey(name: 'serving_venue')  ServingVenueRef? servingVenue, @JsonKey(name: 'distance_km', fromJson: _optDouble)  double? distanceKm, @JsonKey(name: 'professional_role')  String professionalRole, @JsonKey(name: 'latitude', fromJson: _optDouble)  double? latitude, @JsonKey(name: 'longitude', fromJson: _optDouble)  double? longitude)?  $default,) {final _that = this;
 switch (_that) {
 case _TrainerProfile() when $default != null:
-return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that.specialties,_that.experienceYears,_that.certifications,_that.averageRating,_that.reviewCount,_that.sessionCount,_that.hourlyRate,_that.currency,_that.location,_that.isAvailable);case _:
+return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that.specialties,_that.experienceYears,_that.certifications,_that.averageRating,_that.reviewCount,_that.sessionCount,_that.hourlyRate,_that.currency,_that.location,_that.isAvailable,_that.role,_that.verificationStatus,_that.isCertified,_that.endorsedByGyms,_that.servingGym,_that.servingVenue,_that.distanceKm,_that.professionalRole,_that.latitude,_that.longitude);case _:
   return null;
 
 }
@@ -222,7 +1066,7 @@ return $default(_that.username,_that.displayName,_that.avatarUrl,_that.bio,_that
 @JsonSerializable()
 
 class _TrainerProfile implements TrainerProfile {
-  const _TrainerProfile({required this.username, @JsonKey(name: 'display_name') required this.displayName, @JsonKey(name: 'avatar_url') required this.avatarUrl, @JsonKey(name: 'bio') this.bio = '', @JsonKey(name: 'specialties') final  List<String> specialties = const <String>[], @JsonKey(name: 'experience_years') this.experienceYears = 0, @JsonKey(name: 'certifications') final  List<String> certifications = const <String>[], @JsonKey(name: 'average_rating') this.averageRating = 0.0, @JsonKey(name: 'review_count') this.reviewCount = 0, @JsonKey(name: 'session_count') this.sessionCount = 0, @JsonKey(name: 'hourly_rate') this.hourlyRate = 0.0, @JsonKey(name: 'currency') this.currency = 'USD', @JsonKey(name: 'location') this.location = '', @JsonKey(name: 'is_available') this.isAvailable = false}): _specialties = specialties,_certifications = certifications;
+  const _TrainerProfile({required this.username, @JsonKey(name: 'display_name') required this.displayName, @JsonKey(name: 'avatar_url') required this.avatarUrl, @JsonKey(name: 'bio') this.bio = '', @JsonKey(name: 'specialties') final  List<String> specialties = const <String>[], @JsonKey(name: 'experience_years') this.experienceYears = 0, @JsonKey(name: 'certifications') final  List<String> certifications = const <String>[], @JsonKey(name: 'average_rating') this.averageRating = 0.0, @JsonKey(name: 'review_count') this.reviewCount = 0, @JsonKey(name: 'session_count') this.sessionCount = 0, @JsonKey(name: 'hourly_rate') this.hourlyRate = 0.0, @JsonKey(name: 'currency') this.currency = 'USD', @JsonKey(name: 'location') this.location = '', @JsonKey(name: 'is_available') this.isAvailable = false, this.role = '', @JsonKey(name: 'verification_status') this.verificationStatus = '', @JsonKey(name: 'is_certified') this.isCertified = false, @JsonKey(name: 'endorsed_by_gyms') final  List<EndorsedGym> endorsedByGyms = const <EndorsedGym>[], @JsonKey(name: 'serving_gym') this.servingGym, @JsonKey(name: 'serving_venue') this.servingVenue, @JsonKey(name: 'distance_km', fromJson: _optDouble) this.distanceKm, @JsonKey(name: 'professional_role') this.professionalRole = '', @JsonKey(name: 'latitude', fromJson: _optDouble) this.latitude, @JsonKey(name: 'longitude', fromJson: _optDouble) this.longitude}): _specialties = specialties,_certifications = certifications,_endorsedByGyms = endorsedByGyms;
   factory _TrainerProfile.fromJson(Map<String, dynamic> json) => _$TrainerProfileFromJson(json);
 
 @override final  String username;
@@ -251,6 +1095,22 @@ class _TrainerProfile implements TrainerProfile {
 @override@JsonKey(name: 'currency') final  String currency;
 @override@JsonKey(name: 'location') final  String location;
 @override@JsonKey(name: 'is_available') final  bool isAvailable;
+@override@JsonKey() final  String role;
+@override@JsonKey(name: 'verification_status') final  String verificationStatus;
+@override@JsonKey(name: 'is_certified') final  bool isCertified;
+ final  List<EndorsedGym> _endorsedByGyms;
+@override@JsonKey(name: 'endorsed_by_gyms') List<EndorsedGym> get endorsedByGyms {
+  if (_endorsedByGyms is EqualUnmodifiableListView) return _endorsedByGyms;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_endorsedByGyms);
+}
+
+@override@JsonKey(name: 'serving_gym') final  ServingGymRef? servingGym;
+@override@JsonKey(name: 'serving_venue') final  ServingVenueRef? servingVenue;
+@override@JsonKey(name: 'distance_km', fromJson: _optDouble) final  double? distanceKm;
+@override@JsonKey(name: 'professional_role') final  String professionalRole;
+@override@JsonKey(name: 'latitude', fromJson: _optDouble) final  double? latitude;
+@override@JsonKey(name: 'longitude', fromJson: _optDouble) final  double? longitude;
 
 /// Create a copy of TrainerProfile
 /// with the given fields replaced by the non-null parameter values.
@@ -265,16 +1125,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TrainerProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.bio, bio) || other.bio == bio)&&const DeepCollectionEquality().equals(other._specialties, _specialties)&&(identical(other.experienceYears, experienceYears) || other.experienceYears == experienceYears)&&const DeepCollectionEquality().equals(other._certifications, _certifications)&&(identical(other.averageRating, averageRating) || other.averageRating == averageRating)&&(identical(other.reviewCount, reviewCount) || other.reviewCount == reviewCount)&&(identical(other.sessionCount, sessionCount) || other.sessionCount == sessionCount)&&(identical(other.hourlyRate, hourlyRate) || other.hourlyRate == hourlyRate)&&(identical(other.currency, currency) || other.currency == currency)&&(identical(other.location, location) || other.location == location)&&(identical(other.isAvailable, isAvailable) || other.isAvailable == isAvailable));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _TrainerProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.bio, bio) || other.bio == bio)&&const DeepCollectionEquality().equals(other._specialties, _specialties)&&(identical(other.experienceYears, experienceYears) || other.experienceYears == experienceYears)&&const DeepCollectionEquality().equals(other._certifications, _certifications)&&(identical(other.averageRating, averageRating) || other.averageRating == averageRating)&&(identical(other.reviewCount, reviewCount) || other.reviewCount == reviewCount)&&(identical(other.sessionCount, sessionCount) || other.sessionCount == sessionCount)&&(identical(other.hourlyRate, hourlyRate) || other.hourlyRate == hourlyRate)&&(identical(other.currency, currency) || other.currency == currency)&&(identical(other.location, location) || other.location == location)&&(identical(other.isAvailable, isAvailable) || other.isAvailable == isAvailable)&&(identical(other.role, role) || other.role == role)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isCertified, isCertified) || other.isCertified == isCertified)&&const DeepCollectionEquality().equals(other._endorsedByGyms, _endorsedByGyms)&&(identical(other.servingGym, servingGym) || other.servingGym == servingGym)&&(identical(other.servingVenue, servingVenue) || other.servingVenue == servingVenue)&&(identical(other.distanceKm, distanceKm) || other.distanceKm == distanceKm)&&(identical(other.professionalRole, professionalRole) || other.professionalRole == professionalRole)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,username,displayName,avatarUrl,bio,const DeepCollectionEquality().hash(_specialties),experienceYears,const DeepCollectionEquality().hash(_certifications),averageRating,reviewCount,sessionCount,hourlyRate,currency,location,isAvailable);
+int get hashCode => Object.hashAll([runtimeType,username,displayName,avatarUrl,bio,const DeepCollectionEquality().hash(_specialties),experienceYears,const DeepCollectionEquality().hash(_certifications),averageRating,reviewCount,sessionCount,hourlyRate,currency,location,isAvailable,role,verificationStatus,isCertified,const DeepCollectionEquality().hash(_endorsedByGyms),servingGym,servingVenue,distanceKm,professionalRole,latitude,longitude]);
 
 @override
 String toString() {
-  return 'TrainerProfile(username: $username, displayName: $displayName, avatarUrl: $avatarUrl, bio: $bio, specialties: $specialties, experienceYears: $experienceYears, certifications: $certifications, averageRating: $averageRating, reviewCount: $reviewCount, sessionCount: $sessionCount, hourlyRate: $hourlyRate, currency: $currency, location: $location, isAvailable: $isAvailable)';
+  return 'TrainerProfile(username: $username, displayName: $displayName, avatarUrl: $avatarUrl, bio: $bio, specialties: $specialties, experienceYears: $experienceYears, certifications: $certifications, averageRating: $averageRating, reviewCount: $reviewCount, sessionCount: $sessionCount, hourlyRate: $hourlyRate, currency: $currency, location: $location, isAvailable: $isAvailable, role: $role, verificationStatus: $verificationStatus, isCertified: $isCertified, endorsedByGyms: $endorsedByGyms, servingGym: $servingGym, servingVenue: $servingVenue, distanceKm: $distanceKm, professionalRole: $professionalRole, latitude: $latitude, longitude: $longitude)';
 }
 
 
@@ -285,11 +1145,11 @@ abstract mixin class _$TrainerProfileCopyWith<$Res> implements $TrainerProfileCo
   factory _$TrainerProfileCopyWith(_TrainerProfile value, $Res Function(_TrainerProfile) _then) = __$TrainerProfileCopyWithImpl;
 @override @useResult
 $Res call({
- String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'bio') String bio,@JsonKey(name: 'specialties') List<String> specialties,@JsonKey(name: 'experience_years') int experienceYears,@JsonKey(name: 'certifications') List<String> certifications,@JsonKey(name: 'average_rating') double averageRating,@JsonKey(name: 'review_count') int reviewCount,@JsonKey(name: 'session_count') int sessionCount,@JsonKey(name: 'hourly_rate') double hourlyRate,@JsonKey(name: 'currency') String currency,@JsonKey(name: 'location') String location,@JsonKey(name: 'is_available') bool isAvailable
+ String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'bio') String bio,@JsonKey(name: 'specialties') List<String> specialties,@JsonKey(name: 'experience_years') int experienceYears,@JsonKey(name: 'certifications') List<String> certifications,@JsonKey(name: 'average_rating') double averageRating,@JsonKey(name: 'review_count') int reviewCount,@JsonKey(name: 'session_count') int sessionCount,@JsonKey(name: 'hourly_rate') double hourlyRate,@JsonKey(name: 'currency') String currency,@JsonKey(name: 'location') String location,@JsonKey(name: 'is_available') bool isAvailable, String role,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_certified') bool isCertified,@JsonKey(name: 'endorsed_by_gyms') List<EndorsedGym> endorsedByGyms,@JsonKey(name: 'serving_gym') ServingGymRef? servingGym,@JsonKey(name: 'serving_venue') ServingVenueRef? servingVenue,@JsonKey(name: 'distance_km', fromJson: _optDouble) double? distanceKm,@JsonKey(name: 'professional_role') String professionalRole,@JsonKey(name: 'latitude', fromJson: _optDouble) double? latitude,@JsonKey(name: 'longitude', fromJson: _optDouble) double? longitude
 });
 
 
-
+@override $ServingGymRefCopyWith<$Res>? get servingGym;@override $ServingVenueRefCopyWith<$Res>? get servingVenue;
 
 }
 /// @nodoc
@@ -302,7 +1162,7 @@ class __$TrainerProfileCopyWithImpl<$Res>
 
 /// Create a copy of TrainerProfile
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? bio = null,Object? specialties = null,Object? experienceYears = null,Object? certifications = null,Object? averageRating = null,Object? reviewCount = null,Object? sessionCount = null,Object? hourlyRate = null,Object? currency = null,Object? location = null,Object? isAvailable = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? bio = null,Object? specialties = null,Object? experienceYears = null,Object? certifications = null,Object? averageRating = null,Object? reviewCount = null,Object? sessionCount = null,Object? hourlyRate = null,Object? currency = null,Object? location = null,Object? isAvailable = null,Object? role = null,Object? verificationStatus = null,Object? isCertified = null,Object? endorsedByGyms = null,Object? servingGym = freezed,Object? servingVenue = freezed,Object? distanceKm = freezed,Object? professionalRole = null,Object? latitude = freezed,Object? longitude = freezed,}) {
   return _then(_TrainerProfile(
 username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
@@ -318,11 +1178,45 @@ as int,hourlyRate: null == hourlyRate ? _self.hourlyRate : hourlyRate // ignore:
 as double,currency: null == currency ? _self.currency : currency // ignore: cast_nullable_to_non_nullable
 as String,location: null == location ? _self.location : location // ignore: cast_nullable_to_non_nullable
 as String,isAvailable: null == isAvailable ? _self.isAvailable : isAvailable // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as String,verificationStatus: null == verificationStatus ? _self.verificationStatus : verificationStatus // ignore: cast_nullable_to_non_nullable
+as String,isCertified: null == isCertified ? _self.isCertified : isCertified // ignore: cast_nullable_to_non_nullable
+as bool,endorsedByGyms: null == endorsedByGyms ? _self._endorsedByGyms : endorsedByGyms // ignore: cast_nullable_to_non_nullable
+as List<EndorsedGym>,servingGym: freezed == servingGym ? _self.servingGym : servingGym // ignore: cast_nullable_to_non_nullable
+as ServingGymRef?,servingVenue: freezed == servingVenue ? _self.servingVenue : servingVenue // ignore: cast_nullable_to_non_nullable
+as ServingVenueRef?,distanceKm: freezed == distanceKm ? _self.distanceKm : distanceKm // ignore: cast_nullable_to_non_nullable
+as double?,professionalRole: null == professionalRole ? _self.professionalRole : professionalRole // ignore: cast_nullable_to_non_nullable
+as String,latitude: freezed == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
+as double?,longitude: freezed == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
+as double?,
   ));
 }
 
+/// Create a copy of TrainerProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ServingGymRefCopyWith<$Res>? get servingGym {
+    if (_self.servingGym == null) {
+    return null;
+  }
 
+  return $ServingGymRefCopyWith<$Res>(_self.servingGym!, (value) {
+    return _then(_self.copyWith(servingGym: value));
+  });
+}/// Create a copy of TrainerProfile
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ServingVenueRefCopyWith<$Res>? get servingVenue {
+    if (_self.servingVenue == null) {
+    return null;
+  }
+
+  return $ServingVenueRefCopyWith<$Res>(_self.servingVenue!, (value) {
+    return _then(_self.copyWith(servingVenue: value));
+  });
+}
 }
 
 

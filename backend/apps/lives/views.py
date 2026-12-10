@@ -153,7 +153,13 @@ class StartLiveView(views.APIView):
         if existing_live:
             return Response({
                 'success': False,
-                'data': None,
+                'data': {
+                    'live': {
+                        'id': str(existing_live.id),
+                        'title': existing_live.title,
+                        'status': existing_live.status,
+                    },
+                },
                 'message': 'You already have an active live session. End it before starting a new one.',
                 'errors': None,
                 'pagination': None,
@@ -247,7 +253,14 @@ class StartScheduledLiveView(views.APIView):
             }, status=status.HTTP_403_FORBIDDEN)
         if live.status == 'live':
             return Response({
-                'success': False, 'data': None,
+                'success': False,
+                'data': {
+                    'live': {
+                        'id': str(live.id),
+                        'title': live.title,
+                        'status': live.status,
+                    },
+                },
                 'message': 'This live has already started.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_409_CONFLICT)
@@ -378,8 +391,17 @@ class JoinLiveView(views.APIView):
         )
 
         # Track attendee — rejoins are idempotent, never a duplicate row.
+        # The host rejoins through this same endpoint (media reconnect,
+        # second tab), so a uniqueness race here must degrade to the
+        # existing row, never a duplicate-participant 500.
         role = 'host' if user == live.host else ('co_host' if live.co_hosts.filter(pk=user.pk).exists() else 'attendee')
-        attendee, created = LiveAttendee.objects.get_or_create(live=live, user=user, defaults={'role': role})
+        try:
+            attendee, created = LiveAttendee.objects.get_or_create(live=live, user=user, defaults={'role': role})
+        except IntegrityError:
+            attendee = LiveAttendee.objects.filter(live=live, user=user).first()
+            created = attendee is None
+            if created:
+                attendee = LiveAttendee.objects.create(live=live, user=user, role=role)
         if not created:
             attendee.role = role
             attendee.left_at = None
@@ -403,10 +425,11 @@ class JoinLiveView(views.APIView):
         return Response({
             'success': True,
             'data': {
+                'live_id': str(live.id),
                 'credentials': credentials,
                 'live_type': live.live_type,
                 'host_name': live.host.display_name,
-                'host_user_id': live.host.user_id,
+                'host_user_id': str(live.host.user_id),
             },
             'message': 'Joined live session.',
             'errors': None,

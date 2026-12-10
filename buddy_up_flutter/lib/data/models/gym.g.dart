@@ -7,11 +7,11 @@ part of 'gym.dart';
 // **************************************************************************
 
 _OwnerData _$OwnerDataFromJson(Map<String, dynamic> json) => _OwnerData(
-  userId: json['user_id'] as String,
-  username: json['username'] as String,
-  displayName: json['display_name'] as String,
-  avatarUrl: json['avatar_url'] as String,
-  role: json['role'] as String,
+  userId: _strId(json['user_id']),
+  username: _str(json['username']),
+  displayName: _str(json['display_name']),
+  avatarUrl: _str(json['avatar_url']),
+  role: _str(json['role']),
 );
 
 Map<String, dynamic> _$OwnerDataToJson(_OwnerData instance) =>
@@ -24,11 +24,13 @@ Map<String, dynamic> _$OwnerDataToJson(_OwnerData instance) =>
     };
 
 _MemberData _$MemberDataFromJson(Map<String, dynamic> json) => _MemberData(
-  userId: json['user_id'] as String,
-  username: json['username'] as String,
-  displayName: json['display_name'] as String,
-  avatarUrl: json['avatar_url'] as String,
-  verificationStatus: json['verification_status'] as String? ?? 'none',
+  userId: _strId(json['user_id']),
+  username: _str(json['username']),
+  displayName: _str(json['display_name']),
+  avatarUrl: _str(json['avatar_url']),
+  verificationStatus: json['verification_status'] == null
+      ? 'none'
+      : _verificationStatus(json['verification_status']),
 );
 
 Map<String, dynamic> _$MemberDataToJson(_MemberData instance) =>
@@ -42,10 +44,10 @@ Map<String, dynamic> _$MemberDataToJson(_MemberData instance) =>
 
 _GymCategory _$GymCategoryFromJson(Map<String, dynamic> json) => _GymCategory(
   id: _strId(json['id']),
-  name: json['name'] as String,
-  displayName: json['display_name'] as String,
-  icon: json['icon'] as String? ?? '',
-  isActive: json['is_active'] as bool? ?? true,
+  name: _str(json['name']),
+  displayName: _str(json['display_name']),
+  icon: json['icon'] == null ? '' : _str(json['icon']),
+  isActive: json['is_active'] == null ? true : _bool(json['is_active']),
 );
 
 Map<String, dynamic> _$GymCategoryToJson(_GymCategory instance) =>
@@ -61,12 +63,12 @@ _GymCategoryPricing _$GymCategoryPricingFromJson(Map<String, dynamic> json) =>
     _GymCategoryPricing(
       id: _optStr(json['id']),
       category: _strId(json['category']),
-      categoryName: json['category_name'] as String?,
+      categoryName: _optStr(json['category_name']),
       feePerDay: _optDouble(json['fee_per_day']),
       feePerWeek: _optDouble(json['fee_per_week']),
       feePerMonth: _optDouble(json['fee_per_month']),
       feePerYear: _optDouble(json['fee_per_year']),
-      isFree: json['is_free'] as bool? ?? false,
+      isFree: json['is_free'] == null ? false : _bool(json['is_free']),
     );
 
 Map<String, dynamic> _$GymCategoryPricingToJson(_GymCategoryPricing instance) =>
@@ -83,10 +85,10 @@ Map<String, dynamic> _$GymCategoryPricingToJson(_GymCategoryPricing instance) =>
 
 _FollowedMember _$FollowedMemberFromJson(Map<String, dynamic> json) =>
     _FollowedMember(
-      userId: json['user_id'] as String,
-      username: json['username'] as String,
-      displayName: json['display_name'] as String,
-      avatarUrl: json['avatar_url'] as String,
+      userId: _strId(json['user_id']),
+      username: _str(json['username']),
+      displayName: _str(json['display_name']),
+      avatarUrl: _str(json['avatar_url']),
     );
 
 Map<String, dynamic> _$FollowedMemberToJson(_FollowedMember instance) =>
@@ -97,17 +99,16 @@ Map<String, dynamic> _$FollowedMemberToJson(_FollowedMember instance) =>
       'avatar_url': instance.avatarUrl,
     };
 
-_LocationSummary _$LocationSummaryFromJson(Map<String, dynamic> json) =>
-    _LocationSummary(
-      hasPhysical: json['has_physical'] as bool? ?? false,
-      venueCount: (json['venue_count'] as num?)?.toInt() ?? 0,
-      cities:
-          (json['cities'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          const <String>[],
-      nearestKm: (json['nearest_km'] as num?)?.toDouble() ?? null,
-    );
+_LocationSummary _$LocationSummaryFromJson(
+  Map<String, dynamic> json,
+) => _LocationSummary(
+  hasPhysical: json['has_physical'] == null
+      ? false
+      : _bool(json['has_physical']),
+  venueCount: json['venue_count'] == null ? 0 : _int(json['venue_count']),
+  cities: json['cities'] == null ? const <String>[] : _strList(json['cities']),
+  nearestKm: json['nearest_km'] == null ? null : _optDouble(json['nearest_km']),
+);
 
 Map<String, dynamic> _$LocationSummaryToJson(_LocationSummary instance) =>
     <String, dynamic>{
@@ -117,73 +118,158 @@ Map<String, dynamic> _$LocationSummaryToJson(_LocationSummary instance) =>
       'nearest_km': instance.nearestKm,
     };
 
+_GymVenue _$GymVenueFromJson(Map<String, dynamic> json) => _GymVenue(
+  id: _optStrId(json['id']),
+  name: json['name'] == null ? '' : _str(json['name']),
+  address: json['address'] == null ? '' : _str(json['address']),
+  city: json['city'] == null ? '' : _str(json['city']),
+  country: json['country'] == null ? '' : _str(json['country']),
+  latitude: _optDouble(json['latitude']),
+  longitude: _optDouble(json['longitude']),
+);
+
+Map<String, dynamic> _$GymVenueToJson(_GymVenue instance) => <String, dynamic>{
+  'id': ?instance.id,
+  'name': instance.name,
+  'address': instance.address,
+  'city': instance.city,
+  'country': instance.country,
+  'latitude': ?instance.latitude,
+  'longitude': ?instance.longitude,
+};
+
+_GymService _$GymServiceFromJson(Map<String, dynamic> json) => _GymService(
+  id: _optStrId(json['id']),
+  name: json['name'] == null ? '' : _str(json['name']),
+  description: json['description'] == null ? '' : _str(json['description']),
+  priceArtifacts: json['price_artifacts'] == null
+      ? const <String, int>{}
+      : _intMap(json['price_artifacts']),
+  priceCurrency: _optStr(json['price_currency']),
+  priceAmountMinor: _optInt(json['price_amount_minor']),
+  durationMinutes: _optInt(json['duration_minutes']),
+);
+
+Map<String, dynamic> _$GymServiceToJson(_GymService instance) =>
+    <String, dynamic>{
+      'id': ?instance.id,
+      'name': instance.name,
+      'description': instance.description,
+      'price_artifacts': instance.priceArtifacts,
+      'price_currency': ?instance.priceCurrency,
+      'price_amount_minor': ?instance.priceAmountMinor,
+      'duration_minutes': ?instance.durationMinutes,
+    };
+
+_GymPickupStationRequest _$GymPickupStationRequestFromJson(
+  Map<String, dynamic> json,
+) => _GymPickupStationRequest(
+  apply: json['apply'] == null ? false : _bool(json['apply']),
+  name: json['name'] == null ? '' : _str(json['name']),
+);
+
+Map<String, dynamic> _$GymPickupStationRequestToJson(
+  _GymPickupStationRequest instance,
+) => <String, dynamic>{'apply': instance.apply, 'name': instance.name};
+
 _Gym _$GymFromJson(Map<String, dynamic> json) => _Gym(
-  id: json['id'] as String,
-  name: json['name'] as String,
-  handle: json['handle'] as String,
-  description: json['description'] as String? ?? '',
-  logoUrl: json['logoUrl'] as String? ?? '',
-  coverUrl: json['coverUrl'] as String? ?? '',
-  category: json['category'] as String? ?? '',
-  contentRating: json['content_rating'] as String? ?? 'general',
+  id: _strId(json['id']),
+  name: _str(json['name']),
+  handle: _str(json['handle']),
+  description: json['description'] == null ? '' : _str(json['description']),
+  logoUrl: json['logoUrl'] == null ? '' : _str(json['logoUrl']),
+  coverUrl: json['coverUrl'] == null ? '' : _str(json['coverUrl']),
+  category: json['category'] == null ? '' : _str(json['category']),
+  contentRating: json['content_rating'] == null
+      ? 'general'
+      : _rating(json['content_rating']),
   categories:
       (json['categories'] as List<dynamic>?)
           ?.map((e) => GymCategory.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <GymCategory>[],
-  accessType: json['access_type'] as String? ?? 'public',
-  subscriptionType: json['subscription_type'] as String? ?? 'free',
-  tier: json['tier'] as String? ?? 'regular',
-  onlineCapacity: (json['online_capacity'] as num?)?.toInt() ?? 0,
-  physicalCapacity: (json['physical_capacity'] as num?)?.toInt() ?? 0,
-  currentlyServing: (json['currently_serving'] as num?)?.toInt() ?? 0,
-  isVerified: json['is_verified'] as bool? ?? false,
-  isReviewsEnabled: json['is_reviews_enabled'] as bool? ?? true,
-  isDonationsEnabled: json['is_donations_enabled'] as bool? ?? false,
-  averageRating: (json['average_rating'] as num?)?.toDouble(),
-  reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
+  accessType: json['access_type'] == null
+      ? 'public'
+      : _accessType(json['access_type']),
+  subscriptionType: json['subscription_type'] == null
+      ? 'free'
+      : _subscriptionType(json['subscription_type']),
+  tier: json['tier'] == null ? 'regular' : _tier(json['tier']),
+  gymType: json['gym_type'] == null ? 'standard' : _gymType(json['gym_type']),
+  memberLimit: _optInt(json['member_limit']),
+  allowMemberPosts: json['allow_member_posts'] == null
+      ? false
+      : _bool(json['allow_member_posts']),
+  canPost: _optBool(json['can_post']),
+  services: json['services'] == null
+      ? const <GymService>[]
+      : _serviceList(json['services']),
+  venues: json['venues'] == null
+      ? const <GymVenue>[]
+      : _venueList(json['venues']),
+  pickupStationStatus: _optStr(json['pickup_station_status']),
+  onlineCapacity: json['online_capacity'] == null
+      ? 0
+      : _int(json['online_capacity']),
+  physicalCapacity: json['physical_capacity'] == null
+      ? 0
+      : _int(json['physical_capacity']),
+  currentlyServing: json['currently_serving'] == null
+      ? 0
+      : _int(json['currently_serving']),
+  isVerified: json['is_verified'] == null ? false : _bool(json['is_verified']),
+  isReviewsEnabled: json['is_reviews_enabled'] == null
+      ? true
+      : _bool(json['is_reviews_enabled']),
+  isDonationsEnabled: json['is_donations_enabled'] == null
+      ? false
+      : _bool(json['is_donations_enabled']),
+  averageRating: _optDouble(json['average_rating']),
+  reviewCount: json['review_count'] == null ? 0 : _int(json['review_count']),
   recentReviewers:
       (json['recent_reviewers'] as List<dynamic>?)
           ?.map((e) => MemberData.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <MemberData>[],
-  rules:
-      (json['rules'] as List<dynamic>?)?.map((e) => e as String).toList() ??
-      const <String>[],
-  tags:
-      (json['tags'] as List<dynamic>?)?.map((e) => e as String).toList() ??
-      const <String>[],
-  memberCount: (json['member_count'] as num?)?.toInt() ?? 0,
-  activeToday: (json['active_today'] as num?)?.toInt() ?? 0,
-  locationCity: json['location_city'] as String? ?? '',
-  locationCountry: json['location_country'] as String? ?? '',
-  deliveryModes:
-      (json['delivery_modes'] as List<dynamic>?)
-          ?.map((e) => e as String)
-          .toList() ??
-      const <String>[],
-  distanceKm: (json['distance_km'] as num?)?.toDouble(),
+  rules: json['rules'] == null ? const <String>[] : _strList(json['rules']),
+  tags: json['tags'] == null ? const <String>[] : _strList(json['tags']),
+  memberCount: json['member_count'] == null ? 0 : _int(json['member_count']),
+  activeToday: json['active_today'] == null ? 0 : _int(json['active_today']),
+  locationCity: json['location_city'] == null
+      ? ''
+      : _str(json['location_city']),
+  locationCountry: json['location_country'] == null
+      ? ''
+      : _str(json['location_country']),
+  deliveryModes: json['delivery_modes'] == null
+      ? const <String>[]
+      : _strList(json['delivery_modes']),
+  distanceKm: _optDouble(json['distance_km']),
   ownerData:
       (json['owner_data'] as List<dynamic>?)
           ?.map((e) => OwnerData.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <OwnerData>[],
-  membershipRole: json['membership_role'] as String?,
-  isMember: json['is_member'] as bool? ?? false,
+  membershipRole: _optStr(json['membership_role']),
+  isMember: json['is_member'] == null ? false : _bool(json['is_member']),
   followedMembers:
       (json['followed_members'] as List<dynamic>?)
           ?.map((e) => FollowedMember.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const <FollowedMember>[],
-  followedMembersCount: (json['followed_members_count'] as num?)?.toInt() ?? 0,
+  followedMembersCount: json['followed_members_count'] == null
+      ? 0
+      : _int(json['followed_members_count']),
   locationSummary: json['location_summary'] == null
       ? null
       : LocationSummary.fromJson(
           json['location_summary'] as Map<String, dynamic>,
         ),
-  registrationStatus: json['registration_status'] as String? ?? 'unverified',
-  createdAt: json['created_at'] as String,
-  updatedAt: json['updated_at'] as String?,
+  registrationStatus: json['registration_status'] == null
+      ? 'unverified'
+      : _registrationStatus(json['registration_status']),
+  createdAt: _str(json['created_at']),
+  updatedAt: _optStr(json['updated_at']),
 );
 
 Map<String, dynamic> _$GymToJson(_Gym instance) => <String, dynamic>{
@@ -199,6 +285,13 @@ Map<String, dynamic> _$GymToJson(_Gym instance) => <String, dynamic>{
   'access_type': instance.accessType,
   'subscription_type': instance.subscriptionType,
   'tier': instance.tier,
+  'gym_type': instance.gymType,
+  'member_limit': instance.memberLimit,
+  'allow_member_posts': instance.allowMemberPosts,
+  'can_post': instance.canPost,
+  'services': instance.services,
+  'venues': instance.venues,
+  'pickup_station_status': instance.pickupStationStatus,
   'online_capacity': instance.onlineCapacity,
   'physical_capacity': instance.physicalCapacity,
   'currently_serving': instance.currentlyServing,
@@ -229,16 +322,16 @@ Map<String, dynamic> _$GymToJson(_Gym instance) => <String, dynamic>{
 
 _GymMembership _$GymMembershipFromJson(Map<String, dynamic> json) =>
     _GymMembership(
-      id: json['id'] as String,
-      gymId: json['gym_id'] as String,
-      memberId: json['member_id'] as String,
-      role: json['role'] as String? ?? 'member',
-      subscriptionActive: json['subscription_active'] as bool? ?? false,
-      subscriptionExpiresAt: json['subscription_expires_at'] as String?,
-      memberData: MemberData.fromJson(
-        json['member_data'] as Map<String, dynamic>,
-      ),
-      createdAt: json['created_at'] as String,
+      id: _strId(json['id']),
+      gymId: _strId(json['gym_id']),
+      memberId: _strId(json['member_id']),
+      role: json['role'] == null ? 'member' : _memberRole(json['role']),
+      subscriptionActive: json['subscription_active'] == null
+          ? false
+          : _bool(json['subscription_active']),
+      subscriptionExpiresAt: _optStr(json['subscription_expires_at']),
+      memberData: _memberData(json['member_data']),
+      createdAt: _str(json['created_at']),
     );
 
 Map<String, dynamic> _$GymMembershipToJson(_GymMembership instance) =>
@@ -254,17 +347,15 @@ Map<String, dynamic> _$GymMembershipToJson(_GymMembership instance) =>
     };
 
 _JoinRequest _$JoinRequestFromJson(Map<String, dynamic> json) => _JoinRequest(
-  id: json['id'] as String,
-  gymId: json['gym_id'] as String,
-  requester: json['requester'] as String,
-  requesterData: MemberData.fromJson(
-    json['requester_data'] as Map<String, dynamic>,
-  ),
-  message: json['message'] as String? ?? '',
-  status: json['status'] as String? ?? 'pending',
-  reviewedBy: json['reviewed_by'] as String?,
-  reviewedAt: json['reviewed_at'] as String?,
-  createdAt: json['created_at'] as String,
+  id: _strId(json['id']),
+  gymId: _strId(json['gym_id']),
+  requester: _strId(json['requester']),
+  requesterData: _memberData(json['requester_data']),
+  message: json['message'] == null ? '' : _str(json['message']),
+  status: json['status'] == null ? 'pending' : _pendingStatus(json['status']),
+  reviewedBy: _optStrId(json['reviewed_by']),
+  reviewedAt: _optStr(json['reviewed_at']),
+  createdAt: _str(json['created_at']),
 );
 
 Map<String, dynamic> _$JoinRequestToJson(_JoinRequest instance) =>
@@ -281,16 +372,14 @@ Map<String, dynamic> _$JoinRequestToJson(_JoinRequest instance) =>
     };
 
 _GymInvite _$GymInviteFromJson(Map<String, dynamic> json) => _GymInvite(
-  id: json['id'] as String,
-  gymId: json['gym_id'] as String,
-  invitedUser: json['invited_user'] as String,
-  invitedUserData: MemberData.fromJson(
-    json['invited_user_data'] as Map<String, dynamic>,
-  ),
-  invitedBy: json['invited_by'] as String,
-  invitedByData: json['invited_by_data'] as Map<String, dynamic>,
-  status: json['status'] as String? ?? 'pending',
-  createdAt: json['created_at'] as String,
+  id: _strId(json['id']),
+  gymId: _strId(json['gym_id']),
+  invitedUser: _strId(json['invited_user']),
+  invitedUserData: _memberData(json['invited_user_data']),
+  invitedBy: _strId(json['invited_by']),
+  invitedByData: _dynMap(json['invited_by_data']),
+  status: json['status'] == null ? 'pending' : _pendingStatus(json['status']),
+  createdAt: _str(json['created_at']),
 );
 
 Map<String, dynamic> _$GymInviteToJson(_GymInvite instance) =>
@@ -306,10 +395,10 @@ Map<String, dynamic> _$GymInviteToJson(_GymInvite instance) =>
     };
 
 _CityResult _$CityResultFromJson(Map<String, dynamic> json) => _CityResult(
-  placeId: json['place_id'] as String,
-  city: json['city'] as String,
-  country: json['country'] as String? ?? '',
-  description: json['description'] as String,
+  placeId: _strId(json['place_id']),
+  city: _str(json['city']),
+  country: json['country'] == null ? '' : _str(json['country']),
+  description: _str(json['description']),
 );
 
 Map<String, dynamic> _$CityResultToJson(_CityResult instance) =>
@@ -322,28 +411,34 @@ Map<String, dynamic> _$CityResultToJson(_CityResult instance) =>
 
 _GymSchedulePost _$GymSchedulePostFromJson(Map<String, dynamic> json) =>
     _GymSchedulePost(
-      id: json['id'] as String,
-      gymId: json['gym_id'] as String,
-      author: json['author'] as String,
-      authorData: MemberData.fromJson(
-        json['author_data'] as Map<String, dynamic>,
-      ),
-      title: json['title'] as String? ?? '',
-      content: json['content'] as String? ?? '',
-      activityType: json['activity_type'] as String? ?? '',
-      customActivityType: json['custom_activity_type'] as String? ?? '',
-      locationMode: json['location_mode'] as String? ?? '',
-      startTime: json['start_time'] as String?,
-      endTime: json['end_time'] as String?,
-      recurrence: json['recurrence'] as String?,
-      recurrenceEndDate: json['recurrence_end_date'] as String?,
-      recurrenceDays: (json['recurrence_days'] as List<dynamic>?)
-          ?.map((e) => (e as num).toInt())
-          .toList(),
-      maxSlots: (json['max_slots'] as num?)?.toInt() ?? 0,
-      enrollmentCount: (json['enrollment_count'] as num?)?.toInt() ?? 0,
-      isEnrolled: json['is_enrolled'] as bool? ?? false,
-      createdAt: json['created_at'] as String,
+      id: _strId(json['id']),
+      gymId: _strId(json['gym_id']),
+      author: _strId(json['author']),
+      authorData: _memberData(json['author_data']),
+      title: json['title'] == null ? '' : _str(json['title']),
+      content: json['content'] == null ? '' : _str(json['content']),
+      activityType: json['activity_type'] == null
+          ? ''
+          : _str(json['activity_type']),
+      customActivityType: json['custom_activity_type'] == null
+          ? ''
+          : _str(json['custom_activity_type']),
+      locationMode: json['location_mode'] == null
+          ? ''
+          : _str(json['location_mode']),
+      startTime: _optStr(json['start_time']),
+      endTime: _optStr(json['end_time']),
+      recurrence: _optStr(json['recurrence']),
+      recurrenceEndDate: _optStr(json['recurrence_end_date']),
+      recurrenceDays: _intList(json['recurrence_days']),
+      maxSlots: json['max_slots'] == null ? 0 : _int(json['max_slots']),
+      enrollmentCount: json['enrollment_count'] == null
+          ? 0
+          : _int(json['enrollment_count']),
+      isEnrolled: json['is_enrolled'] == null
+          ? false
+          : _bool(json['is_enrolled']),
+      createdAt: _str(json['created_at']),
     );
 
 Map<String, dynamic> _$GymSchedulePostToJson(_GymSchedulePost instance) =>
@@ -369,21 +464,17 @@ Map<String, dynamic> _$GymSchedulePostToJson(_GymSchedulePost instance) =>
     };
 
 _GymReview _$GymReviewFromJson(Map<String, dynamic> json) => _GymReview(
-  id: json['id'] as String,
-  gymId: json['gym_id'] as String,
-  reviewer: json['reviewer'] as String,
-  reviewerData: MemberData.fromJson(
-    json['reviewer_data'] as Map<String, dynamic>,
-  ),
-  rating: (json['rating'] as num).toInt(),
-  comment: json['comment'] as String? ?? '',
-  replyText: json['reply_text'] as String? ?? '',
-  repliedBy: json['replied_by'] as String?,
-  repliedByData: json['replied_by_data'] == null
-      ? null
-      : MemberData.fromJson(json['replied_by_data'] as Map<String, dynamic>),
-  repliedAt: json['replied_at'] as String?,
-  createdAt: json['created_at'] as String,
+  id: _strId(json['id']),
+  gymId: _strId(json['gym_id']),
+  reviewer: _strId(json['reviewer']),
+  reviewerData: _memberData(json['reviewer_data']),
+  rating: _int(json['rating']),
+  comment: json['comment'] == null ? '' : _str(json['comment']),
+  replyText: json['reply_text'] == null ? '' : _str(json['reply_text']),
+  repliedBy: _optStrId(json['replied_by']),
+  repliedByData: _optMemberData(json['replied_by_data']),
+  repliedAt: _optStr(json['replied_at']),
+  createdAt: _str(json['created_at']),
 );
 
 Map<String, dynamic> _$GymReviewToJson(_GymReview instance) =>
@@ -402,13 +493,13 @@ Map<String, dynamic> _$GymReviewToJson(_GymReview instance) =>
     };
 
 _GymDonation _$GymDonationFromJson(Map<String, dynamic> json) => _GymDonation(
-  id: json['id'] as String,
-  gymId: json['gym_id'] as String,
-  donor: json['donor'] as String,
-  donorData: MemberData.fromJson(json['donor_data'] as Map<String, dynamic>),
-  amount: json['amount'] as String,
-  message: json['message'] as String? ?? '',
-  createdAt: json['created_at'] as String,
+  id: _strId(json['id']),
+  gymId: _strId(json['gym_id']),
+  donor: _strId(json['donor']),
+  donorData: _memberData(json['donor_data']),
+  amount: _str(json['amount']),
+  message: json['message'] == null ? '' : _str(json['message']),
+  createdAt: _str(json['created_at']),
 );
 
 Map<String, dynamic> _$GymDonationToJson(_GymDonation instance) =>
@@ -423,43 +514,43 @@ Map<String, dynamic> _$GymDonationToJson(_GymDonation instance) =>
     };
 
 _GymEvent _$GymEventFromJson(Map<String, dynamic> json) => _GymEvent(
-  id: json['id'] as String,
-  gymId: json['gym_id'] as String?,
-  title: json['title'] as String,
-  description: json['description'] as String? ?? '',
-  startTime: json['start_datetime'] as String?,
-  endTime: json['end_datetime'] as String?,
-  location: json['location'] as String? ?? '',
-  coverImageUrl: json['cover_image_url'] as String? ?? '',
-  locationLat: (json['location_lat'] as num?)?.toDouble(),
-  locationLng: (json['location_lng'] as num?)?.toDouble(),
-  eventType: json['event_type'] as String? ?? 'in_person',
-  category: json['category'] as String? ?? '',
-  capacity: (json['capacity'] as num?)?.toInt() ?? 0,
-  attendeeCount: (json['attendee_count'] as num?)?.toInt() ?? 0,
-  isFree: json['is_free'] as bool? ?? true,
-  ticketPriceArtifacts:
-      (json['ticket_price_artifacts'] as Map<String, dynamic>?)?.map(
-        (k, e) => MapEntry(k, (e as num).toInt()),
-      ) ??
-      const <String, int>{},
-  memberPriceArtifacts:
-      (json['member_price_artifacts'] as Map<String, dynamic>?)?.map(
-        (k, e) => MapEntry(k, (e as num).toInt()),
-      ),
-  nonMemberPriceArtifacts:
-      (json['non_member_price_artifacts'] as Map<String, dynamic>?)?.map(
-        (k, e) => MapEntry(k, (e as num).toInt()),
-      ),
-  gymPhotoRoll:
-      (json['gym_photo_roll'] as List<dynamic>?)
-          ?.map((e) => e as String)
-          .toList() ??
-      const <String>[],
-  visibility: json['visibility'] as String? ?? 'public',
-  isRegistered: json['is_registered'] as bool? ?? false,
-  spotsRemaining: (json['spots_remaining'] as num?)?.toInt(),
-  createdAt: json['created_at'] as String?,
+  id: _strId(json['id']),
+  gymId: _optStrId(json['gym_id']),
+  title: _str(json['title']),
+  description: json['description'] == null ? '' : _str(json['description']),
+  startTime: _optStr(json['start_datetime']),
+  endTime: _optStr(json['end_datetime']),
+  location: json['location'] == null ? '' : _str(json['location']),
+  coverImageUrl: json['cover_image_url'] == null
+      ? ''
+      : _str(json['cover_image_url']),
+  locationLat: _optDouble(json['location_lat']),
+  locationLng: _optDouble(json['location_lng']),
+  eventType: json['event_type'] == null
+      ? 'in_person'
+      : _eventType(json['event_type']),
+  category: json['category'] == null ? '' : _str(json['category']),
+  capacity: json['capacity'] == null ? 0 : _int(json['capacity']),
+  attendeeCount: json['attendee_count'] == null
+      ? 0
+      : _int(json['attendee_count']),
+  isFree: json['is_free'] == null ? true : _bool(json['is_free']),
+  ticketPriceArtifacts: json['ticket_price_artifacts'] == null
+      ? const <String, int>{}
+      : _intMap(json['ticket_price_artifacts']),
+  memberPriceArtifacts: _intMapOrNull(json['member_price_artifacts']),
+  nonMemberPriceArtifacts: _intMapOrNull(json['non_member_price_artifacts']),
+  gymPhotoRoll: json['gym_photo_roll'] == null
+      ? const <String>[]
+      : _strList(json['gym_photo_roll']),
+  visibility: json['visibility'] == null
+      ? 'public'
+      : _visibility(json['visibility']),
+  isRegistered: json['is_registered'] == null
+      ? false
+      : _bool(json['is_registered']),
+  spotsRemaining: _optInt(json['spots_remaining']),
+  createdAt: _optStr(json['created_at']),
 );
 
 Map<String, dynamic> _$GymEventToJson(_GymEvent instance) => <String, dynamic>{
@@ -495,14 +586,15 @@ _CreateGymPayload _$CreateGymPayloadFromJson(Map<String, dynamic> json) =>
       description: json['description'] as String?,
       category: json['category'] as String,
       contentRating: json['content_rating'] as String? ?? 'general',
-      categoryIds:
-          (json['category_ids'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          const <String>[],
+      categoryIds: json['category_ids'] == null
+          ? const <String>[]
+          : _strList(json['category_ids']),
       accessType: json['access_type'] as String? ?? 'public',
       subscriptionType: json['subscription_type'] as String? ?? 'free',
       tier: json['tier'] as String? ?? 'regular',
+      gymType: json['gym_type'] as String? ?? 'standard',
+      memberLimit: (json['member_limit'] as num?)?.toInt(),
+      allowMemberPosts: json['allow_member_posts'] as bool? ?? true,
       onlineCapacity: (json['online_capacity'] as num?)?.toInt() ?? 0,
       physicalCapacity: (json['physical_capacity'] as num?)?.toInt() ?? 0,
       currentlyServing: (json['currently_serving'] as num?)?.toInt() ?? 0,
@@ -521,6 +613,27 @@ _CreateGymPayload _$CreateGymPayloadFromJson(Map<String, dynamic> json) =>
               )
               .toList() ??
           const <GymCategoryPricing>[],
+      venues:
+          (json['venues'] as List<dynamic>?)
+              ?.map((e) => GymVenue.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const <GymVenue>[],
+      services:
+          (json['services'] as List<dynamic>?)
+              ?.map((e) => GymService.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const <GymService>[],
+      pickupStation: json['pickup_station'] == null
+          ? null
+          : GymPickupStationRequest.fromJson(
+              json['pickup_station'] as Map<String, dynamic>,
+            ),
+      communityIds: json['community_ids'] == null
+          ? const <String>[]
+          : _strList(json['community_ids']),
+      coachUserIds: json['coach_user_ids'] == null
+          ? const <String>[]
+          : _strList(json['coach_user_ids']),
     );
 
 Map<String, dynamic> _$CreateGymPayloadToJson(_CreateGymPayload instance) =>
@@ -530,10 +643,13 @@ Map<String, dynamic> _$CreateGymPayloadToJson(_CreateGymPayload instance) =>
       'description': instance.description,
       'category': instance.category,
       'content_rating': instance.contentRating,
-      'category_ids': instance.categoryIds,
+      'category_ids': _idsToJson(instance.categoryIds),
       'access_type': instance.accessType,
       'subscription_type': instance.subscriptionType,
       'tier': instance.tier,
+      'gym_type': instance.gymType,
+      'member_limit': ?instance.memberLimit,
+      'allow_member_posts': instance.allowMemberPosts,
       'online_capacity': instance.onlineCapacity,
       'physical_capacity': instance.physicalCapacity,
       'currently_serving': instance.currentlyServing,
@@ -542,4 +658,9 @@ Map<String, dynamic> _$CreateGymPayloadToJson(_CreateGymPayload instance) =>
       'rules': instance.rules,
       'tags': instance.tags,
       'category_pricing': instance.categoryPricing,
+      'venues': instance.venues,
+      'services': instance.services,
+      'pickup_station': ?instance.pickupStation,
+      'community_ids': _idsToJson(instance.communityIds),
+      'coach_user_ids': _idsToJson(instance.coachUserIds),
     };

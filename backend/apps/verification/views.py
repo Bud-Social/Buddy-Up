@@ -20,7 +20,7 @@ from .models import (
     VerificationDocument, VerificationDocumentAccess, VerificationSubmission,
 )
 from .decisions import (
-    CATEGORY_APPLICATION_TYPES, DecisionError,
+    CATEGORY_APPLICATION_TYPES, DIRECTORY_VERIFICATION_TYPES, DecisionError,
     apply_decision, raise_decision_request,
 )
 from .serializers import (
@@ -248,7 +248,7 @@ class VerificationSubmissionViewSet(
         # A verified registered gym that already endorsed this person puts the
         # new submission straight into the priority queue. The decision is
         # still a human one — see apps.verification.decisions.
-        if verification_type in ('trainer', 'practitioner'):
+        if verification_type in DIRECTORY_VERIFICATION_TYPES:
             try:
                 from apps.gyms.models import GymTrainerEndorsement
                 endorsement = (

@@ -18,8 +18,37 @@ import '../../../core/auth/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/emoji_utils.dart';
 import '../../../data/models/post.dart';
+import '../../../data/repositories/feed_repository.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../shared/navigation/main_header.dart';
+
+/// Single send guard for text + media comments: either non-empty text or
+/// staged media may send.
+bool canSendComment({required String text, bool hasStagedMedia = false}) =>
+    text.trim().isNotEmpty || hasStagedMedia;
+
+/// Unified comment creation. [parentRootId] is the thread ROOT id (see
+/// `CommentThreadRoot.rootId`) — text AND media replies carry it, so a
+/// media reply never drops its parent and a reply-to-a-reply attaches to
+/// the visible root thread.
+Future<dynamic> createComment(
+  FeedRepository repo,
+  String postId, {
+  String body = '',
+  String mediaType = 'text',
+  String? mediaUrl,
+  String? stickerPack,
+  String? parentRootId,
+}) => repo.addComment(
+  postId,
+  CommentCreateInput(
+    body: body,
+    mediaType: mediaType,
+    mediaUrl: mediaUrl,
+    stickerPack: stickerPack,
+    parentId: parentRootId,
+  ),
+);
 
 class PostDetailScreen extends ConsumerStatefulWidget {
   final String postId;
@@ -34,8 +63,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   final TextEditingController _commentController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
 
-  /// When set, the comment composer is in "reply" mode — tapping send
-  /// creates a child comment under this parent.
+  /// When set, the composer is in "reply" mode. Holds the thread ROOT id
+  /// (not the tapped comment's id) so replies-to-replies flatten onto the
+  /// visible root thread.
   String? _replyToCommentId;
   String? _replyToDisplayName;
 
@@ -65,6 +95,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   /// server copy on success and removed on failure.
   final List<Comment> _pendingComments = [];
 
+  /// Optimistically inserted replies, keyed by thread root id, merged into
+  /// the expanded thread view until the server copy replaces them.
+  final Map<String, List<Comment>> _pendingReplies = {};
+
   @override
   void dispose() {
     _commentController.dispose();
@@ -81,7 +115,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       body: postAsync.when(
         loading: () => const PageLoader(),
         error: (e, _) => ErrorView(
-          message: e.toString(),
+          message: apiErrorMessage(e, fallback: 'Could not load this post.'),
           onRetry: () => ref.invalidate(postDetailProvider(widget.postId)),
         ),
         data: (post) => Column(
@@ -109,7 +143,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       child: commentsAsync.when(
                         loading: () => const PageLoader(),
                         error: (e, _) => ErrorView(
-                          message: e.toString(),
+                          message: apiErrorMessage(
+                            e,
+                            fallback: 'Could not load comments.',
+                          ),
                           onRetry: () =>
                               ref.invalidate(commentsProvider(widget.postId)),
                         ),
@@ -149,29 +186,49 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                       )),
                                     )
                                   : null;
+                              final serverReplies = isExpanded
+                                  ? repliesAsync?.maybeWhen(
+                                      data: (d) => d,
+                                      orElse: () => null,
+                                    )
+                                  : null;
+                              final pendingReplies = _pendingReplies[c.id]
+                                  ?.where(
+                                    (p) => !(serverReplies?.any(
+                                      (s) => s.id == p.id,
+                                    ) ??
+                                        false),
+                                  )
+                                  .toList();
                               return CommentTile(
                                 comment: c,
                                 onReply: (comment) => setState(() {
-                                  _replyToCommentId = comment.id;
+                                  // Flatten: reply target is the thread root.
+                                  _replyToCommentId = comment.rootId;
                                   _replyToDisplayName =
                                       comment.authorData.displayName;
                                 }),
                                 onReact: (comment, reaction) =>
                                     _handleCommentReact(comment, reaction),
+                                onReport: (comment, reason) =>
+                                    _handleCommentReport(comment, reason),
                                 onViewReplies: (comment) => setState(() {
-                                  if (_expandedReplies.contains(comment.id)) {
-                                    _expandedReplies.remove(comment.id);
+                                  if (_expandedReplies.contains(
+                                    comment.rootId,
+                                  )) {
+                                    _expandedReplies.remove(comment.rootId);
                                   } else {
-                                    _expandedReplies.add(comment.id);
+                                    _expandedReplies.add(comment.rootId);
                                   }
                                 }),
                                 isRepliesExpanded: isExpanded,
-                                replies: isExpanded
-                                    ? repliesAsync?.maybeWhen(
-                                        data: (d) => d,
-                                        orElse: () => null,
-                                      )
-                                    : null,
+                                replies: (serverReplies == null &&
+                                        pendingReplies == null)
+                                    ? null
+                                    : [
+                                        ...?serverReplies,
+                                        ...?pendingReplies,
+                                      ],
                               );
                             }).toList(),
                           );
@@ -389,14 +446,29 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       }
       ref.invalidate(commentsProvider(widget.postId));
       // If the comment's thread is expanded, refresh the replies too.
-      if (_expandedReplies.contains(comment.id)) {
-        ref.invalidate(commentRepliesProvider((widget.postId, comment.id)));
+      if (_expandedReplies.contains(comment.rootId)) {
+        ref.invalidate(commentRepliesProvider((widget.postId, comment.rootId)));
       }
     } catch (e) {
       if (mounted) {
         showToast(
           context,
           _serverMessage(e, 'Could not update the comment reaction'),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleCommentReport(Comment comment, String reason) async {
+    final repo = ref.read(feedRepositoryProvider);
+    try {
+      await repo.reportComment(widget.postId, comment.id, {'reason': reason});
+      if (mounted) showToast(context, 'Reported — our team will review');
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          _serverMessage(e, 'Could not report this comment'),
         );
       }
     }
@@ -463,6 +535,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     required String mediaType,
     String? mediaUrl,
     String? stickerPack,
+    String? parentId,
   }) => Comment(
     id: 'temp_${DateTime.now().microsecondsSinceEpoch}',
     postId: widget.postId,
@@ -471,11 +544,23 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     mediaType: mediaType,
     mediaUrl: mediaUrl,
     stickerPack: stickerPack,
+    parentId: parentId,
     createdAt: DateTime.now().toUtc().toIso8601String(),
   );
 
+  /// Route an optimistic comment: top-level → pending list; reply →
+  /// pending-replies for its root (expanding that thread so it shows).
   String _addOptimistic(Comment comment) {
-    if (mounted) setState(() => _pendingComments.add(comment));
+    if (!mounted) return comment.id;
+    setState(() {
+      final root = comment.parentId;
+      if (root == null) {
+        _pendingComments.add(comment);
+      } else {
+        (_pendingReplies[root] ??= []).add(comment);
+        _expandedReplies.add(root);
+      }
+    });
     return comment.id;
   }
 
@@ -483,13 +568,42 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     if (!mounted) return;
     setState(() {
       _pendingComments.removeWhere((c) => c.id == tempId);
-      if (server != null) _pendingComments.add(server);
+      for (final list in _pendingReplies.values) {
+        list.removeWhere((c) => c.id == tempId);
+      }
+      if (server != null) {
+        final root = server.parentId;
+        if (root == null) {
+          _pendingComments.add(server);
+        } else {
+          (_pendingReplies[root] ??= []).add(server);
+        }
+      }
     });
   }
 
   void _removeOptimistic(String tempId) {
     if (!mounted) return;
-    setState(() => _pendingComments.removeWhere((c) => c.id == tempId));
+    setState(() {
+      _pendingComments.removeWhere((c) => c.id == tempId);
+      for (final list in _pendingReplies.values) {
+        list.removeWhere((c) => c.id == tempId);
+      }
+    });
+  }
+
+  /// After a successful root reply: release reply mode and refresh the
+  /// root thread so the server copy replaces the optimistic row.
+  void _finishReplySubmit(String? rootId) {
+    if (rootId == null) return;
+    if (mounted) {
+      setState(() {
+        _replyToCommentId = null;
+        _replyToDisplayName = null;
+        _expandedReplies.add(rootId);
+      });
+    }
+    ref.invalidate(commentRepliesProvider((widget.postId, rootId)));
   }
 
   /// Voice-note recorder sheet: records real audio to a temp .m4a via
@@ -511,35 +625,34 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   }
 
   void _submitTextComment(String postId) async {
+    if (!canSendComment(text: _commentController.text)) return;
     final body = _commentController.text.trim();
-    if (body.isEmpty) return;
     final post = ref.read(postDetailProvider(postId)).value;
     if (post?.commentsDisabled ?? false) {
       showToast(context, 'Comments are turned off for this post');
       return;
     }
-    final parentId = _replyToCommentId;
-    // Optimistic append for top-level comments (temp id, rolled back on
-    // failure). Replies go through the replies provider, so they keep the
-    // invalidate-on-success flow.
-    final tempId = parentId == null
-        ? _addOptimistic(
-            _tempComment(body: body, mediaType: 'text'),
-          )
-        : null;
+    // _replyToCommentId already holds the thread ROOT (flattened in
+    // onReply); optimistic insert routes top-level vs reply thread.
+    final parentRootId = _replyToCommentId;
+    final tempId = _addOptimistic(
+      _tempComment(body: body, mediaType: 'text', parentId: parentRootId),
+    );
     final repo = ref.read(feedRepositoryProvider);
     try {
-      final raw = await repo.addComment(
+      final raw = await createComment(
+        repo,
         postId,
-        CommentCreateInput(body: body, parentId: parentId),
+        body: body,
+        parentRootId: parentRootId,
       );
-      if (tempId != null) _replaceOptimistic(tempId, _parseCreatedComment(raw));
+      _replaceOptimistic(tempId, _parseCreatedComment(raw));
       _commentController.clear();
-      if (mounted) setState(() => _replyToCommentId = null);
+      _finishReplySubmit(parentRootId);
       ref.invalidate(commentsProvider(widget.postId));
       ref.invalidate(postDetailProvider(widget.postId));
     } catch (e) {
-      if (tempId != null) _removeOptimistic(tempId);
+      _removeOptimistic(tempId);
       if (mounted) {
         showToast(context, _serverMessage(e, 'Could not post your comment'));
       }
@@ -676,16 +789,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         return;
       }
       try {
-        await ref
-            .read(feedRepositoryProvider)
-            .addComment(
-              postId,
-              CommentCreateInput(
-                body: selected,
-                mediaType: 'sticker',
-                stickerPack: 'BuddyUp',
-              ),
-            );
+        final parentRootId = _replyToCommentId;
+        await createComment(
+          ref.read(feedRepositoryProvider),
+          postId,
+          body: selected,
+          mediaType: 'sticker',
+          stickerPack: 'BuddyUp',
+          parentRootId: parentRootId,
+        );
+        _finishReplySubmit(parentRootId);
         ref.invalidate(commentsProvider(widget.postId));
       } catch (e) {
         if (mounted) {
@@ -767,25 +880,29 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       );
       final mediaUrl = _mediaUrlFrom(uploadResult);
       final stickerPack = mediaType == 'sticker' ? 'default' : null;
+      // Media replies carry the thread ROOT parent id (root cause: media
+      // submits dropped parent_id entirely).
+      final parentRootId = _replyToCommentId;
       tempId = _addOptimistic(
         _tempComment(
           body: '',
           mediaType: mediaType,
           mediaUrl: mediaUrl,
           stickerPack: stickerPack,
+          parentId: parentRootId,
         ),
       );
 
-      final raw = await repo.addComment(
+      final raw = await createComment(
+        repo,
         postId,
-        CommentCreateInput(
-          body: '',
-          mediaType: mediaType,
-          mediaUrl: mediaUrl,
-          stickerPack: stickerPack,
-        ),
+        mediaType: mediaType,
+        mediaUrl: mediaUrl,
+        stickerPack: stickerPack,
+        parentRootId: parentRootId,
       );
       _replaceOptimistic(tempId, _parseCreatedComment(raw));
+      _finishReplySubmit(parentRootId);
       ref.invalidate(commentsProvider(widget.postId));
       ref.invalidate(postDetailProvider(widget.postId));
     } catch (e) {
@@ -810,25 +927,27 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       final repo = ref.read(feedRepositoryProvider);
       final result = await repo.stickerFromVideo(File(path), '0', '3000');
       final url = _mediaUrlFrom(result);
+      final parentRootId = _replyToCommentId;
       final tempId = _addOptimistic(
         _tempComment(
           body: '',
           mediaType: 'sticker',
           mediaUrl: url,
           stickerPack: 'video',
+          parentId: parentRootId,
         ),
       );
       try {
-        final raw = await repo.addComment(
+        final raw = await createComment(
+          repo,
           postId,
-          CommentCreateInput(
-            body: '',
-            mediaType: 'sticker',
-            mediaUrl: url,
-            stickerPack: 'video',
-          ),
+          mediaType: 'sticker',
+          mediaUrl: url,
+          stickerPack: 'video',
+          parentRootId: parentRootId,
         );
         _replaceOptimistic(tempId, _parseCreatedComment(raw));
+        _finishReplySubmit(parentRootId);
         ref.invalidate(commentsProvider(widget.postId));
         ref.invalidate(postDetailProvider(widget.postId));
       } catch (e) {

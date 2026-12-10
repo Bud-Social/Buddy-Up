@@ -89,7 +89,9 @@ class VerificationSubmission(TimestampedModel):
     VERIFICATION_TYPES = [
         ('id', 'ID Verification'),
         ('trainer', 'Trainer Certification'),
+        ('coach', 'Coach Certification'),
         ('practitioner', 'Health Practitioner'),
+        ('therapist', 'Therapist Certification'),
         ('distributor', 'Product Distributor'),
         ('shop', 'Shop / Seller Verification'),
         ('gym', 'Gym Verification'),
@@ -176,6 +178,22 @@ class VerificationSubmission(TimestampedModel):
     endorsed_by_gym = models.ForeignKey(
         'gyms.Gym', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='endorsed_submissions',
+    )
+
+    # ── Serving location (category applications) ────────────────────────
+    # Where the applicant serves clients in person. On approval of a
+    # trainer/coach/practitioner/therapist application these are copied onto
+    # the applicant's TrainerProfile (see apps.verification.decisions).
+    location_label = models.CharField(max_length=200, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    serving_gym = models.ForeignKey(
+        'gyms.Gym', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='serving_applications',
+    )
+    serving_venue = models.ForeignKey(
+        'gyms.VenueLocation', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='serving_applications',
     )
 
     class Meta:

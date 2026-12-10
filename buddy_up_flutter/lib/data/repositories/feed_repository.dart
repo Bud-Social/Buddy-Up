@@ -74,6 +74,15 @@ abstract class FeedRepository {
     @Path('cid') String commentId,
   );
 
+  /// Report a comment. Body `{reason}` (spam/harassment/sexual/violence/
+  /// other) → 201 `{data: {status: 'received'}}`.
+  @POST('/feed/posts/{postId}/comments/{commentId}/report/')
+  Future<dynamic> reportComment(
+    @Path('postId') String postId,
+    @Path('commentId') String commentId,
+    @Body() Map<String, dynamic> body,
+  );
+
   @POST('/feed/{id}/comments/{cid}/react/')
   Future<dynamic> reactToComment(
     @Path('id') String postId,

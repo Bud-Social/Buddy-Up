@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api/api_error.dart';
 import '../../../data/repositories/messaging_repository.dart';
 import '../../../data/models/messaging.dart';
 import '../../../core/api/api_client.dart';
@@ -103,7 +104,10 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
         isLoading: false,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load conversations.'),
+      );
     }
   }
 
@@ -382,7 +386,10 @@ class MessagesNotifier extends Notifier<MessagesState> {
         hasMore: pagination?['next'] != null,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load messages.'),
+      );
     }
   }
 

@@ -25,8 +25,9 @@ class CommunityFeedEntry {
 /// Aggregated community feed (All tab). Uses the single
 /// `/communities/posts/` endpoint, matching the web `/feed/communities`
 /// client instead of looping one request per joined community.
-final allCommunityPostsProvider =
-    FutureProvider<List<CommunityFeedEntry>>((ref) async {
+final allCommunityPostsProvider = FutureProvider<List<CommunityFeedEntry>>((
+  ref,
+) async {
   final raw = await ref
       .read(communityRepositoryProvider)
       .getAllCommunityPosts();
@@ -42,7 +43,6 @@ final allCommunityPostsProvider =
         ),
   ];
 });
-
 
 List<Conversation> _parseConvList(dynamic data) => (data as List)
     .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
@@ -149,6 +149,7 @@ class CommunitiesListNotifier extends AsyncNotifier<CommunitiesListState> {
     String description = '',
     bool isPublic = true,
     String? groupAvatarUrl,
+    Iterable<String> gymIds = const [],
   }) async {
     final raw = await ref.read(communityRepositoryProvider).createCommunity({
       'name': name,
@@ -156,6 +157,10 @@ class CommunitiesListNotifier extends AsyncNotifier<CommunitiesListState> {
       'is_public': isPublic,
       if (groupAvatarUrl != null && groupAvatarUrl.isNotEmpty)
         'group_avatar_url': groupAvatarUrl,
+      if (gymIds.isNotEmpty)
+        'gym_ids': gymIds
+            .map((id) => int.tryParse(id) ?? id)
+            .toList(growable: false),
     });
     await refresh();
     return CommunityDetail.fromJson(raw['data'] as Map<String, dynamic>);
@@ -260,12 +265,14 @@ class CommunityFeedNotifier extends AsyncNotifier<CommunityFeedState> {
             .getCommunityPosts(conv.id);
         final posts = _parsePostList(postsRaw['data'] as List);
         for (final p in posts) {
-          entries.add(CommunityPostEntry(
-            post: p,
-            communityId: conv.id,
-            communityName: conv.groupName,
-            communityCoverUrl: conv.coverUrl,
-          ));
+          entries.add(
+            CommunityPostEntry(
+              post: p,
+              communityId: conv.id,
+              communityName: conv.groupName,
+              communityCoverUrl: conv.coverUrl,
+            ),
+          );
         }
       }
       entries.sort((a, b) => b.post.createdAt.compareTo(a.post.createdAt));
@@ -359,11 +366,9 @@ class CommunityFeedNotifier extends AsyncNotifier<CommunityFeedState> {
   /// React to a community post (fire reaction type).
   Future<void> react(String postId, String reaction) async {
     final repo = ref.read(communityRepositoryProvider);
-    await repo.reactCommunityPost(
-      communityId,
-      postId,
-      {'reaction_type': reaction},
-    );
+    await repo.reactCommunityPost(communityId, postId, {
+      'reaction_type': reaction,
+    });
     await loadPosts();
   }
 

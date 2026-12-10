@@ -1033,23 +1033,78 @@ def _notify_conversation_participants(conv, payload, exclude_user_id=None):
         logger.exception('realtime fan-out failed for conversation=%s', conv.id)
 
 
+def _canonical_user_id(value):
+    """Canonical auth-user id string for a Profile/UUID/str id.
+
+    A Profile's pk IS its ``user`` OneToOne FK, so profile pk, the
+    ``user_id`` attname and the auth ``User.id`` are one and the same UUID.
+    Clients nevertheless present it in varying textual forms (upper-case,
+    hyphen-less hex, profile-pk spelling), so normalise through UUID
+    parsing wherever an id is compared or a channel group is named:
+    ``UserConsumer`` joins ``user_<canonical auth id>`` and every notify
+    path must name that exact group or the event reaches nobody.
+    """
+    raw = getattr(value, 'user_id', None)
+    if raw is None:
+        raw = getattr(value, 'pk', value)
+    text = str(raw).strip()
+    try:
+        return str(uuid.UUID(text))
+    except (ValueError, TypeError, AttributeError):
+        return text
+
+
+def _user_group_names(participant):
+    """Channel group name(s) for one participant, canonicalised + deduped."""
+    names = []
+    for candidate in (getattr(participant, 'user_id', None), getattr(participant, 'pk', None)):
+        if candidate is None:
+            continue
+        name = f'user_{_canonical_user_id(candidate)}'
+        if name not in names:
+            names.append(name)
+    return names
+
+
 def _notify_call_members(conv, payload, exclude_user_id=None, only_user_id=None):
+    """Push a call event to each intended participant's personal user channel.
+
+    Recipient selection is done on canonical id strings (not ORM
+    ``filter(user_id=...)``) so a caller passing a UUID object, a string,
+    or a profile-pk spelling all behave identically. One recipient's
+    channel-layer failure must not starve the rest of the ring.
+    """
+    import json
+
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
     try:
         layer = get_channel_layer()
-        recipients = conv.participants.all()
-        if only_user_id:
-            # A ring invitation is aimed at one person — the added buddy —
-            # never at everyone already in the call.
-            recipients = recipients.filter(user_id=only_user_id)
-        elif exclude_user_id:
-            recipients = recipients.exclude(user_id=exclude_user_id)
-        for participant in recipients:
-            async_to_sync(layer.group_send)(
-                f'user_{participant.user_id}',
-                {'type': 'event_notification', 'data': payload},
-            )
+        if layer is None:
+            return
+        # The channel layer packs with msgpack, which refuses UUID objects.
+        wire_payload = json.loads(json.dumps(payload, default=str))
+        exclude = _canonical_user_id(exclude_user_id) if exclude_user_id else None
+        only = _canonical_user_id(only_user_id) if only_user_id else None
+        for participant in list(conv.participants.all()):
+            participant_id = _canonical_user_id(participant)
+            if only:
+                # A ring invitation is aimed at one person — the added buddy —
+                # never at everyone already in the call.
+                if participant_id != only:
+                    continue
+            elif exclude and participant_id == exclude:
+                continue
+            for group in _user_group_names(participant):
+                try:
+                    async_to_sync(layer.group_send)(
+                        group,
+                        {'type': 'event_notification', 'data': wire_payload},
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception(
+                        'call notify failed for conversation=%s group=%s', conv.id, group,
+                    )
     except Exception:  # noqa: BLE001
         logger.exception('call notify failed for conversation=%s', conv.id)
 
@@ -1073,20 +1128,7 @@ class ConversationCallSessionView(views.APIView):
     @staticmethod
     def _notify_members(conv, payload, exclude_user_id=None):
         """Push a call event to every member's personal user channel."""
-        from asgiref.sync import async_to_sync
-        from channels.layers import get_channel_layer
-        try:
-            layer = get_channel_layer()
-            recipients = conv.participants.all()
-            if exclude_user_id:
-                recipients = recipients.exclude(user_id=exclude_user_id)
-            for participant in recipients:
-                async_to_sync(layer.group_send)(
-                    f'user_{participant.user_id}',
-                    {'type': 'event_notification', 'data': payload},
-                )
-        except Exception:  # noqa: BLE001
-            logger.exception('call notify failed for conversation=%s', conv.id)
+        _notify_call_members(conv, payload, exclude_user_id=exclude_user_id)
 
     def _credentials(self, profile, session, conv):
         from apps.lives.provider_service import generate_livekit_token, get_livekit_url
@@ -2958,8 +3000,36 @@ class CallSessionAddView(views.APIView):
                              'message': 'No live call in this conversation.',
                              'errors': None, 'pagination': None},
                             status=status.HTTP_409_CONFLICT)
-        buddy_id = (request.data.get('buddy_user_id') or '').strip()
-        buddy = get_object_or_404(Profile, user_id=buddy_id)
+        # Clients spell the invitee id three ways in the wild (web sends
+        # buddy_user_id; other clients send user_id or buddy_id). Coerce
+        # whatever arrives to str before the lookup — a non-string value
+        # used to crash on .strip() and 500 the ring.
+        raw_buddy_id = None
+        for key in ('buddy_user_id', 'user_id', 'buddy_id'):
+            value = request.data.get(key)
+            if value not in (None, ''):
+                raw_buddy_id = value
+                break
+        buddy_id = str(raw_buddy_id).strip() if raw_buddy_id is not None else ''
+        if not buddy_id:
+            return Response({'success': False, 'data': None,
+                             'message': 'buddy_user_id is required.',
+                             'errors': {'buddy_user_id': ['Required.']},
+                             'pagination': None},
+                            status=status.HTTP_400_BAD_REQUEST)
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            buddy = (
+                Profile.objects.filter(user_id=buddy_id).first()
+                or Profile.objects.filter(pk=buddy_id).first()
+            )
+        except (DjangoValidationError, TypeError, ValueError):
+            buddy = None
+        if buddy is None:
+            return Response({'success': False, 'data': None,
+                             'message': 'Buddy not found.',
+                             'errors': None, 'pagination': None},
+                            status=status.HTTP_404_NOT_FOUND)
         if buddy == requester:
             return Response({'success': False, 'data': None,
                              'message': 'You are already in the call.',
@@ -3010,10 +3080,60 @@ class CallSessionAddView(views.APIView):
         }, only_user_id=buddy.user_id)
         return Response({
             'success': True,
-            'data': {'participants': participants, 'conversation_id': str(conv.id)},
+            'data': {
+                'session_id': str(session.id),
+                'buddy_user_id': str(buddy.user_id),
+                'participants': participants,
+                'conversation_id': str(conv.id),
+            },
             'message': 'Ringing your buddy.',
             'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+def _broadcast_call_switch(conv, payloads):
+    """Fan a voice->video switch out on BOTH realtime surfaces.
+
+    The conversation group is where both clients render an in-progress
+    call (ChatConsumer ``call_signal`` handler forwards the payload), and
+    each participant's user channel covers clients whose chat socket is
+    not open on this conversation. The previous REST path sent only to
+    user channels — and only a ``call_switched_to_video`` type the Flutter
+    user socket does not parse — so a web-initiated switch never flipped
+    the Flutter call screen. Every participant (answerer included) gets
+    every payload; the handlers are idempotent.
+    """
+    import json
+
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
+    try:
+        layer = get_channel_layer()
+        if layer is None:
+            return
+        wire_payloads = [
+            json.loads(json.dumps(payload, default=str)) for payload in payloads
+        ]
+
+        def _send(group, message):
+            try:
+                async_to_sync(layer.group_send)(group, message)
+            except Exception:  # noqa: BLE001
+                logger.exception('call switch broadcast failed group=%s', group)
+
+        for wire_payload in wire_payloads:
+            _send(
+                f'conversation_{conv.id}',
+                {'type': 'call_signal', 'data': wire_payload},
+            )
+            for participant in list(conv.participants.all()):
+                for group in _user_group_names(participant):
+                    _send(
+                        group,
+                        {'type': 'event_notification', 'data': wire_payload},
+                    )
+    except Exception:  # noqa: BLE001
+        logger.exception('call switch broadcast failed for conversation=%s', conv.id)
 
 
 class CallSessionSwitchView(views.APIView):
@@ -3037,18 +3157,66 @@ class CallSessionSwitchView(views.APIView):
                              'message': 'You are not in this call.',
                              'errors': None, 'pagination': None},
                             status=status.HTTP_403_FORBIDDEN)
-        accept = bool(request.data.get('accept'))
+        def _coerce_accept(value):
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, (int, float)):
+                return bool(value)
+            if isinstance(value, str):
+                return value.strip().lower() in ('true', '1', 'yes')
+            return bool(value)
+
+        # Both client shapes are in the wild: REST sends {accept: bool}
+        # (web + Flutter repositories) while the WS signal shape carries
+        # {accepted: bool} (sometimes nested under data). Accept all of
+        # them; bool('false') on the raw value used to accept a decline.
+        raw_accept = request.data.get('accept')
+        if raw_accept is None:
+            raw_accept = request.data.get('accepted')
+        if raw_accept is None and isinstance(request.data.get('data'), dict):
+            raw_accept = request.data['data'].get(
+                'accepted', request.data['data'].get('accept'),
+            )
+        accept = _coerce_accept(raw_accept) if raw_accept is not None else False
+
+        profile = request.user.profile
         if accept:
             session.call_type = 'video'
             session.save(update_fields=['call_type'])
-            _notify_call_members(conv, {
-                'type': 'call_switched_to_video',
+
+        def _switch_payload(type_):
+            # Flat fields for the web handlers (event.accepted,
+            # event.from_display_name) AND a nested data.accepted for the
+            # Flutter chat-socket parser (data['data']['accepted']).
+            return {
+                'type': type_,
                 'conversation_id': str(conv.id),
                 'session_id': str(session.id),
-            })
+                'call_type': session.call_type,
+                'accepted': accept,
+                'accept': accept,
+                'from_user_id': str(profile.user_id),
+                'from_username': profile.username,
+                'from_display_name': profile.display_name,
+                'from_avatar_url': getattr(profile, 'avatar_url', '') or '',
+                'data': {
+                    'accepted': accept,
+                    'accept': accept,
+                    'call_type': session.call_type,
+                },
+            }
+
+        payloads = [_switch_payload('call_switch_response')]
+        if accept:
+            payloads.append(_switch_payload('call_switched_to_video'))
+        _broadcast_call_switch(conv, payloads)
         return Response({
             'success': True,
-            'data': {'call_type': session.call_type, 'accepted': accept},
+            'data': {
+                'session_id': str(session.id),
+                'call_type': session.call_type,
+                'accepted': accept,
+            },
             'message': 'Switched to video.' if accept else 'Call stays voice.',
             'errors': None, 'pagination': None,
         })
@@ -3148,7 +3316,7 @@ class CallHistoryView(views.APIView):
                 s.conversation_id: s
                 for s in CallSession.objects.filter(
                     conversation_id__in=convo_ids, status__in=('ringing', 'active'),
-                ).only('id', 'conversation_id', 'call_type', 'status')
+                ).only('id', 'conversation', 'call_type', 'status')
             }
         data = []
         for log in logs:

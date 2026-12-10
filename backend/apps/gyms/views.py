@@ -27,7 +27,7 @@ from .models import (
     Gym, GymMembership, GymCategory, GymOnboardingChecklist,
     JoinRequest, GymInvite, GymMembershipException, VenueLocation,
     AttendanceRecord, GymMedia, GymOnlineCoach, GymTrainerEndorsement,
-    RegisteredGymProfile, GymWallet, GymTierSubscription,
+    RegisteredGymProfile, GymWallet, GymTierSubscription, GymService,
 )
 from . import capacity
 from .serializers import (
@@ -41,6 +41,7 @@ from .serializers import (
     GymMediaSerializer, RegisteredGymProfileSerializer, SubmitRegistrationSerializer,
     GymOnlineCoachSerializer, OnlineCoachingUpdateSerializer, AddOnlineCoachSerializer,
     GymTrainerEndorsementSerializer, CreateEndorsementSerializer, GymAnnouncementSerializer,
+    GymServiceSerializer,
 )
 from .models import GymRoutinePost, GymReview, GymDonation
 from apps.wallet.utils import deduct_artifacts
@@ -51,6 +52,23 @@ logger = logging.getLogger(__name__)
 
 
 PARTNER_ROLES = ['owner', 'co_owner', 'moderator']
+SERVICE_STAFF_ROLES = ['owner', 'co_owner', 'trainer']
+
+
+def _is_service_staff(gym, profile):
+    if profile is None:
+        return False
+    return GymMembership.objects.filter(
+        gym=gym, member=profile, role__in=SERVICE_STAFF_ROLES,
+    ).exists()
+
+
+def _service_staff_forbidden():
+    return Response({
+        'success': False, 'data': None,
+        'message': 'Only gym staff (owner, co-owner or trainer) can manage services.',
+        'errors': None, 'pagination': None,
+    }, status=status.HTTP_403_FORBIDDEN)
 
 
 def _require_partner_staff(gym, profile):
@@ -161,6 +179,64 @@ class VenueLocationDetailView(views.APIView):
             gym.location_country = ''
             gym.save(update_fields=['location_city', 'location_country'])
         return Response({'success': True, 'data': None, 'message': 'Location removed.'})
+
+
+class GymServiceListCreateView(views.APIView):
+    """Public active services list; staff (owner/co_owner/trainer) create.
+
+    Staff callers also see inactive rows on GET so they can manage the
+    full catalogue; everyone else only ever sees active services.
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, gym_slug):
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        profile = request.user.profile if request.user.is_authenticated else None
+        qs = gym.services.all()
+        if not _is_service_staff(gym, profile):
+            qs = qs.filter(is_active=True)
+        qs = qs.order_by('sort_order', 'created_at')
+        return Response({'success': True, 'data': GymServiceSerializer(qs, many=True).data})
+
+    def post(self, request, gym_slug):
+        if not request.user.is_authenticated:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Authentication required.', 'errors': None, 'pagination': None,
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        if not _is_service_staff(gym, request.user.profile):
+            return _service_staff_forbidden()
+        serializer = GymServiceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        service = serializer.save(gym=gym)
+        return Response(
+            {'success': True, 'data': GymServiceSerializer(service).data},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class GymServiceDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, gym_slug, service_id):
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        if not _is_service_staff(gym, request.user.profile):
+            return _service_staff_forbidden()
+        service = get_object_or_404(GymService, id=service_id, gym=gym)
+        serializer = GymServiceSerializer(service, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        service = serializer.save()
+        return Response({'success': True, 'data': GymServiceSerializer(service).data})
+
+    def delete(self, request, gym_slug, service_id):
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        if not _is_service_staff(gym, request.user.profile):
+            return _service_staff_forbidden()
+        service = get_object_or_404(GymService, id=service_id, gym=gym)
+        service.delete()
+        return Response({'success': True, 'data': None, 'message': 'Service deleted.'})
 
 
 class AttendanceListView(views.APIView):
@@ -707,7 +783,9 @@ class CreateGymView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        serializer = CreateGymSerializer(data=request.data)
+        serializer = CreateGymSerializer(
+            data=request.data, context={'request': request},
+        )
         serializer.is_valid(raise_exception=True)
 
         gym = serializer.save()
@@ -796,13 +874,52 @@ class GymDetailView(views.APIView):
         allowed_fields = [
             'description', 'logo_url', 'cover_url', 'rules', 'tags',
             'location_city', 'location_country', 'content_rating',
-            'is_events_enabled',
+            'is_events_enabled', 'allow_member_posts',
         ]
 
         if membership.role == 'owner':
-            allowed_fields.append('access_type')
+            allowed_fields.extend(['access_type', 'gym_type', 'member_limit'])
 
         update_data = {k: v for k, v in request.data.items() if k in allowed_fields}
+
+        if 'allow_member_posts' in update_data:
+            raw = update_data['allow_member_posts']
+            if isinstance(raw, str):
+                update_data['allow_member_posts'] = raw.strip().lower() in (
+                    'true', '1', 'yes', 'on',
+                )
+
+        effective_type = update_data.get('gym_type', gym.gym_type)
+        effective_limit = update_data.get('member_limit', gym.member_limit)
+        if effective_type == 'buddy':
+            try:
+                effective_limit = int(effective_limit or 0)
+            except (TypeError, ValueError):
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'member_limit must be an integer.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if not effective_limit:
+                effective_limit = 10
+                update_data['member_limit'] = 10
+            elif effective_limit < 2 or effective_limit > 500:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Buddy gym member_limit must be between 2 and 500 (or 0 for the default 10).',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if 'member_limit' in update_data:
+                update_data['member_limit'] = effective_limit
+        elif 'member_limit' in update_data:
+            try:
+                update_data['member_limit'] = int(update_data['member_limit'] or 0)
+            except (TypeError, ValueError):
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'member_limit must be an integer.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
 
         if 'access_type' in update_data:
             new_type = update_data['access_type']
@@ -852,6 +969,24 @@ class GymDetailView(views.APIView):
 
 
 # ── Capacity guard ───────────────────────────────────────────────────────
+def buddy_capacity_response(gym):
+    """403 payload when a buddy gym is at its ``member_limit``, else None."""
+    if getattr(gym, 'gym_type', 'standard') != 'buddy':
+        return None
+    limit = int(gym.member_limit or 10)
+    current = max(
+        gym.member_count or 0,
+        gym.memberships.filter(subscription_active=True).count(),
+    )
+    if current >= limit:
+        return Response({
+            'success': False, 'data': None,
+            'message': f'This Buddy Gym is full ({limit} members).',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
 def member_capacity_response(gym):
     """Return 403 payload if the gym is at its tier's member cap, else None."""
     try:
@@ -879,18 +1014,23 @@ class JoinGymView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_404_NOT_FOUND)
 
+        existing = GymMembership.objects.filter(gym=gym, member=request.user.profile).first()
+        if existing and existing.subscription_active:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'You are already a member of this gym.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        buddy_response = buddy_capacity_response(gym)
+        if buddy_response is not None:
+            return buddy_response
+
         capacity_response = member_capacity_response(gym)
         if capacity_response is not None:
             return capacity_response
 
-        existing = GymMembership.objects.filter(gym=gym, member=request.user.profile).first()
         if existing:
-            if existing.subscription_active:
-                return Response({
-                    'success': False, 'data': None,
-                    'message': 'You are already a member of this gym.',
-                    'errors': None, 'pagination': None,
-                }, status=status.HTTP_400_BAD_REQUEST)
             existing.subscription_active = True
             existing.save(update_fields=['subscription_active'])
             gym.member_count = db_models.F('member_count') + 1
@@ -1025,6 +1165,10 @@ class GymMembershipCheckoutView(views.APIView):
                 'message': 'You are already a member of this gym.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
+
+        buddy_response = buddy_capacity_response(gym)
+        if buddy_response is not None:
+            return buddy_response
 
         serializer = MembershipCheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1479,6 +1623,9 @@ class ManageJoinRequestView(views.APIView):
 
         new_status = serializer.validated_data['status']
         if new_status == 'approved':
+            buddy_response = buddy_capacity_response(gym)
+            if buddy_response is not None:
+                return buddy_response
             cap_response = member_capacity_response(gym)
             if cap_response is not None:
                 return cap_response
@@ -1609,6 +1756,9 @@ class InviteActionView(views.APIView):
         )
 
         if action == 'accept':
+            buddy_response = buddy_capacity_response(gym)
+            if buddy_response is not None:
+                return buddy_response
             cap_response = member_capacity_response(gym)
             if cap_response is not None:
                 return cap_response

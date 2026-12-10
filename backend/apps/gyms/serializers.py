@@ -4,6 +4,7 @@ from .models import (
     GymOnboardingChecklist, JoinRequest, GymInvite, GymRoutinePost, GymReview,
     GymDonation, GymMembershipException, RoutineSlotEnrollment, VenueLocation,
     GymMedia, GymOnlineCoach, GymTrainerEndorsement, RegisteredGymProfile,
+    GymService, GymCommunityLink,
 )
 
 
@@ -25,6 +26,33 @@ class GymCategoryPricingSerializer(serializers.ModelSerializer):
         ]
 
 
+class GymServiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = GymService
+        fields = [
+            'id', 'gym', 'name', 'description', 'price_artifacts',
+            'price_currency', 'price_amount_minor', 'duration_minutes',
+            'is_active', 'sort_order', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'gym', 'created_at', 'updated_at']
+
+    def validate_price_currency(self, value):
+        value = (value or '').strip().upper()
+        if len(value) > 3:
+            raise serializers.ValidationError('Price currency must be at most 3 characters.')
+        return value
+
+    def validate_price_amount_minor(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('Price amount must not be negative.')
+        return value
+
+    def validate_duration_minutes(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('Duration must not be negative.')
+        return value
+
+
 class GymSerializer(serializers.ModelSerializer):
     owner_data = serializers.SerializerMethodField()
     membership_role = serializers.SerializerMethodField()
@@ -41,12 +69,17 @@ class GymSerializer(serializers.ModelSerializer):
     location_summary = serializers.SerializerMethodField()
     registration_status = serializers.SerializerMethodField()
     online_coaches_count = serializers.SerializerMethodField()
+    can_post = serializers.SerializerMethodField()
+    services = serializers.SerializerMethodField()
+    pickup_station_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Gym
         fields = [
             'id', 'name', 'handle', 'description', 'logo_url', 'cover_url',
             'category', 'content_rating', 'categories', 'access_type',
+            'gym_type', 'member_limit', 'allow_member_posts',
+            'can_post', 'services', 'pickup_station_status',
             'subscription_type', 'tier',
             'online_capacity', 'physical_capacity', 'currently_serving',
             'monthly_fee_artifacts', 'join_fee_artifacts', 'category_pricing',
@@ -227,6 +260,53 @@ class GymSerializer(serializers.ModelSerializer):
             gym=obj, member=request.user.profile, subscription_active=True
         ).exists()
 
+    def get_can_post(self, obj):
+        request = self.context.get('request')
+        if not (request and request.user.is_authenticated):
+            return False
+        cache = self.context.setdefault('_can_post_cache', {})
+        if obj.pk in cache:
+            return cache[obj.pk]
+        membership = GymMembership.objects.filter(
+            gym=obj, member=request.user.profile,
+        ).first()
+        result = False
+        if membership is not None and membership.subscription_active:
+            if membership.role in ('owner', 'co_owner', 'trainer'):
+                result = True
+            elif obj.allow_member_posts:
+                result = True
+        cache[obj.pk] = result
+        return result
+
+    def get_services(self, obj):
+        cache = self.context.setdefault('_gym_services_cache', {})
+        if obj.pk not in cache:
+            rows = obj.services.filter(is_active=True).order_by('sort_order', 'created_at')
+            cache[obj.pk] = GymServiceSerializer(rows, many=True).data
+        return cache[obj.pk]
+
+    def get_pickup_station_status(self, obj):
+        cache = self.context.setdefault('_pickup_status_cache', {})
+        if obj.pk in cache:
+            return cache[obj.pk]
+        result = ''
+        try:
+            from apps.marketplace.models import PickupStation, StationApplication
+            if PickupStation.objects.filter(gym=obj, is_active=True).exists():
+                result = 'active'
+            else:
+                app = StationApplication.objects.filter(gym=obj).order_by('-created_at').first()
+                if app is not None:
+                    if app.status == 'approved':
+                        result = 'active'
+                    elif app.status in ('pending', 'submitted', 'under_review', 'draft', 'more_info_needed'):
+                        result = 'pending'
+        except Exception:  # noqa: BLE001 — cosmetic field must never 500 a gym page
+            result = ''
+        cache[obj.pk] = result
+        return result
+
     def get_active_today(self, obj):
         from .models import RoutineSlotEnrollment
         return RoutineSlotEnrollment.objects.filter(
@@ -298,11 +378,81 @@ class CategoryPricingInputSerializer(serializers.Serializer):
     is_free = serializers.BooleanField(default=False)
 
 
+class GymServiceInputSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    description = serializers.CharField(required=False, allow_blank=True, default='')
+    price_artifacts = serializers.JSONField(required=False, default=dict)
+    price_currency = serializers.CharField(
+        max_length=3, required=False, allow_blank=True, default='',
+    )
+    price_amount_minor = serializers.IntegerField(
+        required=False, allow_null=True, default=None,
+    )
+    duration_minutes = serializers.IntegerField(
+        required=False, min_value=0, default=0,
+    )
+    is_active = serializers.BooleanField(required=False, default=True)
+    sort_order = serializers.IntegerField(required=False, default=None)
+
+    def validate_price_currency(self, value):
+        return (value or '').strip().upper()
+
+    def validate_price_amount_minor(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('Price amount must not be negative.')
+        return value
+
+
+class VenueInputSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    address = serializers.CharField(required=False, allow_blank=True, default='')
+    city = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    country = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    # FloatField on input: map pickers send full-precision doubles, and a
+    # DecimalField would 400 on more than 6 decimal places instead of
+    # rounding to the storage precision (validate_* quantizes below).
+    latitude = serializers.FloatField(required=False, allow_null=True, default=None)
+    longitude = serializers.FloatField(required=False, allow_null=True, default=None)
+    is_primary = serializers.BooleanField(required=False, default=False)
+
+    @staticmethod
+    def _quantize(value):
+        from decimal import Decimal, ROUND_HALF_UP
+        return Decimal(str(value)).quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
+
+    def validate_latitude(self, value):
+        return self._quantize(value) if value is not None else value
+
+    def validate_longitude(self, value):
+        return self._quantize(value) if value is not None else value
+
+
+class PickupStationInputSerializer(serializers.Serializer):
+    apply = serializers.BooleanField(required=False, default=False)
+    name = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default='',
+    )
+
+
 class CreateGymSerializer(serializers.ModelSerializer):
     category_ids = serializers.ListField(
         child=serializers.IntegerField(), write_only=True, required=False
     )
     category_pricing = CategoryPricingInputSerializer(many=True, required=False)
+    gym_type = serializers.ChoiceField(
+        choices=['standard', 'buddy'], required=False, default='standard',
+    )
+    member_limit = serializers.IntegerField(min_value=0, required=False, default=0)
+    allow_member_posts = serializers.BooleanField(required=False, default=True)
+    venues = VenueInputSerializer(many=True, required=False, default=list)
+    services = GymServiceInputSerializer(many=True, required=False, default=list)
+    pickup_station = PickupStationInputSerializer(required=False, allow_null=True, default=None)
+    community_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list,
+    )
+    coach_user_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list,
+    )
     online_capacity = serializers.IntegerField(min_value=0, required=False, default=0)
     physical_capacity = serializers.IntegerField(min_value=0, required=False, default=0)
     currently_serving = serializers.IntegerField(min_value=0, required=False, default=0)
@@ -312,12 +462,14 @@ class CreateGymSerializer(serializers.ModelSerializer):
         fields = [
             'name', 'handle', 'description', 'category', 'content_rating',
             'category_ids', 'logo_url', 'cover_url',
-            'access_type', 'subscription_type', 'tier',
+            'access_type', 'gym_type', 'member_limit', 'allow_member_posts',
+            'subscription_type', 'tier',
             'online_capacity', 'physical_capacity', 'currently_serving',
             'monthly_fee_artifacts', 'join_fee_artifacts',
             'rules', 'tags', 'location_city', 'location_country',
             'offers_online_coaching', 'coaching_types', 'is_events_enabled',
             'category_pricing',
+            'venues', 'services', 'pickup_station', 'community_ids', 'coach_user_ids',
         ]
 
     def validate_name(self, value):
@@ -351,11 +503,28 @@ class CreateGymSerializer(serializers.ModelSerializer):
                 )
         return value
 
+    def validate(self, data):
+        data = super().validate(data)
+        if data.get('gym_type', 'standard') == 'buddy':
+            member_limit = data.get('member_limit') or 0
+            if not member_limit:
+                data['member_limit'] = 10
+            elif member_limit < 2 or member_limit > 500:
+                raise serializers.ValidationError({
+                    'member_limit': 'Buddy gym member_limit must be between 2 and 500 (or 0 for the default 10).',
+                })
+        return data
+
     def create(self, validated_data):
         from django.db import transaction
 
         category_ids = validated_data.pop('category_ids', [])
         pricing_data = validated_data.pop('category_pricing', [])
+        venues_data = validated_data.pop('venues', []) or []
+        services_data = validated_data.pop('services', []) or []
+        pickup_data = validated_data.pop('pickup_station', None) or {}
+        community_ids = validated_data.pop('community_ids', []) or []
+        coach_user_ids = validated_data.pop('coach_user_ids', []) or []
         category = validated_data.pop('category', '')
         derived = ','.join(
             GymCategory.objects.filter(id__in=category_ids).values_list('name', flat=True)
@@ -375,6 +544,91 @@ class CreateGymSerializer(serializers.ModelSerializer):
                 cat_id = entry.pop('category', None)
                 if cat_id in valid_category_ids:
                     GymCategoryPricing.objects.create(gym=gym, category_id=cat_id, **entry)
+
+            request = self.context.get('request')
+            creator = None
+            if request is not None and getattr(request, 'user', None) is not None \
+                    and request.user.is_authenticated:
+                creator = getattr(request.user, 'profile', None)
+
+            # Nested create extensions. For buddy gyms these are all
+            # optional: absent simply means nothing to process (present
+            # payloads are still honoured).
+            any_primary_venue = any(v.get('is_primary') for v in venues_data)
+            for idx, venue in enumerate(venues_data):
+                venue = dict(venue)
+                venue['is_primary'] = bool(
+                    venue.pop('is_primary', False)
+                    or (idx == 0 and not any_primary_venue)
+                )
+                VenueLocation.objects.create(gym=gym, **venue)
+            if venues_data:
+                first = venues_data[0]
+                updated = []
+                if not gym.location_city and first.get('city'):
+                    gym.location_city = first['city']
+                    updated.append('location_city')
+                if not gym.location_country and first.get('country'):
+                    gym.location_country = first['country']
+                    updated.append('location_country')
+                if updated:
+                    gym.save(update_fields=updated)
+
+            for idx, service in enumerate(services_data):
+                service = dict(service)
+                if service.get('sort_order') is None:
+                    service['sort_order'] = idx
+                GymService.objects.create(gym=gym, **service)
+
+            if pickup_data.get('apply') and creator is not None:
+                from apps.marketplace.models import StationApplication
+                StationApplication.objects.create(
+                    gym=gym,
+                    submitted_by=creator,
+                    # Marketplace vocabulary is draft/submitted/under_review/…;
+                    # 'submitted' is the canonical "in the queue" state.
+                    status='submitted',
+                    station_name=(pickup_data.get('name') or '').strip()[:120],
+                )
+
+            seen_community_ids = []
+            for cid in community_ids:
+                if cid not in seen_community_ids:
+                    seen_community_ids.append(cid)
+            if seen_community_ids:
+                from apps.messaging.models import Conversation
+                conversations = {
+                    c.id: c for c in Conversation.objects.filter(id__in=seen_community_ids)
+                }
+                for cid in seen_community_ids:
+                    conversation = conversations.get(cid)
+                    if conversation is None:
+                        continue
+                    GymCommunityLink.objects.get_or_create(
+                        gym=gym, community=conversation,
+                        defaults={'status': 'pending', 'requested_by': creator},
+                    )
+
+            seen_coach_ids = []
+            for cid in coach_user_ids:
+                if cid not in seen_coach_ids:
+                    seen_coach_ids.append(cid)
+            if seen_coach_ids:
+                from apps.profiles.models import Profile
+                coaches = {
+                    p.user_id: p for p in Profile.objects.filter(user_id__in=seen_coach_ids)
+                }
+                for cid in seen_coach_ids:
+                    coach = coaches.get(cid)
+                    if coach is None:
+                        continue
+                    GymOnlineCoach.objects.get_or_create(
+                        gym=gym, coach=coach,
+                        defaults={
+                            'approval_status': 'pending',
+                            'added_by': creator,
+                        },
+                    )
         return gym
 
 

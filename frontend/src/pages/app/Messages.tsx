@@ -23,7 +23,7 @@ import {
 import { Avatar } from '@/components/ui/Avatar';
 import { useToast } from '@/components/ui/Toast';
 import { apiClient } from '@/api/client';
-import { messagingApi } from '@/api/messaging';
+import { messagingApi, isServerConfirmedVideoSwitch, threadRootId } from '@/api/messaging';
 import { profilesApi } from '@/api/profiles';
 import { moderationApi } from '@/api/moderation';
 import { StoryCreateSheet } from '@/components/features/messaging/StoryCreateSheet';
@@ -31,7 +31,7 @@ import type { Conversation, Message as MsgType, LinkPreviewData, CallHistoryEntr
 import { useAuthStore } from '@/store/authStore';
 import { useChatSocket } from '@/hooks/useChatSocket';
 import type { ChatEvent } from '@/hooks/useChatSocket';
-import { useLiveKitCall } from '@/hooks/useLiveKitCall';
+import { useLiveKitCall, parseIncomingCallPayload } from '@/hooks/useLiveKitCall';
 import { useCallStore } from '@/store/callStore';
 import { usePresence, formatLastSeen } from '@/hooks/usePresence';
 import { AttachmentMenu } from '@/components/chat/AttachmentMenu';
@@ -603,15 +603,28 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       void lkLeaveRef.current?.();
     }
     if (event.type === 'call_switch_request') {
-      const from = (event as unknown as { from_display_name?: string; from_username?: string });
-      setSwitchRequestFrom(from.from_display_name || from.from_username || 'Someone');
+      // The consumer stamps the sender's identity at the top level; the
+      // sender's own payload rides under `data`. Tolerate either.
+      const evt = event as unknown as {
+        from_display_name?: string;
+        from_username?: string;
+        data?: { from_display_name?: string; from_username?: string };
+      };
+      setSwitchRequestFrom(
+        evt.from_display_name || evt.data?.from_display_name
+        || evt.from_username || evt.data?.from_username || 'Someone',
+      );
       return;
     }
     if (event.type === 'call_switch_response') {
-      const data = event as unknown as { accepted?: boolean };
+      // Relayed shape: {type, data:{accepted}, call_type} — `accepted` is
+      // nested under `data` (reading it top-level meant an app-side accept
+      // never flipped this client to video).
+      const evt = event as unknown as { accepted?: boolean; data?: { accepted?: boolean } };
+      const accepted = evt.data?.accepted ?? evt.accepted;
       // Accepted: enable the camera and flip callType to 'video' (the hook
       // does both, clearing its pending timeout); state stays in_call.
-      if (data.accepted) {
+      if (accepted) {
         if (lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
         else void setCameraEnabled(true);
       }
@@ -620,8 +633,12 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       return;
     }
     if (event.type === 'call_switched_to_video') {
+      // Server-confirmed switch (REST accept broadcast): flip + clear pending.
       if (lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
       else void setCameraEnabled(true);
+      clearVideoSwitchPending?.();
+      setSwitchPending(false);
+      setSwitchRequestFrom(null);
     }
   }, [profile?.user_id, setCameraEnabled, lkAcceptVideoSwitch, clearVideoSwitchPending]);
 
@@ -632,6 +649,9 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
   useEffect(() => { sendReadRef.current = sendRead; }, [sendRead]);
 
+  // Requesting is a socket signal + a pending flag (Flutter parity); the
+  // REST switch call happens when the other side answers (accept/decline),
+  // which is what flips the session server-side for everyone.
   const requestVideoSwitch = useCallback(() => {
     setSwitchPending(true);
     // The hook owns the pending timeout so a stale "waiting…" clears itself.
@@ -644,23 +664,38 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     }, 'audio');
   }, [profile?.user_id, profile?.username, profile?.display_name, profile?.avatar_url, sendCallSignal, beginVideoSwitch]);
 
-  const acceptVideoSwitch = useCallback(() => {
-    if (activeConvo) void messagingApi.switchCallToVideo(activeConvo.id, true).catch(() => {});
+  // REST-driven switch (Flutter parity): the accept/decline POSTs to
+  // /calls/session/switch/ are what flip the session server-side and
+  // broadcast `call_switched_to_video` to every participant. The socket
+  // response resolves the other client's pending state. Locally we flip
+  // callType on the server-confirmed switch; if that POST fails, enabling
+  // the camera still flips via the localTrackPublished path in the hook.
+  const acceptVideoSwitch = useCallback(async () => {
+    const convoId = activeConvo?.id;
+    setSwitchRequestFrom(null);
+    setSwitchPending(false);
     sendCallSignal('call_switch_response', { accepted: true }, 'audio');
-    // Flip callType to 'video' immediately (camera on), state stays in_call.
-    if (lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
+    let confirmed = false;
+    if (convoId) {
+      try {
+        const res = await messagingApi.switchCallToVideo(convoId, true);
+        confirmed = isServerConfirmedVideoSwitch(res);
+      } catch { /* fall through to the camera-publication path */ }
+    }
+    if (confirmed && lkAcceptVideoSwitch) void lkAcceptVideoSwitch();
     else void setCameraEnabled(true);
     clearVideoSwitchPending?.();
-    setSwitchPending(false);
-    setSwitchRequestFrom(null);
   }, [activeConvo, sendCallSignal, setCameraEnabled, lkAcceptVideoSwitch, clearVideoSwitchPending]);
 
-  const declineVideoSwitch = useCallback(() => {
-    if (activeConvo) void messagingApi.switchCallToVideo(activeConvo.id, false).catch(() => {});
-    sendCallSignal('call_switch_response', { accepted: false }, 'audio');
-    clearVideoSwitchPending?.();
-    setSwitchPending(false);
+  const declineVideoSwitch = useCallback(async () => {
+    const convoId = activeConvo?.id;
     setSwitchRequestFrom(null);
+    setSwitchPending(false);
+    sendCallSignal('call_switch_response', { accepted: false }, 'audio');
+    if (convoId) {
+      try { await messagingApi.switchCallToVideo(convoId, false); } catch { /* socket response already sent */ }
+    }
+    clearVideoSwitchPending?.();
   }, [activeConvo, sendCallSignal, clearVideoSwitchPending]);
 
   const addBuddyToCall = useCallback((buddyUserId: string) => {
@@ -682,11 +717,21 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   const setAcceptedInvite = useCallStore((s) => s.setAcceptedInvite);
   useEffect(() => {
     if (!acceptedInvite || !activeConvo) return;
-    if (acceptedInvite.conversation_id !== activeConvo.id) return;
-    const type = acceptedInvite.call_type;
+    // Tolerate invites whose session id is absent (add-buddy rings) and
+    // alternate field spellings (see parseIncomingCallPayload).
+    const normalized = parseIncomingCallPayload(acceptedInvite);
+    const convoId = normalized?.conversation_id ?? acceptedInvite.conversation_id;
+    if (convoId !== activeConvo.id) return;
+    const type = normalized?.call_type ?? acceptedInvite.call_type;
     setAcceptedInvite(null);
     void joinCall(type);
   }, [acceptedInvite, activeConvo, joinCall, setAcceptedInvite]);
+
+  // The hook owns the pending timeout; mirror its clear into the screen's
+  // local pending flag so a stale "waiting…" can never linger here.
+  useEffect(() => {
+    if (!lkSwitchPending) setSwitchPending(false);
+  }, [lkSwitchPending]);
 
   useEffect(() => { lkLeaveRef.current = leaveCall; }, [leaveCall]);
 
@@ -974,6 +1019,13 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     if (isTyping) { setIsTyping(false); sendTypingStop(); }
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
 
+    // Flatten reply-to-reply to the thread root: replying to a reply
+    // attaches to the root message, never to the intermediate reply.
+    const rootReplyId = replyTo ? (threadRootId(replyTo) || replyTo.id) : '';
+    const rootReplyMsg = replyTo && rootReplyId && rootReplyId !== replyTo.id
+      ? (messages.find((m) => m.id === rootReplyId) ?? null)
+      : replyTo;
+
     // Optimistic message
     const tempId = `temp_${Date.now()}`;
     const optimisticMsg: MsgType = {
@@ -985,7 +1037,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       media_url: mediaUrl,
       media_mime: mediaMime,
       file_name: fileName,
-      reply_to_id: replyTo?.id ?? null,
+      reply_to_id: rootReplyId || null,
       metadata: opts?.metadata ?? {},
       view_once: onceFlag,
       view_once_opened_at: null,
@@ -999,13 +1051,13 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
         verification_status: profile?.verification_status ?? '',
         role: profile?.role ?? 'user',
       },
-      reply_data: replyTo ? {
-        id: replyTo.id,
-        body: replyTo.body,
-        sender_name: replyTo.sender_data.display_name,
-        message_type: replyTo.message_type,
-        media_url: replyTo.media_url,
-      } : null,
+      reply_data: rootReplyMsg ? {
+        id: rootReplyMsg.id,
+        body: rootReplyMsg.body,
+        sender_name: rootReplyMsg.sender_data.display_name,
+        message_type: rootReplyMsg.message_type,
+        media_url: rootReplyMsg.media_url,
+      } : (replyTo?.reply_data ?? null),
       reactions: {},
       created_at: new Date().toISOString(),
     };
@@ -1022,7 +1074,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       media_url: mediaUrl,
       media_mime: mediaMime,
       file_name: fileName,
-      reply_to_id: replyTo?.id ?? undefined,
+      reply_to_id: rootReplyId || undefined,
       metadata: opts?.metadata ?? {},
       view_once: onceFlag || undefined,
     };
@@ -1048,7 +1100,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       console.error('[Messages] REST send failed', err);
       toast('error', err?.response?.data?.message || err?.message || 'Message not sent.');
     }
-  }, [body, mediaFile, isTyping, replyTo, sendMessage, sendTypingStop, profile, clearMediaFile, toast, viewOnce]);
+  }, [body, mediaFile, isTyping, replyTo, messages, sendMessage, sendTypingStop, profile, clearMediaFile, toast, viewOnce]);
 
   const handleVoiceNoteSend = useCallback(async (blob: Blob, duration: number, once: boolean) => {
     setShowVoiceRecorder(false);
@@ -1219,7 +1271,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
           identityAvatar={activeIdentity?.avatarUrl ?? ''}
           isCallee={callState === 'ringing'}
           switchRequestFrom={switchRequestFrom}
-          switchPending={lkSwitchPending ?? switchPending}
+          switchPending={lkSwitchPending || switchPending}
           onRequestVideoSwitch={requestVideoSwitch}
           onAcceptSwitch={acceptVideoSwitch}
           onDeclineSwitch={declineVideoSwitch}

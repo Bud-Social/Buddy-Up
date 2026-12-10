@@ -558,6 +558,7 @@ class PortalStationApplicationSerializer(serializers.ModelSerializer):
         model = StationApplication
         fields = [
             'id', 'shop', 'shop_handle', 'gym', 'gym_handle', 'status',
+            'station_name',
             'business_registration_number', 'contact_phone', 'address', 'city',
             'country', 'latitude', 'longitude', 'opening_hours', 'documents',
             'agreed_to_policy', 'submitted_by_username', 'reviewer_notes',

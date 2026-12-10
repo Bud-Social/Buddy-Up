@@ -9,8 +9,13 @@ urlpatterns = [
     path('creator/insights/', views.CreatorInsightsView.as_view(), name='creator_insights'),
     path('<uuid:post_id>/', views.PostDetailView.as_view(), name='post_detail'),
     path('<uuid:post_id>/comments/', views.CommentsView.as_view(), name='comments'),
-    path('<uuid:post_id>/comments/<uuid:comment_id>/', views.CommentDetailView.as_view(), name='comment_detail'),
-    path('<uuid:post_id>/comments/<uuid:comment_id>/react/', views.CommentReactionView.as_view(), name='comment_react'),
+    # Comment PK is an int AutoField (no explicit id field on the model),
+    # so the converter must be int — uuid here never matched real ids.
+    path('<uuid:post_id>/comments/<int:comment_id>/', views.CommentDetailView.as_view(), name='comment_detail'),
+    path('<uuid:post_id>/comments/<int:comment_id>/react/', views.CommentReactionView.as_view(), name='comment_react'),
+    path('<uuid:post_id>/comments/<str:comment_id>/report/', views.CommentReportView.as_view(), name='comment_report'),
+    # Web client shape: /feed/posts/<post_id>/comments/<comment_id>/report/
+    path('posts/<uuid:post_id>/comments/<str:comment_id>/report/', views.CommentReportView.as_view(), name='comment_report_posts'),
     path('<uuid:post_id>/react/', views.ReactionView.as_view(), name='react'),
     path('<uuid:post_id>/repost/', views.RepostView.as_view(), name='repost'),
     path('<uuid:post_id>/save/', views.SaveView.as_view(), name='save'),

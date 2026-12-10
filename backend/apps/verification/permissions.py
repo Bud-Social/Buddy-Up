@@ -61,3 +61,21 @@ class IsVerifiedPractitioner(permissions.BasePermission):
 
     def has_permission(self, request, view):
         return _has_verified_role(request.user, 'practitioner')
+
+
+class IsVerifiedCoach(permissions.BasePermission):
+    """Certified, verified coaches only."""
+
+    message = 'This action is limited to verified coaches.'
+
+    def has_permission(self, request, view):
+        return _has_verified_role(request.user, 'coach')
+
+
+class IsVerifiedTherapist(permissions.BasePermission):
+    """Certified, verified therapists only."""
+
+    message = 'This action is limited to verified therapists.'
+
+    def has_permission(self, request, view):
+        return _has_verified_role(request.user, 'therapist')

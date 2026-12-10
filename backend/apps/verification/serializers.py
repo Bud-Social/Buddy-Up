@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from django.utils import timezone
 
-from apps.gyms.models import Gym
+from apps.gyms.models import Gym, VenueLocation
 from .decisions import (
     CATEGORY_APPLICATION_TYPES,
     REQUIRES_DOCUMENT_TYPES, REQUIRES_GYM_TYPES, REQUIRED_FIELDS_BY_TYPE,
@@ -95,9 +95,18 @@ _WHY_BY_CATEGORY = {
         'is real before booking, and so trainer-only surfaces stay gated to '
         'qualified people.'
     ),
+    'coach': (
+        'Coaches are verified so clients can trust a coaching certification '
+        'is real before booking, and so coach-only surfaces stay gated to '
+        'qualified people.'
+    ),
     'practitioner': (
         'Health practitioners are verified so clients can trust a clinical '
         'or wellness credential is real before booking.'
+    ),
+    'therapist': (
+        'Therapists are verified so clients can trust a therapy credential '
+        'is real before booking.'
     ),
     'gym_owner': (
         'Gym owners are verified as the person who runs a gym, so gym '
@@ -113,8 +122,11 @@ _WHY_BY_CATEGORY = {
     ),
 }
 
-REQUIREMENT_CATEGORIES = (
-    'trainer', 'practitioner', 'gym_owner', 'shop_owner', 'delivery_partner',
+# Derived from CATEGORY_APPLICATION_TYPES so a newly-added category (coach,
+# therapist, …) appears here automatically once it has required fields.
+# `distributor` stays excluded: it has no client-facing requirements entry.
+REQUIREMENT_CATEGORIES = tuple(
+    category for category in CATEGORY_APPLICATION_TYPES if category != 'distributor'
 )
 
 
@@ -169,14 +181,16 @@ def build_verification_requirements():
 
         final_step = {
             'trainer': 'On approval your trainer status and role are granted.',
+            'coach': 'On approval your coach status and role are granted.',
             'practitioner': 'On approval your practitioner status and role are granted.',
+            'therapist': 'On approval your therapist status and role are granted.',
             'gym_owner': (
                 'On approval you are verified as a gym owner. This verifies '
                 'you as a person; it does not by itself verify the gym business.'
             ),
             'shop_owner': 'On approval you are verified as a shop owner.',
             'delivery_partner': 'On approval you are verified as a delivery partner.',
-        }[category]
+        }.get(category, f'On approval your {category.replace("_", " ")} status is granted.')
         review_steps = [
             'Submit this application with every required field and document.',
             'A verification regulator reviews the evidence you uploaded.',
@@ -223,6 +237,16 @@ class VerificationSubmissionSerializer(serializers.ModelSerializer):
     gym = serializers.PrimaryKeyRelatedField(
         queryset=Gym.objects.all(), required=False, allow_null=True,
     )
+    # Client-facing serving-location fields: *_id names are the contract
+    # (Flutter sends/expects serving_gym_id / serving_venue_id).
+    serving_gym_id = serializers.PrimaryKeyRelatedField(
+        source='serving_gym', queryset=Gym.objects.all(),
+        required=False, allow_null=True,
+    )
+    serving_venue_id = serializers.PrimaryKeyRelatedField(
+        source='serving_venue', queryset=VenueLocation.objects.all(),
+        required=False, allow_null=True,
+    )
     gym_handle = serializers.CharField(write_only=True, required=False, allow_blank=True)
     gym_name = serializers.CharField(source='gym.name', read_only=True)
     endorsed_by_gym_name = serializers.CharField(
@@ -241,6 +265,8 @@ class VerificationSubmissionSerializer(serializers.ModelSerializer):
         model = VerificationSubmission
         fields = ['id', 'profile', 'verification_type', 'status', 'documents',
                    'document_ids', 'notes', 'gym', 'gym_handle', 'gym_name',
+                   'location_label', 'latitude', 'longitude',
+                   'serving_gym_id', 'serving_venue_id',
                    'fast_track', 'endorsed_by_gym', 'endorsed_by_gym_name',
                    'reviewed_by', 'reviewed_at',
                    'submitted_at', 'created_at',
@@ -380,6 +406,25 @@ class CategoryApplicationSerializer(serializers.Serializer):
         child=serializers.UUIDField(), required=False, default=list,
     )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    location_label = serializers.CharField(
+        required=False, allow_blank=True, max_length=200,
+    )
+    latitude = serializers.DecimalField(
+        max_digits=9, decimal_places=6, required=False, allow_null=True,
+    )
+    longitude = serializers.DecimalField(
+        max_digits=9, decimal_places=6, required=False, allow_null=True,
+    )
+    # *_id are the contract names Flutter sends; source maps them onto the
+    # serving_gym / serving_venue FK columns.
+    serving_gym_id = serializers.PrimaryKeyRelatedField(
+        source='serving_gym', queryset=Gym.objects.all(),
+        required=False, allow_null=True,
+    )
+    serving_venue_id = serializers.PrimaryKeyRelatedField(
+        source='serving_venue', queryset=VenueLocation.objects.all(),
+        required=False, allow_null=True,
+    )
 
     def validate(self, attrs):
         category = attrs['category']

@@ -287,6 +287,124 @@ export interface CommunityListData {
   discover: Community[];
 }
 
+/** Unwrapped recording payload returned by the session recording endpoint. */
+export interface CallRecordingPayload {
+  status: string | null;
+  recording_url: string | null;
+}
+
+function unwrapCallRecording(raw: unknown): CallRecordingPayload {
+  const env = raw as { data?: { status?: string | null; recording_status?: string | null; recording_url?: string | null }; status?: string | null; recording_status?: string | null; recording_url?: string | null } | null;
+  if (!env || typeof env !== 'object') return { status: null, recording_url: null };
+  const data = env.data && typeof env.data === 'object' ? env.data : env;
+  return {
+    status: data.status ?? data.recording_status ?? null,
+    recording_url: data.recording_url ?? null,
+  };
+}
+
+/**
+ * True when a switch-endpoint response confirms the session is now video.
+ * Tolerates the standard envelope ({data:{call_type,accepted}}), a bare
+ * payload, and a missing `accepted` flag (call_type is the authority).
+ */
+export function isServerConfirmedVideoSwitch(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object') return false;
+  const env = payload as { data?: { call_type?: unknown; accepted?: unknown }; call_type?: unknown; accepted?: unknown };
+  const data = env.data && typeof env.data === 'object' ? env.data : env;
+  if (data.accepted === false) return false;
+  return data.call_type === 'video';
+}
+
+/** Reasons offered by the comment report menu (mirrors the report contract). */
+export const COMMENT_REPORT_REASONS = [
+  { value: 'spam', label: 'Spam' },
+  { value: 'harassment', label: 'Harassment' },
+  { value: 'hate_speech', label: 'Hate speech' },
+  { value: 'nudity', label: 'Nudity / sexual content' },
+  { value: 'violence', label: 'Violence' },
+  { value: 'misinformation', label: 'Misinformation' },
+  { value: 'impersonation', label: 'Impersonation' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+export type CommentReportReason = (typeof COMMENT_REPORT_REASONS)[number]['value'];
+
+/** Anything that can be replied to: feed comments use `parent_id`, community
+ *  comments and chat messages use `reply_to_id`. */
+export interface ReplyTargetLike {
+  id?: string | null;
+  parent_id?: string | null;
+  reply_to_id?: string | null;
+}
+
+/**
+ * Flatten a reply-to-a-reply to its thread root: the parent's parent wins
+ * whenever the tapped row is itself a reply, otherwise the tapped row is
+ * the root.
+ */
+export function threadRootId(target: ReplyTargetLike | null | undefined): string {
+  if (!target) return '';
+  return target.parent_id || target.reply_to_id || target.id || '';
+}
+
+export interface ReplyMediaLike {
+  media_type?: string;
+  media_url?: string;
+  sticker_pack?: string;
+}
+
+/**
+ * Build a comment/reply payload with only the fields the submission needs —
+ * never the all-fields shape with empty strings:
+ *   text-only  → { body, parent_id }            (no media fields at all)
+ *   media-only → { parent_id, media_type, … }   (no body field)
+ *   both       → { body, parent_id, media_type, … }
+ * Media replies always carry the flattened thread root under the endpoint's
+ * parent key (`parent_id` for feed posts, `reply_to_id` for community posts).
+ */
+export function buildReplyPayload(opts: {
+  target?: ReplyTargetLike | null;
+  parentId?: string | null;
+  body?: string;
+  media?: ReplyMediaLike | null;
+  parentKey?: 'parent_id' | 'reply_to_id';
+}): Record<string, string> {
+  const parentKey = opts.parentKey ?? 'parent_id';
+  const root = opts.parentId || threadRootId(opts.target);
+  const body = (opts.body ?? '').trim();
+  const payload: Record<string, string> = {};
+  if (body) payload.body = body;
+  if (root) payload[parentKey] = root;
+  const media = opts.media;
+  if (media && (media.media_url || media.sticker_pack)) {
+    if (media.media_type) payload.media_type = media.media_type;
+    if (media.media_url) payload.media_url = media.media_url;
+    if (media.sticker_pack) payload.sticker_pack = media.sticker_pack;
+  }
+  return payload;
+}
+
+/** Feed-post comment payload (parent key `parent_id`). */
+export function buildFeedCommentPayload(opts: {
+  target?: ReplyTargetLike | null;
+  parentId?: string | null;
+  body?: string;
+  media?: ReplyMediaLike | null;
+}): Record<string, string> {
+  return buildReplyPayload({ ...opts, parentKey: 'parent_id' });
+}
+
+/** Community-post comment payload (parent key `reply_to_id`). */
+export function buildCommunityCommentPayload(opts: {
+  target?: ReplyTargetLike | null;
+  parentId?: string | null;
+  body?: string;
+  media?: ReplyMediaLike | null;
+}): Record<string, string> {
+  return buildReplyPayload({ ...opts, parentKey: 'reply_to_id' });
+}
+
 export const messagingApi = {
   /**
    * The conversations in one inbox.
@@ -463,6 +581,40 @@ export const messagingApi = {
       )
       .then((r) => r.data),
 
+  /**
+   * Alias mirroring the Flutter repository name (`switchCallType`). The
+   * switch endpoint is REST-driven: accepting flips the session to video
+   * server-side and broadcasts `call_switched_to_video` to all participants;
+   * declining leaves the session as voice.
+   */
+  switchCallType: (conversationId: string, accept: boolean) =>
+    messagingApi.switchCallToVideo(conversationId, accept),
+
+  /** Server-side egress recording for a call session (start/stop/status). */
+  startCallRecording: (sessionId: string) =>
+    apiClient
+      .post<ApiResponse<CallRecordingPayload>>(`/messaging/calls/session/${sessionId}/recording/`, { action: 'start' })
+      .then((r) => unwrapCallRecording(r.data)),
+
+  stopCallRecording: (sessionId: string) =>
+    apiClient
+      .post<ApiResponse<CallRecordingPayload>>(`/messaging/calls/session/${sessionId}/recording/`, { action: 'stop' })
+      .then((r) => unwrapCallRecording(r.data)),
+
+  getCallRecording: (sessionId: string) =>
+    apiClient
+      .get<ApiResponse<CallRecordingPayload>>(`/messaging/calls/session/${sessionId}/recording/`)
+      .then((r) => unwrapCallRecording(r.data)),
+
+  /**
+   * Report a feed comment. Contract: POST {reason} →
+   * 201 { data: { status: 'received' } }.
+   */
+  reportFeedComment: (postId: string, commentId: string, reason: string) =>
+    apiClient
+      .post<ApiResponse<{ status: string }>>(`/feed/posts/${postId}/comments/${commentId}/report/`, { reason })
+      .then((r) => r.data),
+
   forwardMessage: (messageId: string, targetConversationId: string) =>
     apiClient
       .post<ApiResponse<Message>>(`/messaging/messages/${messageId}/forward/`, { conversation_id: targetConversationId })
@@ -609,11 +761,13 @@ export const messagingApi = {
     media?: { media_type?: string; media_url?: string; sticker_pack?: string },
   ) =>
     apiClient
-      .post<ApiResponse<CommunityPostComment>>(`/messaging/communities/${id}/posts/${postId}/comments/`, {
-        body,
-        reply_to_id: replyToId,
-        ...media,
-      })
+      .post<ApiResponse<CommunityPostComment>>(
+        `/messaging/communities/${id}/posts/${postId}/comments/`,
+        // Only the fields this submission needs (text-only omits the media
+        // fields, media-only omits body); replyToId is already the thread
+        // root — see buildReplyPayload.
+        buildCommunityCommentPayload({ parentId: replyToId, body, media }),
+      )
       .then((r) => r.data.data),
 
   deletePostComment: (id: string, postId: string, commentId: string) =>

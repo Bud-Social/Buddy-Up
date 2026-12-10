@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../core/analytics/analytics_service.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_error.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/post.dart';
@@ -643,7 +644,12 @@ class _BudPressCommentsSheetState extends ConsumerState<_BudPressCommentsSheet> 
         objectId: widget.postId,
       );
     } catch (e) {
-      if (mounted) showToast(context, 'Could not post your comment.');
+      if (mounted) {
+        showToast(
+          context,
+          apiErrorMessage(e, fallback: 'Could not post your comment.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -662,10 +668,32 @@ class _BudPressCommentsSheetState extends ConsumerState<_BudPressCommentsSheet> 
         );
       }
       ref.invalidate(commentsProvider(widget.postId));
-      if (_expanded.contains(comment.id)) {
-        ref.invalidate(commentRepliesProvider((widget.postId, comment.id)));
+      if (_expanded.contains(comment.rootId)) {
+        ref.invalidate(commentRepliesProvider((widget.postId, comment.rootId)));
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          apiErrorMessage(e, fallback: 'Could not update the comment reaction.'),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleCommentReport(Comment comment, String reason) async {
+    final repo = ref.read(feedRepositoryProvider);
+    try {
+      await repo.reportComment(widget.postId, comment.id, {'reason': reason});
+      if (mounted) showToast(context, 'Reported — our team will review');
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          apiErrorMessage(e, fallback: 'Could not report this comment.'),
+        );
+      }
+    }
   }
 
   @override
@@ -725,7 +753,7 @@ class _BudPressCommentsSheetState extends ConsumerState<_BudPressCommentsSheet> 
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(
                   child: Text(
-                    'Could not load comments.',
+                    apiErrorMessage(e, fallback: 'Could not load comments.'),
                     style: TextStyle(color: cs.onSurfaceVariant),
                   ),
                 ),
@@ -759,10 +787,13 @@ class _BudPressCommentsSheetState extends ConsumerState<_BudPressCommentsSheet> 
                       return CommentTile(
                         comment: c,
                         onReply: (comment) => setState(() {
-                          _replyToId = comment.id;
+                          // Flatten: reply target is the thread ROOT.
+                          _replyToId = comment.rootId;
                           _replyToName = comment.authorData.displayName;
                         }),
                         onReact: (comment, reaction) => _handleCommentReact(comment),
+                        onReport: (comment, reason) =>
+                            _handleCommentReport(comment, reason),
                         onViewReplies: (comment) => setState(() {
                           if (_expanded.contains(comment.id)) {
                             _expanded.remove(comment.id);

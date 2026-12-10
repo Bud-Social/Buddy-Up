@@ -17,7 +17,7 @@ import '../providers/livekit_call_provider.dart';
 ///   horizontal mini-strip below; tapping a strip tile swaps it into the
 ///   first slot.
 ///
-/// A speaking tile (audioLevel > 0.05) gets the primary ring. A subtle
+/// A speaking tile (audioLevel > 0.05) gets the BuddyColors.green ring. A subtle
 /// "Bud Calls" watermark chip sits top-left inside the stage so composed
 /// snapshots carry it. Focus/swap state is internal and resets whenever
 /// the tile count changes.
@@ -88,7 +88,18 @@ class _CallStageState extends State<CallStage> {
   @override
   Widget build(BuildContext context) {
     final tiles = _orderedTiles;
-    return Stack(
+    final cs = Theme.of(context).colorScheme;
+    // Stage backdrop is the raised surface gradient — never white, so the
+    // gaps between tiles read as card surface in both themes.
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [cs.surfaceContainerHighest, cs.surface],
+        ),
+      ),
+      child: Stack(
       fit: StackFit.expand,
       children: [
         if (tiles.isEmpty)
@@ -126,6 +137,7 @@ class _CallStageState extends State<CallStage> {
           ),
         ),
       ],
+      ),
     );
   }
 
@@ -217,7 +229,7 @@ class _CallStageState extends State<CallStage> {
 }
 
 /// One participant tile: video when available, avatar fallback otherwise,
-/// name chip bottom-left, primary ring while speaking.
+/// name chip bottom-left INSIDE the tile, green ring while speaking.
 class _StageTile extends StatelessWidget {
   final CallTile tile;
   final bool mini;
@@ -234,7 +246,7 @@ class _StageTile extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: speaking ? cs.primary : Colors.transparent,
+          color: speaking ? BuddyColors.green : Colors.transparent,
           width: speaking ? 3 : 0,
         ),
       ),
@@ -307,6 +319,7 @@ class _StageTile extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Container(
+                      key: ValueKey('call-stage-name-chip-${tile.identity}'),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 3,

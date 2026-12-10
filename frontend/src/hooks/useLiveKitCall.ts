@@ -77,6 +77,136 @@ export function nextCallTypeAfterLocalTrack(
   return isLocalVideoPublication(pub) ? 'video' : current;
 }
 
+/**
+ * Timeout fallback for a pending voice→video switch (Flutter parity): the
+ * pending flag always clears, but if our camera actually published while we
+ * waited the call is video for real and the type promotes instead of
+ * snapping back to the audio controls.
+ */
+export function nextCallTypeAfterSwitchTimeout(
+  current: 'audio' | 'video',
+  localCameraPublished: boolean,
+): 'audio' | 'video' {
+  return localCameraPublished ? 'video' : current;
+}
+
+/** Data-channel topic every client publishes call text/captions under. */
+export const CALL_EVENTS_TOPIC = 'call-events';
+
+/**
+ * The frozen in-call text payload: {kind:'text', text, from, final, at}.
+ * `from` is the sender's display name so the other client (Flutter renders
+ * `map['from']` verbatim) shows a name, never a bare participant id.
+ */
+export function buildCallTextPayload(opts: {
+  text: string;
+  from: string;
+  final?: boolean;
+  at?: number;
+}): { kind: 'text'; text: string; from: string; final: boolean; at: number } {
+  return {
+    kind: 'text',
+    text: opts.text.trim().slice(0, 300),
+    from: opts.from.trim() || 'You',
+    final: opts.final ?? true,
+    at: opts.at ?? Date.now(),
+  };
+}
+
+/**
+ * Parse a remote data-channel payload into a call event, tolerating the
+ * Flutter-shaped frame ({kind,text,from,final,at} — plus an optional
+ * `topic:'call-events'` field some senders include). Returns null for
+ * anything that is not a text/caption event on our topic.
+ */
+export function parseRemoteCallEvent(
+  raw: unknown,
+  senderIdentity?: string | null,
+): RemoteCallEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const parsed = raw as Partial<RemoteCallEvent> & { topic?: unknown; at?: unknown };
+  if (parsed.topic !== undefined && parsed.topic !== CALL_EVENTS_TOPIC) return null;
+  if (parsed.kind !== 'text' && parsed.kind !== 'caption') return null;
+  if (typeof parsed.text !== 'string' || !parsed.text.trim()) return null;
+  const atNum = typeof parsed.at === 'number' && Number.isFinite(parsed.at)
+    ? parsed.at
+    : typeof parsed.at === 'string'
+      ? Date.parse(parsed.at)
+      : NaN;
+  return {
+    kind: parsed.kind,
+    text: parsed.text.slice(0, 300),
+    from: String(parsed.from ?? senderIdentity ?? 'Someone') || 'Someone',
+    final: Boolean(parsed.final),
+    at: Number.isFinite(atNum) ? atNum : Date.now(),
+  };
+}
+
+/** Normalized incoming-call invite (session id is optional on the add path). */
+export interface NormalizedIncomingCall {
+  conversation_id: string;
+  session_id?: string;
+  call_type: 'audio' | 'video';
+  from_user_id: string;
+  from_username: string;
+  from_display_name: string;
+  from_avatar_url: string;
+  is_buddies_call?: boolean;
+  participants?: Array<{
+    user_id: string;
+    display_name?: string;
+    username?: string;
+    avatar_url?: string;
+  }>;
+}
+
+const str = (...vals: unknown[]): string => {
+  for (const v of vals) {
+    if (typeof v === 'string' && v.trim()) return v;
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  }
+  return '';
+};
+
+/**
+ * Tolerate every incoming_call/add payload shape in the wild: a nested
+ * `data` envelope or bare fields, `session_id`/`sessionId` (optional — the
+ * add-buddy ring may omit it), sender id as `from_user_id`/`user_id`/
+ * `fromUserId`, and participant ids as `user_id`/`buddy_user_id`/`id`.
+ */
+export function parseIncomingCallPayload(raw: unknown): NormalizedIncomingCall | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const env = raw as Record<string, unknown>;
+  const inner = (env.data && typeof env.data === 'object' ? env.data : env) as Record<string, unknown>;
+  const conversationId = str(inner.conversation_id, inner.conversationId);
+  if (!conversationId) return null;
+  const sessionId = str(inner.session_id, inner.sessionId, inner.sessionID);
+  const participantsRaw = Array.isArray(inner.participants) ? inner.participants : undefined;
+  return {
+    conversation_id: conversationId,
+    ...(sessionId ? { session_id: sessionId } : {}),
+    call_type: inner.call_type === 'video' || inner.callType === 'video' ? 'video' : 'audio',
+    from_user_id: str(inner.from_user_id, inner.fromUserId, inner.user_id, inner.userId),
+    from_username: str(inner.from_username, inner.fromUsername, inner.username),
+    from_display_name: str(inner.from_display_name, inner.fromDisplayName, inner.display_name),
+    from_avatar_url: str(inner.from_avatar_url, inner.fromAvatarUrl, inner.avatar_url),
+    ...(inner.is_buddies_call || inner.isBuddiesCall ? { is_buddies_call: true } : {}),
+    ...(participantsRaw
+      ? {
+          participants: participantsRaw
+            .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
+            .map((p) => ({
+              user_id: str(p.user_id, p.buddy_user_id, p.from_user_id, p.id),
+              display_name: str(p.display_name, p.from_display_name),
+              username: str(p.username, p.from_username),
+              avatar_url: str(p.avatar_url, p.from_avatar_url),
+            }))
+            .filter((p) => p.user_id),
+        }
+      : {}),
+  };
+}
+
 function flagsOf(participant: any): Pick<CallTile, 'isAudioEnabled' | 'isVideoEnabled' | 'isScreenSharing'> {
   const p = participant as {
     isMicrophoneEnabled?: boolean;
@@ -148,6 +278,10 @@ export function useLiveKitCall(conversationId: string | null) {
     if (switchTimeoutRef.current) clearTimeout(switchTimeoutRef.current);
     switchTimeoutRef.current = setTimeout(() => {
       switchTimeoutRef.current = null;
+      // Timeout fallback: pending always clears; if the camera published in
+      // the meantime the call is genuinely video, so promote the type too.
+      const cameraLive = !!roomRef.current?.localParticipant?.isCameraEnabled;
+      setCallType((current) => nextCallTypeAfterSwitchTimeout(current, cameraLive));
       setSwitchPending(false);
     }, VIDEO_SWITCH_PENDING_TIMEOUT_MS);
   }, []);
@@ -249,16 +383,9 @@ export function useLiveKitCall(conversationId: string | null) {
       .on('trackUnmuted', onChange)
       .on('dataReceived', (payload: Uint8Array, participant?: { identity?: string }) => {
         try {
-          const parsed = JSON.parse(new TextDecoder().decode(payload)) as Partial<RemoteCallEvent>;
-          if (parsed && (parsed.kind === 'text' || parsed.kind === 'caption') && typeof parsed.text === 'string') {
-            setRemoteCallEvent({
-              kind: parsed.kind,
-              text: parsed.text.slice(0, 300),
-              from: String(parsed.from ?? participant?.identity ?? 'Someone'),
-              final: Boolean(parsed.final),
-              at: Date.now(),
-            });
-          }
+          const parsed = JSON.parse(new TextDecoder().decode(payload)) as unknown;
+          const event = parseRemoteCallEvent(parsed, participant?.identity);
+          if (event) setRemoteCallEvent(event);
         } catch { /* not a call event — ignore */ }
       })
       .on('connectionStateChanged', (state: string) => {
@@ -442,8 +569,13 @@ export function useLiveKitCall(conversationId: string | null) {
     const room = roomRef.current;
     if (!room) return false;
     try {
-      const bytes = new TextEncoder().encode(JSON.stringify({ ...event, from: event.from || 'You' }));
-      void room.localParticipant.publishData(bytes, { reliable: true, topic: 'call-events' });
+      // Frozen wire shape {kind,text,from,final,at} on topic 'call-events' —
+      // exactly what Flutter's sendCallText publishes and renders.
+      const payload = event.kind === 'text'
+        ? buildCallTextPayload({ text: event.text, from: event.from || 'You', final: event.final })
+        : { kind: event.kind, text: event.text.slice(0, 300), from: event.from || 'You', final: Boolean(event.final), at: Date.now() };
+      const bytes = new TextEncoder().encode(JSON.stringify(payload));
+      void room.localParticipant.publishData(bytes, { reliable: true, topic: CALL_EVENTS_TOPIC });
       return true;
     } catch {
       return false;

@@ -4,6 +4,7 @@ import '../../../data/models/live.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/live_parse.dart';
+import 'host_live_menu.dart';
 
 /// Gradient pairs (from the Buddy palette) hashed by category so each
 /// category gets a stable, distinct thumbnail.
@@ -58,7 +59,28 @@ class LiveCard extends StatefulWidget {
   final VoidCallback? onTap;
   final Future<void> Function(String liveId)? onRsvp;
 
-  const LiveCard({super.key, required this.live, this.onTap, this.onRsvp});
+  /// True when the signed-in user hosts this live: a long-press opens the
+  /// host menu (end/share/copy). Viewers' long-presses do nothing.
+  final bool isHost;
+
+  /// Host-menu actions (also shown when [isHost] and a callback is set).
+  /// Callbacks usually confirm first, then call `endLive(save_replay)`.
+  final VoidCallback? onEndWithReplay;
+  final VoidCallback? onEndWithoutReplay;
+  final VoidCallback? onShareLive;
+  final VoidCallback? onCopyLiveLink;
+
+  const LiveCard({
+    super.key,
+    required this.live,
+    this.onTap,
+    this.onRsvp,
+    this.isHost = false,
+    this.onEndWithReplay,
+    this.onEndWithoutReplay,
+    this.onShareLive,
+    this.onCopyLiveLink,
+  });
 
   @override
   State<LiveCard> createState() => _LiveCardState();
@@ -124,6 +146,20 @@ class _LiveCardState extends State<LiveCard>
 
     return GestureDetector(
       onTap: effectiveOnTap,
+      onLongPress: widget.isHost &&
+              (widget.onEndWithReplay != null ||
+                  widget.onEndWithoutReplay != null ||
+                  widget.onShareLive != null ||
+                  widget.onCopyLiveLink != null)
+          ? () => showHostLiveMenu(
+              context,
+              live: live,
+              onEndWithReplay: widget.onEndWithReplay ?? () {},
+              onEndWithoutReplay: widget.onEndWithoutReplay ?? () {},
+              onShare: widget.onShareLive ?? () {},
+              onCopyLink: widget.onCopyLiveLink ?? () {},
+            )
+          : null,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(

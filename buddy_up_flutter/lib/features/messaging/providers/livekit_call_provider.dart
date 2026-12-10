@@ -127,6 +127,39 @@ class CallChatEvent {
 /// Topic the web client publishes call text/captions under.
 const kCallEventsTopic = 'call-events';
 
+/// Wire shape for in-call text, identical in both directions (mirrors the
+/// web client's `callChat` payload):
+/// `{kind:'text', text, from, final, at}`.
+Map<String, dynamic> buildCallTextPayload(
+  String text, {
+  required String fromName,
+  int? atMs,
+}) => {
+  'kind': 'text',
+  'text': text.trim(),
+  'from': fromName,
+  'final': true,
+  'at': atMs ?? DateTime.now().millisecondsSinceEpoch,
+};
+
+/// Parses an incoming call-text payload. Returns `null` for anything that
+/// is not a text/caption line with non-empty text. Interim captions
+/// (`final == false`) are ignored so they never double-append when the
+/// final line lands.
+({String text, String from})? parseCallTextPayload(dynamic raw) {
+  if (raw is! Map) return null;
+  final kind = raw['kind'];
+  if (kind != 'text' && kind != 'caption') return null;
+  if (raw['final'] == false) return null;
+  final text = raw['text'];
+  if (text is! String || text.trim().isEmpty) return null;
+  final fromRaw = raw['from'];
+  final from = (fromRaw is String && fromRaw.trim().isNotEmpty)
+      ? fromRaw.trim()
+      : 'Someone';
+  return (text: text.length > 300 ? text.substring(0, 300) : text, from: from);
+}
+
 class LiveKitCallState {
   final LkCallPhase phase;
   final String callType; // 'audio' | 'video'
@@ -428,20 +461,15 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     try {
       final raw = utf8.decode(event.data);
       final map = jsonDecode(raw);
-      if (map is! Map<String, dynamic>) return;
-      final kind = map['kind'];
-      final text = map['text'];
-      if (kind != 'text' && kind != 'caption') return;
-      if (text is! String || text.trim().isEmpty) return;
+      final parsed = parseCallTextPayload(map);
+      if (parsed == null) return;
       state = state.copyWith(
         callMessages: [
           ...state.callMessages,
           CallChatEvent(
             id: _chatId++,
-            text: text.length > 300 ? text.substring(0, 300) : text,
-            from: (map['from'] as String?)?.trim().isNotEmpty == true
-                ? map['from'] as String
-                : 'Someone',
+            text: parsed.text,
+            from: parsed.from,
             isLocal: false,
           ),
         ],
@@ -458,13 +486,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
     final trimmed = text.trim();
     if (room == null || trimmed.isEmpty) return false;
     final payload = utf8.encode(
-      jsonEncode({
-        'kind': 'text',
-        'text': trimmed,
-        'from': fromName,
-        'final': true,
-        'at': DateTime.now().millisecondsSinceEpoch,
-      }),
+      jsonEncode(buildCallTextPayload(trimmed, fromName: fromName)),
     );
     try {
       await room.localParticipant?.publishData(

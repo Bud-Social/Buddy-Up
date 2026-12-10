@@ -13,7 +13,9 @@ class Profile(TimestampedModel):
     ROLE_CHOICES = [
         ('user', 'Regular User'),
         ('trainer', 'Personal Trainer'),
+        ('coach', 'Coach'),
         ('practitioner', 'Health Practitioner'),
+        ('therapist', 'Therapist'),
         ('distributor', 'Product Distributor'),
     ]
     VERIFICATION_CHOICES = [
@@ -21,7 +23,9 @@ class Profile(TimestampedModel):
         ('email', 'Email Verified'),
         ('id', 'ID Verified'),
         ('trainer', 'Certified Trainer'),
+        ('coach', 'Certified Coach'),
         ('practitioner', 'Health Practitioner'),
+        ('therapist', 'Certified Therapist'),
         ('distributor', 'Verified Distributor'),
         ('shop', 'Verified Shop'),
         ('gym', 'Verified Gym'),
@@ -43,7 +47,9 @@ class Profile(TimestampedModel):
     # exactly the self-declaration hole this map exists to close.
     ROLE_VERIFICATION_STATUSES = {
         'trainer': 'trainer',
+        'coach': 'coach',
         'practitioner': 'practitioner',
+        'therapist': 'therapist',
         'distributor': 'distributor',
     }
     PRIVACY_CHOICES = [

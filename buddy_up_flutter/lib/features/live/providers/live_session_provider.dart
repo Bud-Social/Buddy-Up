@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../../core/api/envelope.dart';
+import '../../../data/models/live.dart';
 import '../services/live_socket.dart';
+import 'live_provider.dart';
 
 /// One participant's renderable snapshot inside a live session — the tile
 /// the PiP card and the full room both draw from.
@@ -287,6 +290,36 @@ class LiveSessionController extends Notifier<LiveSessionState> {
         // Already gone — local cleanup still counts as ended.
       }
       room.dispose();
+    }
+  }
+
+  /// Fetches FRESH join credentials for [liveId] before any (re)connect —
+  /// LiveKit tokens are short-lived, so a rejoin after PiP/minimize must
+  /// never reuse the credentials captured when the screen first opened.
+  ///
+  /// Returns null when a live session for this id already has a room
+  /// (callers reattach to it instead of connecting a second time). Throws
+  /// the repository error when neither join nor credentials succeeds, so
+  /// callers can map it with `apiErrorMessage`.
+  Future<LiveRoomData?> rejoin(String liveId) async {
+    if (state.hasSession &&
+        state.liveId == liveId &&
+        state.room != null) {
+      return null;
+    }
+    final repo = ref.read(liveRepositoryProvider);
+    try {
+      final raw = await repo.joinLive(liveId);
+      final map = dataMap(raw);
+      if (map == null) throw const FormatException('Join payload missing');
+      return LiveRoomData.fromJson(map);
+    } catch (joinError) {
+      // Join can 403/409 on stale admission while credentials still work
+      // for an admitted host/co-host — fall back to the credentials GET.
+      final raw = await repo.getCredentials(liveId);
+      final map = dataMap(raw);
+      if (map == null) rethrow;
+      return LiveRoomData.fromJson(map);
     }
   }
 

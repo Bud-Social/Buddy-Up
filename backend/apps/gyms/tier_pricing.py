@@ -80,15 +80,33 @@ def price_for(tier: str, country_code: str) -> tuple[str, int]:
 
 
 def seeded_plan(tier: str, currency: str) -> 'GymTierPlan | None':
-    """Fetch or lazily create the stored plan row for (tier, currency)."""
+    """Fetch or lazily create the stored plan row for (tier, currency).
+
+    New rows also seed an explicit artifact price derived once from the
+    USD base price at the canonical dumbbell value ($0.10); afterwards ops
+    can edit ``artifact_quantity`` per plan and checkout honours the stored
+    value instead of re-deriving a conversion at charge time.
+    """
+    import math
+
+    from apps.wallet.serializers import ARTIFACT_VALUES
+
     tier_key = tier if tier in BASE_PRICE_USD_CENTS else 'regular'
     usd_cents = BASE_PRICE_USD_CENTS[tier_key]
     if currency == 'USD':
         amount_minor = usd_cents
     else:
         amount_minor = round(round(usd_cents * fx_for(currency)) / 100) * 100
+    unit = ARTIFACT_VALUES.get('dumbbell') or 0.10
+    artifact_quantity = (
+        int(math.ceil((usd_cents / 100.0) / unit)) if usd_cents > 0 else None
+    )
     plan, _ = GymTierPlan.objects.get_or_create(
         tier=tier_key, currency=currency,
-        defaults={'amount_minor': amount_minor},
+        defaults={
+            'amount_minor': amount_minor,
+            'artifact_type': 'dumbbell',
+            'artifact_quantity': artifact_quantity,
+        },
     )
     return plan

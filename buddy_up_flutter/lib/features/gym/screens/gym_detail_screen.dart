@@ -79,7 +79,9 @@ Future<String?> _pickRole(BuildContext context, String current) {
                   : null,
               title: Text(
                 role.replaceAll('_', ' '),
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
               onTap: () => Navigator.of(sheetContext).pop(role),
             ),
@@ -108,7 +110,9 @@ Future<bool?> _confirmRemove(BuildContext context, String userId) {
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: Text(
             'Cancel',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         TextButton(
@@ -124,7 +128,7 @@ Future<bool?> _confirmRemove(BuildContext context, String userId) {
 class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
   int _tabIndex = 0;
   final _reviewController = TextEditingController();
-  double _reviewRating = 5;
+  double _reviewRating = 0;
   Future<List<Post>>? _gymFeedFuture;
   List<Post>? _gymFeedPosts;
 
@@ -140,7 +144,8 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
         .getGymFeed(widget.slug)
         .then(
           (raw) => (raw['data'] as List? ?? [])
-              .map((e) => Post.fromJson(e as Map<String, dynamic>))
+              .whereType<Map>()
+              .map((e) => Post.fromJson(Map<String, dynamic>.from(e)))
               .toList(),
         );
   }
@@ -175,9 +180,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
         counts[prev] = (counts[prev] ?? 1) - 1;
         if (counts[prev]! <= 0) counts.remove(prev);
       }
-      _updateGymPost(
-        post.copyWith(userReaction: null, reactionCounts: counts),
-      );
+      _updateGymPost(post.copyWith(userReaction: null, reactionCounts: counts));
       try {
         await repo.unreact(postId);
       } catch (_) {
@@ -191,9 +194,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
       if (counts[prev]! <= 0) counts.remove(prev);
     }
     counts[emoji] = (counts[emoji] ?? 0) + 1;
-    _updateGymPost(
-      post.copyWith(userReaction: emoji, reactionCounts: counts),
-    );
+    _updateGymPost(post.copyWith(userReaction: emoji, reactionCounts: counts));
     try {
       await repo.react(postId, ReactionInput(reactionType: emoji));
     } catch (_) {
@@ -263,7 +264,10 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
         loading: () => const Scaffold(body: PageLoader()),
         error: (e, _) => Scaffold(
           body: ErrorView(
-            message: e.toString(),
+            message: apiErrorMessage(
+              e,
+              fallback: 'Could not load this section.',
+            ),
             onRetry: () => ref.invalidate(gymDetailProvider(widget.slug)),
           ),
         ),
@@ -481,20 +485,49 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                   label: const Text('Manage'),
                 ),
               ],
+              // Members may post to the gym feed when the server allows it
+              // (`can_post`); fall back to active membership + the gym's
+              // allow-member-posts flag when the serializer omits it.
+              if (gym.canPost ??
+                  (gym.isMember &&
+                      (gym.allowMemberPosts ||
+                          isGymAdminRole(gym.membershipRole)))) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: ElevatedButton.icon(
+                    key: const Key('gym-post-button'),
+                    onPressed: () => context.push(
+                      '/create?gymId=${gym.id}&gymSlug=${gym.handle}&gymName=${Uri.encodeQueryComponent(gym.name)}',
+                    ),
+                    icon: const Icon(LucideIcons.pencilLine, size: 16),
+                    label: const Text(
+                      'Post to gym',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
               // Message the gym — creates a gym-owned conversation, not a DM
               // to the owner; the owner/team answer from their side.
               const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: () => showDialog(
-                  context: context,
-                  builder: (_) => GymContactSheet(
-                    gymName: gym.name,
-                    gymLogo: gym.logoUrl,
-                    gymSlug: widget.slug,
+              Flexible(
+                child: OutlinedButton.icon(
+                  onPressed: () => showDialog(
+                    context: context,
+                    builder: (_) => GymContactSheet(
+                      gymName: gym.name,
+                      gymLogo: gym.logoUrl,
+                      gymSlug: widget.slug,
+                    ),
+                  ),
+                  icon: const Icon(LucideIcons.messagesSquare, size: 16),
+                  label: const Text(
+                    'Message gym',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                icon: const Icon(LucideIcons.messagesSquare, size: 16),
-                label: const Text('Message gym'),
               ),
               if (gym.isDonationsEnabled) ...[
                 const SizedBox(width: 8),
@@ -535,7 +568,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
 
   Widget _buildTabContent(Gym gym) {
     final tabs = GymTabBar.tabsFor(gym.isReviewsEnabled);
-    final key = _tabIndex >= 0 && _tabIndex < tabs.length ? tabs[_tabIndex] : 'Feed';
+    final key = _tabIndex >= 0 && _tabIndex < tabs.length
+        ? tabs[_tabIndex]
+        : 'Feed';
     switch (key) {
       case 'Feed':
         return _buildFeedTab(gym);
@@ -566,7 +601,10 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
         }
         if (snap.hasError && _gymFeedPosts == null) {
           return ErrorView(
-            message: snap.error.toString(),
+            message: apiErrorMessage(
+              snap.error!,
+              fallback: 'Could not load gym posts.',
+            ),
             onRetry: () => setState(() {
               _gymFeedFuture = null;
               _gymFeedPosts = null;
@@ -578,7 +616,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
           return Center(
             child: Text(
               'No gym posts yet',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -612,7 +652,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
     return schedule.when(
       loading: () => const PageLoader(),
       error: (e, _) => ErrorView(
-        message: e.toString(),
+        message: apiErrorMessage(e, fallback: 'Could not load this section.'),
         onRetry: () => ref.invalidate(schedulePostsProvider(widget.slug)),
       ),
       data: (posts) {
@@ -620,7 +660,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
           return Center(
             child: Text(
               'No schedule posts',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -645,7 +687,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
     return livesAsync.when(
       loading: () => const PageLoader(),
       error: (e, _) => ErrorView(
-        message: e.toString(),
+        message: apiErrorMessage(e, fallback: 'Could not load this section.'),
         onRetry: () => ref.invalidate(gymScheduleLivesProvider(gym.id)),
       ),
       data: (lives) {
@@ -653,7 +695,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
           return Center(
             child: Text(
               'No scheduled lives',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -671,7 +715,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
             ),
             subtitle: Text(
               lives[i].status,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             onTap: () => context.push('/lives/${lives[i].id}'),
           ),
@@ -693,7 +739,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
       error: (e, _) {
         if (apiStatusCode(e) == 403) return _rosterGate(gym);
         return ErrorView(
-          message: e.toString(),
+          message: apiErrorMessage(e, fallback: 'Could not load this section.'),
           onRetry: () => ref.invalidate(membersProvider(widget.slug)),
         );
       },
@@ -785,7 +831,10 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
           child: reviews.when(
             loading: () => const PageLoader(),
             error: (e, _) => ErrorView(
-              message: e.toString(),
+              message: apiErrorMessage(
+                e,
+                fallback: 'Could not load this section.',
+              ),
               onRetry: () => ref.invalidate(reviewsProvider(widget.slug)),
             ),
             data: (list) {
@@ -793,7 +842,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                 return Center(
                   child: Text(
                     'No reviews',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 );
               }
@@ -807,10 +858,20 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
         ),
         if (gym.isReviewsEnabled)
           Container(
-            padding: const EdgeInsets.all(12),
+            // Sit above the shell's bottom navigation / home indicator.
+            padding: EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              12 + MediaQuery.of(context).viewPadding.bottom,
+            ),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
             ),
             child: Row(
               children: [
@@ -818,9 +879,12 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                   children: List.generate(
                     5,
                     (i) => IconButton(
+                      key: Key('gym-review-star-$i'),
                       icon: Icon(
-                        i < _reviewRating ? LucideIcons.star : LucideIcons.star,
-                        color: BuddyColors.green,
+                        i < _reviewRating ? Icons.star : Icons.star_border,
+                        color: i < _reviewRating
+                            ? BuddyColors.green
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
                         size: 20,
                       ),
                       onPressed: () => setState(() => _reviewRating = i + 1),
@@ -831,20 +895,52 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                   child: BuddyInput(
                     controller: _reviewController,
                     hint: 'Write a review...',
+                    onChanged: (_) => setState(() {}),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(LucideIcons.send, color: BuddyColors.green),
-                  onPressed: () async {
-                    if (_reviewController.text.trim().isEmpty) return;
-                    final repo = ref.read(gymRepositoryProvider);
-                    await repo.createReview(widget.slug, {
-                      'rating': _reviewRating.toInt(),
-                      'comment': _reviewController.text.trim(),
-                    });
-                    _reviewController.clear();
-                    ref.invalidate(reviewsProvider(widget.slug));
-                  },
+                  key: const Key('gym-review-send'),
+                  icon: Icon(
+                    LucideIcons.send,
+                    color:
+                        _reviewRating > 0 &&
+                            _reviewController.text.trim().isNotEmpty
+                        ? BuddyColors.green
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  // Disabled until a star rating is chosen (and there is
+                  // text to send) — a 0-star review is never submitted.
+                  onPressed:
+                      _reviewRating > 0 &&
+                          _reviewController.text.trim().isNotEmpty
+                      ? () async {
+                          final repo = ref.read(gymRepositoryProvider);
+                          try {
+                            await repo.createReview(widget.slug, {
+                              'rating': _reviewRating.toInt(),
+                              'comment': _reviewController.text.trim(),
+                            });
+                            _reviewController.clear();
+                            if (mounted) {
+                              setState(() => _reviewRating = 0);
+                            }
+                            ref.invalidate(reviewsProvider(widget.slug));
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    apiErrorMessage(
+                                      e,
+                                      fallback: 'Could not post your review.',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        }
+                      : null,
                 ),
               ],
             ),
@@ -896,7 +992,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                         Text(
                           '@${owner.username} · ${owner.role.replaceAll('_', ' ')}',
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),
@@ -942,7 +1040,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 11,
                           ),
                         ),
@@ -974,7 +1074,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                   Expanded(
                     child: Text(
                       r,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
@@ -1007,14 +1109,62 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                       ),
                     ),
                     backgroundColor: Theme.of(context).colorScheme.surface,
-                    side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                 )
                 .toList(),
           ),
         ],
+        if (gym.services.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Services',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...gym.services.map(
+            (s) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  const Text('• ', style: TextStyle(color: BuddyColors.green)),
+                  Expanded(
+                    child: Text(
+                      s.name,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    s.priceCurrency == 'KES' && s.priceAmountMinor != null
+                        ? '${s.priceCurrency} ${((s.priceAmountMinor!) / 100).toStringAsFixed(2)}'
+                        : s.priceArtifacts.entries
+                              .map((e) => '${e.value} ${e.key}')
+                              .join(', '),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         _infoRow('Access', gym.accessType),
+        _infoRow('Type', gym.gymType == 'buddy' ? 'Buddy Gym' : 'Standard gym'),
+        if (gym.memberLimit != null)
+          _infoRow('Member cap', '${gym.memberLimit}'),
+        if (gym.pickupStationStatus != null)
+          _infoRow('Pickup station', gym.pickupStationStatus!),
         _infoRow('Subscription', gym.subscriptionType.replaceAll('_', ' ')),
         _infoRow('Created', gym.createdAt.split('T')[0]),
       ],
@@ -1027,8 +1177,16 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          Text(value, style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
+          Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
         ],
       ),
     );
@@ -1039,7 +1197,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
     return events.when(
       loading: () => const PageLoader(),
       error: (e, _) => ErrorView(
-        message: e.toString(),
+        message: apiErrorMessage(e, fallback: 'Could not load this section.'),
         onRetry: () => ref.invalidate(gymEventsProvider(widget.slug)),
       ),
       data: (list) {
@@ -1047,7 +1205,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
           return Center(
             child: Text(
               'No events',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -1073,7 +1233,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1094,12 +1256,16 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                             errorBuilder: (_, _, _) => Container(
                               width: 150,
                               height: 110,
-                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
                               alignment: Alignment.center,
                               child: Icon(
                                 LucideIcons.image,
                                 size: 22,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ),
@@ -1120,7 +1286,9 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                             'Members-only roll — visible because you\'re an active member.',
                             style: TextStyle(
                               fontSize: 10,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -1219,7 +1387,9 @@ class _GymEventCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1276,7 +1446,9 @@ class _GymEventCard extends StatelessWidget {
                           if (event.category.isNotEmpty)
                             BuddyBadge(
                               label: event.category,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                         ],
                       ),
@@ -1299,7 +1471,9 @@ class _GymEventCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 10,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -1352,7 +1526,9 @@ class _GymEventCard extends StatelessWidget {
                                         event.locationLat != null &&
                                             event.locationLng != null
                                         ? BuddyColors.blue
-                                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
                                     decoration:
                                         event.locationLat != null &&
                                             event.locationLng != null
@@ -1374,7 +1550,9 @@ class _GymEventCard extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: capacity > 0 ? pct : null,
                                 minHeight: 4,
-                                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
                                 valueColor: AlwaysStoppedAnimation<Color>(
                                   pct >= 1
                                       ? BuddyColors.red
@@ -1389,7 +1567,9 @@ class _GymEventCard extends StatelessWidget {
                               '$attending/$capacity · $spotsLeft left',
                               style: TextStyle(
                                 fontSize: 9,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -1414,7 +1594,9 @@ class _GymEventCard extends StatelessWidget {
                               'Others: ${_fmtSplit(nonMemberSplit)}',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],

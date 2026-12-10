@@ -1300,9 +1300,11 @@ class CreatePostView(views.APIView):
         validated = serializer.validated_data
         validated['media_urls'] = post_media_urls
 
-        # Posting as the gym is a role, not a claim: only gym staff (owner,
-        # co-owner or moderator) may author a gym post. Anyone else is 403,
-        # loudly.
+        # Posting as the gym is a role, not a claim: gym staff (owner,
+        # co-owner or moderator — the existing GYM_FEED_MODERATOR_ROLES rule)
+        # may always author a gym post. When the gym allows member posts,
+        # any active member may too. Everyone else is 403, loudly.
+        # `gym_tag` tagging is untouched by this rule.
         gym_obj = validated.get('gym')
         if gym_obj is not None:
             from apps.gyms.models import GymMembership
@@ -1310,10 +1312,15 @@ class CreatePostView(views.APIView):
                 gym=gym_obj, member=request.user.profile,
                 role__in=GYM_FEED_MODERATOR_ROLES,
             ).exists()
+            if not may_post and getattr(gym_obj, 'allow_member_posts', True):
+                may_post = GymMembership.objects.filter(
+                    gym=gym_obj, member=request.user.profile,
+                    subscription_active=True,
+                ).exists()
             if not may_post:
                 return Response({
                     'success': False, 'data': None,
-                    'message': 'Only gym staff (owner, co-owner or moderator) can post as the gym.',
+                    'message': 'This gym does not allow member posts.',
                     'errors': None, 'pagination': None,
                 }, status=status.HTTP_403_FORBIDDEN)
 
@@ -1900,6 +1907,80 @@ class CommentDetailView(views.APIView):
             'message': 'Comment deleted.',
             'errors': None, 'pagination': None,
         })
+
+
+class CommentReportView(views.APIView):
+    """POST /feed/<post_id>/comments/<comment_id>/report/ {reason}
+
+    Files a moderation report against one comment. The generic target on
+    ModerationReport is (content_type, content_id), so the comment is
+    addressed as ('feed.comment', str(comment.id)) — the same pair the
+    takedown/resolve registries key on. ``target_user`` is the comment's
+    author (the only non-null user the model requires besides reporter).
+    A second pending report from the same user on the same comment is a
+    dedupe: 200 with the same body, no new row.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, post_id, comment_id):
+        from apps.moderation.models import ModerationReport
+
+        # Comment's PK is an AutoField (int), unlike Post's UUID — the route
+        # therefore captures it as a string and a non-numeric value is a
+        # plain 404 here, not a ValueError 500 from the ORM lookup.
+        try:
+            comment = Comment.objects.get(id=comment_id, post_id=post_id)
+        except (Comment.DoesNotExist, ValueError, TypeError):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Comment not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        raw_reason = str(request.data.get('reason') or '').strip()
+        description = str(request.data.get('description') or '').strip()
+        valid_reasons = {choice[0] for choice in ModerationReport.REPORT_REASONS}
+        if raw_reason in valid_reasons:
+            reason = raw_reason
+        else:
+            # Free-text reasons from clients map onto 'other'; keep the
+            # reporter's own words in the description a moderator reads.
+            reason = 'other'
+            if raw_reason and description:
+                description = f'{raw_reason}: {description}'
+            elif raw_reason:
+                description = raw_reason
+
+        pending = ModerationReport.objects.filter(
+            reporter=request.user,
+            content_type='feed.comment',
+            content_id=str(comment.id),
+            status__in=('open', 'investigating'),
+        ).first()
+        if pending is not None:
+            return Response({
+                'success': True,
+                'data': {'status': 'received'},
+                'message': 'Report received.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_200_OK)
+
+        ModerationReport.objects.create(
+            reporter=request.user,
+            target_user_id=comment.author.user_id,
+            reason=reason,
+            description=description[:1000],
+            content_type='feed.comment',
+            content_id=str(comment.id),
+            status='open',
+        )
+        return Response({
+            'success': True,
+            'data': {'status': 'received'},
+            'message': 'Report received.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
 
 
 class ReactionView(views.APIView):

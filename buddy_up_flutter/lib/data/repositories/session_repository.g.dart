@@ -20,12 +20,32 @@ class _SessionRepository implements SessionRepository {
   final ParseErrorLogger? errorLogger;
 
   @override
-  Future<dynamic> getTrainers(int offset, int limit) async {
+  Future<dynamic> getTrainers(
+    int offset,
+    int limit, {
+    String? tab,
+    bool? certified,
+    bool? endorsed,
+    bool? nearby,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    String? gym,
+  }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{
       r'offset': offset,
       r'limit': limit,
+      r'tab': tab,
+      r'certified': certified,
+      r'endorsed': endorsed,
+      r'nearby': nearby,
+      r'lat': lat,
+      r'lng': lng,
+      r'radius_km': radiusKm,
+      r'gym': gym,
     };
+    queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<dynamic>(

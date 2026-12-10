@@ -10,8 +10,16 @@ abstract class SessionRepository {
   @GET('/sessions/trainers/')
   Future<dynamic> getTrainers(
     @Query('offset') int offset,
-    @Query('limit') int limit,
-  );
+    @Query('limit') int limit, {
+    @Query('tab') String? tab,
+    @Query('certified') bool? certified,
+    @Query('endorsed') bool? endorsed,
+    @Query('nearby') bool? nearby,
+    @Query('lat') double? lat,
+    @Query('lng') double? lng,
+    @Query('radius_km') double? radiusKm,
+    @Query('gym') String? gym,
+  });
 
   @GET('/sessions/trainers/{username}/')
   Future<dynamic> getTrainer(@Path('username') String username);

@@ -4,7 +4,7 @@ Unified WebSocket consumers for BuddyUp Fit messaging, live rooms, and gym chat.
 import hashlib
 import time
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.db import database_sync_to_async
 from django.core.cache import cache
@@ -140,15 +140,46 @@ async def _viewer_remove(live_id, user_id):
 
 # ─── User presence consumer ──────────────────────────────────────────────────
 
+def _canonical_id_text(value):
+    """Canonical text form of an id (UUID-normalised when it parses).
+
+    Clients present the same user UUID in varying forms — auth id,
+    profile pk (Profile's pk IS its user FK), upper-case or hyphen-less
+    spellings. Notify paths address ``user_<canonical auth id>``, so the
+    consumer must join exactly that group whatever form arrived in the URL.
+    """
+    text = str(value).strip()
+    try:
+        return str(UUID(text))
+    except (ValueError, TypeError, AttributeError):
+        return text
+
+
 class UserConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
     async def connect(self):
-        self.user_id = self.scope['url_route']['kwargs']['user_id']
+        raw_user_id = str(self.scope['url_route']['kwargs']['user_id']).strip()
         token = get_token_from_scope(self.scope)
         user = await get_user_from_token(token) if token else None
-        if not user or user.is_anonymous or str(user.id) != self.user_id:
-            await self.reject(4001, 'bad token', user_id=self.user_id)
+        if not user or user.is_anonymous:
+            await self.reject(4001, 'bad token', user_id=raw_user_id)
             return
-        self.group_name = f'user_{self.user_id}'
+        auth_id = _canonical_id_text(user.id)
+        accepted_ids = {auth_id}
+        profile = await database_sync_to_async(
+            lambda: getattr(user, 'profile', None)
+        )()
+        if profile is not None:
+            accepted_ids.add(_canonical_id_text(profile.pk))
+            profile_user_id = getattr(profile, 'user_id', None)
+            if profile_user_id is not None:
+                accepted_ids.add(_canonical_id_text(profile_user_id))
+        if _canonical_id_text(raw_user_id) not in accepted_ids:
+            await self.reject(4001, 'bad token', user_id=raw_user_id)
+            return
+        # Join under the canonical auth id — the group every REST notify
+        # path (incoming_call, switch, add-buddy) sends to.
+        self.user_id = auth_id
+        self.group_name = f'user_{auth_id}'
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept_ws()
 

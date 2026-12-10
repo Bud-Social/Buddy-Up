@@ -3,6 +3,54 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'session.freezed.dart';
 part 'session.g.dart';
 
+// Tolerant helpers for the trainer serializer's new fields: ids may arrive
+// as ints and distances as numeric strings (Decimal serialisation).
+String _idString(dynamic v) => v?.toString() ?? '';
+String? _optIdString(dynamic v) => v?.toString();
+double? _optDouble(dynamic v) => v == null
+    ? null
+    : (v is num ? v.toDouble() : double.tryParse(v.toString()));
+
+/// One entry of `endorsed_by_gyms`.
+@freezed
+abstract class EndorsedGym with _$EndorsedGym {
+  const factory EndorsedGym({
+    @JsonKey(name: 'id', fromJson: _optIdString) String? id,
+    @Default('') String name,
+    @Default('') String handle,
+    @JsonKey(name: 'logo_url') @Default('') String logoUrl,
+  }) = _EndorsedGym;
+
+  factory EndorsedGym.fromJson(Map<String, dynamic> json) =>
+      _$EndorsedGymFromJson(json);
+}
+
+/// `serving_gym: {id, name, handle} | null`.
+@freezed
+abstract class ServingGymRef with _$ServingGymRef {
+  const factory ServingGymRef({
+    @JsonKey(fromJson: _idString) required String id,
+    @Default('') String name,
+    @Default('') String handle,
+  }) = _ServingGymRef;
+
+  factory ServingGymRef.fromJson(Map<String, dynamic> json) =>
+      _$ServingGymRefFromJson(json);
+}
+
+/// `serving_venue: {id, name, city} | null`.
+@freezed
+abstract class ServingVenueRef with _$ServingVenueRef {
+  const factory ServingVenueRef({
+    @JsonKey(fromJson: _idString) required String id,
+    @Default('') String name,
+    @Default('') String city,
+  }) = _ServingVenueRef;
+
+  factory ServingVenueRef.fromJson(Map<String, dynamic> json) =>
+      _$ServingVenueRefFromJson(json);
+}
+
 @freezed
 abstract class TrainerProfile with _$TrainerProfile {
   const factory TrainerProfile({
@@ -12,7 +60,9 @@ abstract class TrainerProfile with _$TrainerProfile {
     @JsonKey(name: 'bio') @Default('') String bio,
     @JsonKey(name: 'specialties') @Default(<String>[]) List<String> specialties,
     @JsonKey(name: 'experience_years') @Default(0) int experienceYears,
-    @JsonKey(name: 'certifications') @Default(<String>[]) List<String> certifications,
+    @JsonKey(name: 'certifications')
+    @Default(<String>[])
+    List<String> certifications,
     @JsonKey(name: 'average_rating') @Default(0.0) double averageRating,
     @JsonKey(name: 'review_count') @Default(0) int reviewCount,
     @JsonKey(name: 'session_count') @Default(0) int sessionCount,
@@ -20,10 +70,50 @@ abstract class TrainerProfile with _$TrainerProfile {
     @JsonKey(name: 'currency') @Default('USD') String currency,
     @JsonKey(name: 'location') @Default('') String location,
     @JsonKey(name: 'is_available') @Default(false) bool isAvailable,
+    @Default('') String role,
+    @JsonKey(name: 'verification_status')
+    @Default('')
+    String verificationStatus,
+    @JsonKey(name: 'is_certified') @Default(false) bool isCertified,
+    @JsonKey(name: 'endorsed_by_gyms')
+    @Default(<EndorsedGym>[])
+    List<EndorsedGym> endorsedByGyms,
+    @JsonKey(name: 'serving_gym') ServingGymRef? servingGym,
+    @JsonKey(name: 'serving_venue') ServingVenueRef? servingVenue,
+    @JsonKey(name: 'distance_km', fromJson: _optDouble) double? distanceKm,
+    @JsonKey(name: 'professional_role') @Default('') String professionalRole,
+    @JsonKey(name: 'latitude', fromJson: _optDouble) double? latitude,
+    @JsonKey(name: 'longitude', fromJson: _optDouble) double? longitude,
   }) = _TrainerProfile;
 
   factory TrainerProfile.fromJson(Map<String, dynamic> json) =>
       _$TrainerProfileFromJson(json);
+}
+
+extension TrainerProfileBadges on TrainerProfile {
+  /// Display names of gyms endorsing this trainer, handle as fallback.
+  List<String> get endorsedGymNames => endorsedByGyms
+      .map((g) => g.name.trim().isNotEmpty ? g.name.trim() : g.handle.trim())
+      .where((n) => n.isNotEmpty)
+      .toList();
+
+  /// `Serving gym · Venue` style label, or null when neither is set.
+  String? get servingLabel {
+    final parts = <String>[
+      if (servingGym != null &&
+          (servingGym!.name.trim().isNotEmpty ||
+              servingGym!.handle.trim().isNotEmpty))
+        servingGym!.name.trim().isNotEmpty
+            ? servingGym!.name.trim()
+            : servingGym!.handle.trim(),
+      if (servingVenue != null && servingVenue!.name.trim().isNotEmpty)
+        servingVenue!.name.trim(),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  String? get distanceLabel =>
+      distanceKm == null ? null : '${distanceKm!.toStringAsFixed(1)} km away';
 }
 
 @freezed

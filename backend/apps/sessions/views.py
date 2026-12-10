@@ -26,6 +26,14 @@ from apps.profiles.models import Profile
 from apps.wallet.utils import hold_artifacts, release_held_refund, release_held_to_party
 from apps.wallet.models import ArtifactTransaction
 
+#: Roles shown in the trainer directory. `tab=` narrows to one of these;
+#: absent means all four.
+TRAINER_DIRECTORY_ROLES = ['trainer', 'coach', 'practitioner', 'therapist']
+#: verification_status values that certify a directory professional.
+CERTIFIED_VERIFICATION_STATUSES = ['trainer', 'coach', 'practitioner', 'therapist']
+#: Default search radius (km) for nearby=true when radius_km is omitted.
+DEFAULT_NEARBY_RADIUS_KM = 10.0
+
 
 class TrainerListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -34,14 +42,48 @@ class TrainerListView(views.APIView):
         specialty = request.query_params.get('specialty', '')
         location = request.query_params.get('location', '').strip()
         verified_only = request.query_params.get('verified') == 'true'
+        certified_only = request.query_params.get('certified') == 'true'
+        endorsed_only = request.query_params.get('endorsed') == 'true'
         virtual_only = request.query_params.get('virtual') == 'true'
         mobile_only = request.query_params.get('mobile') == 'true'
         gym_handle = request.query_params.get('gym', '').strip()
+        tab = (request.query_params.get('tab') or '').strip().lower()
+        nearby_only = request.query_params.get('nearby') == 'true'
         try:
             min_rating = float(request.query_params.get('min_rating', '') or 0)
         except (TypeError, ValueError):
             min_rating = 0
-        qs = TrainerProfile.objects.filter(profile__role__in=['trainer', 'practitioner']).select_related('profile')
+
+        nearby_lat = nearby_lng = None
+        nearby_radius_km = DEFAULT_NEARBY_RADIUS_KM
+        nearby_coords_valid = False
+        if nearby_only:
+            try:
+                nearby_lat = float(request.query_params.get('lat'))
+                nearby_lng = float(
+                    request.query_params.get('lng')
+                    or request.query_params.get('lon')
+                    or request.query_params.get('longitude')
+                )
+                nearby_coords_valid = True
+            except (TypeError, ValueError):
+                nearby_lat = nearby_lng = None
+            try:
+                if str(request.query_params.get('radius_km') or '').strip() != '':
+                    nearby_radius_km = float(request.query_params.get('radius_km'))
+            except (TypeError, ValueError):
+                nearby_radius_km = DEFAULT_NEARBY_RADIUS_KM
+            if nearby_radius_km < 0:
+                nearby_radius_km = 0
+
+        qs = TrainerProfile.objects.filter(
+            profile__role__in=TRAINER_DIRECTORY_ROLES,
+        ).select_related('profile', 'serving_gym', 'serving_venue')
+        if tab:
+            if tab in TRAINER_DIRECTORY_ROLES:
+                qs = qs.filter(profile__role=tab)
+            else:
+                qs = qs.none()
         # A taken-down trainer profile -- an unverified practitioner advertising
         # treatments they are not licensed for -- must leave the directory.
         qs = hide_taken_down(qs, 'sessions.trainer_profile', viewer=request.user)[0]
@@ -50,8 +92,15 @@ class TrainerListView(views.APIView):
                 db_models.Q(profile__location_city__icontains=location)
                 | db_models.Q(profile__location_country__icontains=location)
             )
-        if verified_only:
-            qs = qs.filter(profile__verification_status__in=['trainer', 'practitioner'])
+        if verified_only or certified_only:
+            qs = qs.filter(profile__verification_status__in=CERTIFIED_VERIFICATION_STATUSES)
+        if endorsed_only:
+            from apps.gyms.models import GymTrainerEndorsement
+            qs = qs.filter(db_models.Exists(
+                GymTrainerEndorsement.objects.filter(
+                    trainer=db_models.OuterRef('profile'), is_active=True,
+                )
+            ))
         if min_rating > 0:
             qs = qs.filter(average_rating__gte=min_rating)
         # JSONField `contains` lookups exist only on PostgreSQL/MySQL; the
@@ -81,7 +130,10 @@ class TrainerListView(views.APIView):
                 gym__handle__iexact=gym_handle, role='trainer',
                 subscription_active=True,
             ).values_list('member__trainer_profile__id', flat=True)
-            qs = qs.filter(id__in=trainer_ids)
+            qs = qs.filter(
+                db_models.Q(id__in=trainer_ids)
+                | db_models.Q(serving_gym__handle__iexact=gym_handle)
+            )
         # Order while qs is still a QuerySet (before any Python list filter
         # turns it into a plain list below).
         qs = qs.order_by('-average_rating', '-review_count')
@@ -93,7 +145,40 @@ class TrainerListView(views.APIView):
         if specialty:
             qs = [t for t in qs if specialty in (t.specialties or [])]
 
-        serializer = TrainerProfileSerializer(qs, many=True)
+        serializer_context = {}
+        if nearby_only:
+            if not nearby_coords_valid:
+                qs = []
+            else:
+                from common.geo import haversine_km
+
+                def _effective_coords(t):
+                    venue = getattr(t, 'serving_venue', None)
+                    if venue is not None and venue.latitude is not None and venue.longitude is not None:
+                        return float(venue.latitude), float(venue.longitude)
+                    if t.latitude is not None and t.longitude is not None:
+                        return float(t.latitude), float(t.longitude)
+                    return None
+
+                distance_by_id = {}
+                nearby_qs = []
+                for t in qs:
+                    coords = _effective_coords(t)
+                    if coords is None:
+                        continue
+                    dist = haversine_km(nearby_lat, nearby_lng, coords[0], coords[1])
+                    if dist <= nearby_radius_km:
+                        distance_by_id[str(t.id)] = dist
+                        nearby_qs.append(t)
+                qs = nearby_qs
+                serializer_context = {
+                    'nearby_lat': nearby_lat,
+                    'nearby_lng': nearby_lng,
+                    'distance_km_by_trainer_id': distance_by_id,
+                    'nearby_radius_km': nearby_radius_km,
+                }
+
+        serializer = TrainerProfileSerializer(qs, many=True, context=serializer_context)
         return Response({
             'success': True, 'data': serializer.data, 'message': 'OK',
             'errors': None, 'pagination': None,
@@ -104,7 +189,7 @@ class TrainerDetailView(views.APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, username):
-        profile = get_object_or_404(Profile, username=username, role__in=['trainer', 'practitioner'])
+        profile = get_object_or_404(Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES)
         trainer, _ = TrainerProfile.objects.get_or_create(profile=profile)
         serializer = TrainerProfileSerializer(trainer)
         return Response({
@@ -116,7 +201,7 @@ class TrainerDetailView(views.APIView):
         profile = get_object_or_404(Profile, username=username, user_id=request.user.id)
         trainer, _ = TrainerProfile.objects.get_or_create(profile=profile)
         allowed = ['specialties', 'certifications', 'languages', 'session_types', 'pricing',
-                   'is_mobile', 'is_virtual', 'intro_video_url']
+                   'is_mobile', 'is_virtual', 'intro_video_url', 'latitude', 'longitude']
         for k in allowed:
             if k in request.data:
                 setattr(trainer, k, request.data[k])
@@ -133,7 +218,7 @@ class AvailabilityView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, username):
-        profile = get_object_or_404(Profile, username=username, role__in=['trainer', 'practitioner'])
+        profile = get_object_or_404(Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES)
         trainer = get_object_or_404(TrainerProfile, profile=profile)
         slots = Availability.objects.filter(trainer=trainer, is_active=True).order_by('day_of_week', 'start_time')
         return Response({
@@ -169,7 +254,7 @@ class BookingCreateView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
 
-        trainer_profile = get_object_or_404(Profile, username=username, role__in=['trainer', 'practitioner'])
+        trainer_profile = get_object_or_404(Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES)
         serializer = CreateBookingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

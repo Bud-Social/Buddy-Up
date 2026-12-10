@@ -22,8 +22,10 @@ vi.mock('@/store/authStore', () => ({
     sel({ profile: { user_id: 'me', username: 'me' } }),
 }));
 
+const toastMock = vi.hoisted(() => vi.fn());
+
 vi.mock('@/components/ui/Toast', () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: toastMock }),
 }));
 
 vi.mock('@/lib/ringtone', () => ({
@@ -181,5 +183,39 @@ describe('CallRoom egress recording', () => {
     const download = within(ready).getByRole('link', { name: /Download/ });
     expect(download.getAttribute('href')).toContain('rec.webm');
     expect(within(ready).getByRole('button', { name: /Share/ })).toBeDefined();
+    expect(toastMock).toHaveBeenCalledWith('success', 'Recording saved · Share/Download');
+  });
+
+  it('shows friendly copy (never raw server text) when recording stop fails', async () => {
+    api.post
+      .mockResolvedValueOnce({ data: { status: 'recording', recording_url: null } })
+      .mockRejectedValueOnce({ response: { data: { message: 'egress exploded: stack trace token abc' } } });
+    renderRoom();
+    await userEvent.click(screen.getByRole('button', { name: 'Record call' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop recording' }));
+    await vi.waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith('error', 'Could not stop the recording — try again');
+    });
+    const shown = toastMock.mock.calls.map((c) => String(c[1] ?? '')).join(' ');
+    expect(shown).not.toContain('egress exploded');
+  });
+
+  it('snapshot with nothing captured yet explains itself instead of downloading', async () => {
+    renderRoom();
+    await userEvent.click(screen.getByRole('button', { name: 'Snapshot' }));
+    expect(toastMock).toHaveBeenCalledWith('info', 'Nothing to capture yet');
+  });
+});
+
+describe('CallRoom palette', () => {
+  it('shows the Bud Calls chip on the stage chrome', () => {
+    renderRoom();
+    expect(screen.getByTestId('bud-calls-chip').textContent).toBe('Bud Calls');
+  });
+
+  it('keeps participant name labels inside the tiles', () => {
+    renderRoom({ tiles: [tile('me'), tile('p2')] });
+    const selfTile = screen.getByTestId('self-tile');
+    expect(within(selfTile).getByText('You')).toBeDefined();
   });
 });

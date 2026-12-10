@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:buddy_up_flutter/core/theme/app_theme.dart';
 import 'package:buddy_up_flutter/features/messaging/providers/livekit_call_provider.dart';
 import 'package:buddy_up_flutter/features/messaging/widgets/call_stage.dart';
 
@@ -83,7 +84,7 @@ void main() {
   });
 
   group('CallStage speaking ring + watermark', () {
-    testWidgets('audioLevel > 0.05 draws the primary ring', (tester) async {
+    testWidgets('audioLevel > 0.05 draws the green ring', (tester) async {
       await tester.pumpWidget(
         _harness([
           _tile('me', isLocal: true),
@@ -101,7 +102,7 @@ void main() {
 
       expect(
         decorationOf('sam').border!.top.color,
-        ThemeData.dark().colorScheme.primary,
+        BuddyColors.green,
       );
       expect(decorationOf('sam').border!.top.width, 3);
       expect(decorationOf('me').border!.top.width, 0);

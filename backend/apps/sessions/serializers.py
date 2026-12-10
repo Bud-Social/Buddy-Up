@@ -4,9 +4,23 @@ from .models import (
 )
 
 
+#: verification_status values that certify a directory professional.
+CERTIFIED_VERIFICATION_STATUSES = ('trainer', 'coach', 'practitioner', 'therapist')
+
+
 class TrainerProfileSerializer(serializers.ModelSerializer):
     profile_data = serializers.SerializerMethodField()
     affiliated_gyms = serializers.SerializerMethodField()
+    role = serializers.CharField(source='profile.role', read_only=True)
+    verification_status = serializers.CharField(
+        source='profile.verification_status', read_only=True,
+    )
+    professional_role = serializers.CharField(read_only=True)
+    is_certified = serializers.SerializerMethodField()
+    endorsed_by_gyms = serializers.SerializerMethodField()
+    serving_gym = serializers.SerializerMethodField()
+    serving_venue = serializers.SerializerMethodField()
+    distance_km = serializers.SerializerMethodField()
 
     class Meta:
         model = TrainerProfile
@@ -14,9 +28,71 @@ class TrainerProfileSerializer(serializers.ModelSerializer):
                    'languages', 'session_types', 'pricing', 'average_rating',
                    'review_count', 'total_sessions_completed',
                    'is_mobile', 'is_virtual', 'intro_video_url',
+                   'latitude', 'longitude',
+                   'role', 'professional_role', 'verification_status', 'is_certified',
+                   'endorsed_by_gyms', 'serving_gym', 'serving_venue', 'distance_km',
                    'affiliated_gyms', 'profile_data']
         read_only_fields = ['profile_id', 'average_rating', 'review_count',
-                            'total_sessions_completed', 'affiliated_gyms', 'profile_data']
+                            'total_sessions_completed', 'affiliated_gyms', 'profile_data',
+                            'role', 'professional_role', 'verification_status',
+                            'is_certified', 'endorsed_by_gyms', 'serving_gym',
+                            'serving_venue', 'distance_km']
+
+    def get_is_certified(self, obj):
+        return obj.profile.verification_status in CERTIFIED_VERIFICATION_STATUSES
+
+    def get_endorsed_by_gyms(self, obj):
+        from apps.gyms.models import GymTrainerEndorsement
+        endorsements = GymTrainerEndorsement.objects.filter(
+            trainer=obj.profile, is_active=True,
+        ).select_related('gym')
+        return [
+            {
+                'name': e.gym.name,
+                'handle': e.gym.handle,
+                'logo_url': e.gym.logo_url or '',
+            }
+            for e in endorsements
+        ]
+
+    def get_serving_gym(self, obj):
+        gym = getattr(obj, 'serving_gym', None)
+        if gym is None:
+            return None
+        return {'id': str(gym.id), 'name': gym.name, 'handle': gym.handle}
+
+    def get_serving_venue(self, obj):
+        venue = getattr(obj, 'serving_venue', None)
+        if venue is None:
+            return None
+        return {'id': str(venue.id), 'name': venue.name, 'city': venue.city}
+
+    def get_distance_km(self, obj):
+        """Distance from the viewer point supplied by TrainerListView (nearby).
+
+        Null unless the view passed nearby lat/lng in context or a precomputed
+        per-trainer distance map. Venue coords win over trainer lat/lng.
+        """
+        context = self.context or {}
+        precomputed = context.get('distance_km_by_trainer_id') or {}
+        key = str(obj.id) if getattr(obj, 'id', None) is not None else None
+        if key is not None and key in precomputed:
+            value = precomputed[key]
+            return round(value, 2) if value is not None else None
+        lat = context.get('nearby_lat')
+        lng = context.get('nearby_lng')
+        if lat is None or lng is None:
+            return None
+        t_lat = t_lng = None
+        venue = getattr(obj, 'serving_venue', None)
+        if venue is not None and venue.latitude is not None and venue.longitude is not None:
+            t_lat, t_lng = venue.latitude, venue.longitude
+        elif obj.latitude is not None and obj.longitude is not None:
+            t_lat, t_lng = obj.latitude, obj.longitude
+        if t_lat is None or t_lng is None:
+            return None
+        from common.geo import haversine_km
+        return round(haversine_km(float(lat), float(lng), float(t_lat), float(t_lng)), 2)
 
     def get_affiliated_gyms(self, obj):
         from apps.gyms.models import GymMembership

@@ -12,6 +12,7 @@ import '../utils/conversation_identity.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/messaging.dart';
 import '../../../shared/navigation/main_header.dart';
+import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/avatar.dart';
 
 /// Pill tab bar for the Messages surface. Token-only colours so it reads
@@ -317,7 +318,14 @@ class _ConversationListScreenState
                 } catch (e) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Failed: ${e.toString()}')),
+                      SnackBar(
+                        content: Text(
+                          apiErrorMessage(
+                            e,
+                            fallback: 'Could not start the conversation.',
+                          ),
+                        ),
+                      ),
                     );
                   }
                 }
@@ -360,10 +368,20 @@ class _MessagesTab extends ConsumerWidget {
       );
     }
     if (state.error != null) {
+      // Error card scoped to this tab only — the stories strip above (a
+      // sibling in the parent Column) still renders on failure.
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: Container(
+          key: const ValueKey('conversations-error-card'),
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
             Icon(
               Icons.error_outline,
               size: 48,
@@ -384,7 +402,8 @@ class _MessagesTab extends ConsumerWidget {
                   .load(clearFilter: true),
               child: const Text('Retry'),
             ),
-          ],
+            ],
+          ),
         ),
       );
     }

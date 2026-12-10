@@ -25,6 +25,7 @@ import '../../../data/models/messaging.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/contrast_helper.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../../shared/widgets/emoji_picker_sheet.dart';
 import '../../feed/providers/feed_provider.dart' show profileRepositoryProvider;
@@ -209,7 +210,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (mounted) {
         showToast(
           context,
-          'Could not update conversation: $e',
+          apiErrorMessage(e, fallback: 'Could not update conversation.'),
           type: ToastType.error,
         );
       }
@@ -244,7 +245,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (mounted) context.pop();
     } catch (e) {
       if (mounted) {
-        showToast(context, 'Could not block user: $e', type: ToastType.error);
+        showToast(
+          context,
+          apiErrorMessage(e, fallback: 'Could not block user.'),
+          type: ToastType.error,
+        );
       }
     }
   }
@@ -288,7 +293,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (mounted) {
         showToast(
           context,
-          'Could not submit report: $e',
+          apiErrorMessage(e, fallback: 'Could not submit report.'),
           type: ToastType.error,
         );
       }

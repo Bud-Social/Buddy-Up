@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/api/api_error.dart';
+import '../../../core/auth/auth_provider.dart';
 import '../../../data/models/live.dart';
 import '../providers/live_provider.dart';
 import '../widgets/instant_live_sheet.dart';
@@ -355,22 +358,20 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
                 if (isReplayProcessing(live)) {
                   // Tap stays disabled only while the replay processes; the
                   // notifier polls the detail endpoint meanwhile.
-                  return LiveCard(live: live, onTap: null, onRsvp: _handleRsvp);
+                  return _hostCard(live, onTap: null);
                 }
                 if (live.status == 'ended') {
                   // Ready replay: straight to the room/replay player.
-                  return LiveCard(
-                    live: live,
+                  return _hostCard(
+                    live,
                     onTap: () => ctx.push('/lives/${live.id}'),
-                    onRsvp: _handleRsvp,
                   );
                 }
                 // Live / scheduled: pre-join sheet first.
-                return LiveCard(
-                  live: live,
+                return _hostCard(
+                  live,
                   onTap: () =>
                       showLivePreJoinSheet(ctx, live, onRsvp: _handleRsvp),
-                  onRsvp: _handleRsvp,
                 );
               },
             ),
@@ -406,6 +407,93 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
         ],
       ),
     );
+  }
+
+  bool _isMine(BuddyLive live) {
+    final auth = ref.read(authProvider);
+    final myId = auth.user?.id ?? auth.profile?.userId ?? '';
+    return myId.isNotEmpty && live.host.userId == myId;
+  }
+
+  /// A live card with host long-press wiring when the viewer hosts it.
+  Widget _hostCard(BuddyLive live, {required VoidCallback? onTap}) {
+    final mine = _isMine(live) && live.status == 'live';
+    return LiveCard(
+      live: live,
+      onTap: onTap,
+      onRsvp: _handleRsvp,
+      isHost: mine,
+      onEndWithReplay: mine ? () => _confirmEndLive(live, saveReplay: true) : null,
+      onEndWithoutReplay:
+          mine ? () => _confirmEndLive(live, saveReplay: false) : null,
+      onShareLive: mine ? () => _shareLive(live) : null,
+      onCopyLiveLink: mine ? () => _copyLiveLink(live) : null,
+    );
+  }
+
+  Future<void> _confirmEndLive(
+    BuddyLive live, {
+    required bool saveReplay,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(saveReplay ? 'End live with replay?' : 'End live without replay?'),
+        content: Text(
+          saveReplay
+              ? 'Your live ends now and the replay is saved.'
+              : 'Your live ends now and no replay is saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(saveReplay ? 'End with replay' : 'End without replay'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(liveRepositoryProvider).endLive(live.id, {
+        'save_replay': saveReplay,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saveReplay ? 'Live ended — replay saved' : 'Live ended',
+          ),
+        ),
+      );
+      ref.read(liveBrowserProvider.notifier).browse();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(apiErrorMessage(e, fallback: 'Could not end this live.')),
+        ),
+      );
+    }
+  }
+
+  void _shareLive(BuddyLive live) {
+    SharePlus.instance.share(
+      ShareParams(
+        text: 'Watch "${live.title}" live on BuddyUp: /lives/${live.id}',
+      ),
+    );
+  }
+
+  Future<void> _copyLiveLink(BuddyLive live) async {
+    await Clipboard.setData(ClipboardData(text: '/lives/${live.id}'));
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Link copied')));
   }
 
   Future<void> _handleRsvp(String liveId) async {

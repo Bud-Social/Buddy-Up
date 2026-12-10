@@ -413,6 +413,11 @@ GoRouter buildRouter(WidgetRef ref) {
             path: '/create',
             builder: (_, state) => PostComposerScreen(
               initialDraftId: state.uri.queryParameters['draft'],
+              gymId:
+                  state.uri.queryParameters['gymId'] ??
+                  state.uri.queryParameters['gym'],
+              gymSlug: state.uri.queryParameters['gymSlug'],
+              gymName: state.uri.queryParameters['gymName'],
             ),
           ),
           GoRoute(

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/api/api_error.dart';
 import '../../../data/models/messaging.dart';
 import '../../../data/repositories/messaging_repository.dart';
 import '../providers/messaging_provider.dart';
@@ -40,7 +41,10 @@ class StoriesNotifier extends Notifier<StoriesState> {
           .toList();
       state = state.copyWith(reels: reels, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load stories.'),
+      );
     }
   }
 }
@@ -83,7 +87,10 @@ class CallHistoryNotifier extends Notifier<CallHistoryState> {
           .toList();
       state = state.copyWith(entries: entries, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load calls.'),
+      );
     }
   }
 }
@@ -135,7 +142,10 @@ class CommunityConversationsNotifier extends Notifier<CommunityConversationsStat
           .toList();
       state = state.copyWith(conversations: conversations, isLoading: false);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: apiErrorMessage(e, fallback: 'Could not load communities.'),
+      );
     }
   }
 }

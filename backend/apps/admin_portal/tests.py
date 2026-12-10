@@ -878,6 +878,26 @@ class LogisticsEndpointTests(PortalTestBase):
             recipient=self.member_profile,
             notification_type='station_application_status').exists())
 
+    def test_station_approval_creates_pickup_station_with_requested_name(self):
+        self.station_app.station_name = 'Westlands Pickup Point'
+        self.station_app.save(update_fields=['station_name'])
+        response = self.client.patch(f'{PREFIX}/station-applications/{self.station_app.pk}/',
+                                     {'status': 'approved'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        created = PickupStation.objects.get(shop=self.shop, name='Westlands Pickup Point')
+        self.assertEqual(created.city, 'Nairobi')
+
+        # Re-approving is idempotent — still exactly one such station.
+        response = self.client.patch(f'{PREFIX}/station-applications/{self.station_app.pk}/',
+                                     {'status': 'approved'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            PickupStation.objects.filter(
+                shop=self.shop, name='Westlands Pickup Point',
+            ).count(),
+            1,
+        )
+
     def test_station_application_rejection_requires_a_reason(self):
         response = self.client.patch(f'{PREFIX}/station-applications/{self.station_app.pk}/',
                                      {'status': 'rejected'}, format='json')

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../providers/session_provider.dart';
 import '../../messaging/providers/messaging_provider.dart';
 import '../../../data/models/messaging.dart';
+import '../../../data/models/session.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/button.dart';
@@ -78,6 +79,105 @@ class TrainerProfileScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 24),
+              if (trainer.isCertified ||
+                  trainer.endorsedByGyms.isNotEmpty ||
+                  trainer.servingLabel != null ||
+                  trainer.distanceLabel != null) ...[
+                if (trainer.isCertified)
+                  const Row(
+                    children: [
+                      Icon(
+                        LucideIcons.badgeCheck,
+                        size: 18,
+                        color: BuddyColors.green,
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Certified',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: BuddyColors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (trainer.servingLabel != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.mapPin,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('Serving at ${trainer.servingLabel}'),
+                      ),
+                    ],
+                  ),
+                ],
+                if (trainer.distanceLabel != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        LucideIcons.navigation,
+                        size: 16,
+                        color: BuddyColors.green,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(trainer.distanceLabel!),
+                    ],
+                  ),
+                ],
+                if (trainer.endorsedByGyms.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Endorsed by',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final gym in trainer.endorsedByGyms)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Avatar(
+                            src: gym.logoUrl,
+                            alt: gym.name,
+                            size: AvatarSize.sm,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  gym.name.isNotEmpty ? gym.name : gym.handle,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (gym.handle.isNotEmpty)
+                                  Text(
+                                    '@${gym.handle}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 16),
+              ],
               if (trainer.bio.isNotEmpty) ...[
                 const Text(
                   'About',
@@ -100,7 +200,9 @@ class TrainerProfileScreen extends ConsumerWidget {
                       .map(
                         (s) => Chip(
                           label: Text(s),
-                          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                         ),
@@ -137,7 +239,9 @@ class TrainerProfileScreen extends ConsumerWidget {
                 children: [
                   Text(
                     'Experience: ',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   Text('${trainer.experienceYears} years'),
                   const Spacer(),
@@ -159,7 +263,8 @@ class TrainerProfileScreen extends ConsumerWidget {
                     child: BuddyButton(
                       label: 'Book Session',
                       icon: LucideIcons.calendarDays,
-                      onPressed: () => context.push('/book/${trainer.username}'),
+                      onPressed: () =>
+                          context.push('/book/${trainer.username}'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -207,7 +312,9 @@ class TrainerProfileScreen extends ConsumerWidget {
                   if (reviews.isEmpty) {
                     return Text(
                       'No reviews yet',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     );
                   }
                   return Column(
@@ -248,7 +355,9 @@ class TrainerProfileScreen extends ConsumerWidget {
                                 _formatDate(r.createdAt),
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ),

@@ -1033,12 +1033,15 @@ class StationApplicationReviewView(PortalView):
 
     def patch(self, request, application_id):
         app = get_object_or_404(
-            StationApplication.objects.select_related('submitted_by__user'), pk=application_id,
+            StationApplication.objects.select_related(
+                'submitted_by__user', 'shop', 'gym',
+            ), pk=application_id,
         )
         serializer = ApplicationReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        previous_status = app.status
         app.status = data['status']
         if 'reviewer_notes' in data:
             app.reviewer_notes = data['reviewer_notes']
@@ -1047,6 +1050,32 @@ class StationApplicationReviewView(PortalView):
         app.reviewed_by = profile_of(request.user)
         app.reviewed_at = timezone.now()
         app.save()
+
+        # Approval materializes the pickup station the applicant asked for
+        # (idempotent: re-approving an already-approved application, or an
+        # owner who already created the station by hand, never duplicates).
+        if data['status'] == 'approved' and previous_status != 'approved':
+            owner = app.shop or app.gym
+            station_name = (app.station_name or '').strip() or (
+                f'{owner.name} pickup station' if owner else 'Pickup station'
+            )
+            owner_filter = (
+                {'shop': app.shop} if app.shop_id else {'gym': app.gym}
+            )
+            if owner is not None and not PickupStation.objects.filter(
+                name=station_name, **owner_filter,
+            ).exists():
+                PickupStation.objects.create(
+                    name=station_name,
+                    address=app.address,
+                    city=app.city,
+                    country=app.country,
+                    latitude=app.latitude,
+                    longitude=app.longitude,
+                    opening_hours=app.opening_hours or {},
+                    phone=app.contact_phone,
+                    **owner_filter,
+                )
 
         title, body = STATION_STATUS_COPY.get(
             data['status'], ('Station Application Update', 'Your station application status changed.'),

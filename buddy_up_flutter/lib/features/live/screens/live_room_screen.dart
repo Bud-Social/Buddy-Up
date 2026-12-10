@@ -486,7 +486,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       body: roomDataAsync.when(
         loading: () => const PageLoader(),
         error: (e, _) => ErrorView(
-          message: e.toString(),
+          message: apiErrorMessage(e, fallback: 'Could not load this live.'),
           onRetry: () => ref.invalidate(liveDetailProvider(liveId)),
         ),
         data: (live) {
@@ -700,9 +700,50 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     );
   }
 
+  /// Join/rejoin from the fallback surface: always fetches fresh
+  /// credentials via the session controller's rejoin() before connecting
+  /// (or reattaches when the provider already owns the room).
+  Future<void> _joinFromFallback() async {
+    try {
+      final roomData = await ref
+          .read(liveSessionProvider.notifier)
+          .rejoin(widget.liveId);
+      if (!mounted) return;
+      if (roomData == null) {
+        final session = ref.read(liveSessionProvider);
+        if (session.hasSession && session.room != null) {
+          _reattachToSessionRoom(
+            session.room!,
+            _roomData ??
+                const LiveRoomData(
+                  credentials: LiveCredentials(
+                    agora: AgoraCredentials(appId: '', channel: ''),
+                    livekit: LiveKitCredentials(url: '', room: '', token: ''),
+                  ),
+                ),
+          );
+        }
+        return;
+      }
+      _roomData ??= roomData;
+      _joinStarted = false;
+      await _joinWithCredentials(roomData);
+    } catch (e) {
+      if (mounted) {
+        _toast(
+          apiErrorMessage(e, fallback: friendlyLiveJoinMessage(e)),
+        );
+      }
+    }
+  }
+
   Widget _buildVideoView(BuddyLive live) {
     final session = ref.watch(liveSessionProvider);
     final track = session.primaryVideoTrack;
+    final isHostFromDetail =
+        _isHost ||
+        (live.host.userId.isNotEmpty &&
+            live.host.userId == ref.read(authProvider).user?.id);
     if (track != null) {
       // Video scrim: black behind video in both themes.
       return Container(
@@ -760,8 +801,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             const SizedBox(height: 16),
             Text(
               live.title,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
@@ -774,28 +815,30 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
               ),
             ),
             const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () async {
-                final repo = ref.read(liveRepositoryProvider);
-                try {
-                  final raw = await repo.joinLive(widget.liveId);
-                  final roomData = LiveRoomData.fromJson(
-                    raw['data'] as Map<String, dynamic>,
-                  );
-                  _roomData ??= roomData;
-                  _joinStarted = false;
-                  await _joinWithCredentials(roomData);
-                } catch (e) {
-                  if (mounted) {
-                    _toast(
-                      apiErrorMessage(e, fallback: 'Could not join this live.'),
-                    );
-                  }
-                }
-              },
-              icon: const Icon(Icons.videocam),
-              label: const Text('Join Live'),
-            ),
+            if (isHostFromDetail) ...[
+              // Hosts never see a viewer "Join" — opening your own room
+              // auto-attaches to the session; this button only re-fetches
+              // fresh credentials when the room is not connected yet.
+              const Text(
+                'You are hosting',
+                style: TextStyle(
+                  color: BuddyColors.green,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                onPressed: _joinFromFallback,
+                icon: const Icon(Icons.videocam),
+                label: const Text('Enter controls'),
+              ),
+            ] else
+              ElevatedButton.icon(
+                onPressed: _joinFromFallback,
+                icon: const Icon(Icons.videocam),
+                label: const Text('Join Live'),
+              ),
           ],
         ),
       ),

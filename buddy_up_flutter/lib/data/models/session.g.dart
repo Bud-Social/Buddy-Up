@@ -6,6 +6,49 @@ part of 'session.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+_EndorsedGym _$EndorsedGymFromJson(Map<String, dynamic> json) => _EndorsedGym(
+  id: _optIdString(json['id']),
+  name: json['name'] as String? ?? '',
+  handle: json['handle'] as String? ?? '',
+  logoUrl: json['logo_url'] as String? ?? '',
+);
+
+Map<String, dynamic> _$EndorsedGymToJson(_EndorsedGym instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'handle': instance.handle,
+      'logo_url': instance.logoUrl,
+    };
+
+_ServingGymRef _$ServingGymRefFromJson(Map<String, dynamic> json) =>
+    _ServingGymRef(
+      id: _idString(json['id']),
+      name: json['name'] as String? ?? '',
+      handle: json['handle'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$ServingGymRefToJson(_ServingGymRef instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'handle': instance.handle,
+    };
+
+_ServingVenueRef _$ServingVenueRefFromJson(Map<String, dynamic> json) =>
+    _ServingVenueRef(
+      id: _idString(json['id']),
+      name: json['name'] as String? ?? '',
+      city: json['city'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$ServingVenueRefToJson(_ServingVenueRef instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'city': instance.city,
+    };
+
 _TrainerProfile _$TrainerProfileFromJson(Map<String, dynamic> json) =>
     _TrainerProfile(
       username: json['username'] as String,
@@ -30,6 +73,26 @@ _TrainerProfile _$TrainerProfileFromJson(Map<String, dynamic> json) =>
       currency: json['currency'] as String? ?? 'USD',
       location: json['location'] as String? ?? '',
       isAvailable: json['is_available'] as bool? ?? false,
+      role: json['role'] as String? ?? '',
+      verificationStatus: json['verification_status'] as String? ?? '',
+      isCertified: json['is_certified'] as bool? ?? false,
+      endorsedByGyms:
+          (json['endorsed_by_gyms'] as List<dynamic>?)
+              ?.map((e) => EndorsedGym.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const <EndorsedGym>[],
+      servingGym: json['serving_gym'] == null
+          ? null
+          : ServingGymRef.fromJson(json['serving_gym'] as Map<String, dynamic>),
+      servingVenue: json['serving_venue'] == null
+          ? null
+          : ServingVenueRef.fromJson(
+              json['serving_venue'] as Map<String, dynamic>,
+            ),
+      distanceKm: _optDouble(json['distance_km']),
+      professionalRole: json['professional_role'] as String? ?? '',
+      latitude: _optDouble(json['latitude']),
+      longitude: _optDouble(json['longitude']),
     );
 
 Map<String, dynamic> _$TrainerProfileToJson(_TrainerProfile instance) =>
@@ -48,6 +111,16 @@ Map<String, dynamic> _$TrainerProfileToJson(_TrainerProfile instance) =>
       'currency': instance.currency,
       'location': instance.location,
       'is_available': instance.isAvailable,
+      'role': instance.role,
+      'verification_status': instance.verificationStatus,
+      'is_certified': instance.isCertified,
+      'endorsed_by_gyms': instance.endorsedByGyms,
+      'serving_gym': instance.servingGym,
+      'serving_venue': instance.servingVenue,
+      'distance_km': instance.distanceKm,
+      'professional_role': instance.professionalRole,
+      'latitude': instance.latitude,
+      'longitude': instance.longitude,
     };
 
 _AvailabilitySlot _$AvailabilitySlotFromJson(Map<String, dynamic> json) =>

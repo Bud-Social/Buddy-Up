@@ -19,6 +19,26 @@ class TrainerProfile(TimestampedModel):
     is_mobile = models.BooleanField(default=False)
     is_virtual = models.BooleanField(default=False)
     intro_video_url = models.URLField(blank=True, default='')
+    # Where this professional serves clients in person. Copied from an
+    # approved category application (see apps.verification.decisions); the
+    # venue coords take precedence over the trainer lat/lng fallback for
+    # nearby search / distance.
+    serving_gym = models.ForeignKey(
+        'gyms.Gym', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='serving_trainer_profiles',
+    )
+    serving_venue = models.ForeignKey(
+        'gyms.VenueLocation', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='serving_trainer_profiles',
+    )
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+
+    @property
+    def professional_role(self):
+        """Derived from the linked profile's role — never stored separately."""
+        profile = getattr(self, 'profile', None)
+        return getattr(profile, 'role', None)
 
     class Meta:
         db_table = 'sessions_trainer_profile'

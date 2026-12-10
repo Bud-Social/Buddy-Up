@@ -7,10 +7,60 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-class CommentTile extends StatelessWidget {
+/// Thread-root resolution for replies. Replies always attach to the ROOT
+/// comment (the thread query only renders roots), so a reply-to-a-reply
+/// must carry the root's id as its parent — never the intermediate reply,
+/// which would attach invisibly outside the rendered thread.
+extension CommentThreadRoot on Comment {
+  /// The root comment id for this comment's thread: a top-level comment is
+  /// its own root; a reply's parent IS the root by construction.
+  String get rootId => parentId ?? id;
+}
+
+/// Report reasons offered by the flag picker: (label, wire value).
+const commentReportReasons = <(String, String)>[
+  ('Spam', 'spam'),
+  ('Harassment', 'harassment'),
+  ('Sexual', 'sexual'),
+  ('Violence', 'violence'),
+  ('Other', 'other'),
+];
+
+/// Reason picker for comment reporting. Returns the wire reason value, or
+/// null when dismissed.
+Future<String?> showCommentReportReasonPicker(BuildContext context) {
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Report this comment'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (label, value) in commentReportReasons)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              onTap: () => Navigator.of(ctx).pop(value),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancel'),
+        ),
+      ],
+    ),
+  );
+}
+
+class CommentTile extends StatefulWidget {
   final Comment comment;
   final void Function(Comment)? onReply;
   final void Function(Comment, String)? onReact;
+  final void Function(Comment, String)? onReport;
   final void Function(String)? onDelete;
   final bool isThreaded;
 
@@ -24,6 +74,7 @@ class CommentTile extends StatelessWidget {
     required this.comment,
     this.onReply,
     this.onReact,
+    this.onReport,
     this.onDelete,
     this.isThreaded = false,
     this.replies,
@@ -32,9 +83,52 @@ class CommentTile extends StatelessWidget {
   });
 
   @override
+  State<CommentTile> createState() => _CommentTileState();
+}
+
+class _CommentTileState extends State<CommentTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _burst;
+
+  Comment get comment => widget.comment;
+
+  @override
+  void initState() {
+    super.initState();
+    _burst = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+  }
+
+  @override
+  void dispose() {
+    _burst.dispose();
+    super.dispose();
+  }
+
+  void _toggleLike() {
+    final next = comment.userReaction != null ? '' : '💪';
+    widget.onReact?.call(comment, next);
+  }
+
+  void _doubleTapBubble() {
+    _toggleLike();
+    _burst.forward(from: 0);
+  }
+
+  Future<void> _report() async {
+    final reason = await showCommentReportReasonPicker(context);
+    if (reason == null || !mounted) return;
+    widget.onReport?.call(comment, reason);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final reacted = comment.userReaction != null;
+    final likeCount = comment.reactionCounts['💪'] ?? 0;
     return Padding(
-      padding: EdgeInsets.only(left: isThreaded ? 16 : 0),
+      padding: EdgeInsets.only(left: widget.isThreaded ? 16 : 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -48,77 +142,111 @@ class CommentTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    GestureDetector(
+                      onDoubleTap: _doubleTapBubble,
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  comment.authorData.displayName,
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        comment.authorData.displayName,
+                                        style: TextStyle(
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      if (comment.mediaType == 'text' &&
+                                          comment.body.isNotEmpty)
+                                        Text(
+                                          comment.body,
+                                          style: TextStyle(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      if (comment.mediaType == 'sticker' &&
+                                          comment.body.isNotEmpty)
+                                        Text(
+                                          comment.body,
+                                          style: const TextStyle(fontSize: 30),
+                                        ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                if (comment.mediaType == 'text' &&
-                                    comment.body.isNotEmpty)
-                                  Text(
-                                    comment.body,
-                                    style: TextStyle(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                if (comment.mediaType == 'sticker' &&
-                                    comment.body.isNotEmpty)
-                                  Text(
-                                    comment.body,
-                                    style: const TextStyle(fontSize: 30),
-                                  ),
+                                if (comment.mediaType != 'text' &&
+                                    (comment.mediaUrl?.isNotEmpty ??
+                                        false)) ...[
+                                  const SizedBox(width: 8),
+                                  _buildMediaPreview(context),
+                                ],
                               ],
                             ),
-                          ),
-                          if (comment.mediaType != 'text' &&
-                              (comment.mediaUrl?.isNotEmpty ?? false)) ...[
-                            const SizedBox(width: 8),
-                            _buildMediaPreview(context),
+                            if (comment.mediaType == 'sticker' &&
+                                comment.stickerPack != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  comment.stickerPack!,
+                                  style: const TextStyle(
+                                    color: BuddyColors.textSecondary,
+                                    fontSize: 11,
+                                    fontStyle: FontStyle.italic,
+                                  ),
+                                ),
+                              ),
                           ],
-                        ],
-                      ),
-                      if (comment.mediaType == 'sticker' &&
-                          comment.stickerPack != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            comment.stickerPack!,
-                            style: const TextStyle(
-                              color: BuddyColors.textSecondary,
-                              fontSize: 11,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                    // Double-tap 💪 burst over the bubble's top-right.
+                    Positioned(
+                      top: -14,
+                      right: 6,
+                      child: AnimatedBuilder(
+                        animation: _burst,
+                        builder: (context, child) {
+                          final t = _burst.value;
+                          if (t == 0) return const SizedBox.shrink();
+                          return Opacity(
+                            opacity: (1 - t).clamp(0.0, 1.0),
+                            child: Transform.scale(
+                              scale: 0.7 + 0.9 * t,
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: const Text(
+                          '💪',
+                          key: ValueKey('comment-like-burst'),
+                          style: TextStyle(fontSize: 26),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Row(
@@ -133,7 +261,7 @@ class CommentTile extends StatelessWidget {
                     if (comment.replyCount > 0) ...[
                       const SizedBox(width: 12),
                       GestureDetector(
-                        onTap: () => onViewReplies?.call(comment),
+                        onTap: () => widget.onViewReplies?.call(comment),
                         child: Text(
                           '${comment.replyCount} ${comment.replyCount == 1 ? 'reply' : 'replies'}',
                           style: const TextStyle(
@@ -146,7 +274,7 @@ class CommentTile extends StatelessWidget {
                     ],
                     const SizedBox(width: 12),
                     GestureDetector(
-                      onTap: () => onReply?.call(comment),
+                      onTap: () => widget.onReply?.call(comment),
                       child: const Text(
                         'Reply',
                         style: TextStyle(
@@ -156,59 +284,109 @@ class CommentTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (comment.reactionCounts.isNotEmpty ||
-                        comment.userReaction != null) ...[
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () {
-                          final next = comment.userReaction != null ? '' : '💪';
-                          onReact?.call(comment, next);
-                        },
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ...comment.reactionCounts.entries.map(
-                              (e) => Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: Text(
-                                  '${e.key} ${e.value}',
-                                  style: const TextStyle(
-                                    color: BuddyColors.textSecondary,
-                                    fontSize: 11,
-                                  ),
-                                ),
+                    // Always-visible 💪 like: green-tinted pill when the
+                    // viewer has reacted, with the 💪 count when present.
+                    IconButton(
+                      key: const ValueKey('comment-like-button'),
+                      tooltip: 'Like comment',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      onPressed: _toggleLike,
+                      icon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: reacted
+                                  ? BuddyColors.green.withValues(alpha: 0.2)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: reacted
+                                    ? BuddyColors.green
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            child: Text(
+                              '💪',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: reacted
+                                    ? BuddyColors.green
+                                    : BuddyColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          if (likeCount > 0) ...[
+                            const SizedBox(width: 2),
+                            Text(
+                              '$likeCount',
+                              style: TextStyle(
+                                color: reacted
+                                    ? BuddyColors.green
+                                    : BuddyColors.textSecondary,
+                                fontSize: 11,
+                                fontWeight: reacted
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
                               ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
-                    ],
-                    if (comment.reactionCounts.isEmpty &&
-                        comment.userReaction == null) ...[
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => onReact?.call(comment, '💪'),
-                        child: const Text(
-                          '💪 Like',
-                          style: TextStyle(
-                            color: BuddyColors.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                    ),
+                    // Other (non-💪) reaction counts stay readable.
+                    ...comment.reactionCounts.entries
+                        .where((e) => e.key != '💪' && e.value > 0)
+                        .map(
+                          (e) => Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: Text(
+                              '${e.key} ${e.value}',
+                              style: const TextStyle(
+                                color: BuddyColors.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
                           ),
                         ),
+                    IconButton(
+                      key: const ValueKey('comment-report-button'),
+                      tooltip: 'Report comment',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
                       ),
-                    ],
+                      onPressed: _report,
+                      icon: const Icon(
+                        Icons.flag_outlined,
+                        size: 16,
+                        color: BuddyColors.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
                 // Inline threaded replies.
-                if (isRepliesExpanded && replies != null) ...[
+                if (widget.isRepliesExpanded && widget.replies != null) ...[
                   const SizedBox(height: 4),
-                  for (final r in replies!)
+                  for (final r in widget.replies!)
                     CommentTile(
                       comment: r,
                       isThreaded: true,
-                      onReply: onReply,
-                      onReact: onReact,
+                      onReply: widget.onReply,
+                      onReact: widget.onReact,
+                      onReport: widget.onReport,
+                      onDelete: widget.onDelete,
                       key: ValueKey(r.id),
                     ),
                 ],
@@ -350,13 +528,13 @@ class _VoiceCommentPreviewState extends State<_VoiceCommentPreview> {
                       color: BuddyColors.green,
                     ),
                   )
-                : Icon(
-                    _playing
-                        ? Icons.pause_circle_filled
-                        : Icons.play_circle_filled,
-                    size: 22,
-                    color: BuddyColors.green,
-                  ),
+                  : Icon(
+                      _playing
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_filled,
+                      size: 22,
+                      color: BuddyColors.green,
+                    ),
           ),
           const SizedBox(width: 6),
           const Text(

@@ -85,6 +85,34 @@ List<LiveCategory> parseLiveCategories(dynamic raw) {
 List<LiveCategory> parseLiveCategoriesForTest(dynamic raw) =>
     parseLiveCategories(raw);
 
+/// Existing-live identity carried by a start-live 409 payload:
+/// `{data: {live: {id, title}}}` (coordinator contract), with older
+/// `{data: {live_id}}` / `{live: {id}}` shapes still accepted.
+({String? id, String? title}) existingLiveFromStartError(Object? error) {
+  dynamic body;
+  if (error is DioException) body = error.response?.data;
+  if (error is Map) body = error;
+  final candidates = <dynamic>[body];
+  if (body is Map) {
+    candidates.add(body['data']);
+    candidates.add(body['live']);
+    if (body['data'] is Map) {
+      candidates.add((body['data'] as Map)['live']);
+    }
+  }
+  String? id;
+  String? title;
+  for (final candidate in candidates) {
+    if (candidate is! Map) continue;
+    id ??= candidate['live_id']?.toString();
+    final rawId = id ?? candidate['id']?.toString();
+    if (rawId != null && rawId.isNotEmpty) id = rawId;
+    final rawTitle = candidate['title']?.toString();
+    if (rawTitle != null && rawTitle.isNotEmpty) title ??= rawTitle;
+  }
+  return (id: (id != null && id.isNotEmpty) ? id : null, title: title);
+}
+
 /// Pulls a live id out of a start-live conflict payload, when the server
 /// carries one: `{data: {live_id}}`, `{data: {live: {id}}}`, or a bare
 /// `{live_id}` / `{id}` at the top level. Null when absent.
@@ -110,6 +138,20 @@ String? liveIdFromStartError(Object? error) {
     }
   }
   return null;
+}
+
+/// Friendly viewer-facing wording for a failed live join. Server envelope
+/// wording wins via the caller's apiErrorMessage fallback chain; status
+/// codes with a well-known meaning get plain sentences instead of codes.
+String friendlyLiveJoinMessage(Object? error) {
+  int? code;
+  if (error is DioException) code = error.response?.statusCode;
+  return switch (code) {
+    403 => 'You do not have access to this live.',
+    404 => 'This live is no longer available.',
+    409 => 'This live has already ended.',
+    _ => 'Could not join this live.',
+  };
 }
 
 /// Display chip for an ended live's watermark render: `Watermark processing`

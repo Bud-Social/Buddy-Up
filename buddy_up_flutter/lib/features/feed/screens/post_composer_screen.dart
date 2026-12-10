@@ -55,6 +55,7 @@ class PostComposerScreen extends ConsumerStatefulWidget {
   /// mirrors the web gym console composer).
   final String? gymId;
   final String? gymName;
+  final String? gymSlug;
   final VoidCallback? onPostCreated;
 
   /// A prepared share draft (countdown/activity/routine) to open directly:
@@ -68,6 +69,7 @@ class PostComposerScreen extends ConsumerStatefulWidget {
     this.communityName,
     this.gymId,
     this.gymName,
+    this.gymSlug,
     this.onPostCreated,
     this.initialDraftId,
   });
@@ -139,6 +141,10 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       TextEditingController(),
     ]);
     _attachedDraftId = widget.initialDraftId;
+    // Preselected gym (e.g. the gym detail "Post to gym" button): tag the
+    // post upfront so submit sends `gym=<id>` without opening the picker.
+    _gymTag = widget.gymId;
+    _gymTagName = widget.gymName ?? widget.gymSlug;
     _restoreServerDraftIfAny();
     // Per-account draft sync (mirrors the web composer).
     _bodyController.addListener(_scheduleDraftSave);
@@ -381,6 +387,8 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     _remoteVideoPlayer?.dispose();
     super.dispose();
   }
+
+  String? get _preselectedGymName => widget.gymName ?? widget.gymSlug;
 
   bool get _canPost {
     switch (_postType) {
@@ -1294,7 +1302,10 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     };
     int publishedMediaCount = 0;
     String? publishedSoundId;
-    if (_gymTag != null) data['gym_tag'] = _gymTag;
+    if (_gymTag != null) {
+      data['gym_tag'] = _gymTag;
+      data['gym'] = _gymTag;
+    }
     if (widget.gymId != null) {
       data['gym'] = widget.gymId;
       data['gym_tag'] = widget.gymId;
@@ -1680,8 +1691,8 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.gymName != null
-              ? 'Post as ${widget.gymName}'
+          _preselectedGymName != null
+              ? 'Post as $_preselectedGymName'
               : widget.communityName != null
               ? 'Post to ${widget.communityName}'
               : 'Create Post',
@@ -1709,7 +1720,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (widget.gymName != null) ...[
+            if (_preselectedGymName != null) ...[
               Row(
                 children: [
                   const Icon(
@@ -1729,7 +1740,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                   ),
                   Flexible(
                     child: Text(
-                      widget.gymName!,
+                      _preselectedGymName!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

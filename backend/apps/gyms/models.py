@@ -36,6 +36,10 @@ class Gym(TimestampedModel, SoftDeleteModel):
         ('midlevel', 'Mid-Level'),
         ('executive', 'Executive'),
     ]
+    GYM_TYPE_CHOICES = [
+        ('standard', 'Standard'),
+        ('buddy', 'Buddy'),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     name = models.CharField(max_length=60, unique=True)
@@ -49,6 +53,11 @@ class Gym(TimestampedModel, SoftDeleteModel):
     )
     categories = models.ManyToManyField(GymCategory, related_name='gyms', blank=True)
     access_type = models.CharField(max_length=8, choices=ACCESS_CHOICES, default='public')
+    gym_type = models.CharField(max_length=10, choices=GYM_TYPE_CHOICES, default='standard')
+    # 0 = unlimited. Buddy gyms default to 10 (see save()) and are
+    # validated to 2..500 at the serializer boundary.
+    member_limit = models.IntegerField(default=0)
+    allow_member_posts = models.BooleanField(default=True)
     subscription_type = models.CharField(max_length=15, choices=SUBSCRIPTION_CHOICES, default='free')
     tier = models.CharField(max_length=12, choices=TIER_CHOICES, default='regular')
     # Delivery capacity. 0 = not declared / unlimited. The physical_serving
@@ -87,8 +96,37 @@ class Gym(TimestampedModel, SoftDeleteModel):
             models.Index(fields=['location_city', 'location_country']),
         ]
 
+    def save(self, *args, **kwargs):
+        if self.gym_type == 'buddy' and not self.member_limit:
+            self.member_limit = 10
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.name
+
+
+class GymService(TimestampedModel):
+    """A bookable/offered service listed on a (standard) gym's page."""
+
+    gym = models.ForeignKey(Gym, on_delete=models.CASCADE, related_name='services')
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    price_artifacts = models.JSONField(default=dict)
+    price_currency = models.CharField(max_length=3, blank=True)
+    price_amount_minor = models.IntegerField(null=True, blank=True)
+    duration_minutes = models.IntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.IntegerField(default=0)
+
+    class Meta:
+        db_table = 'gyms_gym_service'
+        ordering = ['sort_order', 'created_at']
+        indexes = [
+            models.Index(fields=['gym', 'is_active', 'sort_order']),
+        ]
+
+    def __str__(self):
+        return f'{self.gym.name}: {self.name}'
 
 
 class GymMembership(TimestampedModel):
@@ -653,6 +691,11 @@ class GymTierPlan(TimestampedModel):
     tier = models.CharField(max_length=12, choices=Gym.TIER_CHOICES)
     currency = models.CharField(max_length=8)
     amount_minor = models.PositiveIntegerField(default=0)
+    # Explicit artifact price for wallet/artifacts checkout. Null means
+    # "derive from amount_minor at the canonical artifact values" (the
+    # legacy $0.10/dumbbell conversion); ops set these per plan instead.
+    artifact_type = models.CharField(max_length=24, default='dumbbell')
+    artifact_quantity = models.PositiveIntegerField(null=True, blank=True)
     flutterwave_plan_id = models.CharField(max_length=64, blank=True, default='')
 
     class Meta:
