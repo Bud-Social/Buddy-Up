@@ -80,6 +80,27 @@ class IncomingCallRingTests(TestCase):
         # Caller is not rung.
         self.assertEqual(fake.payloads(group=f'user_{self.alice.user_id}', type_='incoming_call'), [])
 
+    def test_session_create_also_pushes_to_callee_devices(self):
+        # Backgrounded/killed callees have no live socket — the ring must
+        # also go out as a device push (FCM via create_notification).
+        fake = _FakeChannelLayer()
+        with mock.patch('channels.layers.get_channel_layer', return_value=fake), \
+                mock.patch('apps.notifications.tasks.create_notification') as notify:
+            resp = self.client_alice.post(self.session_url, {'call_type': 'audio'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        notify.delay.assert_called_once()
+        args, kwargs = notify.delay.call_args
+        self.assertEqual(args[0], str(self.bob.user_id))
+        self.assertEqual(args[1], 'incoming_call')
+        metadata = args[4]
+        self.assertEqual(metadata['conversation_id'], str(self.conv.id))
+        self.assertEqual(metadata['session_id'], resp.data['data']['session_id'])
+        self.assertEqual(metadata['from_display_name'], self.alice.display_name)
+        self.assertEqual(
+            kwargs.get('dedupe_key'),
+            f"incoming_call:{resp.data['data']['session_id']}:{self.bob.user_id}",
+        )
+
     def test_session_create_and_join_and_get_all_carry_session_id(self):
         r1 = self.client_alice.post(self.session_url, {'call_type': 'audio'}, format='json')
         self.assertEqual(r1.status_code, status.HTTP_200_OK)

@@ -37,6 +37,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- local_auth: fingerprint / face unlock for the biometric app lock -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Continued GPS tracking with the screen locked / app in background:
+         the Dart location stream keeps running under this service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
 
     <!-- Maps SDK key placeholder: replaced from a Gradle property so the key
          stays out of source control. -->
@@ -46,6 +51,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="false">
+        <service
+            android:name=".TrackingForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

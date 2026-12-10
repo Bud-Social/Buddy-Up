@@ -16,6 +16,7 @@ import '../providers/analytics_provider.dart';
 import '../utils/analytics_share.dart';
 import '../utils/share_draft_sheet.dart';
 import '../services/activity_checkpoint_service.dart';
+import '../services/tracking_service.dart';
 import '../widgets/activity_capture_sheet.dart';
 import '../widgets/activity_route_map.dart';
 
@@ -104,7 +105,12 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     _positionSub?.cancel();
     _timer?.cancel();
     _checkpointTimer?.cancel();
-    if (_tracking) _saveCheckpoint();
+    if (_tracking) {
+      _saveCheckpoint();
+      // Keep the foreground service running: the session is checkpointed
+      // and can be resumed; stopping it here would kill tracking if the
+      // user returns via the notification instead of this screen.
+    }
     super.dispose();
   }
 
@@ -277,6 +283,10 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     );
 
     setState(() => _tracking = true);
+    // Keep the process alive with the screen locked / another app in front
+    // so the GPS stream and checkpoint timer keep running (Android
+    // foreground service; iOS uses its location background mode).
+    unawaited(TrackingService.start());
     _saveCheckpoint();
   }
 
@@ -491,6 +501,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
 
   Future<void> _stopAndSave({required bool save}) async {
     // Flush the final state before tearing the trackers down.
+    unawaited(TrackingService.stop());
     _saveCheckpoint();
     _positionSub?.cancel();
     _timer?.cancel();

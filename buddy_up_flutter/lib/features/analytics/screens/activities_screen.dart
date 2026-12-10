@@ -274,6 +274,39 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             const ActivityQueueBanner(),
+            if (summaryState.fromCache) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cloud_off_outlined,
+                      size: 16,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'You\'re offline — showing saved activities. New '
+                        'recordings save on this device and sync when you\'re back.',
+                        style: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
 
             // Header stats row.
             if (activity != null)

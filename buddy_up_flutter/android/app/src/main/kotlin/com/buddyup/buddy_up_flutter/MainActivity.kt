@@ -2,6 +2,8 @@ package com.buddyup.buddy_up_flutter
 
 import android.app.AlarmManager
 import android.content.Intent
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.provider.Settings
 import android.media.AudioAttributes
@@ -18,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private const val CHANNEL = "com.buddyup.fit/screen_guard"
     private const val AUDIO_CHANNEL = "com.buddyup.fit/audio"
     private const val EXACT_ALARM_CHANNEL = "com.buddyup.fit/exact_alarm"
+    private const val TRACKING_CHANNEL = "com.buddyup.fit/tracking_service"
   }
   private val players = mutableMapOf<String, MediaPlayer>()
 
@@ -37,6 +40,29 @@ class MainActivity : FlutterActivity() {
           }
           "unsecure" -> {
             runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+            result.success(null)
+          }
+          else -> result.notImplemented()
+        }
+      }
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TRACKING_CHANNEL)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "start" -> {
+            val intent = Intent(this, TrackingForegroundService::class.java)
+            try {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(this, intent)
+              } else {
+                startService(intent)
+              }
+              result.success(true)
+            } catch (_: Exception) {
+              result.success(false)
+            }
+          }
+          "stop" -> {
+            stopService(Intent(this, TrackingForegroundService::class.java))
             result.success(null)
           }
           else -> result.notImplemented()

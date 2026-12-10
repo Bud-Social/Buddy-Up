@@ -1078,14 +1078,17 @@ def _notify_call_members(conv, payload, exclude_user_id=None, only_user_id=None)
 
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
+    recipients = []
+    wire_payload = {}
     try:
         layer = get_channel_layer()
         if layer is None:
-            return
+            raise RuntimeError('no channel layer')
         # The channel layer packs with msgpack, which refuses UUID objects.
         wire_payload = json.loads(json.dumps(payload, default=str))
         exclude = _canonical_user_id(exclude_user_id) if exclude_user_id else None
         only = _canonical_user_id(only_user_id) if only_user_id else None
+        recipients = []
         for participant in list(conv.participants.all()):
             participant_id = _canonical_user_id(participant)
             if only:
@@ -1095,6 +1098,7 @@ def _notify_call_members(conv, payload, exclude_user_id=None, only_user_id=None)
                     continue
             elif exclude and participant_id == exclude:
                 continue
+            recipients.append(participant)
             for group in _user_group_names(participant):
                 try:
                     async_to_sync(layer.group_send)(
@@ -1107,6 +1111,44 @@ def _notify_call_members(conv, payload, exclude_user_id=None, only_user_id=None)
                     )
     except Exception:  # noqa: BLE001
         logger.exception('call notify failed for conversation=%s', conv.id)
+
+    # Device push for rings: the websocket above only reaches a live socket.
+    # A callee whose app is backgrounded or killed still gets an FCM push
+    # (type 'incoming_call') so the app can ring via CallKeep / on tap.
+    if wire_payload.get('type') == 'incoming_call':
+        try:
+            from apps.notifications.tasks import create_notification
+
+            caller_name = (
+                wire_payload.get('from_display_name')
+                or wire_payload.get('from_username')
+                or 'Someone'
+            )
+            for recipient in recipients:
+                try:
+                    create_notification.delay(
+                        str(recipient.user_id),
+                        'incoming_call',
+                        'Incoming call',
+                        f'{caller_name} is calling you',
+                        {
+                            'conversation_id': wire_payload.get('conversation_id', ''),
+                            'session_id': wire_payload.get('session_id', ''),
+                            'call_type': wire_payload.get('call_type', 'audio'),
+                            'from_user_id': wire_payload.get('from_user_id', ''),
+                            'from_username': wire_payload.get('from_username', ''),
+                            'from_display_name': caller_name,
+                            'from_avatar_url': wire_payload.get('from_avatar_url', ''),
+                        },
+                        dedupe_key=(
+                            f"incoming_call:{wire_payload.get('session_id', '')}"
+                            f":{recipient.user_id}"
+                        ),
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception('incoming_call push failed for user=%s', recipient.user_id)
+        except Exception:  # noqa: BLE001
+            logger.exception('incoming_call push fan-out failed for conversation=%s', conv.id)
 
 class ConversationCallSessionView(views.APIView):
     """Secure multi-party LiveKit calls for a conversation.

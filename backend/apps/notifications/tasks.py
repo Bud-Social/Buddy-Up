@@ -13,6 +13,7 @@ PRIORITY_BY_TYPE = {
     # operational problem, and a grant is something they may act on at once.
     'staff_role_granted': 'high', 'staff_role_revoked': 'critical',
     'gym_role_changed': 'high', 'gym_removed': 'high',
+    'incoming_call': 'high',
 }
 
 

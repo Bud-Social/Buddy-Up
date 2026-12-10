@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:media_kit/media_kit.dart';
 import 'app.dart';
+import 'features/notifications/services/push_notification_service.dart'
+    show firebaseBackgroundMessageHandler;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +19,9 @@ void main() async {
   );
   try {
     await Firebase.initializeApp();
+    // Incoming-call pushes must ring even when the app is backgrounded or
+    // killed: the handler persists the invite and shows CallKeep UI.
+    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessageHandler);
   } catch (e) {
     // Non-fatal: builds without google-services.json (local/CI) start fine.
     // Push notification support degrades — PushNotificationService reports

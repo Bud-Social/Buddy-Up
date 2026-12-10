@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/cache/cache_provider.dart';
 import '../../../data/models/analytics.dart';
 import '../../../data/repositories/analytics_repository.dart';
 import '../services/activity_queue_service.dart';
@@ -34,6 +35,10 @@ class AnalyticsSummaryState {
   final bool isLoading;
   final String? error;
 
+  /// True when [summary] came from the on-device cache because the
+  /// network fetch failed (offline cold start) — UI shows an offline hint.
+  final bool fromCache;
+
   /// Time-bucketed series from the summary payload (`series` key). Parsed
   /// here, outside the freezed summary model, so the charts can use the
   /// parallel backend contract without a model/codegen change. Null on
@@ -45,6 +50,7 @@ class AnalyticsSummaryState {
     this.isLoading = false,
     this.error,
     this.series,
+    this.fromCache = false,
   });
 
   AnalyticsSummaryState copyWith({
@@ -52,6 +58,7 @@ class AnalyticsSummaryState {
     bool? isLoading,
     String? error,
     AnalyticsSeries? series,
+    bool? fromCache,
     bool clearSummary = false,
   }) {
     return AnalyticsSummaryState(
@@ -59,6 +66,7 @@ class AnalyticsSummaryState {
       isLoading: isLoading ?? this.isLoading,
       error: error ?? this.error,
       series: series ?? this.series,
+      fromCache: fromCache ?? this.fromCache,
     );
   }
 }
@@ -68,6 +76,12 @@ class AnalyticsSummaryNotifier extends Notifier<AnalyticsSummaryState> {
   AnalyticsSummaryState build() => const AnalyticsSummaryState();
 
   AnalyticsRepository get _repository => ref.read(analyticsRepositoryProvider);
+
+  String _cacheKey(String period) {
+    final auth = ref.read(authProvider);
+    final owner = auth.user?.id ?? auth.profile?.userId ?? 'anon';
+    return 'analytics_summary_${period}_$owner';
+  }
 
   Future<void> load({String? period}) async {
     final p = period ?? ref.read(analyticsPeriodProvider);
@@ -87,6 +101,7 @@ class AnalyticsSummaryNotifier extends Notifier<AnalyticsSummaryState> {
         summary: previous,
         isLoading: true,
         series: state.series,
+        fromCache: state.fromCache,
       );
       try {
         final raw = await _repository.getSummary(period: p);
@@ -98,12 +113,34 @@ class AnalyticsSummaryNotifier extends Notifier<AnalyticsSummaryState> {
           summary: AnalyticsSummaryData.fromJson(map),
           series: AnalyticsSeries.tryParse(map['series']),
         );
+        // Persist for offline cold starts: the next launch without a
+        // connection reads this instead of an empty screen.
+        try {
+          final cache = await ref.read(cacheServiceProvider.future);
+          await cache.set(_cacheKey(p), map);
+        } catch (_) {}
       } catch (e) {
-        state = AnalyticsSummaryState(
-          summary: local ?? previous,
-          error: e.toString(),
-          series: state.series,
-        );
+        // Offline cold start: serve the last successful payload from disk.
+        Map<String, dynamic>? cached;
+        try {
+          final cache = await ref.read(cacheServiceProvider.future);
+          final hit = await cache.get<Map<String, dynamic>>(_cacheKey(p));
+          if (hit != null) cached = Map<String, dynamic>.from(hit);
+        } catch (_) {}
+        if (cached != null) {
+          state = AnalyticsSummaryState(
+            summary: AnalyticsSummaryData.fromJson(cached),
+            series: AnalyticsSeries.tryParse(cached['series']),
+            fromCache: true,
+          );
+        } else {
+          state = AnalyticsSummaryState(
+            summary: local ?? previous,
+            error: e.toString(),
+            series: state.series,
+            fromCache: local != null,
+          );
+        }
       }
     }
   }
@@ -155,17 +192,34 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
   /// Full workout history — the summary's recent list omits the category and
   /// distance a share needs, so the rows read from here when it resolves.
   Future<void> loadWorkouts() async {
+    final auth = ref.read(authProvider);
+    final owner = auth.user?.id ?? auth.profile?.userId ?? 'anon';
+    final cacheKey = 'analytics_workouts_$owner';
+    List<Map<String, dynamic>> parseRows(dynamic data) => [
+      if (data is List)
+        for (final entry in data)
+          if (entry is Map) Map<String, dynamic>.from(entry),
+    ];
     try {
       final raw = await _repository.getWorkouts();
-      final list = (raw['data'] as List?) ?? [];
-      state = state.copyWith(
-        items: [
-          for (final entry in list)
-            if (entry is Map<String, dynamic>) entry,
-        ],
-      );
+      final items = parseRows(raw['data']);
+      state = state.copyWith(items: items);
+      try {
+        final cache = await ref.read(cacheServiceProvider.future);
+        await cache.set(cacheKey, raw['data']);
+      } catch (_) {}
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      // Offline: serve the last fetched workout rows from disk.
+      List<Map<String, dynamic>>? cached;
+      try {
+        final cache = await ref.read(cacheServiceProvider.future);
+        cached = parseRows(await cache.get<dynamic>(cacheKey));
+      } catch (_) {}
+      if (cached != null && cached.isNotEmpty) {
+        state = state.copyWith(items: cached);
+      } else {
+        state = state.copyWith(error: e.toString());
+      }
     }
   }
 
@@ -245,14 +299,29 @@ final analyticsLogProvider =
 /// today, next booking, today's meal plan and pending pings. Fails soft to
 /// an empty payload so one section never blanks the Activities home.
 final analyticsTodayProvider = FutureProvider<AnalyticsToday>((ref) async {
+  final auth = ref.read(authProvider);
+  final owner = auth.user?.id ?? auth.profile?.userId ?? 'anon';
+  final cacheKey = 'analytics_today_$owner';
   try {
     final raw = await ref.read(analyticsRepositoryProvider).getToday();
     final data = raw is Map ? raw['data'] : null;
     if (data is Map) {
-      return AnalyticsToday.fromJson(Map<String, dynamic>.from(data));
+      final map = Map<String, dynamic>.from(data);
+      try {
+        final cache = await ref.read(cacheServiceProvider.future);
+        await cache.set(cacheKey, map);
+      } catch (_) {}
+      return AnalyticsToday.fromJson(map);
     }
     return const AnalyticsToday();
   } catch (_) {
+    try {
+      final cache = await ref.read(cacheServiceProvider.future);
+      final cached = await cache.get<Map<String, dynamic>>(cacheKey);
+      if (cached != null) {
+        return AnalyticsToday.fromJson(Map<String, dynamic>.from(cached));
+      }
+    } catch (_) {}
     return const AnalyticsToday();
   }
 });
