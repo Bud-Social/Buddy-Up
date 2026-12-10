@@ -162,9 +162,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _authRepo = AuthRepository(ApiClient().dio);
     _profileRepo = ProfileRepository(ApiClient().dio);
     final auth = ref.read(authProvider);
-    _needsAge =
-        (auth.user?.isAdult == false) ||
-        GoRouterState.of(context).uri.queryParameters['step'] == 'age';
     final profile = auth.profile;
     if (profile != null) {
       _displayName.text = profile.displayName;
@@ -173,12 +170,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _bio.text = profile.bio;
     }
     _username.addListener(_onUsernameChanged);
+    // Rebuild on profile-field edits so the Next button's enabled state
+    // (computed from controller text in _canAdvance) never goes stale.
+    for (final controller in [_displayName, _username, _city, _bio]) {
+      controller.addListener(_onFieldChanged);
+    }
+  }
+
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool _ageResolved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ageResolved) return;
+    _ageResolved = true;
+    // GoRouterState is an inherited-widget dependency: reading it in
+    // initState asserts in debug builds. didChangeDependencies runs
+    // before the first build, so _needsAge is set in time.
+    _needsAge =
+        (ref.read(authProvider).user?.isAdult == false) ||
+        GoRouterState.of(context).uri.queryParameters['step'] == 'age';
   }
 
   @override
   void dispose() {
     _usernameTimer?.cancel();
     _username.removeListener(_onUsernameChanged);
+    for (final controller in [_displayName, _username, _city, _bio]) {
+      controller.removeListener(_onFieldChanged);
+    }
     _displayName.dispose();
     _username.dispose();
     _city.dispose();
@@ -441,7 +465,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           'What\'s your activity level?',
           _levelLabels,
           _activityLevel,
-          (v) => _activityLevel = v,
+          // Must setState: without a rebuild the tapped tile never
+          // highlights and Next stays disabled (its onPressed was
+          // captured with _canAdvance == false at build time).
+          (v) => setState(() => _activityLevel = v),
         );
       case 4:
         return _buildMultiSelect(
@@ -454,14 +481,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           'Dietary preference',
           _dietLabels,
           _dietaryPreference,
-          (v) => _dietaryPreference = v,
+          (v) => setState(() => _dietaryPreference = v),
         );
       case 6:
         return _buildSingleSelect(
           'Preferred workout time',
           _timeLabels,
           _preferredTime,
-          (v) => _preferredTime = v,
+          (v) => setState(() => _preferredTime = v),
         );
       case 7:
         return _buildPreviewStep();
@@ -550,7 +577,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 8),
         Text(
           'This is how other Buddies will see you. You can change any of it later in Settings.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13,
+          ),
         ),
         const SizedBox(height: 16),
         Container(
@@ -597,7 +627,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         Text(
                           '@${_username.text.trim()}',
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),
@@ -646,7 +678,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     ),
     child: Text(
       label,
-      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        fontSize: 11,
+      ),
     ),
   );
 
@@ -755,7 +790,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 8),
         Text(
           'Used only for age-appropriate content. We store a secure hash, never the date itself.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 14,
+          ),
         ),
         const SizedBox(height: 16),
         Container(
@@ -825,7 +863,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 8),
         Text(
           'Please review and accept our policies to set up your account.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 14,
+          ),
         ),
         const SizedBox(height: 16),
         _consentRow(
@@ -916,7 +957,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 8),
         Text(
           'Select all that apply',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 14,
+          ),
         ),
         const SizedBox(height: 16),
         Expanded(
