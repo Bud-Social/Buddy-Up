@@ -33,9 +33,12 @@ class CallRecordingTests(TestCase):
         CallParticipant.objects.create(session=self.session, profile=self.alice, joined_at=timezone.now())
         CallParticipant.objects.create(session=self.session, profile=self.bob, joined_at=timezone.now())
 
-        self.client_alice = APIClient(); self.client_alice.force_authenticate(self.alice_user)
-        self.client_bob = APIClient(); self.client_bob.force_authenticate(self.bob_user)
-        self.client_eve = APIClient(); self.client_eve.force_authenticate(self.eve_user)
+        self.client_alice = APIClient()
+        self.client_alice.force_authenticate(self.alice_user)
+        self.client_bob = APIClient()
+        self.client_bob.force_authenticate(self.bob_user)
+        self.client_eve = APIClient()
+        self.client_eve.force_authenticate(self.eve_user)
         self.url = f'/api/v1/messaging/calls/session/{self.session.id}/recording/'
 
     def _fake_start(self):
@@ -60,7 +63,7 @@ class CallRecordingTests(TestCase):
         self.assertEqual(resp.data['data']['recording_url'], '')
 
     def test_start_by_initiator_then_stop_by_participant_and_get_url(self):
-        with mock.patch('apps.messaging.recording.start_call_egress', side_effect=self._fake_start()) as start, \
+        with mock.patch('apps.messaging.recording.start_call_egress', side_effect=self._fake_start()), \
                 mock.patch('apps.messaging.recording.generate_presigned_url', return_value='https://signed.example/rec.mp4'):
             # The view looks the helper up on the recording module.
             resp = self.client_alice.post(self.url, {'action': 'start'}, format='json')
