@@ -84,10 +84,15 @@ class SharedPostDraftTests(TestCase):
     def _countdown(self):
         from apps.countdowns.models import CountdownTemplate, UserCountdown
 
-        template = CountdownTemplate.objects.create(
-            code='sobriety', title='Sobriety', unit='days',
-            description='Days since last drink.', icon='🍻', color='#ef4444',
-            default_target=0, sort_order=1,
+        # Migration 0018 already seeds the platform templates; creating the
+        # row again trips the unique code constraint.
+        template, _ = CountdownTemplate.objects.get_or_create(
+            code='sobriety',
+            defaults={
+                'title': 'Sobriety', 'unit': 'days',
+                'description': 'Days since last drink.', 'icon': '🍻',
+                'color': '#ef4444', 'default_target': 0, 'sort_order': 1,
+            },
         )
         return UserCountdown.objects.create(
             user=self.profile, template=template,

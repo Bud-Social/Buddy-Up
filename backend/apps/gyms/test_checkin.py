@@ -38,10 +38,15 @@ class GymCheckInTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.member_user)
 
-        self.template = CountdownTemplate.objects.create(
-            code='gym_attendance', title='Gym Attendance', unit='days',
-            description='Consecutive days with a gym visit.', icon='🏋️', color='#3b82f6',
-            default_target=0, sort_order=4,
+        # Migration 0018 already seeds the platform templates; creating the
+        # row again trips the unique code constraint.
+        self.template, _ = CountdownTemplate.objects.get_or_create(
+            code='gym_attendance',
+            defaults={
+                'title': 'Gym Attendance', 'unit': 'days',
+                'description': 'Consecutive days with a gym visit.', 'icon': '🏋️',
+                'color': '#3b82f6', 'default_target': 0, 'sort_order': 4,
+            },
         )
 
     def _countdown(self, signal='gym_checkin'):
