@@ -29,7 +29,7 @@ class _TestAuthNotifier extends AuthNotifier {
 AuthState _signedIn() => const AuthState(
   isAuthenticated: true,
   isLoading: false,
-  profile: const Profile(
+  profile: Profile(
     userId: 'uid-me',
     username: 'me',
     displayName: 'Me',
