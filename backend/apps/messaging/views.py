@@ -58,6 +58,57 @@ def _hide_taken_down(qs, content_type, viewer):
 
     return hide_taken_down(qs, content_type, viewer=viewer)
 
+
+def _hide_limited_posts(qs, viewer):
+    """Drop posts held for review from everyone except author and staff.
+
+    The author keeps seeing their own post (with a notice), moderators need it
+    for the review, and everyone else must not receive content a pending flag
+    says may be harmful.
+    """
+    if viewer is not None and getattr(viewer, 'is_authenticated', False):
+        if viewer.is_staff:
+            return qs
+        profile = getattr(viewer, 'profile', None)
+        if profile is not None:
+            return qs.filter(
+                db_models.Q(moderation_status='clean')
+                | db_models.Q(author=profile)
+            )
+    return qs.filter(moderation_status='clean')
+
+
+def _can_view_limited(post, viewer):
+    if post.moderation_status == 'clean':
+        return True
+    if viewer is not None and getattr(viewer, 'is_authenticated', False):
+        if viewer.is_staff:
+            return True
+        profile = getattr(viewer, 'profile', None)
+        return profile is not None and post.author_id == profile.user_id
+    return False
+
+
+def _moderation_badges_by_post(post_ids):
+    """One query for the check chips of a whole page of community posts."""
+    if not post_ids:
+        return {}
+    from apps.moderation.models import ContentFlag
+
+    out = {}
+    rows = ContentFlag.objects.filter(
+        content_type='messaging.community_post',
+        content_id__in=[str(i) for i in post_ids],
+    ).order_by('-created_at')
+    for row in rows:
+        bucket = out.setdefault(row.content_id, [])
+        if len(bucket) < 3:
+            bucket.append({
+                'reason': row.flag_reason,
+                'bias_assessed': row.bias_assessed,
+            })
+    return out
+
 logger = logging.getLogger(__name__)
 
 
@@ -74,6 +125,22 @@ def _safe_media_url(value) -> str:
     if parsed.username or parsed.password:
         return ''
     return cleaned[:1000]
+
+
+def _clean_evidence_links(value):
+    """Up to three http(s) links supporting a claim; anything else dropped."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    out = []
+    for entry in value:
+        if not isinstance(entry, str):
+            continue
+        url = _safe_media_url(entry)
+        if url and url not in out:
+            out.append(url)
+        if len(out) == 3:
+            break
+    return out
 
 
 def _allowed_to_message(requester: Profile, other: Profile) -> bool:
@@ -2023,11 +2090,19 @@ class CommunityPostListView(views.APIView):
         # A community post takedown used to hard-delete the row, so there was
         # nothing to gate. Now it is a visibility state and this listing has to
         # honour it, or a moderator can remove a post that keeps being served.
+        posts = _hide_limited_posts(posts, request.user)
         posts, _taken = _hide_taken_down(posts, 'messaging.community_post', request.user)
-        posts = posts[:50]
+        post_list = list(posts[:50])
 
         serializer = CommunityPostSerializer(
-            posts, many=True, context={'request': request, 'include_comments': True}
+            post_list, many=True,
+            context={
+                'request': request,
+                'include_comments': True,
+                'moderation_badges_by_post': _moderation_badges_by_post(
+                    [p.id for p in post_list]
+                ),
+            },
         )
         return Response({
             'success': True, 'data': serializer.data, 'message': 'OK',
@@ -2054,6 +2129,8 @@ class CommunityPostListView(views.APIView):
             media_url=media_url,
             media_mime=(request.data.get('media_mime') or '').strip(),
             is_pinned=is_pinned,
+            is_personal_experience=bool(request.data.get('is_personal_experience')),
+            evidence_links=_clean_evidence_links(request.data.get('evidence_links')),
         )
         _notify_community_members(conv, {
             'type': 'community_post',
@@ -2077,12 +2154,14 @@ class CommunityPostDetailView(views.APIView):
         if not membership and not conv.is_public:
             return None, None
         post = get_object_or_404(CommunityPost, id=post_id, conversation=conv)
+        if not _can_view_limited(post, request.user):
+            return None, membership
         return post, membership
 
     def get(self, request, community_id, post_id):
         post, membership = self._post(request, community_id, post_id)
         if post is None:
-            return Response({'success': False, 'message': 'Not a member.'}, status=403)
+            return Response({'success': False, 'message': 'Post unavailable.'}, status=404)
         serializer = CommunityPostSerializer(
             post, context={'request': request, 'include_comments': True}
         )
@@ -2091,7 +2170,7 @@ class CommunityPostDetailView(views.APIView):
 
     def patch(self, request, community_id, post_id):
         post, membership = self._post(request, community_id, post_id)
-        if membership is None:
+        if post is None or membership is None:
             return Response({'success': False, 'message': 'Not a member.'}, status=403)
         is_author = post.author_id == request.user.profile.user_id
         if not is_author and not _is_community_manager(membership):
@@ -2101,6 +2180,10 @@ class CommunityPostDetailView(views.APIView):
             post.body = (request.data.get('body') or '').strip()
         if 'media_url' in request.data:
             post.media_url = (request.data.get('media_url') or '').strip()
+        if 'is_personal_experience' in request.data:
+            post.is_personal_experience = bool(request.data.get('is_personal_experience'))
+        if 'evidence_links' in request.data:
+            post.evidence_links = _clean_evidence_links(request.data.get('evidence_links'))
         if 'is_pinned' in request.data and _is_community_manager(membership):
             post.is_pinned = bool(request.data.get('is_pinned'))
         post.save()
@@ -2111,7 +2194,7 @@ class CommunityPostDetailView(views.APIView):
 
     def delete(self, request, community_id, post_id):
         post, membership = self._post(request, community_id, post_id)
-        if membership is None:
+        if post is None or membership is None:
             return Response({'success': False, 'message': 'Not a member.'}, status=403)
         is_author = post.author_id == request.user.profile.user_id
         if not is_author and not _is_community_manager(membership):

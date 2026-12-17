@@ -1,5 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -15,8 +16,9 @@ import '../providers/gym_manage_provider.dart';
 import '../providers/gym_provider.dart';
 import '../widgets/gym_insights_tabs.dart';
 import '../widgets/gym_posts_tab.dart';
+import '../widgets/gym_service_tabs.dart';
+import '../widgets/gym_composer_sheet.dart';
 import '../../feed/widgets/gym_actor_identity.dart';
-import '../../feed/screens/post_composer_screen.dart';
 
 
 /// Gym management.
@@ -41,10 +43,18 @@ class GymManageScreen extends ConsumerWidget {
   /// Privileged surfaces. Owners, co-owners and moderators see the full
   /// roster (Overview/Members/Team/Requests/...); a regular member only sees
   /// the read-only panels with an explicit notice.
-  static const adminTabs = [
-    'Overview', 'Members', 'Team', 'Requests', 'Posts', 'Schedule', 'Reviews',
-    'Sessions', 'Messages', 'Community', 'Shops', 'Revenue', 'Events', 'Venues',
-    'Coaching', 'Announce', 'Setup', 'Analytics', 'Logs',
+  /// The console grouped by purpose. The flat [adminTabs] order is derived
+  /// from it so chips, panels and deep links cannot drift apart.
+  static const tabSections = <String, List<String>>{
+    'Overview': ['Overview', 'Analytics', 'Logs'],
+    'People': ['Members', 'Team', 'Requests'],
+    'Content': ['Posts', 'Schedule', 'Announce', 'Reviews'],
+    'Services': ['Sessions', 'Messages', 'Community', 'Coaching'],
+    'Commerce': ['Shops', 'Revenue', 'Events', 'Venues'],
+    'Setup': ['Setup'],
+  };
+  static final adminTabs = [
+    for (final section in tabSections.values) ...section,
   ];
   static const memberTabs = ['Members', 'Requests', 'Schedule', 'Reviews'];
 
@@ -64,7 +74,11 @@ class GymManageScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(gymDetailProvider(slug)),
         ),
       ),
-      data: (gym) => _ManageBody(slug: slug, gym: gym),
+      data: (gym) => _ManageBody(
+        slug: slug,
+        gym: gym,
+        initialTab: GoRouterState.of(context).uri.queryParameters['tab'],
+      ),
     );
   }
 }
@@ -72,10 +86,12 @@ class GymManageScreen extends ConsumerWidget {
 class _ManageBody extends ConsumerStatefulWidget {
   final String slug;
   final Gym gym;
+  final String? initialTab;
 
   const _ManageBody({
     required this.slug,
     required this.gym,
+    this.initialTab,
   });
 
   @override
@@ -87,6 +103,21 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
   String? _actionError;
   String? _notice;
   String? _busyId;
+  String? _pendingTab;
+  final TextEditingController _logSearch = TextEditingController();
+  String? _logFamily;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingTab = widget.initialTab;
+  }
+
+  @override
+  void dispose() {
+    _logSearch.dispose();
+    super.dispose();
+  }
 
   Gym get gym => widget.gym;
 
@@ -118,7 +149,7 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
       'Requests': _requestsTab,
       'Schedule': _scheduleTab,
       'Reviews': _reviewsTab,
-      'Sessions': () => GymSessionsTab(slug: widget.slug),
+      'Sessions': () => GymManageSessionsTab(slug: widget.slug),
       'Messages': () => GymMessagesTab(slug: widget.slug),
       'Community': () => GymCommunitiesTab(slug: widget.slug, gymName: gym.name),
       'Posts': () => GymPostsTab(
@@ -131,43 +162,13 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
               tier: gym.tier,
             ),
           ),
-      'Shops': () => _managementActionTab(
-        context,
-        'Shops',
-        'Open the shop console for the businesses this gym operates.',
-        '/marketplace/shops',
-      ),
-      'Revenue': () => _managementActionTab(
-        context,
-        'Revenue',
-        'Open the wallet and revenue surface tied to this account.',
-        '/wallet',
-      ),
-      'Events': () => _managementActionTab(
-        context,
-        'Events',
-        'Open the organiser dashboard for the events run through this gym.',
-        '/marketplace/events',
-      ),
-      'Venues': () => _managementActionTab(
-        context,
-        'Venues',
-        'Open the venue and location management surface for this gym.',
-        '/marketplace/stations',
-      ),
-      'Coaching': () => _managementActionTab(
-        context,
-        'Coaching',
-        'Open the online coaching programme surface for this gym.',
-        '/marketplace/programmes',
-      ),
+      'Shops': _shopsTab,
+      'Revenue': _revenueTab,
+      'Events': _eventsTab,
+      'Venues': _venuesTab,
+      'Coaching': _coachingTab,
       'Announce': () => _announceTab(context),
-      'Setup': () => _managementActionTab(
-        context,
-        'Setup',
-        'Open the business setup surface for this gym.',
-        '/marketplace/creator-studio',
-      ),
+      'Setup': _setupTab,
       'Analytics': () => GymAnalyticsTab(slug: widget.slug, gymName: gym.name),
       'Logs': _logsTab,
     };
@@ -175,6 +176,22 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
     final panels = [for (final tab in tabs) (tab, panelByTab[tab]!)];
     if (_tabIndex >= panels.length) _tabIndex = 0;
     final labels = [for (final panel in panels) panel.$1];
+    if (_pendingTab != null) {
+      final index = labels.indexOf(_pendingTab!);
+      if (index >= 0) _tabIndex = index;
+      _pendingTab = null;
+    }
+
+    Map<String, List<String>> sectionsFor(List<String> visible) {
+      if (!isAdmin) return {'Member tools': visible};
+      return {
+        for (final entry in GymManageScreen.tabSections.entries)
+          entry.key: [
+            for (final tab in entry.value)
+              if (visible.contains(tab)) tab,
+          ],
+      }..removeWhere((_, list) => list.isEmpty);
+    }
 
     return RoleDashboardShell(
       title: gym.name,
@@ -200,17 +217,40 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
             if (_actionError != null)
               RoleNotice(message: _actionError!, isError: true),
             if (_notice != null) RoleNotice(message: _notice!),
-            RoleFilterChips<String>(
-              options: labels,
-              selected: labels[_tabIndex],
-              label: (tab) => tab == 'Requests' && requestsCount > 0
-                  ? '$tab ($requestsCount)'
-                  : tab,
-              onSelected: (tab) {
-                _clearMessages();
-                setState(() => _tabIndex = labels.indexOf(tab));
-              },
-            ),
+            for (final section in sectionsFor(tabs).entries) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  section.key.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 10,
+                    letterSpacing: 0.8,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final tab in section.value)
+                    ChoiceChip(
+                      label: Text(
+                        tab == 'Requests' && requestsCount > 0
+                            ? '$tab ($requestsCount)'
+                            : tab,
+                      ),
+                      selected: labels[_tabIndex] == tab,
+                      onSelected: (_) {
+                        _clearMessages();
+                        setState(() => _tabIndex = labels.indexOf(tab));
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             const SizedBox(height: 16),
             panels[_tabIndex].$2(),
           ],
@@ -219,49 +259,378 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
     );
   }
 
-  /// Placeholder management panels for admin tabs whose dedicated consoles live
-  /// in another surface of the app (shops, revenue, events, venues, coaching,
-  /// announcements, business setup). Each opens a real route instead of
-  /// inventing a parallel panel inside the gym console.
-  Widget _managementActionTab(
-    BuildContext context,
-    String title,
-    String message,
-    String route,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
-      child: Column(
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+  /// Real embedded panels for the console sections that used to bounce out
+  /// to another surface. Each lists live data and keeps one escape hatch to
+  /// its full console, so no tab is a dead end.
+  Widget _eventsTab() {
+    final eventsAsync = ref.watch(gymEventsProvider(widget.slug));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RoleSectionTitle(
+          'Events',
+          trailing: TextButton.icon(
+            onPressed: () =>
+                context.push('/marketplace/events/create?gymId=${gym.id}'),
+            icon: const Icon(Icons.add, size: 14),
+            label: const Text('New', style: TextStyle(fontSize: 11)),
           ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
-                height: 1.5,
+        ),
+        eventsAsync.when(
+          loading: () => const PageLoader(fullScreen: false),
+          error: (error, _) => RoleNotice(
+            message: gymManageErrorMessage(
+              error,
+              fallback: 'Could not load events.',
+            ),
+            isError: true,
+          ),
+          data: (events) => events.isEmpty
+              ? const _PanelEmpty('No events yet. Create one for this gym.')
+              : Column(
+                  children: [
+                    for (final event in events)
+                      RoleCard(
+                        padding: const EdgeInsets.all(6),
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.event_outlined,
+                            color: BuddyColors.green,
+                          ),
+                          title: Text(
+                            event.title,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            [
+                              if (event.startTime != null)
+                                _moment(event.startTime!),
+                              if (event.location.isNotEmpty) event.location,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: const Icon(Icons.chevron_right, size: 18),
+                          onTap: () => context
+                              .push('/marketplace/events/${event.id}'),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _shopsTab() {
+    final shopsAsync = ref.watch(gymShopsProvider(widget.slug));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const RoleSectionTitle('Shops'),
+        shopsAsync.when(
+          loading: () => const PageLoader(fullScreen: false),
+          error: (error, _) => RoleNotice(
+            message: gymManageErrorMessage(
+              error,
+              fallback: 'Could not load shops.',
+            ),
+            isError: true,
+          ),
+          data: (shops) => shops.isEmpty
+              ? const _PanelEmpty(
+                  'No shop is linked to this gym yet. Link one from the shop console.',
+                )
+              : Column(
+                  children: [
+                    for (final shop in shops)
+                      RoleCard(
+                        padding: const EdgeInsets.all(6),
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.storefront_outlined,
+                            color: BuddyColors.green,
+                          ),
+                          title: Text(
+                            shop.shopName,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${shop.products.length} products',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: TextButton(
+                            onPressed: () => context.push(
+                              '/marketplace/shops/${shop.shopHandle}',
+                            ),
+                            child: const Text(
+                              'Open',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _revenueTab() {
+    final walletAsync = ref.watch(gymWalletProvider(widget.slug));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RoleSectionTitle(
+          'Revenue',
+          trailing: TextButton(
+            onPressed: () => context.push('/wallet'),
+            child: const Text('Open wallet', style: TextStyle(fontSize: 11)),
+          ),
+        ),
+        walletAsync.when(
+          loading: () => const PageLoader(fullScreen: false),
+          error: (error, _) => RoleNotice(
+            message: gymManageErrorMessage(
+              error,
+              fallback: 'Could not load the wallet.',
+            ),
+            isError: true,
+          ),
+          data: (wallet) {
+            final balance = (wallet['balance'] as Map?) ?? const {};
+            final entries = (wallet['entries'] as List?) ?? const [];
+            final usd = wallet['usd_estimate'];
+            final donations = wallet['donations_received'];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _ManageStat(
+                      'Balance',
+                      balance.isEmpty
+                          ? '0'
+                          : balance.entries
+                              .map((e) => '${e.value} ${e.key}')
+                              .join(' · '),
+                    ),
+                    if (usd != null) _ManageStat('≈ USD', '$usd'),
+                    if (donations != null)
+                      _ManageStat('Donations', '$donations'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (entries.isEmpty)
+                  const _PanelEmpty(
+                    'No wallet activity in the last 30 days.',
+                  )
+                else
+                  for (final raw in entries.take(20))
+                    if (raw is Map)
+                      _LedgerRow(entry: Map<String, dynamic>.from(raw)),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _venuesTab() {
+    final venues = gym.venues;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RoleSectionTitle(
+          'Venues',
+          trailing: TextButton(
+            onPressed: () => context.push('/marketplace/stations'),
+            child: const Text('Manage', style: TextStyle(fontSize: 11)),
+          ),
+        ),
+        if (venues.isEmpty)
+          const _PanelEmpty(
+            'No venue on file yet. Add one from the station console.',
+          )
+        else
+          for (final venue in venues)
+            RoleCard(
+              padding: const EdgeInsets.all(6),
+              child: ListTile(
+                leading: const Icon(
+                  Icons.place_outlined,
+                  color: BuddyColors.green,
+                ),
+                title: Text(
+                  venue.name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  [venue.address, venue.city, venue.country]
+                      .where((part) => part.isNotEmpty)
+                      .join(', '),
+                  style: const TextStyle(fontSize: 11),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.tonal(
-            onPressed: () => context.push(route),
-            child: Text('Open $title'),
-          ),
-        ],
-      ),
+      ],
     );
+  }
+
+  Widget _coachingTab() {
+    final trainersAsync = ref.watch(gymTrainersProvider(widget.slug));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const RoleSectionTitle('Coaching'),
+        trainersAsync.when(
+          loading: () => const PageLoader(fullScreen: false),
+          error: (error, _) => RoleNotice(
+            message: gymManageErrorMessage(
+              error,
+              fallback: 'Could not load coaches.',
+            ),
+            isError: true,
+          ),
+          data: (trainers) => trainers.isEmpty
+              ? const _PanelEmpty(
+                  'No coaches or practitioners are listed for this gym yet.',
+                )
+              : Column(
+                  children: [
+                    for (final trainer in trainers)
+                      RoleCard(
+                        padding: const EdgeInsets.all(6),
+                        child: ListTile(
+                          leading: Avatar(
+                            src: trainer.avatarUrl,
+                            alt: trainer.displayName,
+                            size: AvatarSize.md,
+                          ),
+                          title: Text(
+                            trainer.displayName,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            [
+                              trainer.professionalRole,
+                              if (trainer.specialties.isNotEmpty)
+                                trainer.specialties.take(2).join(' · '),
+                            ].where((part) => part.isNotEmpty).join(' · '),
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          trailing: const Icon(Icons.chevron_right, size: 18),
+                          onTap: () =>
+                              context.push('/trainers/${trainer.username}'),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _setupTab() {
+    final checklistAsync =
+        ref.watch(gymOnboardingChecklistProvider(widget.slug));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const RoleSectionTitle('Setup'),
+        checklistAsync.when(
+          loading: () => const PageLoader(fullScreen: false),
+          error: (error, _) => RoleNotice(
+            message: gymManageErrorMessage(
+              error,
+              fallback: 'Could not load the setup checklist.',
+            ),
+            isError: true,
+          ),
+          data: (checklist) {
+            final completed = ((checklist['completed_steps'] as List?) ?? const [])
+                .map((entry) => entry.toString())
+                .toSet();
+            const steps = <(String, String)>[
+              ('profile', 'Complete the gym profile'),
+              ('venue', 'Add a venue'),
+              ('schedule', 'Publish a schedule'),
+              ('invite_members', 'Invite members'),
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (key, label) in steps)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: completed.contains(key),
+                    title: Text(label, style: const TextStyle(fontSize: 13)),
+                    onChanged: _busyId == 'setup'
+                        ? null
+                        : (value) => _toggleSetupStep(
+                              key,
+                              value == true,
+                              completed,
+                            ),
+                  ),
+                if (checklist['completed_at'] != null)
+                  const RoleNotice(message: 'Setup complete. Nice work.'),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _toggleSetupStep(
+    String step,
+    bool done,
+    Set<String> current,
+  ) async {
+    final next = {...current};
+    if (done) {
+      next.add(step);
+    } else {
+      next.remove(step);
+    }
+    setState(() => _busyId = 'setup');
+    try {
+      await ref.read(gymRepositoryProvider).updateOnboardingChecklist(
+            widget.slug,
+            {'completed_steps': next.toList()},
+          );
+      ref.invalidate(gymOnboardingChecklistProvider(widget.slug));
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _actionError = gymManageErrorMessage(
+          error,
+          fallback: 'Could not update the setup checklist.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
   }
 
   Widget _announceTab(BuildContext context) {
@@ -279,16 +648,11 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
         ),
         const SizedBox(height: 12),
         FilledButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => PostComposerScreen(
-                gymId: gym.id,
-                gymName: gym.name,
-                onPostCreated: () {
-                  if (mounted) setState(() => _notice = 'Gym announcement posted.');
-                },
-              ),
-            ),
+          onPressed: () => showGymComposer(
+            context,
+            slug: widget.slug,
+            gymId: gym.id,
+            gymName: gym.name,
           ),
           icon: const Icon(Icons.edit_outlined),
           label: const Text('Compose as gym'),
@@ -443,7 +807,13 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
           'Schedule updates',
           trailing: isAdmin
               ? TextButton.icon(
-                  onPressed: _openSchedulePost,
+                  onPressed: () => showGymComposer(
+                    context,
+                    slug: widget.slug,
+                    gymId: gym.id,
+                    gymName: gym.name,
+                    initialType: 'schedule',
+                  ),
                   icon: const Icon(Icons.add, size: 14),
                   label: const Text('Post', style: TextStyle(fontSize: 11)),
                 )
@@ -558,6 +928,7 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
 
   Widget _logsTab() {
     final logsAsync = ref.watch(gymManageActionLogsProvider(widget.slug));
+    final cs = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -569,6 +940,43 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
             label: const Text('Refresh', style: TextStyle(fontSize: 11)),
           ),
         ),
+        TextField(
+          controller: _logSearch,
+          onChanged: (_) => setState(() {}),
+          style: const TextStyle(fontSize: 13),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Search action, summary or actor',
+            prefixIcon: const Icon(Icons.search, size: 18),
+            suffixIcon: _logSearch.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () => setState(_logSearch.clear),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              label: const Text('All'),
+              selected: _logFamily == null,
+              onSelected: (_) => setState(() => _logFamily = null),
+            ),
+            for (final family in const [
+              'member', 'venue', 'coach', 'shops', 'tier', 'events', 'announce',
+            ])
+              ChoiceChip(
+                label: Text(family),
+                selected: _logFamily == family,
+                onSelected: (_) => setState(() => _logFamily = family),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
         logsAsync.when(
           loading: () => const PageLoader(fullScreen: false),
           error: (error, _) => RoleNotice(
@@ -578,13 +986,92 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
             ),
             isError: true,
           ),
-          data: (logs) => logs.isEmpty
-              ? const _PanelEmpty('Nothing logged yet. Role changes, venues, coaches, announcements and events will appear here.')
-              : Column(children: [
-                  for (final entry in logs) _ActionLogTile(entry: entry),
-                ]),
+          data: (logs) {
+            final query = _logSearch.text.trim().toLowerCase();
+            final filtered = logs.where((entry) {
+              if (_logFamily != null &&
+                  !entry.action.startsWith('gym.$_logFamily')) {
+                return false;
+              }
+              if (query.isEmpty) return true;
+              return entry.action.toLowerCase().contains(query) ||
+                  entry.summary.toLowerCase().contains(query) ||
+                  entry.actor.toLowerCase().contains(query);
+            }).toList();
+            if (filtered.isEmpty) {
+              return _PanelEmpty(
+                logs.isEmpty
+                    ? 'Nothing logged yet. Role changes, venues, coaches, announcements and events will appear here.'
+                    : 'No log entries match those filters.',
+              );
+            }
+            final groups = <String, List<GymActionLogEntry>>{};
+            for (final entry in filtered) {
+              final key = entry.createdAt == null
+                  ? 'Unknown date'
+                  : DateFormat.yMMMd().format(entry.createdAt!.toLocal());
+              groups.putIfAbsent(key, () => []).add(entry);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${filtered.length} of ${logs.length} entries',
+                        style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _copyLogsCsv(filtered),
+                      icon: const Icon(Icons.download, size: 14),
+                      label: const Text('Copy CSV', style: TextStyle(fontSize: 11)),
+                    ),
+                  ],
+                ),
+                for (final group in groups.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 6),
+                    child: Text(
+                      group.key,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  for (final entry in group.value) _ActionLogTile(entry: entry),
+                ],
+              ],
+            );
+          },
         ),
       ],
+    );
+  }
+
+  /// CSV of the currently filtered audit rows, copied to the clipboard so it
+  /// pastes into a sheet without needing a file/share plugin.
+  Future<void> _copyLogsCsv(List<GymActionLogEntry> logs) async {
+    String cell(Object? value) =>
+        '"${(value ?? '').toString().replaceAll('"', '""')}"';
+    final rows = [
+      ['created_at', 'actor', 'action', 'summary'],
+      for (final entry in logs)
+        [
+          entry.createdAt?.toIso8601String() ?? '',
+          entry.actor,
+          entry.action,
+          entry.summary,
+        ],
+    ];
+    final csv = rows.map((row) => row.map(cell).join(',')).join('\n');
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (!mounted) return;
+    setState(
+      () => _notice = 'Log CSV copied to the clipboard (${logs.length} rows).',
     );
   }
 
@@ -657,33 +1144,6 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
     }
   }
 
-  Future<void> _openSchedulePost() async {
-    final payload = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => const _SchedulePostSheet(),
-    );
-    if (payload == null || !mounted) return;
-
-    setState(() {
-      _actionError = null;
-      _notice = null;
-    });
-    try {
-      await ref
-          .read(gymSchedulePostActionsProvider)
-          .create(widget.slug, payload);
-      if (!mounted) return;
-      setState(() => _notice = 'Schedule update posted.');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _actionError =
-          gymManageErrorMessage(error, fallback: 'Could not post that update.'));
-    }
-  }
 }
 
 class _PanelEmpty extends StatelessWidget {
@@ -701,6 +1161,81 @@ class _PanelEmpty extends StatelessWidget {
         style: TextStyle(
           fontSize: 13,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// One label/value tile in the revenue summary.
+class _ManageStat extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _ManageStat(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 160,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: BuddyColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: BuddyColors.green,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One wallet ledger line: direction arrow, quantity + artifact, source, date.
+class _LedgerRow extends StatelessWidget {
+  final Map<String, dynamic> entry;
+
+  const _LedgerRow({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    final incoming = '${entry['direction']}' == 'in';
+    return RoleCard(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(
+          incoming ? Icons.south_west : Icons.north_east,
+          size: 16,
+          color: incoming ? BuddyColors.green : BuddyColors.red,
+        ),
+        title: Text(
+          '${entry['quantity'] ?? 0} ${entry['artifact_type'] ?? ''} · ${entry['kind'] ?? ''}',
+          style: const TextStyle(fontSize: 12),
+        ),
+        subtitle: Text(
+          _moment('${entry['created_at'] ?? ''}'),
+          style: const TextStyle(fontSize: 10),
         ),
       ),
     );
@@ -1302,172 +1837,6 @@ class _InviteSheetState extends State<_InviteSheet> {
                   style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14)),
                   child: const Text('Send invite'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The activity types the schedule-post endpoint accepts.
-const List<String> _activityTypes = [
-  'yoga',
-  'hiit',
-  'strength',
-  'cardio',
-  'live_stream',
-  'workshop',
-  'event',
-  'session',
-  'other',
-];
-
-class _SchedulePostSheet extends StatefulWidget {
-  const _SchedulePostSheet();
-
-  @override
-  State<_SchedulePostSheet> createState() => _SchedulePostSheetState();
-}
-
-class _SchedulePostSheetState extends State<_SchedulePostSheet> {
-  final _titleController = TextEditingController();
-  final _contentController = TextEditingController();
-  String _activity = 'other';
-  DateTime? _start;
-  DateTime? _end;
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _contentController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick(bool isStart) async {
-    final base = isStart ? _start : _end;
-    final date = await showDatePicker(
-      context: context,
-      initialDate: base ?? DateTime.now(),
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 730)),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: const TimeOfDay(hour: 8, minute: 0),
-    );
-    if (!mounted) return;
-    final picked = DateTime(date.year, date.month, date.day, time?.hour ?? 8, time?.minute ?? 0);
-    setState(() {
-      if (isStart) {
-        _start = picked;
-      } else {
-        _end = picked;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          const Text('Post schedule update',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _titleController,
-            style: const TextStyle(fontSize: 15),
-            decoration: const InputDecoration(labelText: 'Title (optional)'),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _activity,
-            decoration: const InputDecoration(labelText: 'Activity type'),
-            items: [
-              for (final type in _activityTypes)
-                DropdownMenuItem(
-                  value: type,
-                  child: Text(type.replaceAll('_', ' '),
-                      style: const TextStyle(fontSize: 14)),
-                ),
-            ],
-            onChanged: (value) => setState(() => _activity = value ?? 'other'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pick(true),
-                  icon: const Icon(Icons.schedule, size: 14),
-                  label: Text(
-                    _start == null
-                        ? 'Start'
-                        : DateFormat.MMMd().add_jm().format(_start!),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pick(false),
-                  icon: const Icon(Icons.schedule, size: 14),
-                  label: Text(
-                    _end == null
-                        ? 'End'
-                        : DateFormat.MMMd().add_jm().format(_end!),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _contentController,
-            maxLines: 3,
-            style: const TextStyle(fontSize: 15),
-            decoration: const InputDecoration(
-              labelText: "What's the schedule update?",
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context, {
-                    if (_titleController.text.trim().isNotEmpty)
-                      'title': _titleController.text.trim(),
-                    'content': _contentController.text.trim(),
-                    'activity_type': _activity,
-                    'location_mode': 'in_house',
-                    // Local time is sent as a UTC instant; the backend stores
-                    // whatever it is given and the gym's timezone is a property
-                    // of the gym, not of this form.
-                    if (_start != null) 'start_time': _start!.toUtc().toIso8601String(),
-                    if (_end != null) 'end_time': _end!.toUtc().toIso8601String(),
-                  }),
-                  style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14)),
-                  child: const Text('Post'),
                 ),
               ),
               const SizedBox(width: 8),

@@ -612,9 +612,284 @@ as Map<String, dynamic>?,
 
 
 /// @nodoc
+mixin _$GymContextData {
+
+ String get id; String get name; String get handle;@JsonKey(name: 'is_verified') bool get isVerified; String get tier;
+/// Create a copy of GymContextData
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$GymContextDataCopyWith<GymContextData> get copyWith => _$GymContextDataCopyWithImpl<GymContextData>(this as GymContextData, _$identity);
+
+  /// Serializes this GymContextData to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GymContextData&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,handle,isVerified,tier);
+
+@override
+String toString() {
+  return 'GymContextData(id: $id, name: $name, handle: $handle, isVerified: $isVerified, tier: $tier)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $GymContextDataCopyWith<$Res>  {
+  factory $GymContextDataCopyWith(GymContextData value, $Res Function(GymContextData) _then) = _$GymContextDataCopyWithImpl;
+@useResult
+$Res call({
+ String id, String name, String handle,@JsonKey(name: 'is_verified') bool isVerified, String tier
+});
+
+
+
+
+}
+/// @nodoc
+class _$GymContextDataCopyWithImpl<$Res>
+    implements $GymContextDataCopyWith<$Res> {
+  _$GymContextDataCopyWithImpl(this._self, this._then);
+
+  final GymContextData _self;
+  final $Res Function(GymContextData) _then;
+
+/// Create a copy of GymContextData
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? handle = null,Object? isVerified = null,Object? tier = null,}) {
+  return _then(_self.copyWith(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,handle: null == handle ? _self.handle : handle // ignore: cast_nullable_to_non_nullable
+as String,isVerified: null == isVerified ? _self.isVerified : isVerified // ignore: cast_nullable_to_non_nullable
+as bool,tier: null == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [GymContextData].
+extension GymContextDataPatterns on GymContextData {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _GymContextData value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _GymContextData() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _GymContextData value)  $default,){
+final _that = this;
+switch (_that) {
+case _GymContextData():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _GymContextData value)?  $default,){
+final _that = this;
+switch (_that) {
+case _GymContextData() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String handle, @JsonKey(name: 'is_verified')  bool isVerified,  String tier)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _GymContextData() when $default != null:
+return $default(_that.id,_that.name,_that.handle,_that.isVerified,_that.tier);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String handle, @JsonKey(name: 'is_verified')  bool isVerified,  String tier)  $default,) {final _that = this;
+switch (_that) {
+case _GymContextData():
+return $default(_that.id,_that.name,_that.handle,_that.isVerified,_that.tier);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String handle, @JsonKey(name: 'is_verified')  bool isVerified,  String tier)?  $default,) {final _that = this;
+switch (_that) {
+case _GymContextData() when $default != null:
+return $default(_that.id,_that.name,_that.handle,_that.isVerified,_that.tier);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _GymContextData implements GymContextData {
+  const _GymContextData({required this.id, this.name = '', this.handle = '', @JsonKey(name: 'is_verified') this.isVerified = false, this.tier = 'regular'});
+  factory _GymContextData.fromJson(Map<String, dynamic> json) => _$GymContextDataFromJson(json);
+
+@override final  String id;
+@override@JsonKey() final  String name;
+@override@JsonKey() final  String handle;
+@override@JsonKey(name: 'is_verified') final  bool isVerified;
+@override@JsonKey() final  String tier;
+
+/// Create a copy of GymContextData
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$GymContextDataCopyWith<_GymContextData> get copyWith => __$GymContextDataCopyWithImpl<_GymContextData>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$GymContextDataToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _GymContextData&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,name,handle,isVerified,tier);
+
+@override
+String toString() {
+  return 'GymContextData(id: $id, name: $name, handle: $handle, isVerified: $isVerified, tier: $tier)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$GymContextDataCopyWith<$Res> implements $GymContextDataCopyWith<$Res> {
+  factory _$GymContextDataCopyWith(_GymContextData value, $Res Function(_GymContextData) _then) = __$GymContextDataCopyWithImpl;
+@override @useResult
+$Res call({
+ String id, String name, String handle,@JsonKey(name: 'is_verified') bool isVerified, String tier
+});
+
+
+
+
+}
+/// @nodoc
+class __$GymContextDataCopyWithImpl<$Res>
+    implements _$GymContextDataCopyWith<$Res> {
+  __$GymContextDataCopyWithImpl(this._self, this._then);
+
+  final _GymContextData _self;
+  final $Res Function(_GymContextData) _then;
+
+/// Create a copy of GymContextData
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? handle = null,Object? isVerified = null,Object? tier = null,}) {
+  return _then(_GymContextData(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+as String,handle: null == handle ? _self.handle : handle // ignore: cast_nullable_to_non_nullable
+as String,isVerified: null == isVerified ? _self.isVerified : isVerified // ignore: cast_nullable_to_non_nullable
+as bool,tier: null == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$AuthorData {
 
-@JsonKey(name: 'user_id') String? get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'verification_status') String get verificationStatus;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'tier') String get tier;@JsonKey(name: 'followed_by_viewer') bool get followedByViewer;
+@JsonKey(name: 'user_id') String? get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'verification_status') String get verificationStatus;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'tier') String get tier;@JsonKey(name: 'followed_by_viewer') bool get followedByViewer;@JsonKey(name: 'is_gym') bool get isGym;@JsonKey(name: 'gym_context') GymContextData? get gymContext;
 /// Create a copy of AuthorData
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -627,16 +902,16 @@ $AuthorDataCopyWith<AuthorData> get copyWith => _$AuthorDataCopyWithImpl<AuthorD
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthorData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthorData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer)&&(identical(other.isGym, isGym) || other.isGym == isGym)&&(identical(other.gymContext, gymContext) || other.gymContext == gymContext));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,verificationStatus,isVerified,tier,followedByViewer);
+int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,verificationStatus,isVerified,tier,followedByViewer,isGym,gymContext);
 
 @override
 String toString() {
-  return 'AuthorData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier, followedByViewer: $followedByViewer)';
+  return 'AuthorData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier, followedByViewer: $followedByViewer, isGym: $isGym, gymContext: $gymContext)';
 }
 
 
@@ -647,11 +922,11 @@ abstract mixin class $AuthorDataCopyWith<$Res>  {
   factory $AuthorDataCopyWith(AuthorData value, $Res Function(AuthorData) _then) = _$AuthorDataCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'followed_by_viewer') bool followedByViewer
+@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'followed_by_viewer') bool followedByViewer,@JsonKey(name: 'is_gym') bool isGym,@JsonKey(name: 'gym_context') GymContextData? gymContext
 });
 
 
-
+$GymContextDataCopyWith<$Res>? get gymContext;
 
 }
 /// @nodoc
@@ -664,7 +939,7 @@ class _$AuthorDataCopyWithImpl<$Res>
 
 /// Create a copy of AuthorData
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? userId = freezed,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? verificationStatus = null,Object? isVerified = null,Object? tier = null,Object? followedByViewer = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? userId = freezed,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? verificationStatus = null,Object? isVerified = null,Object? tier = null,Object? followedByViewer = null,Object? isGym = null,Object? gymContext = freezed,}) {
   return _then(_self.copyWith(
 userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String?,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
@@ -674,10 +949,24 @@ as String,verificationStatus: null == verificationStatus ? _self.verificationSta
 as String,isVerified: null == isVerified ? _self.isVerified : isVerified // ignore: cast_nullable_to_non_nullable
 as bool,tier: null == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
 as String,followedByViewer: null == followedByViewer ? _self.followedByViewer : followedByViewer // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,isGym: null == isGym ? _self.isGym : isGym // ignore: cast_nullable_to_non_nullable
+as bool,gymContext: freezed == gymContext ? _self.gymContext : gymContext // ignore: cast_nullable_to_non_nullable
+as GymContextData?,
   ));
 }
+/// Create a copy of AuthorData
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$GymContextDataCopyWith<$Res>? get gymContext {
+    if (_self.gymContext == null) {
+    return null;
+  }
 
+  return $GymContextDataCopyWith<$Res>(_self.gymContext!, (value) {
+    return _then(_self.copyWith(gymContext: value));
+  });
+}
 }
 
 
@@ -759,10 +1048,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'gym_context')  GymContextData? gymContext)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AuthorData() when $default != null:
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer,_that.isGym,_that.gymContext);case _:
   return orElse();
 
 }
@@ -780,10 +1069,10 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'gym_context')  GymContextData? gymContext)  $default,) {final _that = this;
 switch (_that) {
 case _AuthorData():
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer,_that.isGym,_that.gymContext);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -800,10 +1089,10 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String? userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'verification_status')  String verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'gym_context')  GymContextData? gymContext)?  $default,) {final _that = this;
 switch (_that) {
 case _AuthorData() when $default != null:
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.verificationStatus,_that.isVerified,_that.tier,_that.followedByViewer,_that.isGym,_that.gymContext);case _:
   return null;
 
 }
@@ -815,7 +1104,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 @JsonSerializable()
 
 class _AuthorData implements AuthorData {
-  const _AuthorData({@JsonKey(name: 'user_id') this.userId, this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'verification_status') this.verificationStatus = 'none', @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', @JsonKey(name: 'followed_by_viewer') this.followedByViewer = false});
+  const _AuthorData({@JsonKey(name: 'user_id') this.userId, this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'verification_status') this.verificationStatus = 'none', @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', @JsonKey(name: 'followed_by_viewer') this.followedByViewer = false, @JsonKey(name: 'is_gym') this.isGym = false, @JsonKey(name: 'gym_context') this.gymContext});
   factory _AuthorData.fromJson(Map<String, dynamic> json) => _$AuthorDataFromJson(json);
 
 @override@JsonKey(name: 'user_id') final  String? userId;
@@ -826,6 +1115,8 @@ class _AuthorData implements AuthorData {
 @override@JsonKey(name: 'is_verified') final  bool isVerified;
 @override@JsonKey(name: 'tier') final  String tier;
 @override@JsonKey(name: 'followed_by_viewer') final  bool followedByViewer;
+@override@JsonKey(name: 'is_gym') final  bool isGym;
+@override@JsonKey(name: 'gym_context') final  GymContextData? gymContext;
 
 /// Create a copy of AuthorData
 /// with the given fields replaced by the non-null parameter values.
@@ -840,16 +1131,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthorData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthorData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer)&&(identical(other.isGym, isGym) || other.isGym == isGym)&&(identical(other.gymContext, gymContext) || other.gymContext == gymContext));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,verificationStatus,isVerified,tier,followedByViewer);
+int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,verificationStatus,isVerified,tier,followedByViewer,isGym,gymContext);
 
 @override
 String toString() {
-  return 'AuthorData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier, followedByViewer: $followedByViewer)';
+  return 'AuthorData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier, followedByViewer: $followedByViewer, isGym: $isGym, gymContext: $gymContext)';
 }
 
 
@@ -860,11 +1151,11 @@ abstract mixin class _$AuthorDataCopyWith<$Res> implements $AuthorDataCopyWith<$
   factory _$AuthorDataCopyWith(_AuthorData value, $Res Function(_AuthorData) _then) = __$AuthorDataCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'followed_by_viewer') bool followedByViewer
+@JsonKey(name: 'user_id') String? userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'verification_status') String verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'followed_by_viewer') bool followedByViewer,@JsonKey(name: 'is_gym') bool isGym,@JsonKey(name: 'gym_context') GymContextData? gymContext
 });
 
 
-
+@override $GymContextDataCopyWith<$Res>? get gymContext;
 
 }
 /// @nodoc
@@ -877,7 +1168,7 @@ class __$AuthorDataCopyWithImpl<$Res>
 
 /// Create a copy of AuthorData
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? userId = freezed,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? verificationStatus = null,Object? isVerified = null,Object? tier = null,Object? followedByViewer = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? userId = freezed,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? verificationStatus = null,Object? isVerified = null,Object? tier = null,Object? followedByViewer = null,Object? isGym = null,Object? gymContext = freezed,}) {
   return _then(_AuthorData(
 userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String?,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
@@ -887,11 +1178,25 @@ as String,verificationStatus: null == verificationStatus ? _self.verificationSta
 as String,isVerified: null == isVerified ? _self.isVerified : isVerified // ignore: cast_nullable_to_non_nullable
 as bool,tier: null == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
 as String,followedByViewer: null == followedByViewer ? _self.followedByViewer : followedByViewer // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,isGym: null == isGym ? _self.isGym : isGym // ignore: cast_nullable_to_non_nullable
+as bool,gymContext: freezed == gymContext ? _self.gymContext : gymContext // ignore: cast_nullable_to_non_nullable
+as GymContextData?,
   ));
 }
 
+/// Create a copy of AuthorData
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$GymContextDataCopyWith<$Res>? get gymContext {
+    if (_self.gymContext == null) {
+    return null;
+  }
 
+  return $GymContextDataCopyWith<$Res>(_self.gymContext!, (value) {
+    return _then(_self.copyWith(gymContext: value));
+  });
+}
 }
 
 
@@ -1475,7 +1780,9 @@ as List<String>,
 /// @nodoc
 mixin _$ReposterData {
 
-@JsonKey(name: 'user_id') String? get userId;@JsonKey(name: 'username') String? get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'followed_by_viewer') bool get followedByViewer;@JsonKey(name: 'is_gym') bool get isGym;@JsonKey(name: 'verification_status') String? get verificationStatus;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'tier') String get tier;
+@JsonKey(name: 'user_id') String? get userId;@JsonKey(name: 'username') String? get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl;@JsonKey(name: 'followed_by_viewer') bool get followedByViewer;@JsonKey(name: 'is_gym') bool get isGym;@JsonKey(name: 'verification_status') String? get verificationStatus;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'tier') String get tier;/// Gym this repost was acted through; the member above stays the
+/// reposter ("Sam · via Karura Gym").
+@JsonKey(name: 'gym_context') GymContextData? get gymContext;
 /// Create a copy of ReposterData
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1488,16 +1795,16 @@ $ReposterDataCopyWith<ReposterData> get copyWith => _$ReposterDataCopyWithImpl<R
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReposterData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer)&&(identical(other.isGym, isGym) || other.isGym == isGym)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReposterData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer)&&(identical(other.isGym, isGym) || other.isGym == isGym)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.gymContext, gymContext) || other.gymContext == gymContext));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,followedByViewer,isGym,verificationStatus,isVerified,tier);
+int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,followedByViewer,isGym,verificationStatus,isVerified,tier,gymContext);
 
 @override
 String toString() {
-  return 'ReposterData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, followedByViewer: $followedByViewer, isGym: $isGym, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier)';
+  return 'ReposterData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, followedByViewer: $followedByViewer, isGym: $isGym, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier, gymContext: $gymContext)';
 }
 
 
@@ -1508,11 +1815,11 @@ abstract mixin class $ReposterDataCopyWith<$Res>  {
   factory $ReposterDataCopyWith(ReposterData value, $Res Function(ReposterData) _then) = _$ReposterDataCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'user_id') String? userId,@JsonKey(name: 'username') String? username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'followed_by_viewer') bool followedByViewer,@JsonKey(name: 'is_gym') bool isGym,@JsonKey(name: 'verification_status') String? verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier
+@JsonKey(name: 'user_id') String? userId,@JsonKey(name: 'username') String? username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'followed_by_viewer') bool followedByViewer,@JsonKey(name: 'is_gym') bool isGym,@JsonKey(name: 'verification_status') String? verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'gym_context') GymContextData? gymContext
 });
 
 
-
+$GymContextDataCopyWith<$Res>? get gymContext;
 
 }
 /// @nodoc
@@ -1525,7 +1832,7 @@ class _$ReposterDataCopyWithImpl<$Res>
 
 /// Create a copy of ReposterData
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? userId = freezed,Object? username = freezed,Object? displayName = null,Object? avatarUrl = null,Object? followedByViewer = null,Object? isGym = null,Object? verificationStatus = freezed,Object? isVerified = null,Object? tier = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? userId = freezed,Object? username = freezed,Object? displayName = null,Object? avatarUrl = null,Object? followedByViewer = null,Object? isGym = null,Object? verificationStatus = freezed,Object? isVerified = null,Object? tier = null,Object? gymContext = freezed,}) {
   return _then(_self.copyWith(
 userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String?,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
@@ -1536,10 +1843,23 @@ as bool,isGym: null == isGym ? _self.isGym : isGym // ignore: cast_nullable_to_n
 as bool,verificationStatus: freezed == verificationStatus ? _self.verificationStatus : verificationStatus // ignore: cast_nullable_to_non_nullable
 as String?,isVerified: null == isVerified ? _self.isVerified : isVerified // ignore: cast_nullable_to_non_nullable
 as bool,tier: null == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
-as String,
+as String,gymContext: freezed == gymContext ? _self.gymContext : gymContext // ignore: cast_nullable_to_non_nullable
+as GymContextData?,
   ));
 }
+/// Create a copy of ReposterData
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$GymContextDataCopyWith<$Res>? get gymContext {
+    if (_self.gymContext == null) {
+    return null;
+  }
 
+  return $GymContextDataCopyWith<$Res>(_self.gymContext!, (value) {
+    return _then(_self.copyWith(gymContext: value));
+  });
+}
 }
 
 
@@ -1621,10 +1941,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId, @JsonKey(name: 'username')  String? username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'verification_status')  String? verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId, @JsonKey(name: 'username')  String? username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'verification_status')  String? verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'gym_context')  GymContextData? gymContext)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ReposterData() when $default != null:
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.followedByViewer,_that.isGym,_that.verificationStatus,_that.isVerified,_that.tier);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.followedByViewer,_that.isGym,_that.verificationStatus,_that.isVerified,_that.tier,_that.gymContext);case _:
   return orElse();
 
 }
@@ -1642,10 +1962,10 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId, @JsonKey(name: 'username')  String? username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'verification_status')  String? verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String? userId, @JsonKey(name: 'username')  String? username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'verification_status')  String? verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'gym_context')  GymContextData? gymContext)  $default,) {final _that = this;
 switch (_that) {
 case _ReposterData():
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.followedByViewer,_that.isGym,_that.verificationStatus,_that.isVerified,_that.tier);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.followedByViewer,_that.isGym,_that.verificationStatus,_that.isVerified,_that.tier,_that.gymContext);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1662,10 +1982,10 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String? userId, @JsonKey(name: 'username')  String? username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'verification_status')  String? verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String? userId, @JsonKey(name: 'username')  String? username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl, @JsonKey(name: 'followed_by_viewer')  bool followedByViewer, @JsonKey(name: 'is_gym')  bool isGym, @JsonKey(name: 'verification_status')  String? verificationStatus, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'tier')  String tier, @JsonKey(name: 'gym_context')  GymContextData? gymContext)?  $default,) {final _that = this;
 switch (_that) {
 case _ReposterData() when $default != null:
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.followedByViewer,_that.isGym,_that.verificationStatus,_that.isVerified,_that.tier);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.followedByViewer,_that.isGym,_that.verificationStatus,_that.isVerified,_that.tier,_that.gymContext);case _:
   return null;
 
 }
@@ -1677,7 +1997,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 @JsonSerializable()
 
 class _ReposterData implements ReposterData {
-  const _ReposterData({@JsonKey(name: 'user_id') this.userId, @JsonKey(name: 'username') this.username, @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'followed_by_viewer') this.followedByViewer = false, @JsonKey(name: 'is_gym') this.isGym = false, @JsonKey(name: 'verification_status') this.verificationStatus, @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular'});
+  const _ReposterData({@JsonKey(name: 'user_id') this.userId, @JsonKey(name: 'username') this.username, @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', @JsonKey(name: 'followed_by_viewer') this.followedByViewer = false, @JsonKey(name: 'is_gym') this.isGym = false, @JsonKey(name: 'verification_status') this.verificationStatus, @JsonKey(name: 'is_verified') this.isVerified = false, @JsonKey(name: 'tier') this.tier = 'regular', @JsonKey(name: 'gym_context') this.gymContext});
   factory _ReposterData.fromJson(Map<String, dynamic> json) => _$ReposterDataFromJson(json);
 
 @override@JsonKey(name: 'user_id') final  String? userId;
@@ -1689,6 +2009,9 @@ class _ReposterData implements ReposterData {
 @override@JsonKey(name: 'verification_status') final  String? verificationStatus;
 @override@JsonKey(name: 'is_verified') final  bool isVerified;
 @override@JsonKey(name: 'tier') final  String tier;
+/// Gym this repost was acted through; the member above stays the
+/// reposter ("Sam · via Karura Gym").
+@override@JsonKey(name: 'gym_context') final  GymContextData? gymContext;
 
 /// Create a copy of ReposterData
 /// with the given fields replaced by the non-null parameter values.
@@ -1703,16 +2026,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReposterData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer)&&(identical(other.isGym, isGym) || other.isGym == isGym)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReposterData&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.followedByViewer, followedByViewer) || other.followedByViewer == followedByViewer)&&(identical(other.isGym, isGym) || other.isGym == isGym)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.gymContext, gymContext) || other.gymContext == gymContext));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,followedByViewer,isGym,verificationStatus,isVerified,tier);
+int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,followedByViewer,isGym,verificationStatus,isVerified,tier,gymContext);
 
 @override
 String toString() {
-  return 'ReposterData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, followedByViewer: $followedByViewer, isGym: $isGym, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier)';
+  return 'ReposterData(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, followedByViewer: $followedByViewer, isGym: $isGym, verificationStatus: $verificationStatus, isVerified: $isVerified, tier: $tier, gymContext: $gymContext)';
 }
 
 
@@ -1723,11 +2046,11 @@ abstract mixin class _$ReposterDataCopyWith<$Res> implements $ReposterDataCopyWi
   factory _$ReposterDataCopyWith(_ReposterData value, $Res Function(_ReposterData) _then) = __$ReposterDataCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'user_id') String? userId,@JsonKey(name: 'username') String? username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'followed_by_viewer') bool followedByViewer,@JsonKey(name: 'is_gym') bool isGym,@JsonKey(name: 'verification_status') String? verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier
+@JsonKey(name: 'user_id') String? userId,@JsonKey(name: 'username') String? username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl,@JsonKey(name: 'followed_by_viewer') bool followedByViewer,@JsonKey(name: 'is_gym') bool isGym,@JsonKey(name: 'verification_status') String? verificationStatus,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'tier') String tier,@JsonKey(name: 'gym_context') GymContextData? gymContext
 });
 
 
-
+@override $GymContextDataCopyWith<$Res>? get gymContext;
 
 }
 /// @nodoc
@@ -1740,7 +2063,7 @@ class __$ReposterDataCopyWithImpl<$Res>
 
 /// Create a copy of ReposterData
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? userId = freezed,Object? username = freezed,Object? displayName = null,Object? avatarUrl = null,Object? followedByViewer = null,Object? isGym = null,Object? verificationStatus = freezed,Object? isVerified = null,Object? tier = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? userId = freezed,Object? username = freezed,Object? displayName = null,Object? avatarUrl = null,Object? followedByViewer = null,Object? isGym = null,Object? verificationStatus = freezed,Object? isVerified = null,Object? tier = null,Object? gymContext = freezed,}) {
   return _then(_ReposterData(
 userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String?,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
@@ -1751,11 +2074,24 @@ as bool,isGym: null == isGym ? _self.isGym : isGym // ignore: cast_nullable_to_n
 as bool,verificationStatus: freezed == verificationStatus ? _self.verificationStatus : verificationStatus // ignore: cast_nullable_to_non_nullable
 as String?,isVerified: null == isVerified ? _self.isVerified : isVerified // ignore: cast_nullable_to_non_nullable
 as bool,tier: null == tier ? _self.tier : tier // ignore: cast_nullable_to_non_nullable
-as String,
+as String,gymContext: freezed == gymContext ? _self.gymContext : gymContext // ignore: cast_nullable_to_non_nullable
+as GymContextData?,
   ));
 }
 
+/// Create a copy of ReposterData
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$GymContextDataCopyWith<$Res>? get gymContext {
+    if (_self.gymContext == null) {
+    return null;
+  }
 
+  return $GymContextDataCopyWith<$Res>(_self.gymContext!, (value) {
+    return _then(_self.copyWith(gymContext: value));
+  });
+}
 }
 
 

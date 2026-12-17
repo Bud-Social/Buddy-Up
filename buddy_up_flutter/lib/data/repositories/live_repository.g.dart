@@ -220,11 +220,15 @@ class _LiveRepository implements LiveRepository {
   }
 
   @override
-  Future<dynamic> rsvp(String liveId) async {
+  Future<dynamic> rsvp(String liveId, {Map<String, dynamic>? body}) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
-    const Map<String, dynamic>? _data = null;
+    final _data = <String, dynamic>{};
+    if (body != null) {
+      _data.addAll(body!);
+    }
     final _options = _setStreamType<dynamic>(
       Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(

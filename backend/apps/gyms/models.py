@@ -723,6 +723,12 @@ class GymTierSubscription(TimestampedModel):
     auto_renew = models.BooleanField(default=False)
     flutterwave_tx_ref = models.CharField(max_length=96, blank=True, default='')
     flutterwave_subscription_id = models.CharField(max_length=64, blank=True, default='')
+    # Direct Daraja charge for the current tier payment: the STK
+    # CheckoutRequestID the callback resolves by, the KES charged, and
+    # when settlement landed (null = not yet settled by Daraja).
+    mpesa_checkout_request_id = models.CharField(max_length=100, blank=True, default='')
+    mpesa_amount_kes = models.PositiveIntegerField(null=True, blank=True)
+    mpesa_settled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'gyms_tier_subscription'

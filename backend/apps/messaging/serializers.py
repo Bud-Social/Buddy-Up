@@ -379,25 +379,25 @@ class CommunityPostCommentSerializer(serializers.ModelSerializer):
                   'reaction_counts', 'user_reaction', 'created_at']
 
     def get_author_data(self, obj):
-        if obj.gym_id is not None:
-            gym = obj.gym
-            return {
-                'user_id': str(gym.id),
-                'username': gym.handle,
-                'display_name': gym.name,
-                'avatar_url': getattr(gym, 'logo_url', '') or '',
-                'is_gym': True,
-                'verification_status': 'gym',
-                'is_verified': gym.is_verified,
-                'tier': gym.tier,
-            }
-        return {
+        # Human author always wins; a gym-acted comment carries the gym in
+        # ``gym_data``/``gym_context`` so cards can show "via <gym>".
+        data = {
             'user_id': str(obj.author.user_id),
             'username': obj.author.username,
             'display_name': obj.author.display_name,
             'avatar_url': obj.author.avatar_url,
             'verification_status': obj.author.verification_status or 'none',
+            'is_gym': False,
         }
+        if obj.gym_id is not None:
+            data['gym_context'] = {
+                'id': str(obj.gym_id),
+                'name': obj.gym.name,
+                'handle': obj.gym.handle,
+                'is_verified': obj.gym.is_verified,
+                'tier': obj.gym.tier,
+            }
+        return data
 
     def get_gym_data(self, obj):
         if obj.gym_id is None:
@@ -437,6 +437,8 @@ class CommunityPostSerializer(serializers.ModelSerializer):
     is_saved_by_me = serializers.SerializerMethodField()
     community_name = serializers.SerializerMethodField()
     community_cover_url = serializers.SerializerMethodField()
+    moderation_notice = serializers.SerializerMethodField()
+    moderation_badges = serializers.SerializerMethodField()
 
     class Meta:
         model = CommunityPost
@@ -449,11 +451,15 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             'comments', 'created_at',
             'reaction_counts', 'user_reaction', 'is_saved_by_me',
             'community_name', 'community_cover_url',
+            'moderation_status', 'moderation_reason',
+            'moderation_notice', 'moderation_badges',
+            'is_personal_experience', 'evidence_links',
         ]
         read_only_fields = [
             'id', 'conversation_id', 'author_id', 'like_count',
             'comment_count', 'repost_count', 'share_count', 'save_count',
             'view_count', 'is_repost', 'original_post_id', 'created_at',
+            'moderation_status', 'moderation_reason',
         ]
 
     def get_author_data(self, obj):
@@ -463,7 +469,59 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             'display_name': obj.author.display_name,
             'avatar_url': obj.author.avatar_url,
             'role': obj.author.role,
+            # Lets the card distinguish a verified practitioner speaking in a
+            # professional capacity from a member sharing personal experience.
+            'verification_status': obj.author.verification_status,
         }
+
+    def _viewer_profile(self):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not (user and user.is_authenticated):
+            return None
+        return getattr(user, 'profile', None)
+
+    def _is_privileged(self, obj):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not (user and user.is_authenticated):
+            return False
+        if user.is_staff:
+            return True
+        profile = getattr(user, 'profile', None)
+        return profile is not None and obj.author_id == profile.user_id
+
+    def get_moderation_notice(self, obj):
+        """The author's (or staff's) explanation of a pending review."""
+        if obj.moderation_status != 'limited' or not self._is_privileged(obj):
+            return None
+        from apps.moderation.services import APPEAL_PATH
+        return {
+            'status': obj.moderation_status,
+            'reason': obj.moderation_reason,
+            'message': (
+                'This post is visible only to you and moderators while we '
+                'review a possible policy issue.'
+            ),
+            'appeal_path': APPEAL_PATH,
+            'can_appeal': True,
+        }
+
+    def get_moderation_badges(self, obj):
+        """Compact per-post check outcomes, so a missing check is never read
+        as a clean bill: [{reason, bias_assessed}]."""
+        by_post = self.context.get('moderation_badges_by_post')
+        if by_post is not None:
+            return by_post.get(str(obj.id), [])
+        # Single-object serialization (detail/create): one indexed lookup.
+        from apps.moderation.models import ContentFlag
+        rows = ContentFlag.objects.filter(
+            content_type='messaging.community_post', content_id=str(obj.id),
+        ).order_by('-created_at')[:3]
+        return [
+            {'reason': row.flag_reason, 'bias_assessed': row.bias_assessed}
+            for row in rows
+        ]
 
     def get_is_liked(self, obj):
         request = self.context.get('request')

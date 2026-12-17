@@ -1504,8 +1504,27 @@ class MealPlanListView(views.APIView):
 
     def get(self, request):
         diet_type = request.query_params.get('diet_type', '')
+        gym_slug = (request.query_params.get('gym') or '').strip()
         profile = request.user.profile
         qs = MealPlan.objects.filter(is_published=True).select_related('creator', 'shop')
+        if gym_slug:
+            # Gym tab scoping: plans from shops linked to the gym, or from
+            # creators on the gym's roster (trainer membership).
+            from apps.gyms.models import Gym, GymMembership
+            from apps.marketplace.models import ShopGymLink
+
+            gym = Gym.objects.filter(handle__iexact=gym_slug).first()
+            if gym is None:
+                qs = qs.none()
+            else:
+                shop_ids = ShopGymLink.objects.filter(gym=gym).values_list('shop_id', flat=True)
+                creator_ids = GymMembership.objects.filter(
+                    gym=gym, role='trainer', subscription_active=True,
+                ).values_list('member_id', flat=True)
+                qs = qs.filter(
+                    db_models.Q(shop_id__in=shop_ids)
+                    | db_models.Q(creator_id__in=creator_ids)
+                )
         # A takedown does not unpublish a meal plan -- `is_published` is the
         # creator's own choice and overwriting it would let a takedown be
         # undone by re-publishing. Hide it in the listing instead.
@@ -1958,7 +1977,24 @@ class TrainingProgrammeListView(views.APIView):
 
     def get(self, request):
         category = request.query_params.get('category', '')
+        gym_slug = (request.query_params.get('gym') or '').strip()
         qs = TrainingProgramme.objects.filter(is_published=True)
+        if gym_slug:
+            from apps.gyms.models import Gym, GymMembership
+            from apps.marketplace.models import ShopGymLink
+
+            gym = Gym.objects.filter(handle__iexact=gym_slug).first()
+            if gym is None:
+                qs = qs.none()
+            else:
+                shop_ids = ShopGymLink.objects.filter(gym=gym).values_list('shop_id', flat=True)
+                creator_ids = GymMembership.objects.filter(
+                    gym=gym, role='trainer', subscription_active=True,
+                ).values_list('member_id', flat=True)
+                qs = qs.filter(
+                    db_models.Q(shop_id__in=shop_ids)
+                    | db_models.Q(creator_id__in=creator_ids)
+                )
         qs, _taken = _hide_taken_down(qs, 'marketplace.programme', viewer=request.user).select_related('creator')
         if category:
             qs = qs.filter(category=category)
@@ -2579,6 +2615,50 @@ class EventDetailView(views.APIView):
         event.is_cancelled = True
         event.save()
         return Response({'success': True, 'message': 'Event cancelled.'})
+
+
+class EventReminderView(views.APIView):
+    """POST/DELETE /marketplace/events/<id>/remind/ — set or clear a reminder.
+
+    ``reminder_minutes`` 0 deletes the preference. Response carries the
+    stored value so the client can render the toggle without a refetch.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _event(self, event_id):
+        try:
+            return MarketplaceEvent.objects.get(id=event_id)
+        except MarketplaceEvent.DoesNotExist:
+            return None
+
+    def post(self, request, event_id):
+        event = self._event(event_id)
+        if event is None:
+            return Response({'success': False, 'message': 'Event not found.'}, status=404)
+        from .models import EventReminder
+
+        try:
+            minutes = max(0, min(7 * 24 * 60, int(request.data.get('reminder_minutes', 30))))
+        except (TypeError, ValueError):
+            minutes = 30
+        if minutes == 0:
+            EventReminder.objects.filter(event=event, user=request.user.profile).delete()
+            return Response({'success': True, 'data': {'reminder_minutes': 0}})
+        reminder, _ = EventReminder.objects.update_or_create(
+            event=event, user=request.user.profile,
+            defaults={'reminder_minutes': minutes},
+        )
+        return Response({'success': True, 'data': {'reminder_minutes': reminder.reminder_minutes}})
+
+    def delete(self, request, event_id):
+        event = self._event(event_id)
+        if event is None:
+            return Response({'success': False, 'message': 'Event not found.'}, status=404)
+        from .models import EventReminder
+
+        EventReminder.objects.filter(event=event, user=request.user.profile).delete()
+        return Response({'success': True, 'data': {'reminder_minutes': 0}})
 
 
 class PurchaseEventTicketView(views.APIView):
@@ -4866,7 +4946,13 @@ class OrderPaymentIntentView(views.APIView):
         secret = getattr(settings, 'FLUTTERWAVE_SECRET_KEY', '')
         public = getattr(settings, 'FLUTTERWAVE_PUBLIC_KEY', '')
         method = data['method']
-        rail_configured = bool(secret and public)
+
+        from apps.wallet import daraja as daraja_client
+
+        # M-Pesa prefers the direct Daraja rail when configured; cards and
+        # the Flutterwave fallback keep the existing behaviour.
+        daraja_active = method == 'mpesa' and daraja_client.is_configured()
+        rail_configured = daraja_active or bool(secret and public)
 
         tx_ref = f'pi-{uuid4().hex[:12]}'
         intent = PaymentIntent.objects.create(
@@ -4874,9 +4960,11 @@ class OrderPaymentIntentView(views.APIView):
             method=method,
             amount=amount,
             currency='KES' if method == 'mpesa' else 'USD',
-            # We send this reference to the provider and Flutterwave echoes it
-            # back on the webhook, so it is the handle a future confirmation
-            # path resolves the intent by.
+            provider='daraja' if daraja_active else 'flutterwave',
+            # For Flutterwave we send this reference and it is echoed back
+            # on the webhook, so it is the handle a confirmation path
+            # resolves the intent by. For Daraja the handle is the
+            # CheckoutRequestID, stored here once the push is accepted.
             provider_reference=tx_ref,
             status='initiated',
             created_by=request.user.profile,
@@ -4905,7 +4993,26 @@ class OrderPaymentIntentView(views.APIView):
         card_fields = (data.get('card_number'), data.get('cvv'),
                        data.get('expiry_month'), data.get('expiry_year'))
 
-        if method == 'mpesa':
+        if method == 'mpesa' and daraja_active:
+            from decimal import Decimal
+
+            kes = max(int(Decimal(str(amount)) * Decimal(str(getattr(settings, 'KES_PER_USD', 129.5)))), 1)
+            intent.provider_amount_kes = kes
+            intent.save(update_fields=['provider_amount_kes', 'updated_at'])
+            push = daraja_client.stk_push(
+                data.get('phone'), kes, tx_ref, f'Order #{order.order_number}'[:13],
+            )
+            resp = type('Resp', (), {
+                'success': push.success,
+                'status': push.status,
+                'message': push.message,
+                'data': push.data,
+                'checkout_request_id': push.checkout_request_id,
+            })()
+            if push.success or push.status == 'pending':
+                intent.provider_reference = push.checkout_request_id
+                intent.save(update_fields=['provider_reference', 'updated_at'])
+        elif method == 'mpesa':
             resp = fw.mpesa_stk_push(data.get('phone'), float(amount), tx_ref, request.user.email)
         elif all(card_fields):
             resp = fw.charge_card(
@@ -4954,9 +5061,9 @@ class OrderPaymentIntentView(views.APIView):
                              'errors': None, 'pagination': None}, status=402)
 
         order.payment_method = method
-        order.payment_provider = 'flutterwave'
+        order.payment_provider = 'daraja' if daraja_active else 'flutterwave'
         order.payment_status = 'pending'
-        order.payment_reference = tx_ref
+        order.payment_reference = intent.provider_reference or tx_ref
         order.save(update_fields=['payment_method', 'payment_provider',
                                   'payment_status', 'payment_reference', 'updated_at'])
 

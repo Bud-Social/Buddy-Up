@@ -8,7 +8,9 @@ import '../../../shared/widgets/input.dart';
 import '../../../shared/navigation/main_header.dart';
 
 class CreateLiveScreen extends ConsumerStatefulWidget {
-  const CreateLiveScreen({super.key});
+  /// When set (gym page "New live"), the live is created attached to the gym.
+  final String? gymId;
+  const CreateLiveScreen({super.key, this.gymId});
 
   @override
   ConsumerState<CreateLiveScreen> createState() => _CreateLiveScreenState();
@@ -402,6 +404,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
         'category': _category,
         'access': _access,
         'recording_consent': _recordingConsent,
+        if (widget.gymId != null && widget.gymId!.isNotEmpty) 'gym_id': widget.gymId,
         if (fee > 0) 'artifact_fee': {'dumbbell': fee},
         if (scheduledFor != null)
           'scheduled_for': scheduledFor.toUtc().toIso8601String(),

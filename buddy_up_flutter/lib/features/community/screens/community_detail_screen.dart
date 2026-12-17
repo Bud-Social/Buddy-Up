@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/messaging.dart';
-import '../../feed/widgets/post_card.dart';
 import '../../feed/screens/post_composer_screen.dart';
 import '../providers/community_provider.dart';
 import '../../../shared/navigation/main_header.dart';
@@ -1252,8 +1251,11 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
           : ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: state.posts.map((p) {
-                return PostCard(
+                return CommunityPostCardWithTag(
                   post: p.toPost(),
+                  communityPost: p,
+                  communityName: community.groupName,
+                  communityCoverUrl: community.coverUrl,
                   onLike: (_) => _toggleLike(community.id, p.id),
                   onComment: (_) => _commentSheet(community.id, p),
                   onRepost: (_) => _toggleRepost(community.id, p.id),
@@ -1324,6 +1326,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 final p = entry.post;
                 return CommunityPostCardWithTag(
                   post: p.toPost(),
+                  communityPost: p,
                   communityName: entry.communityName,
                   communityCoverUrl: entry.communityCoverUrl,
                   onLike: (_) => _toggleLike(entry.communityId, p.id),

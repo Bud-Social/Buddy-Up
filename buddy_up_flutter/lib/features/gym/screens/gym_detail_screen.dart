@@ -9,6 +9,7 @@ import '../widgets/schedule_post_card.dart';
 import '../widgets/review_card.dart';
 import '../widgets/verified_gym_badge.dart';
 import '../widgets/gym_contact_sheet.dart';
+import '../widgets/gym_service_tabs.dart';
 import '../widgets/member_tile.dart';
 import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/avatar.dart';
@@ -16,9 +17,11 @@ import '../../../shared/widgets/badge.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/input.dart';
+import '../../../shared/widgets/scheduled_card.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/emoji_utils.dart';
 import '../../live/providers/live_provider.dart';
+import '../../live/widgets/live_card.dart';
 import '../../feed/providers/feed_provider.dart';
 import '../../feed/widgets/share_sheet.dart';
 import '../../feed/widgets/post_card.dart';
@@ -126,7 +129,9 @@ Future<bool?> _confirmRemove(BuildContext context, String userId) {
 }
 
 class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
-  int _tabIndex = 0;
+  // Keyed by tab label (not index) so toggling Reviews never shifts the
+  // user's place across the 11-tab strip.
+  String _tabKey = GymTabBar.feedTab;
   final _reviewController = TextEditingController();
   double _reviewRating = 0;
   Future<List<Post>>? _gymFeedFuture;
@@ -335,9 +340,13 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
             SliverPersistentHeader(
               pinned: true,
               delegate: _TabBarDelegate(
-                _tabIndex,
+                GymTabBar.tabsFor(gym.isReviewsEnabled).contains(_tabKey)
+                    ? GymTabBar.tabsFor(gym.isReviewsEnabled).indexOf(_tabKey)
+                    : 0,
                 gym.isReviewsEnabled,
-                (i) => setState(() => _tabIndex = i),
+                (i) => setState(
+                  () => _tabKey = GymTabBar.tabsFor(gym.isReviewsEnabled)[i],
+                ),
               ),
             ),
           ],
@@ -567,28 +576,73 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
   }
 
   Widget _buildTabContent(Gym gym) {
-    final tabs = GymTabBar.tabsFor(gym.isReviewsEnabled);
-    final key = _tabIndex >= 0 && _tabIndex < tabs.length
-        ? tabs[_tabIndex]
-        : 'Feed';
-    switch (key) {
-      case 'Feed':
+    switch (_tabKey) {
+      case GymTabBar.feedTab:
         return _buildFeedTab(gym);
-      case 'Schedule':
+      case GymTabBar.scheduleTab:
         return _buildScheduleTab(gym);
-      case 'Events':
+      case GymTabBar.eventsTab:
         return _buildEventsTab(gym);
-      case 'Lives':
+      case GymTabBar.livesTab:
         return _buildLivesTab(gym);
-      case 'Members':
+      case GymTabBar.sessionsTab:
+        return GymSessionsTab(slug: widget.slug, gym: gym);
+      case GymTabBar.coachesTab:
+        return GymCoachesTab(slug: widget.slug, gym: gym);
+      case GymTabBar.offeringsTab:
+        return GymOfferingsTab(slug: widget.slug, gym: gym);
+      case GymTabBar.shopTab:
+        return GymShopTab(slug: widget.slug, gym: gym);
+      case GymTabBar.membersTab:
         return _buildMembersTab(gym);
-      case 'Reviews':
+      case GymTabBar.reviewsTab:
         return _buildReviewsTab(gym);
-      case 'About':
+      case GymTabBar.aboutTab:
         return _buildAboutTab(gym);
       default:
-        return const SizedBox();
+        return _buildFeedTab(gym);
     }
+  }
+
+  bool get _canCreateGymContent {
+    final role = _gymMembershipRole;
+    return role == 'owner' || role == 'co_owner' || role == 'trainer';
+  }
+
+  String? get _gymMembershipRole => _currentGym()?.membershipRole;
+
+  Gym? _currentGym() {
+    final async = ref.read(gymDetailProvider(widget.slug));
+    return async.value;
+  }
+
+  Widget _tabCreateBar(String label, VoidCallback onCreate) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: onCreate,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Create'),
+            style: FilledButton.styleFrom(
+              backgroundColor: BuddyColors.green,
+              foregroundColor: Colors.black,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildFeedTab(Gym gym) {
@@ -647,82 +701,141 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
     );
   }
 
+  Widget _openCreateSchedule(Gym gym) {
+    // Deep-links into the manage console's schedule composer (the same
+    // wizard staff use everywhere); returns via the pinned tab bar.
+    context.push('/gyms/${widget.slug}/manage?tab=Schedule');
+    return const SizedBox.shrink();
+  }
+
   Widget _buildScheduleTab(Gym gym) {
     final schedule = ref.watch(schedulePostsProvider(widget.slug));
-    return schedule.when(
-      loading: () => const PageLoader(),
-      error: (e, _) => ErrorView(
-        message: apiErrorMessage(e, fallback: 'Could not load this section.'),
-        onRetry: () => ref.invalidate(schedulePostsProvider(widget.slug)),
-      ),
-      data: (posts) {
-        if (posts.isEmpty) {
-          return Center(
-            child: Text(
-              'No schedule posts',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+    return Column(
+      children: [
+        if (_canCreateGymContent)
+          _tabCreateBar('Schedule', () => _openCreateSchedule(gym)),
+        Expanded(
+          child: schedule.when(
+            loading: () => const PageLoader(),
+            error: (e, _) => ErrorView(
+              message: apiErrorMessage(e, fallback: 'Could not load this section.'),
+              onRetry: () => ref.invalidate(schedulePostsProvider(widget.slug)),
             ),
-          );
-        }
-        return ListView.builder(
-          padding: const EdgeInsets.only(top: 8),
-          itemCount: posts.length,
-          itemBuilder: (_, i) => SchedulePostCard(
-            post: posts[i],
-            onEnroll: () async {
-              final repo = ref.read(gymRepositoryProvider);
-              await repo.enrollSlot(widget.slug, posts[i].id);
-              ref.invalidate(schedulePostsProvider(widget.slug));
+            data: (posts) {
+              if (posts.isEmpty) {
+                return Center(
+                  child: Text(
+                    'No schedule posts',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                );
+              }
+              final enrolled = posts.where((p) => p.isEnrolled).toList();
+              return ListView.builder(
+                padding: const EdgeInsets.only(top: 8),
+                itemCount: posts.length + (enrolled.isNotEmpty ? 1 : 0),
+                itemBuilder: (_, i) {
+                  if (enrolled.isNotEmpty && i == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Text(
+                        'You\'re enrolled in ${enrolled.length} scheduled session${enrolled.length == 1 ? '' : 's'} below.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    );
+                  }
+                  final post = posts[enrolled.isNotEmpty ? i - 1 : i];
+                  return SchedulePostCard(
+                    post: post,
+                    onEnroll: () async {
+                      final repo = ref.read(gymRepositoryProvider);
+                      await repo.enrollSlot(widget.slug, post.id);
+                      ref.invalidate(schedulePostsProvider(widget.slug));
+                    },
+                  );
+                },
+              );
             },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
   Widget _buildLivesTab(Gym gym) {
     final livesAsync = ref.watch(gymScheduleLivesProvider(gym.id));
-    return livesAsync.when(
-      loading: () => const PageLoader(),
-      error: (e, _) => ErrorView(
-        message: apiErrorMessage(e, fallback: 'Could not load this section.'),
-        onRetry: () => ref.invalidate(gymScheduleLivesProvider(gym.id)),
-      ),
-      data: (lives) {
-        if (lives.isEmpty) {
-          return Center(
-            child: Text(
-              'No scheduled lives',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          );
-        }
-        return ListView.builder(
-          padding: const EdgeInsets.only(top: 8),
-          itemCount: lives.length,
-          itemBuilder: (_, i) => ListTile(
-            leading: Avatar(
-              src: lives[i].host.avatarUrl,
-              alt: lives[i].host.displayName,
-            ),
-            title: Text(
-              lives[i].title,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-            subtitle: Text(
-              lives[i].status,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            onTap: () => context.push('/lives/${lives[i].id}'),
+    return Column(
+      children: [
+        if (_canCreateGymContent)
+          _tabCreateBar(
+            'Lives',
+            () async {
+              await context.push('/lives/create?gymId=${gym.id}');
+              ref.invalidate(gymScheduleLivesProvider(gym.id));
+            },
           ),
-        );
-      },
+        Expanded(
+          child: livesAsync.when(
+            loading: () => const PageLoader(),
+            error: (e, _) => ErrorView(
+              message: apiErrorMessage(e, fallback: 'Could not load this section.'),
+              onRetry: () => ref.invalidate(gymScheduleLivesProvider(gym.id)),
+            ),
+            data: (lives) {
+              if (lives.isEmpty) {
+                return Center(
+                  child: Text(
+                    'No scheduled lives',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                );
+              }
+              return ListView.builder(
+                padding: const EdgeInsets.only(top: 8),
+                itemCount: lives.length,
+                itemBuilder: (_, i) {
+                  final live = lives[i];
+                  return LiveCard(
+                    key: ValueKey('gym-live-${live.id}'),
+                    live: live,
+                    onTap: () => context.push('/lives/${live.id}'),
+                    onRsvp: (id) async {
+                      if (live.hasRsvped) {
+                        await rsvpLiveWithReminder(ref, live, gymId: gym.id);
+                        return;
+                      }
+                      final minutes = await showReminderPicker(
+                        context,
+                        title: live.title.isEmpty ? 'this live' : live.title,
+                        current: live.rsvpReminderMinutes ?? 30,
+                      );
+                      if (minutes == null || !mounted) return;
+                      final result = await rsvpLiveWithReminder(
+                        ref,
+                        live,
+                        gymId: gym.id,
+                        reminderMinutes: minutes,
+                      );
+                      if (mounted && result.message != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(result.message!)),
+                        );
+                      }
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -1194,6 +1307,23 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
 
   Widget _buildEventsTab(Gym gym) {
     final events = ref.watch(gymEventsProvider(widget.slug));
+    return Column(
+      children: [
+        if (_canCreateGymContent)
+          _tabCreateBar('Events', () async {
+            await context.push(
+              '/marketplace/events/create?gymId=${gym.id}&shopHandle=${gym.handle}',
+            );
+            ref.invalidate(gymEventsProvider(widget.slug));
+          }),
+        Expanded(
+          child: _buildEventsBody(gym, events),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEventsBody(Gym gym, AsyncValue<List<GymEvent>> events) {
     return events.when(
       loading: () => const PageLoader(),
       error: (e, _) => ErrorView(
@@ -1298,7 +1428,8 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                 ),
               ),
             ],
-            for (final event in list) _GymEventCard(event: event),
+            for (final event in list)
+              _GymEventCard(event: event, slug: widget.slug),
           ],
         );
       },
@@ -1342,11 +1473,21 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
 }
 
 /// One gym event card — mirrors the web's GymDetail events tab card:
-/// cover chip, badges, price split, capacity bar and a direct maps link.
-class _GymEventCard extends StatelessWidget {
+/// cover chip, badges, price split, capacity bar and a direct maps link,
+/// plus a countdown/reminder footer and a checkout shortcut.
+class _GymEventCard extends ConsumerStatefulWidget {
   final GymEvent event;
+  final String slug;
 
-  const _GymEventCard({required this.event});
+  const _GymEventCard({required this.event, required this.slug});
+
+  @override
+  ConsumerState<_GymEventCard> createState() => _GymEventCardState();
+}
+
+class _GymEventCardState extends ConsumerState<_GymEventCard> {
+  GymEvent get event => widget.event;
+  bool _busy = false;
 
   static const _artifactLabel = {
     'dumbbell': 'dumbbells',
@@ -1363,6 +1504,30 @@ class _GymEventCard extends StatelessWidget {
     return m.entries
         .map((e) => '${e.value} ${_artifactLabel[e.key] ?? e.key}')
         .join(', ');
+  }
+
+  Future<void> _toggleReminder() async {
+    if (_busy) return;
+    final minutes = await showReminderPicker(
+      context,
+      title: event.title,
+      current: 30,
+    );
+    if (minutes == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(gymRepositoryProvider);
+      await repo.remindEvent(event.id, {'reminder_minutes': minutes});
+      ref.invalidate(gymEventsProvider(widget.slug));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(e, fallback: 'Could not set your reminder.'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -1392,9 +1557,11 @@ class _GymEventCard extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => context.push('/marketplace/events/${event.id}'),
-          child: Row(
+        child: Column(
+          children: [
+          InkWell(
+            onTap: () => context.push('/marketplace/events/${event.id}'),
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Cover chip — same muted fallback as web when there is no cover.
@@ -1625,6 +1792,63 @@ class _GymEventCard extends StatelessWidget {
               ),
             ],
           ),
+          ),
+          // Countdown + reminder + checkout footer.
+          Container(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Row(
+              children: [
+                if (start != null) ...[
+                  const Icon(
+                    LucideIcons.timer,
+                    size: 14,
+                    color: BuddyColors.green,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: CountdownLabel(
+                      target: start,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ] else
+                  const Spacer(),
+                ReminderButton(
+                  reminded: event.isRegistered,
+                  busy: _busy,
+                  onTap: _toggleReminder,
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: ValueKey('gym-event-checkout-${event.id}'),
+                  onPressed: () =>
+                      context.push('/marketplace/events/${event.id}?checkout=1'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: BuddyColors.green,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(0, 34),
+                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  child: Text(event.isRegistered ? 'View ticket' : 'Get tickets'),
+                ),
+              ],
+            ),
+          ),
+          ],
         ),
       ),
     );

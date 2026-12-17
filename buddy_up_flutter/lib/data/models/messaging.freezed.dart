@@ -1529,7 +1529,7 @@ $ProfileBriefCopyWith<$Res> get authorData {
 /// @nodoc
 mixin _$ProfileBrief {
 
-@JsonKey(name: 'user_id') String get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl; String get role;
+@JsonKey(name: 'user_id') String get userId; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'avatar_url') String get avatarUrl; String get role;@JsonKey(name: 'verification_status') String get verificationStatus;
 /// Create a copy of ProfileBrief
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1542,16 +1542,16 @@ $ProfileBriefCopyWith<ProfileBrief> get copyWith => _$ProfileBriefCopyWithImpl<P
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProfileBrief&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.role, role) || other.role == role));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProfileBrief&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.role, role) || other.role == role)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,role);
+int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,role,verificationStatus);
 
 @override
 String toString() {
-  return 'ProfileBrief(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, role: $role)';
+  return 'ProfileBrief(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, role: $role, verificationStatus: $verificationStatus)';
 }
 
 
@@ -1562,7 +1562,7 @@ abstract mixin class $ProfileBriefCopyWith<$Res>  {
   factory $ProfileBriefCopyWith(ProfileBrief value, $Res Function(ProfileBrief) _then) = _$ProfileBriefCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'user_id') String userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl, String role
+@JsonKey(name: 'user_id') String userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl, String role,@JsonKey(name: 'verification_status') String verificationStatus
 });
 
 
@@ -1579,13 +1579,14 @@ class _$ProfileBriefCopyWithImpl<$Res>
 
 /// Create a copy of ProfileBrief
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? role = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? userId = null,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? role = null,Object? verificationStatus = null,}) {
   return _then(_self.copyWith(
 userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
 as String,avatarUrl: null == avatarUrl ? _self.avatarUrl : avatarUrl // ignore: cast_nullable_to_non_nullable
 as String,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as String,verificationStatus: null == verificationStatus ? _self.verificationStatus : verificationStatus // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
@@ -1671,10 +1672,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl,  String role)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl,  String role, @JsonKey(name: 'verification_status')  String verificationStatus)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProfileBrief() when $default != null:
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.role);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.role,_that.verificationStatus);case _:
   return orElse();
 
 }
@@ -1692,10 +1693,10 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl,  String role)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl,  String role, @JsonKey(name: 'verification_status')  String verificationStatus)  $default,) {final _that = this;
 switch (_that) {
 case _ProfileBrief():
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.role);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.role,_that.verificationStatus);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1712,10 +1713,10 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl,  String role)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'user_id')  String userId,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'avatar_url')  String avatarUrl,  String role, @JsonKey(name: 'verification_status')  String verificationStatus)?  $default,) {final _that = this;
 switch (_that) {
 case _ProfileBrief() when $default != null:
-return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.role);case _:
+return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_that.role,_that.verificationStatus);case _:
   return null;
 
 }
@@ -1727,7 +1728,7 @@ return $default(_that.userId,_that.username,_that.displayName,_that.avatarUrl,_t
 @JsonSerializable()
 
 class _ProfileBrief implements ProfileBrief {
-  const _ProfileBrief({@JsonKey(name: 'user_id') this.userId = '', this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', this.role = ''});
+  const _ProfileBrief({@JsonKey(name: 'user_id') this.userId = '', this.username = '', @JsonKey(name: 'display_name') this.displayName = '', @JsonKey(name: 'avatar_url') this.avatarUrl = '', this.role = '', @JsonKey(name: 'verification_status') this.verificationStatus = ''});
   factory _ProfileBrief.fromJson(Map<String, dynamic> json) => _$ProfileBriefFromJson(json);
 
 @override@JsonKey(name: 'user_id') final  String userId;
@@ -1735,6 +1736,7 @@ class _ProfileBrief implements ProfileBrief {
 @override@JsonKey(name: 'display_name') final  String displayName;
 @override@JsonKey(name: 'avatar_url') final  String avatarUrl;
 @override@JsonKey() final  String role;
+@override@JsonKey(name: 'verification_status') final  String verificationStatus;
 
 /// Create a copy of ProfileBrief
 /// with the given fields replaced by the non-null parameter values.
@@ -1749,16 +1751,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProfileBrief&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.role, role) || other.role == role));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProfileBrief&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarUrl, avatarUrl) || other.avatarUrl == avatarUrl)&&(identical(other.role, role) || other.role == role)&&(identical(other.verificationStatus, verificationStatus) || other.verificationStatus == verificationStatus));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,role);
+int get hashCode => Object.hash(runtimeType,userId,username,displayName,avatarUrl,role,verificationStatus);
 
 @override
 String toString() {
-  return 'ProfileBrief(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, role: $role)';
+  return 'ProfileBrief(userId: $userId, username: $username, displayName: $displayName, avatarUrl: $avatarUrl, role: $role, verificationStatus: $verificationStatus)';
 }
 
 
@@ -1769,7 +1771,7 @@ abstract mixin class _$ProfileBriefCopyWith<$Res> implements $ProfileBriefCopyWi
   factory _$ProfileBriefCopyWith(_ProfileBrief value, $Res Function(_ProfileBrief) _then) = __$ProfileBriefCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'user_id') String userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl, String role
+@JsonKey(name: 'user_id') String userId, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'avatar_url') String avatarUrl, String role,@JsonKey(name: 'verification_status') String verificationStatus
 });
 
 
@@ -1786,14 +1788,556 @@ class __$ProfileBriefCopyWithImpl<$Res>
 
 /// Create a copy of ProfileBrief
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? userId = null,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? role = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? userId = null,Object? username = null,Object? displayName = null,Object? avatarUrl = null,Object? role = null,Object? verificationStatus = null,}) {
   return _then(_ProfileBrief(
 userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
 as String,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
 as String,avatarUrl: null == avatarUrl ? _self.avatarUrl : avatarUrl // ignore: cast_nullable_to_non_nullable
 as String,role: null == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as String,verificationStatus: null == verificationStatus ? _self.verificationStatus : verificationStatus // ignore: cast_nullable_to_non_nullable
 as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ModerationBadge {
+
+ String get reason;@JsonKey(name: 'bias_assessed') bool get biasAssessed;
+/// Create a copy of ModerationBadge
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ModerationBadgeCopyWith<ModerationBadge> get copyWith => _$ModerationBadgeCopyWithImpl<ModerationBadge>(this as ModerationBadge, _$identity);
+
+  /// Serializes this ModerationBadge to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ModerationBadge&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.biasAssessed, biasAssessed) || other.biasAssessed == biasAssessed));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,reason,biasAssessed);
+
+@override
+String toString() {
+  return 'ModerationBadge(reason: $reason, biasAssessed: $biasAssessed)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ModerationBadgeCopyWith<$Res>  {
+  factory $ModerationBadgeCopyWith(ModerationBadge value, $Res Function(ModerationBadge) _then) = _$ModerationBadgeCopyWithImpl;
+@useResult
+$Res call({
+ String reason,@JsonKey(name: 'bias_assessed') bool biasAssessed
+});
+
+
+
+
+}
+/// @nodoc
+class _$ModerationBadgeCopyWithImpl<$Res>
+    implements $ModerationBadgeCopyWith<$Res> {
+  _$ModerationBadgeCopyWithImpl(this._self, this._then);
+
+  final ModerationBadge _self;
+  final $Res Function(ModerationBadge) _then;
+
+/// Create a copy of ModerationBadge
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? reason = null,Object? biasAssessed = null,}) {
+  return _then(_self.copyWith(
+reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,biasAssessed: null == biasAssessed ? _self.biasAssessed : biasAssessed // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ModerationBadge].
+extension ModerationBadgePatterns on ModerationBadge {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ModerationBadge value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ModerationBadge() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ModerationBadge value)  $default,){
+final _that = this;
+switch (_that) {
+case _ModerationBadge():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ModerationBadge value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ModerationBadge() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String reason, @JsonKey(name: 'bias_assessed')  bool biasAssessed)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ModerationBadge() when $default != null:
+return $default(_that.reason,_that.biasAssessed);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String reason, @JsonKey(name: 'bias_assessed')  bool biasAssessed)  $default,) {final _that = this;
+switch (_that) {
+case _ModerationBadge():
+return $default(_that.reason,_that.biasAssessed);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String reason, @JsonKey(name: 'bias_assessed')  bool biasAssessed)?  $default,) {final _that = this;
+switch (_that) {
+case _ModerationBadge() when $default != null:
+return $default(_that.reason,_that.biasAssessed);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ModerationBadge implements ModerationBadge {
+  const _ModerationBadge({this.reason = '', @JsonKey(name: 'bias_assessed') this.biasAssessed = false});
+  factory _ModerationBadge.fromJson(Map<String, dynamic> json) => _$ModerationBadgeFromJson(json);
+
+@override@JsonKey() final  String reason;
+@override@JsonKey(name: 'bias_assessed') final  bool biasAssessed;
+
+/// Create a copy of ModerationBadge
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ModerationBadgeCopyWith<_ModerationBadge> get copyWith => __$ModerationBadgeCopyWithImpl<_ModerationBadge>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ModerationBadgeToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ModerationBadge&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.biasAssessed, biasAssessed) || other.biasAssessed == biasAssessed));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,reason,biasAssessed);
+
+@override
+String toString() {
+  return 'ModerationBadge(reason: $reason, biasAssessed: $biasAssessed)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ModerationBadgeCopyWith<$Res> implements $ModerationBadgeCopyWith<$Res> {
+  factory _$ModerationBadgeCopyWith(_ModerationBadge value, $Res Function(_ModerationBadge) _then) = __$ModerationBadgeCopyWithImpl;
+@override @useResult
+$Res call({
+ String reason,@JsonKey(name: 'bias_assessed') bool biasAssessed
+});
+
+
+
+
+}
+/// @nodoc
+class __$ModerationBadgeCopyWithImpl<$Res>
+    implements _$ModerationBadgeCopyWith<$Res> {
+  __$ModerationBadgeCopyWithImpl(this._self, this._then);
+
+  final _ModerationBadge _self;
+  final $Res Function(_ModerationBadge) _then;
+
+/// Create a copy of ModerationBadge
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? reason = null,Object? biasAssessed = null,}) {
+  return _then(_ModerationBadge(
+reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,biasAssessed: null == biasAssessed ? _self.biasAssessed : biasAssessed // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ModerationNotice {
+
+ String get status; String get reason; String get message;@JsonKey(name: 'appeal_path') String get appealPath;@JsonKey(name: 'can_appeal') bool get canAppeal;
+/// Create a copy of ModerationNotice
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ModerationNoticeCopyWith<ModerationNotice> get copyWith => _$ModerationNoticeCopyWithImpl<ModerationNotice>(this as ModerationNotice, _$identity);
+
+  /// Serializes this ModerationNotice to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ModerationNotice&&(identical(other.status, status) || other.status == status)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.message, message) || other.message == message)&&(identical(other.appealPath, appealPath) || other.appealPath == appealPath)&&(identical(other.canAppeal, canAppeal) || other.canAppeal == canAppeal));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,status,reason,message,appealPath,canAppeal);
+
+@override
+String toString() {
+  return 'ModerationNotice(status: $status, reason: $reason, message: $message, appealPath: $appealPath, canAppeal: $canAppeal)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ModerationNoticeCopyWith<$Res>  {
+  factory $ModerationNoticeCopyWith(ModerationNotice value, $Res Function(ModerationNotice) _then) = _$ModerationNoticeCopyWithImpl;
+@useResult
+$Res call({
+ String status, String reason, String message,@JsonKey(name: 'appeal_path') String appealPath,@JsonKey(name: 'can_appeal') bool canAppeal
+});
+
+
+
+
+}
+/// @nodoc
+class _$ModerationNoticeCopyWithImpl<$Res>
+    implements $ModerationNoticeCopyWith<$Res> {
+  _$ModerationNoticeCopyWithImpl(this._self, this._then);
+
+  final ModerationNotice _self;
+  final $Res Function(ModerationNotice) _then;
+
+/// Create a copy of ModerationNotice
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? status = null,Object? reason = null,Object? message = null,Object? appealPath = null,Object? canAppeal = null,}) {
+  return _then(_self.copyWith(
+status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
+as String,appealPath: null == appealPath ? _self.appealPath : appealPath // ignore: cast_nullable_to_non_nullable
+as String,canAppeal: null == canAppeal ? _self.canAppeal : canAppeal // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ModerationNotice].
+extension ModerationNoticePatterns on ModerationNotice {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ModerationNotice value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ModerationNotice() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ModerationNotice value)  $default,){
+final _that = this;
+switch (_that) {
+case _ModerationNotice():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ModerationNotice value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ModerationNotice() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String status,  String reason,  String message, @JsonKey(name: 'appeal_path')  String appealPath, @JsonKey(name: 'can_appeal')  bool canAppeal)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ModerationNotice() when $default != null:
+return $default(_that.status,_that.reason,_that.message,_that.appealPath,_that.canAppeal);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String status,  String reason,  String message, @JsonKey(name: 'appeal_path')  String appealPath, @JsonKey(name: 'can_appeal')  bool canAppeal)  $default,) {final _that = this;
+switch (_that) {
+case _ModerationNotice():
+return $default(_that.status,_that.reason,_that.message,_that.appealPath,_that.canAppeal);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String status,  String reason,  String message, @JsonKey(name: 'appeal_path')  String appealPath, @JsonKey(name: 'can_appeal')  bool canAppeal)?  $default,) {final _that = this;
+switch (_that) {
+case _ModerationNotice() when $default != null:
+return $default(_that.status,_that.reason,_that.message,_that.appealPath,_that.canAppeal);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ModerationNotice implements ModerationNotice {
+  const _ModerationNotice({this.status = '', this.reason = '', this.message = '', @JsonKey(name: 'appeal_path') this.appealPath = '', @JsonKey(name: 'can_appeal') this.canAppeal = false});
+  factory _ModerationNotice.fromJson(Map<String, dynamic> json) => _$ModerationNoticeFromJson(json);
+
+@override@JsonKey() final  String status;
+@override@JsonKey() final  String reason;
+@override@JsonKey() final  String message;
+@override@JsonKey(name: 'appeal_path') final  String appealPath;
+@override@JsonKey(name: 'can_appeal') final  bool canAppeal;
+
+/// Create a copy of ModerationNotice
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ModerationNoticeCopyWith<_ModerationNotice> get copyWith => __$ModerationNoticeCopyWithImpl<_ModerationNotice>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ModerationNoticeToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ModerationNotice&&(identical(other.status, status) || other.status == status)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.message, message) || other.message == message)&&(identical(other.appealPath, appealPath) || other.appealPath == appealPath)&&(identical(other.canAppeal, canAppeal) || other.canAppeal == canAppeal));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,status,reason,message,appealPath,canAppeal);
+
+@override
+String toString() {
+  return 'ModerationNotice(status: $status, reason: $reason, message: $message, appealPath: $appealPath, canAppeal: $canAppeal)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ModerationNoticeCopyWith<$Res> implements $ModerationNoticeCopyWith<$Res> {
+  factory _$ModerationNoticeCopyWith(_ModerationNotice value, $Res Function(_ModerationNotice) _then) = __$ModerationNoticeCopyWithImpl;
+@override @useResult
+$Res call({
+ String status, String reason, String message,@JsonKey(name: 'appeal_path') String appealPath,@JsonKey(name: 'can_appeal') bool canAppeal
+});
+
+
+
+
+}
+/// @nodoc
+class __$ModerationNoticeCopyWithImpl<$Res>
+    implements _$ModerationNoticeCopyWith<$Res> {
+  __$ModerationNoticeCopyWithImpl(this._self, this._then);
+
+  final _ModerationNotice _self;
+  final $Res Function(_ModerationNotice) _then;
+
+/// Create a copy of ModerationNotice
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? status = null,Object? reason = null,Object? message = null,Object? appealPath = null,Object? canAppeal = null,}) {
+  return _then(_ModerationNotice(
+status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,message: null == message ? _self.message : message // ignore: cast_nullable_to_non_nullable
+as String,appealPath: null == appealPath ? _self.appealPath : appealPath // ignore: cast_nullable_to_non_nullable
+as String,canAppeal: null == canAppeal ? _self.canAppeal : canAppeal // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -1806,7 +2350,7 @@ mixin _$CommunityPost {
 
  String get id;@JsonKey(name: 'conversation_id') String get conversationId;@JsonKey(name: 'author_id') String get authorId; String get body;@JsonKey(name: 'media_url') String get mediaUrl;@JsonKey(name: 'media_mime') String get mediaMime;@JsonKey(name: 'is_pinned') bool get isPinned;@JsonKey(name: 'like_count') int get likeCount;@JsonKey(name: 'comment_count') int get commentCount;@JsonKey(name: 'author_data') ProfileBrief get authorData;@JsonKey(name: 'is_liked') bool get isLiked;/// `null` unless the request passed `include_comments`, so the default has
 /// to swallow an explicit null rather than throw.
- List<CommunityPostComment> get comments;@JsonKey(name: 'created_at') String get createdAt; int get viewCount; int get repostCount; int get shareCount; int get saveCount; bool get isRepost; bool get isAnonymous;
+ List<CommunityPostComment> get comments;@JsonKey(name: 'created_at') String get createdAt; int get viewCount; int get repostCount; int get shareCount; int get saveCount; bool get isRepost; bool get isAnonymous;@JsonKey(name: 'moderation_status') String get moderationStatus;@JsonKey(name: 'moderation_reason') String get moderationReason;@JsonKey(name: 'moderation_notice') ModerationNotice? get moderationNotice;@JsonKey(name: 'moderation_badges') List<ModerationBadge> get moderationBadges;@JsonKey(name: 'is_personal_experience') bool get isPersonalExperience;@JsonKey(name: 'evidence_links') List<String> get evidenceLinks;
 /// Create a copy of CommunityPost
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1819,16 +2363,16 @@ $CommunityPostCopyWith<CommunityPost> get copyWith => _$CommunityPostCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CommunityPost&&(identical(other.id, id) || other.id == id)&&(identical(other.conversationId, conversationId) || other.conversationId == conversationId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.body, body) || other.body == body)&&(identical(other.mediaUrl, mediaUrl) || other.mediaUrl == mediaUrl)&&(identical(other.mediaMime, mediaMime) || other.mediaMime == mediaMime)&&(identical(other.isPinned, isPinned) || other.isPinned == isPinned)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.commentCount, commentCount) || other.commentCount == commentCount)&&(identical(other.authorData, authorData) || other.authorData == authorData)&&(identical(other.isLiked, isLiked) || other.isLiked == isLiked)&&const DeepCollectionEquality().equals(other.comments, comments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.viewCount, viewCount) || other.viewCount == viewCount)&&(identical(other.repostCount, repostCount) || other.repostCount == repostCount)&&(identical(other.shareCount, shareCount) || other.shareCount == shareCount)&&(identical(other.saveCount, saveCount) || other.saveCount == saveCount)&&(identical(other.isRepost, isRepost) || other.isRepost == isRepost)&&(identical(other.isAnonymous, isAnonymous) || other.isAnonymous == isAnonymous));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CommunityPost&&(identical(other.id, id) || other.id == id)&&(identical(other.conversationId, conversationId) || other.conversationId == conversationId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.body, body) || other.body == body)&&(identical(other.mediaUrl, mediaUrl) || other.mediaUrl == mediaUrl)&&(identical(other.mediaMime, mediaMime) || other.mediaMime == mediaMime)&&(identical(other.isPinned, isPinned) || other.isPinned == isPinned)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.commentCount, commentCount) || other.commentCount == commentCount)&&(identical(other.authorData, authorData) || other.authorData == authorData)&&(identical(other.isLiked, isLiked) || other.isLiked == isLiked)&&const DeepCollectionEquality().equals(other.comments, comments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.viewCount, viewCount) || other.viewCount == viewCount)&&(identical(other.repostCount, repostCount) || other.repostCount == repostCount)&&(identical(other.shareCount, shareCount) || other.shareCount == shareCount)&&(identical(other.saveCount, saveCount) || other.saveCount == saveCount)&&(identical(other.isRepost, isRepost) || other.isRepost == isRepost)&&(identical(other.isAnonymous, isAnonymous) || other.isAnonymous == isAnonymous)&&(identical(other.moderationStatus, moderationStatus) || other.moderationStatus == moderationStatus)&&(identical(other.moderationReason, moderationReason) || other.moderationReason == moderationReason)&&(identical(other.moderationNotice, moderationNotice) || other.moderationNotice == moderationNotice)&&const DeepCollectionEquality().equals(other.moderationBadges, moderationBadges)&&(identical(other.isPersonalExperience, isPersonalExperience) || other.isPersonalExperience == isPersonalExperience)&&const DeepCollectionEquality().equals(other.evidenceLinks, evidenceLinks));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,conversationId,authorId,body,mediaUrl,mediaMime,isPinned,likeCount,commentCount,authorData,isLiked,const DeepCollectionEquality().hash(comments),createdAt,viewCount,repostCount,shareCount,saveCount,isRepost,isAnonymous]);
+int get hashCode => Object.hashAll([runtimeType,id,conversationId,authorId,body,mediaUrl,mediaMime,isPinned,likeCount,commentCount,authorData,isLiked,const DeepCollectionEquality().hash(comments),createdAt,viewCount,repostCount,shareCount,saveCount,isRepost,isAnonymous,moderationStatus,moderationReason,moderationNotice,const DeepCollectionEquality().hash(moderationBadges),isPersonalExperience,const DeepCollectionEquality().hash(evidenceLinks)]);
 
 @override
 String toString() {
-  return 'CommunityPost(id: $id, conversationId: $conversationId, authorId: $authorId, body: $body, mediaUrl: $mediaUrl, mediaMime: $mediaMime, isPinned: $isPinned, likeCount: $likeCount, commentCount: $commentCount, authorData: $authorData, isLiked: $isLiked, comments: $comments, createdAt: $createdAt, viewCount: $viewCount, repostCount: $repostCount, shareCount: $shareCount, saveCount: $saveCount, isRepost: $isRepost, isAnonymous: $isAnonymous)';
+  return 'CommunityPost(id: $id, conversationId: $conversationId, authorId: $authorId, body: $body, mediaUrl: $mediaUrl, mediaMime: $mediaMime, isPinned: $isPinned, likeCount: $likeCount, commentCount: $commentCount, authorData: $authorData, isLiked: $isLiked, comments: $comments, createdAt: $createdAt, viewCount: $viewCount, repostCount: $repostCount, shareCount: $shareCount, saveCount: $saveCount, isRepost: $isRepost, isAnonymous: $isAnonymous, moderationStatus: $moderationStatus, moderationReason: $moderationReason, moderationNotice: $moderationNotice, moderationBadges: $moderationBadges, isPersonalExperience: $isPersonalExperience, evidenceLinks: $evidenceLinks)';
 }
 
 
@@ -1839,11 +2383,11 @@ abstract mixin class $CommunityPostCopyWith<$Res>  {
   factory $CommunityPostCopyWith(CommunityPost value, $Res Function(CommunityPost) _then) = _$CommunityPostCopyWithImpl;
 @useResult
 $Res call({
- String id,@JsonKey(name: 'conversation_id') String conversationId,@JsonKey(name: 'author_id') String authorId, String body,@JsonKey(name: 'media_url') String mediaUrl,@JsonKey(name: 'media_mime') String mediaMime,@JsonKey(name: 'is_pinned') bool isPinned,@JsonKey(name: 'like_count') int likeCount,@JsonKey(name: 'comment_count') int commentCount,@JsonKey(name: 'author_data') ProfileBrief authorData,@JsonKey(name: 'is_liked') bool isLiked, List<CommunityPostComment> comments,@JsonKey(name: 'created_at') String createdAt, int viewCount, int repostCount, int shareCount, int saveCount, bool isRepost, bool isAnonymous
+ String id,@JsonKey(name: 'conversation_id') String conversationId,@JsonKey(name: 'author_id') String authorId, String body,@JsonKey(name: 'media_url') String mediaUrl,@JsonKey(name: 'media_mime') String mediaMime,@JsonKey(name: 'is_pinned') bool isPinned,@JsonKey(name: 'like_count') int likeCount,@JsonKey(name: 'comment_count') int commentCount,@JsonKey(name: 'author_data') ProfileBrief authorData,@JsonKey(name: 'is_liked') bool isLiked, List<CommunityPostComment> comments,@JsonKey(name: 'created_at') String createdAt, int viewCount, int repostCount, int shareCount, int saveCount, bool isRepost, bool isAnonymous,@JsonKey(name: 'moderation_status') String moderationStatus,@JsonKey(name: 'moderation_reason') String moderationReason,@JsonKey(name: 'moderation_notice') ModerationNotice? moderationNotice,@JsonKey(name: 'moderation_badges') List<ModerationBadge> moderationBadges,@JsonKey(name: 'is_personal_experience') bool isPersonalExperience,@JsonKey(name: 'evidence_links') List<String> evidenceLinks
 });
 
 
-$ProfileBriefCopyWith<$Res> get authorData;
+$ProfileBriefCopyWith<$Res> get authorData;$ModerationNoticeCopyWith<$Res>? get moderationNotice;
 
 }
 /// @nodoc
@@ -1856,7 +2400,7 @@ class _$CommunityPostCopyWithImpl<$Res>
 
 /// Create a copy of CommunityPost
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? conversationId = null,Object? authorId = null,Object? body = null,Object? mediaUrl = null,Object? mediaMime = null,Object? isPinned = null,Object? likeCount = null,Object? commentCount = null,Object? authorData = null,Object? isLiked = null,Object? comments = null,Object? createdAt = null,Object? viewCount = null,Object? repostCount = null,Object? shareCount = null,Object? saveCount = null,Object? isRepost = null,Object? isAnonymous = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? conversationId = null,Object? authorId = null,Object? body = null,Object? mediaUrl = null,Object? mediaMime = null,Object? isPinned = null,Object? likeCount = null,Object? commentCount = null,Object? authorData = null,Object? isLiked = null,Object? comments = null,Object? createdAt = null,Object? viewCount = null,Object? repostCount = null,Object? shareCount = null,Object? saveCount = null,Object? isRepost = null,Object? isAnonymous = null,Object? moderationStatus = null,Object? moderationReason = null,Object? moderationNotice = freezed,Object? moderationBadges = null,Object? isPersonalExperience = null,Object? evidenceLinks = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,conversationId: null == conversationId ? _self.conversationId : conversationId // ignore: cast_nullable_to_non_nullable
@@ -1877,7 +2421,13 @@ as int,shareCount: null == shareCount ? _self.shareCount : shareCount // ignore:
 as int,saveCount: null == saveCount ? _self.saveCount : saveCount // ignore: cast_nullable_to_non_nullable
 as int,isRepost: null == isRepost ? _self.isRepost : isRepost // ignore: cast_nullable_to_non_nullable
 as bool,isAnonymous: null == isAnonymous ? _self.isAnonymous : isAnonymous // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,moderationStatus: null == moderationStatus ? _self.moderationStatus : moderationStatus // ignore: cast_nullable_to_non_nullable
+as String,moderationReason: null == moderationReason ? _self.moderationReason : moderationReason // ignore: cast_nullable_to_non_nullable
+as String,moderationNotice: freezed == moderationNotice ? _self.moderationNotice : moderationNotice // ignore: cast_nullable_to_non_nullable
+as ModerationNotice?,moderationBadges: null == moderationBadges ? _self.moderationBadges : moderationBadges // ignore: cast_nullable_to_non_nullable
+as List<ModerationBadge>,isPersonalExperience: null == isPersonalExperience ? _self.isPersonalExperience : isPersonalExperience // ignore: cast_nullable_to_non_nullable
+as bool,evidenceLinks: null == evidenceLinks ? _self.evidenceLinks : evidenceLinks // ignore: cast_nullable_to_non_nullable
+as List<String>,
   ));
 }
 /// Create a copy of CommunityPost
@@ -1888,6 +2438,18 @@ $ProfileBriefCopyWith<$Res> get authorData {
   
   return $ProfileBriefCopyWith<$Res>(_self.authorData, (value) {
     return _then(_self.copyWith(authorData: value));
+  });
+}/// Create a copy of CommunityPost
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ModerationNoticeCopyWith<$Res>? get moderationNotice {
+    if (_self.moderationNotice == null) {
+    return null;
+  }
+
+  return $ModerationNoticeCopyWith<$Res>(_self.moderationNotice!, (value) {
+    return _then(_self.copyWith(moderationNotice: value));
   });
 }
 }
@@ -1971,10 +2533,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'conversation_id')  String conversationId, @JsonKey(name: 'author_id')  String authorId,  String body, @JsonKey(name: 'media_url')  String mediaUrl, @JsonKey(name: 'media_mime')  String mediaMime, @JsonKey(name: 'is_pinned')  bool isPinned, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'comment_count')  int commentCount, @JsonKey(name: 'author_data')  ProfileBrief authorData, @JsonKey(name: 'is_liked')  bool isLiked,  List<CommunityPostComment> comments, @JsonKey(name: 'created_at')  String createdAt,  int viewCount,  int repostCount,  int shareCount,  int saveCount,  bool isRepost,  bool isAnonymous)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'conversation_id')  String conversationId, @JsonKey(name: 'author_id')  String authorId,  String body, @JsonKey(name: 'media_url')  String mediaUrl, @JsonKey(name: 'media_mime')  String mediaMime, @JsonKey(name: 'is_pinned')  bool isPinned, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'comment_count')  int commentCount, @JsonKey(name: 'author_data')  ProfileBrief authorData, @JsonKey(name: 'is_liked')  bool isLiked,  List<CommunityPostComment> comments, @JsonKey(name: 'created_at')  String createdAt,  int viewCount,  int repostCount,  int shareCount,  int saveCount,  bool isRepost,  bool isAnonymous, @JsonKey(name: 'moderation_status')  String moderationStatus, @JsonKey(name: 'moderation_reason')  String moderationReason, @JsonKey(name: 'moderation_notice')  ModerationNotice? moderationNotice, @JsonKey(name: 'moderation_badges')  List<ModerationBadge> moderationBadges, @JsonKey(name: 'is_personal_experience')  bool isPersonalExperience, @JsonKey(name: 'evidence_links')  List<String> evidenceLinks)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CommunityPost() when $default != null:
-return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.mediaUrl,_that.mediaMime,_that.isPinned,_that.likeCount,_that.commentCount,_that.authorData,_that.isLiked,_that.comments,_that.createdAt,_that.viewCount,_that.repostCount,_that.shareCount,_that.saveCount,_that.isRepost,_that.isAnonymous);case _:
+return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.mediaUrl,_that.mediaMime,_that.isPinned,_that.likeCount,_that.commentCount,_that.authorData,_that.isLiked,_that.comments,_that.createdAt,_that.viewCount,_that.repostCount,_that.shareCount,_that.saveCount,_that.isRepost,_that.isAnonymous,_that.moderationStatus,_that.moderationReason,_that.moderationNotice,_that.moderationBadges,_that.isPersonalExperience,_that.evidenceLinks);case _:
   return orElse();
 
 }
@@ -1992,10 +2554,10 @@ return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.me
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'conversation_id')  String conversationId, @JsonKey(name: 'author_id')  String authorId,  String body, @JsonKey(name: 'media_url')  String mediaUrl, @JsonKey(name: 'media_mime')  String mediaMime, @JsonKey(name: 'is_pinned')  bool isPinned, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'comment_count')  int commentCount, @JsonKey(name: 'author_data')  ProfileBrief authorData, @JsonKey(name: 'is_liked')  bool isLiked,  List<CommunityPostComment> comments, @JsonKey(name: 'created_at')  String createdAt,  int viewCount,  int repostCount,  int shareCount,  int saveCount,  bool isRepost,  bool isAnonymous)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'conversation_id')  String conversationId, @JsonKey(name: 'author_id')  String authorId,  String body, @JsonKey(name: 'media_url')  String mediaUrl, @JsonKey(name: 'media_mime')  String mediaMime, @JsonKey(name: 'is_pinned')  bool isPinned, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'comment_count')  int commentCount, @JsonKey(name: 'author_data')  ProfileBrief authorData, @JsonKey(name: 'is_liked')  bool isLiked,  List<CommunityPostComment> comments, @JsonKey(name: 'created_at')  String createdAt,  int viewCount,  int repostCount,  int shareCount,  int saveCount,  bool isRepost,  bool isAnonymous, @JsonKey(name: 'moderation_status')  String moderationStatus, @JsonKey(name: 'moderation_reason')  String moderationReason, @JsonKey(name: 'moderation_notice')  ModerationNotice? moderationNotice, @JsonKey(name: 'moderation_badges')  List<ModerationBadge> moderationBadges, @JsonKey(name: 'is_personal_experience')  bool isPersonalExperience, @JsonKey(name: 'evidence_links')  List<String> evidenceLinks)  $default,) {final _that = this;
 switch (_that) {
 case _CommunityPost():
-return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.mediaUrl,_that.mediaMime,_that.isPinned,_that.likeCount,_that.commentCount,_that.authorData,_that.isLiked,_that.comments,_that.createdAt,_that.viewCount,_that.repostCount,_that.shareCount,_that.saveCount,_that.isRepost,_that.isAnonymous);case _:
+return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.mediaUrl,_that.mediaMime,_that.isPinned,_that.likeCount,_that.commentCount,_that.authorData,_that.isLiked,_that.comments,_that.createdAt,_that.viewCount,_that.repostCount,_that.shareCount,_that.saveCount,_that.isRepost,_that.isAnonymous,_that.moderationStatus,_that.moderationReason,_that.moderationNotice,_that.moderationBadges,_that.isPersonalExperience,_that.evidenceLinks);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2012,10 +2574,10 @@ return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.me
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'conversation_id')  String conversationId, @JsonKey(name: 'author_id')  String authorId,  String body, @JsonKey(name: 'media_url')  String mediaUrl, @JsonKey(name: 'media_mime')  String mediaMime, @JsonKey(name: 'is_pinned')  bool isPinned, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'comment_count')  int commentCount, @JsonKey(name: 'author_data')  ProfileBrief authorData, @JsonKey(name: 'is_liked')  bool isLiked,  List<CommunityPostComment> comments, @JsonKey(name: 'created_at')  String createdAt,  int viewCount,  int repostCount,  int shareCount,  int saveCount,  bool isRepost,  bool isAnonymous)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'conversation_id')  String conversationId, @JsonKey(name: 'author_id')  String authorId,  String body, @JsonKey(name: 'media_url')  String mediaUrl, @JsonKey(name: 'media_mime')  String mediaMime, @JsonKey(name: 'is_pinned')  bool isPinned, @JsonKey(name: 'like_count')  int likeCount, @JsonKey(name: 'comment_count')  int commentCount, @JsonKey(name: 'author_data')  ProfileBrief authorData, @JsonKey(name: 'is_liked')  bool isLiked,  List<CommunityPostComment> comments, @JsonKey(name: 'created_at')  String createdAt,  int viewCount,  int repostCount,  int shareCount,  int saveCount,  bool isRepost,  bool isAnonymous, @JsonKey(name: 'moderation_status')  String moderationStatus, @JsonKey(name: 'moderation_reason')  String moderationReason, @JsonKey(name: 'moderation_notice')  ModerationNotice? moderationNotice, @JsonKey(name: 'moderation_badges')  List<ModerationBadge> moderationBadges, @JsonKey(name: 'is_personal_experience')  bool isPersonalExperience, @JsonKey(name: 'evidence_links')  List<String> evidenceLinks)?  $default,) {final _that = this;
 switch (_that) {
 case _CommunityPost() when $default != null:
-return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.mediaUrl,_that.mediaMime,_that.isPinned,_that.likeCount,_that.commentCount,_that.authorData,_that.isLiked,_that.comments,_that.createdAt,_that.viewCount,_that.repostCount,_that.shareCount,_that.saveCount,_that.isRepost,_that.isAnonymous);case _:
+return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.mediaUrl,_that.mediaMime,_that.isPinned,_that.likeCount,_that.commentCount,_that.authorData,_that.isLiked,_that.comments,_that.createdAt,_that.viewCount,_that.repostCount,_that.shareCount,_that.saveCount,_that.isRepost,_that.isAnonymous,_that.moderationStatus,_that.moderationReason,_that.moderationNotice,_that.moderationBadges,_that.isPersonalExperience,_that.evidenceLinks);case _:
   return null;
 
 }
@@ -2027,7 +2589,7 @@ return $default(_that.id,_that.conversationId,_that.authorId,_that.body,_that.me
 @JsonSerializable()
 
 class _CommunityPost implements CommunityPost {
-  const _CommunityPost({required this.id, @JsonKey(name: 'conversation_id') this.conversationId = '', @JsonKey(name: 'author_id') this.authorId = '', this.body = '', @JsonKey(name: 'media_url') this.mediaUrl = '', @JsonKey(name: 'media_mime') this.mediaMime = '', @JsonKey(name: 'is_pinned') this.isPinned = false, @JsonKey(name: 'like_count') this.likeCount = 0, @JsonKey(name: 'comment_count') this.commentCount = 0, @JsonKey(name: 'author_data') this.authorData = const ProfileBrief(), @JsonKey(name: 'is_liked') this.isLiked = false, final  List<CommunityPostComment> comments = const <CommunityPostComment>[], @JsonKey(name: 'created_at') this.createdAt = '', this.viewCount = 0, this.repostCount = 0, this.shareCount = 0, this.saveCount = 0, this.isRepost = false, this.isAnonymous = false}): _comments = comments;
+  const _CommunityPost({required this.id, @JsonKey(name: 'conversation_id') this.conversationId = '', @JsonKey(name: 'author_id') this.authorId = '', this.body = '', @JsonKey(name: 'media_url') this.mediaUrl = '', @JsonKey(name: 'media_mime') this.mediaMime = '', @JsonKey(name: 'is_pinned') this.isPinned = false, @JsonKey(name: 'like_count') this.likeCount = 0, @JsonKey(name: 'comment_count') this.commentCount = 0, @JsonKey(name: 'author_data') this.authorData = const ProfileBrief(), @JsonKey(name: 'is_liked') this.isLiked = false, final  List<CommunityPostComment> comments = const <CommunityPostComment>[], @JsonKey(name: 'created_at') this.createdAt = '', this.viewCount = 0, this.repostCount = 0, this.shareCount = 0, this.saveCount = 0, this.isRepost = false, this.isAnonymous = false, @JsonKey(name: 'moderation_status') this.moderationStatus = 'clean', @JsonKey(name: 'moderation_reason') this.moderationReason = '', @JsonKey(name: 'moderation_notice') this.moderationNotice, @JsonKey(name: 'moderation_badges') final  List<ModerationBadge> moderationBadges = const <ModerationBadge>[], @JsonKey(name: 'is_personal_experience') this.isPersonalExperience = false, @JsonKey(name: 'evidence_links') final  List<String> evidenceLinks = const <String>[]}): _comments = comments,_moderationBadges = moderationBadges,_evidenceLinks = evidenceLinks;
   factory _CommunityPost.fromJson(Map<String, dynamic> json) => _$CommunityPostFromJson(json);
 
 @override final  String id;
@@ -2059,6 +2621,24 @@ class _CommunityPost implements CommunityPost {
 @override@JsonKey() final  int saveCount;
 @override@JsonKey() final  bool isRepost;
 @override@JsonKey() final  bool isAnonymous;
+@override@JsonKey(name: 'moderation_status') final  String moderationStatus;
+@override@JsonKey(name: 'moderation_reason') final  String moderationReason;
+@override@JsonKey(name: 'moderation_notice') final  ModerationNotice? moderationNotice;
+ final  List<ModerationBadge> _moderationBadges;
+@override@JsonKey(name: 'moderation_badges') List<ModerationBadge> get moderationBadges {
+  if (_moderationBadges is EqualUnmodifiableListView) return _moderationBadges;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_moderationBadges);
+}
+
+@override@JsonKey(name: 'is_personal_experience') final  bool isPersonalExperience;
+ final  List<String> _evidenceLinks;
+@override@JsonKey(name: 'evidence_links') List<String> get evidenceLinks {
+  if (_evidenceLinks is EqualUnmodifiableListView) return _evidenceLinks;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_evidenceLinks);
+}
+
 
 /// Create a copy of CommunityPost
 /// with the given fields replaced by the non-null parameter values.
@@ -2073,16 +2653,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CommunityPost&&(identical(other.id, id) || other.id == id)&&(identical(other.conversationId, conversationId) || other.conversationId == conversationId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.body, body) || other.body == body)&&(identical(other.mediaUrl, mediaUrl) || other.mediaUrl == mediaUrl)&&(identical(other.mediaMime, mediaMime) || other.mediaMime == mediaMime)&&(identical(other.isPinned, isPinned) || other.isPinned == isPinned)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.commentCount, commentCount) || other.commentCount == commentCount)&&(identical(other.authorData, authorData) || other.authorData == authorData)&&(identical(other.isLiked, isLiked) || other.isLiked == isLiked)&&const DeepCollectionEquality().equals(other._comments, _comments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.viewCount, viewCount) || other.viewCount == viewCount)&&(identical(other.repostCount, repostCount) || other.repostCount == repostCount)&&(identical(other.shareCount, shareCount) || other.shareCount == shareCount)&&(identical(other.saveCount, saveCount) || other.saveCount == saveCount)&&(identical(other.isRepost, isRepost) || other.isRepost == isRepost)&&(identical(other.isAnonymous, isAnonymous) || other.isAnonymous == isAnonymous));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CommunityPost&&(identical(other.id, id) || other.id == id)&&(identical(other.conversationId, conversationId) || other.conversationId == conversationId)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.body, body) || other.body == body)&&(identical(other.mediaUrl, mediaUrl) || other.mediaUrl == mediaUrl)&&(identical(other.mediaMime, mediaMime) || other.mediaMime == mediaMime)&&(identical(other.isPinned, isPinned) || other.isPinned == isPinned)&&(identical(other.likeCount, likeCount) || other.likeCount == likeCount)&&(identical(other.commentCount, commentCount) || other.commentCount == commentCount)&&(identical(other.authorData, authorData) || other.authorData == authorData)&&(identical(other.isLiked, isLiked) || other.isLiked == isLiked)&&const DeepCollectionEquality().equals(other._comments, _comments)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.viewCount, viewCount) || other.viewCount == viewCount)&&(identical(other.repostCount, repostCount) || other.repostCount == repostCount)&&(identical(other.shareCount, shareCount) || other.shareCount == shareCount)&&(identical(other.saveCount, saveCount) || other.saveCount == saveCount)&&(identical(other.isRepost, isRepost) || other.isRepost == isRepost)&&(identical(other.isAnonymous, isAnonymous) || other.isAnonymous == isAnonymous)&&(identical(other.moderationStatus, moderationStatus) || other.moderationStatus == moderationStatus)&&(identical(other.moderationReason, moderationReason) || other.moderationReason == moderationReason)&&(identical(other.moderationNotice, moderationNotice) || other.moderationNotice == moderationNotice)&&const DeepCollectionEquality().equals(other._moderationBadges, _moderationBadges)&&(identical(other.isPersonalExperience, isPersonalExperience) || other.isPersonalExperience == isPersonalExperience)&&const DeepCollectionEquality().equals(other._evidenceLinks, _evidenceLinks));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,conversationId,authorId,body,mediaUrl,mediaMime,isPinned,likeCount,commentCount,authorData,isLiked,const DeepCollectionEquality().hash(_comments),createdAt,viewCount,repostCount,shareCount,saveCount,isRepost,isAnonymous]);
+int get hashCode => Object.hashAll([runtimeType,id,conversationId,authorId,body,mediaUrl,mediaMime,isPinned,likeCount,commentCount,authorData,isLiked,const DeepCollectionEquality().hash(_comments),createdAt,viewCount,repostCount,shareCount,saveCount,isRepost,isAnonymous,moderationStatus,moderationReason,moderationNotice,const DeepCollectionEquality().hash(_moderationBadges),isPersonalExperience,const DeepCollectionEquality().hash(_evidenceLinks)]);
 
 @override
 String toString() {
-  return 'CommunityPost(id: $id, conversationId: $conversationId, authorId: $authorId, body: $body, mediaUrl: $mediaUrl, mediaMime: $mediaMime, isPinned: $isPinned, likeCount: $likeCount, commentCount: $commentCount, authorData: $authorData, isLiked: $isLiked, comments: $comments, createdAt: $createdAt, viewCount: $viewCount, repostCount: $repostCount, shareCount: $shareCount, saveCount: $saveCount, isRepost: $isRepost, isAnonymous: $isAnonymous)';
+  return 'CommunityPost(id: $id, conversationId: $conversationId, authorId: $authorId, body: $body, mediaUrl: $mediaUrl, mediaMime: $mediaMime, isPinned: $isPinned, likeCount: $likeCount, commentCount: $commentCount, authorData: $authorData, isLiked: $isLiked, comments: $comments, createdAt: $createdAt, viewCount: $viewCount, repostCount: $repostCount, shareCount: $shareCount, saveCount: $saveCount, isRepost: $isRepost, isAnonymous: $isAnonymous, moderationStatus: $moderationStatus, moderationReason: $moderationReason, moderationNotice: $moderationNotice, moderationBadges: $moderationBadges, isPersonalExperience: $isPersonalExperience, evidenceLinks: $evidenceLinks)';
 }
 
 
@@ -2093,11 +2673,11 @@ abstract mixin class _$CommunityPostCopyWith<$Res> implements $CommunityPostCopy
   factory _$CommunityPostCopyWith(_CommunityPost value, $Res Function(_CommunityPost) _then) = __$CommunityPostCopyWithImpl;
 @override @useResult
 $Res call({
- String id,@JsonKey(name: 'conversation_id') String conversationId,@JsonKey(name: 'author_id') String authorId, String body,@JsonKey(name: 'media_url') String mediaUrl,@JsonKey(name: 'media_mime') String mediaMime,@JsonKey(name: 'is_pinned') bool isPinned,@JsonKey(name: 'like_count') int likeCount,@JsonKey(name: 'comment_count') int commentCount,@JsonKey(name: 'author_data') ProfileBrief authorData,@JsonKey(name: 'is_liked') bool isLiked, List<CommunityPostComment> comments,@JsonKey(name: 'created_at') String createdAt, int viewCount, int repostCount, int shareCount, int saveCount, bool isRepost, bool isAnonymous
+ String id,@JsonKey(name: 'conversation_id') String conversationId,@JsonKey(name: 'author_id') String authorId, String body,@JsonKey(name: 'media_url') String mediaUrl,@JsonKey(name: 'media_mime') String mediaMime,@JsonKey(name: 'is_pinned') bool isPinned,@JsonKey(name: 'like_count') int likeCount,@JsonKey(name: 'comment_count') int commentCount,@JsonKey(name: 'author_data') ProfileBrief authorData,@JsonKey(name: 'is_liked') bool isLiked, List<CommunityPostComment> comments,@JsonKey(name: 'created_at') String createdAt, int viewCount, int repostCount, int shareCount, int saveCount, bool isRepost, bool isAnonymous,@JsonKey(name: 'moderation_status') String moderationStatus,@JsonKey(name: 'moderation_reason') String moderationReason,@JsonKey(name: 'moderation_notice') ModerationNotice? moderationNotice,@JsonKey(name: 'moderation_badges') List<ModerationBadge> moderationBadges,@JsonKey(name: 'is_personal_experience') bool isPersonalExperience,@JsonKey(name: 'evidence_links') List<String> evidenceLinks
 });
 
 
-@override $ProfileBriefCopyWith<$Res> get authorData;
+@override $ProfileBriefCopyWith<$Res> get authorData;@override $ModerationNoticeCopyWith<$Res>? get moderationNotice;
 
 }
 /// @nodoc
@@ -2110,7 +2690,7 @@ class __$CommunityPostCopyWithImpl<$Res>
 
 /// Create a copy of CommunityPost
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? conversationId = null,Object? authorId = null,Object? body = null,Object? mediaUrl = null,Object? mediaMime = null,Object? isPinned = null,Object? likeCount = null,Object? commentCount = null,Object? authorData = null,Object? isLiked = null,Object? comments = null,Object? createdAt = null,Object? viewCount = null,Object? repostCount = null,Object? shareCount = null,Object? saveCount = null,Object? isRepost = null,Object? isAnonymous = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? conversationId = null,Object? authorId = null,Object? body = null,Object? mediaUrl = null,Object? mediaMime = null,Object? isPinned = null,Object? likeCount = null,Object? commentCount = null,Object? authorData = null,Object? isLiked = null,Object? comments = null,Object? createdAt = null,Object? viewCount = null,Object? repostCount = null,Object? shareCount = null,Object? saveCount = null,Object? isRepost = null,Object? isAnonymous = null,Object? moderationStatus = null,Object? moderationReason = null,Object? moderationNotice = freezed,Object? moderationBadges = null,Object? isPersonalExperience = null,Object? evidenceLinks = null,}) {
   return _then(_CommunityPost(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,conversationId: null == conversationId ? _self.conversationId : conversationId // ignore: cast_nullable_to_non_nullable
@@ -2131,7 +2711,13 @@ as int,shareCount: null == shareCount ? _self.shareCount : shareCount // ignore:
 as int,saveCount: null == saveCount ? _self.saveCount : saveCount // ignore: cast_nullable_to_non_nullable
 as int,isRepost: null == isRepost ? _self.isRepost : isRepost // ignore: cast_nullable_to_non_nullable
 as bool,isAnonymous: null == isAnonymous ? _self.isAnonymous : isAnonymous // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,moderationStatus: null == moderationStatus ? _self.moderationStatus : moderationStatus // ignore: cast_nullable_to_non_nullable
+as String,moderationReason: null == moderationReason ? _self.moderationReason : moderationReason // ignore: cast_nullable_to_non_nullable
+as String,moderationNotice: freezed == moderationNotice ? _self.moderationNotice : moderationNotice // ignore: cast_nullable_to_non_nullable
+as ModerationNotice?,moderationBadges: null == moderationBadges ? _self._moderationBadges : moderationBadges // ignore: cast_nullable_to_non_nullable
+as List<ModerationBadge>,isPersonalExperience: null == isPersonalExperience ? _self.isPersonalExperience : isPersonalExperience // ignore: cast_nullable_to_non_nullable
+as bool,evidenceLinks: null == evidenceLinks ? _self._evidenceLinks : evidenceLinks // ignore: cast_nullable_to_non_nullable
+as List<String>,
   ));
 }
 
@@ -2143,6 +2729,18 @@ $ProfileBriefCopyWith<$Res> get authorData {
   
   return $ProfileBriefCopyWith<$Res>(_self.authorData, (value) {
     return _then(_self.copyWith(authorData: value));
+  });
+}/// Create a copy of CommunityPost
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ModerationNoticeCopyWith<$Res>? get moderationNotice {
+    if (_self.moderationNotice == null) {
+    return null;
+  }
+
+  return $ModerationNoticeCopyWith<$Res>(_self.moderationNotice!, (value) {
+    return _then(_self.copyWith(moderationNotice: value));
   });
 }
 }

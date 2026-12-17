@@ -251,6 +251,13 @@ class InitializePurchaseView(views.APIView):
 
         tx_ref = f'bp-{uuid.uuid4().hex[:12]}'
 
+        # Daraja is the M-Pesa rail when configured; Flutterwave remains
+        # the fallback so an unconfigured deployment is unchanged. Wire
+        # the provider onto the row only once we know which rail charged.
+        from . import daraja
+
+        daraja_active = payment_method == 'mpesa' and daraja.is_configured()
+
         tx = ArtifactTransaction.objects.create(
             user=request.user.profile,
             transaction_type='purchase',
@@ -260,7 +267,7 @@ class InitializePurchaseView(views.APIView):
             status='pending',
             fiat_amount=fiat_amount,
             fiat_currency='USD',
-            payment_provider='flutterwave',
+            payment_provider='daraja' if daraja_active else 'flutterwave',
             tx_ref=tx_ref,
             description=f'Purchase {quantity} {ARTIFACT_LABELS[artifact_type]}(s)',
         )
@@ -278,6 +285,46 @@ class InitializePurchaseView(views.APIView):
                     'message': 'M-Pesa phone number is required.',
                     'errors': None, 'pagination': None,
                 }, status=status.HTTP_400_BAD_REQUEST)
+
+            if daraja_active:
+                # Daraja charges KES only: convert the USD price at the
+                # deployment rate and record the exact figure charged so
+                # the callback can be amount-verified.
+                from decimal import Decimal
+
+                kes = max(int(Decimal(str(fiat_amount)) * Decimal(str(settings.KES_PER_USD))), 1)
+                push = daraja.stk_push(
+                    phone, kes, tx_ref,
+                    f"Purchase {quantity} {ARTIFACT_LABELS[artifact_type]}(s)"[:13],
+                )
+                tx.provider_ref = push.checkout_request_id
+                tx.provider_response = push.data
+                tx.provider_amount = kes
+                tx.phone_number = daraja.normalize_phone(phone)
+                tx.save(update_fields=[
+                    'provider_ref', 'provider_response', 'provider_amount', 'phone_number',
+                ])
+                if push.success or push.status == 'pending':
+                    return Response({
+                        'success': True,
+                        'data': {
+                            'tx_ref': tx_ref,
+                            'checkout_request_id': push.checkout_request_id,
+                            'status': 'pending',
+                            'amount': kes,
+                            'currency': 'KES',
+                            'provider': 'daraja',
+                        },
+                        'message': 'M-Pesa payment prompt sent. Complete on your phone.',
+                        'errors': None, 'pagination': None,
+                    })
+                tx.status = 'failed'
+                tx.save(update_fields=['status'])
+                return Response({
+                    'success': False, 'data': None,
+                    'message': push.message or 'M-Pesa payment initiation failed.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
             flutterwave_resp = fw.mpesa_stk_push(phone, fiat_amount, tx_ref, request.user.email)
             tx.flutterwave_id = flutterwave_resp.flutterwave_ref or ''
@@ -340,6 +387,27 @@ class ConfirmPurchaseView(views.APIView):
         data = serializer.validated_data
 
         tx = get_object_or_404(ArtifactTransaction, tx_ref=data['tx_ref'], user=request.user.profile)
+
+        if tx.payment_provider == 'daraja':
+            # The STK callback settles Daraja purchases; confirm is only a
+            # status read. Never credit here — the callback (or the sweep)
+            # owns settlement, exactly once.
+            state = 'completed' if tx.status == 'completed' else (
+                'failed' if tx.status == 'failed' else 'pending'
+            )
+            return Response({
+                'success': state == 'completed', 'data': {
+                    'transaction': ArtifactTransactionSerializer(tx).data,
+                    'new_balance': _get_profile_balance(request.user.profile),
+                    'payment_state': state,
+                },
+                'message': (
+                    'Payment confirmed.' if state == 'completed'
+                    else 'Payment failed.' if state == 'failed'
+                    else 'Waiting for M-Pesa confirmation…'
+                ),
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_200_OK if state != 'failed' else status.HTTP_402_PAYMENT_REQUIRED)
 
         if tx.status == 'completed':
             return Response({
@@ -546,6 +614,53 @@ class FlutterwaveWebhookView(views.APIView):
                 pass
 
         return Response({'status': 'ok'})
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class MpesaCallbackView(views.APIView):
+    """Daraja STK Push callback. Unsigned — trusted only via the
+    CheckoutRequestID match + amount check in mpesa_settlement."""
+
+    permission_classes = []
+
+    def post(self, request):
+        try:
+            payload = json.loads(request.body)
+        except (json.JSONDecodeError, AttributeError):
+            payload = request.data if isinstance(request.data, dict) else {}
+
+        body = payload.get('Body') if isinstance(payload, dict) else None
+        callback = body.get('stkCallback') if isinstance(body, dict) else None
+        if not isinstance(callback, dict):
+            logger.warning('Daraja callback malformed: %s', str(payload)[:200])
+            return Response({'ResultCode': 1, 'ResultDesc': 'Accepted'}, status=status.HTTP_200_OK)
+
+        checkout_id = str(callback.get('CheckoutRequestID') or '')
+        result_code = callback.get('ResultCode')
+        result_desc = str(callback.get('ResultDesc') or '')
+        metadata = {}
+        items = (callback.get('CallbackMetadata') or {}).get('Item') or []
+        for item in items:
+            if isinstance(item, dict) and item.get('Name'):
+                metadata[str(item['Name'])] = item.get('Value')
+
+        from .daraja import RESULT_MESSAGES
+        from .mpesa_settlement import settle_checkout
+
+        try:
+            code = int(result_code)
+        except (TypeError, ValueError):
+            code = 1
+        success = code == 0
+        amount = metadata.get('Amount')
+        try:
+            amount_kes = float(amount) if amount is not None else None
+        except (TypeError, ValueError):
+            amount_kes = None
+        desc = result_desc or RESULT_MESSAGES.get(code, 'M-Pesa payment failed.')
+        outcome = settle_checkout(checkout_id, amount_kes, payload, success=success, result_desc=desc)
+        logger.info('Daraja callback checkout=%s code=%s outcome=%s', checkout_id, code, outcome)
+        return Response({'ResultCode': 0, 'ResultDesc': 'Accepted'}, status=status.HTTP_200_OK)
 
 
 class TipUserView(views.APIView):

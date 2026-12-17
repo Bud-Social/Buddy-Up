@@ -13,6 +13,7 @@ import '../../../core/utils/profanity.dart';
 import '../../../data/models/post.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/media_gallery.dart';
+import '../../../shared/widgets/verification_badge.dart';
 import '../../../shared/widgets/toast.dart';
 import '../providers/feed_provider.dart';
 import '../../settings/providers/settings_providers.dart';
@@ -438,14 +439,42 @@ class _PostCardState extends ConsumerState<PostCard> {
                         ),
                       ),
                     ),
-                    if (_displayAuthor.verificationStatus == 'gym' &&
-                        _displayAuthor.isVerified) ...[
+                    if (_displayAuthor.isVerified &&
+                        _displayAuthor.gymContext == null) ...[
                       const SizedBox(width: 5),
-                      VerifiedGymBadge(
-                        verified: _displayAuthor.isVerified,
-                        tier: _displayAuthor.tier,
+                      Icon(
+                        Icons.verified,
                         size: 14,
+                        color: verificationBadgeColor(
+                          _displayAuthor.verificationStatus,
+                        ),
                       ),
+                    ],
+                    if (_displayAuthor.gymContext != null) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '· via ${_displayAuthor.gymContext!.name}',
+                          key: const ValueKey('post-via-gym-label'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (_displayAuthor.gymContext!.isVerified) ...[
+                        const SizedBox(width: 4),
+                        VerifiedGymBadge(
+                          verified: true,
+                          tier: _displayAuthor.gymContext!.tier,
+                          size: 13,
+                        ),
+                      ],
                     ],
                   ],
                 ),

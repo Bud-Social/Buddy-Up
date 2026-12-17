@@ -63,6 +63,24 @@ Map<String, dynamic> _$PostMediaToJson(_PostMedia instance) =>
       'textStyle': instance.textStyle,
     };
 
+_GymContextData _$GymContextDataFromJson(Map<String, dynamic> json) =>
+    _GymContextData(
+      id: json['id'] as String,
+      name: json['name'] as String? ?? '',
+      handle: json['handle'] as String? ?? '',
+      isVerified: json['is_verified'] as bool? ?? false,
+      tier: json['tier'] as String? ?? 'regular',
+    );
+
+Map<String, dynamic> _$GymContextDataToJson(_GymContextData instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.name,
+      'handle': instance.handle,
+      'is_verified': instance.isVerified,
+      'tier': instance.tier,
+    };
+
 _AuthorData _$AuthorDataFromJson(Map<String, dynamic> json) => _AuthorData(
   userId: json['user_id'] as String?,
   username: json['username'] as String? ?? '',
@@ -72,6 +90,10 @@ _AuthorData _$AuthorDataFromJson(Map<String, dynamic> json) => _AuthorData(
   isVerified: json['is_verified'] as bool? ?? false,
   tier: json['tier'] as String? ?? 'regular',
   followedByViewer: json['followed_by_viewer'] as bool? ?? false,
+  isGym: json['is_gym'] as bool? ?? false,
+  gymContext: json['gym_context'] == null
+      ? null
+      : GymContextData.fromJson(json['gym_context'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$AuthorDataToJson(_AuthorData instance) =>
@@ -84,6 +106,8 @@ Map<String, dynamic> _$AuthorDataToJson(_AuthorData instance) =>
       'is_verified': instance.isVerified,
       'tier': instance.tier,
       'followed_by_viewer': instance.followedByViewer,
+      'is_gym': instance.isGym,
+      'gym_context': instance.gymContext,
     };
 
 _PollOption _$PollOptionFromJson(Map<String, dynamic> json) => _PollOption(
@@ -146,6 +170,11 @@ _ReposterData _$ReposterDataFromJson(Map<String, dynamic> json) =>
       verificationStatus: json['verification_status'] as String?,
       isVerified: json['is_verified'] as bool? ?? false,
       tier: json['tier'] as String? ?? 'regular',
+      gymContext: json['gym_context'] == null
+          ? null
+          : GymContextData.fromJson(
+              json['gym_context'] as Map<String, dynamic>,
+            ),
     );
 
 Map<String, dynamic> _$ReposterDataToJson(_ReposterData instance) =>
@@ -159,6 +188,7 @@ Map<String, dynamic> _$ReposterDataToJson(_ReposterData instance) =>
       'verification_status': instance.verificationStatus,
       'is_verified': instance.isVerified,
       'tier': instance.tier,
+      'gym_context': instance.gymContext,
     };
 
 _OriginalPostData _$OriginalPostDataFromJson(Map<String, dynamic> json) =>

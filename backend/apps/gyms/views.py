@@ -2182,6 +2182,38 @@ class MySlotEnrollmentsView(views.APIView):
         return Response({'success': True, 'data': RoutineSlotEnrollmentSerializer(enrollments, many=True).data})
 
 
+class GymShopsView(views.APIView):
+    """Shops linked to this gym (accepted links only) with their products.
+
+    Powers the gym page Shop tab in one call. Pending links are private
+    until the shop signs, so only ``status='accepted'`` rows surface.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, gym_slug):
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        from apps.marketplace.models import Product, ShopGymLink
+        from apps.marketplace.serializers import ProductSerializer, ShopSerializer
+
+        links = (
+            ShopGymLink.objects.filter(gym=gym, status='accepted')
+            .select_related('shop')
+            .order_by('-is_primary', 'shop__name')
+        )
+        shops = []
+        for link in links:
+            shop = link.shop
+            products = Product.objects.filter(shop=shop, is_active=True)[:24]
+            shops.append({
+                'shop': ShopSerializer(shop, context={'request': request}).data,
+                'is_primary': link.is_primary,
+                'products': ProductSerializer(products, many=True, context={'request': request}).data,
+            })
+        return Response({'success': True, 'data': shops, 'message': 'OK',
+                         'errors': None, 'pagination': None})
+
+
 class GymEventsView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 

@@ -46,27 +46,28 @@ def community_post_payload(
             reaction_counts[row['reaction_type']] = reaction_counts.get(row['reaction_type'], 0) + row['c']
 
     if reposters is None:
-        reposters = [
-            (
-                {
-                    'user_id': str(rp.gym.id),
-                    'username': rp.gym.handle or '',
-                    'display_name': rp.gym.name or '',
-                    'avatar_url': getattr(rp.gym, 'logo_url', '') or '',
-                    'is_gym': True,
-                    'verification_status': 'gym',
+        reposters = []
+        for rp in cp.reposts.select_related('profile', 'gym').order_by('created_at'):
+            # Acting member is always the reposter; gym-acted rows carry
+            # ``gym_context`` (see feed PostSerializer.get_reposters).
+            row = {
+                'user_id': str(rp.profile.user_id),
+                'username': rp.profile.username or '',
+                'display_name': rp.profile.display_name or '',
+                'avatar_url': rp.profile.avatar_url or '',
+                'verification_status': rp.profile.verification_status or 'none',
+                'is_gym': False,
+            }
+            if rp.gym_id:
+                row['gym_context'] = {
+                    'id': str(rp.gym_id),
+                    'name': rp.gym.name or '',
+                    'handle': rp.gym.handle or '',
                     'is_verified': rp.gym.is_verified,
                     'tier': rp.gym.tier,
-                } if rp.gym_id else {
-                    'user_id': str(rp.profile.user_id),
-                    'username': rp.profile.username or '',
-                    'display_name': rp.profile.display_name or '',
-                    'avatar_url': rp.profile.avatar_url or '',
-                    'verification_status': rp.profile.verification_status or 'none',
+                    'logo_url': getattr(rp.gym, 'logo_url', '') or '',
                 }
-            )
-            for rp in cp.reposts.select_related('profile', 'gym').order_by('created_at')
-        ]
+            reposters.append(row)
 
     conversation = cp.conversation
     data = {

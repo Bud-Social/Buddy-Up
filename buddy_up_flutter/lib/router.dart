@@ -594,7 +594,9 @@ GoRouter buildRouter(WidgetRef ref) {
           // Live routes
           GoRoute(
             path: '/lives/create',
-            builder: (_, _) => const CreateLiveScreen(),
+            builder: (_, state) => CreateLiveScreen(
+              gymId: state.uri.queryParameters['gymId'],
+            ),
           ),
           GoRoute(
             path: '/lives/random-drop',
@@ -672,7 +674,8 @@ GoRouter buildRouter(WidgetRef ref) {
             path: '/marketplace/events/create',
             builder: (_, state) {
               final shopHandle = state.uri.queryParameters['shop'];
-              return CreateEventScreen(shopHandle: shopHandle);
+              final gymId = state.uri.queryParameters['gymId'];
+              return CreateEventScreen(shopHandle: shopHandle, gymId: gymId);
             },
           ),
           GoRoute(
@@ -1429,8 +1432,14 @@ class _WebBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const center = 2;
+    // Phones without disappearing (gesture) controls report a bottom
+    // inset for their 3-button bar; a fixed 68px bar sat *under* it.
+    // Grow by the inset so content always clears the system bar, on
+    // every nav mode; the raised centre pill stays anchored to the top.
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Container(
-      height: 68,
+      height: 68 + bottomInset,
+      key: const ValueKey('web-bottom-nav'),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         border: const Border(
@@ -1452,7 +1461,7 @@ class _WebBottomNav extends StatelessWidget {
                     children: [
                       const SizedBox(height: 36),
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
+                        padding: EdgeInsets.only(bottom: 10 + bottomInset),
                         child: Text(
                           item.label,
                           style: TextStyle(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/repositories/live_repository.dart';
 import '../../../data/models/live.dart';
@@ -283,6 +284,39 @@ final gymScheduleLivesProvider = FutureProvider.family<List<BuddyLive>, String>(
     return parseLiveList(raw);
   },
 );
+
+/// Toggle an RSVP (creating one accepts an optional reminder preference,
+/// in minutes; 0 = no reminder). The backend toggles on re-POST, and a
+/// paid gym live may 400 with an insufficient-balance message — callers
+/// surface [message] verbatim. Following refreshes the gym schedule and
+/// the live detail/browser lists.
+Future<({bool reminded, int? reminderMinutes, String? message})> rsvpLiveWithReminder(
+  WidgetRef ref,
+  BuddyLive live, {
+  int? reminderMinutes,
+  String? gymId,
+}) async {
+  final repo = ref.read(liveRepositoryProvider);
+  final body = reminderMinutes == null
+      ? null
+      : <String, dynamic>{'reminder_minutes': reminderMinutes};
+  try {
+    await repo.rsvp(live.id, body: body);
+  } on DioException catch (e) {
+    final msg = (e.response?.data is Map ? (e.response!.data as Map)['message'] : null)
+        ?.toString();
+    return (reminded: live.hasRsvped, reminderMinutes: live.rsvpReminderMinutes, message: msg);
+  }
+  if (gymId != null) ref.invalidate(gymScheduleLivesProvider(gymId));
+  ref.invalidate(liveDetailProvider(live.id));
+  ref.invalidate(liveBrowserProvider);
+  final nowReminded = !live.hasRsvped;
+  return (
+    reminded: nowReminded,
+    reminderMinutes: nowReminded ? (reminderMinutes ?? 30) : null,
+    message: null,
+  );
+}
 
 final randomDropStatusProvider = FutureProvider<RandomDropStatus?>((ref) async {
   final repo = ref.watch(liveRepositoryProvider);

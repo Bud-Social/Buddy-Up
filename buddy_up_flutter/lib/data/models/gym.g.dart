@@ -549,6 +549,7 @@ _GymEvent _$GymEventFromJson(Map<String, dynamic> json) => _GymEvent(
   isRegistered: json['is_registered'] == null
       ? false
       : _bool(json['is_registered']),
+  reminderMinutes: (json['reminder_minutes'] as num?)?.toInt(),
   spotsRemaining: _optInt(json['spots_remaining']),
   createdAt: _optStr(json['created_at']),
 );
@@ -575,6 +576,7 @@ Map<String, dynamic> _$GymEventToJson(_GymEvent instance) => <String, dynamic>{
   'gym_photo_roll': instance.gymPhotoRoll,
   'visibility': instance.visibility,
   'is_registered': instance.isRegistered,
+  'reminder_minutes': instance.reminderMinutes,
   'spots_remaining': instance.spotsRemaining,
   'created_at': instance.createdAt,
 };

@@ -135,10 +135,40 @@ abstract class ProfileBrief with _$ProfileBrief {
     @JsonKey(name: 'display_name') @Default('') String displayName,
     @JsonKey(name: 'avatar_url') @Default('') String avatarUrl,
     @Default('') String role,
+    // 'practitioner' marks a verified professional; the community card shows
+    // a credential chip so advice reads differently from personal experience.
+    @JsonKey(name: 'verification_status') @Default('') String verificationStatus,
   }) = _ProfileBrief;
 
   factory ProfileBrief.fromJson(Map<String, dynamic> json) =>
       _$ProfileBriefFromJson(json);
+}
+
+/// One moderation check attached to a community post.
+@freezed
+abstract class ModerationBadge with _$ModerationBadge {
+  const factory ModerationBadge({
+    @Default('') String reason,
+    @JsonKey(name: 'bias_assessed') @Default(false) bool biasAssessed,
+  }) = _ModerationBadge;
+
+  factory ModerationBadge.fromJson(Map<String, dynamic> json) =>
+      _$ModerationBadgeFromJson(json);
+}
+
+/// The author's (or staff's) view of a pending review.
+@freezed
+abstract class ModerationNotice with _$ModerationNotice {
+  const factory ModerationNotice({
+    @Default('') String status,
+    @Default('') String reason,
+    @Default('') String message,
+    @JsonKey(name: 'appeal_path') @Default('') String appealPath,
+    @JsonKey(name: 'can_appeal') @Default(false) bool canAppeal,
+  }) = _ModerationNotice;
+
+  factory ModerationNotice.fromJson(Map<String, dynamic> json) =>
+      _$ModerationNoticeFromJson(json);
 }
 
 @freezed
@@ -168,6 +198,16 @@ abstract class CommunityPost with _$CommunityPost {
     @Default(0) int saveCount,
     @Default(false) bool isRepost,
     @Default(false) bool isAnonymous,
+    // Pre-review state. A limited post is only returned to its author and
+    // staff; the notice explains why and links the appeal path.
+    @JsonKey(name: 'moderation_status') @Default('clean') String moderationStatus,
+    @JsonKey(name: 'moderation_reason') @Default('') String moderationReason,
+    @JsonKey(name: 'moderation_notice') ModerationNotice? moderationNotice,
+    @JsonKey(name: 'moderation_badges')
+    @Default(<ModerationBadge>[])
+    List<ModerationBadge> moderationBadges,
+    @JsonKey(name: 'is_personal_experience') @Default(false) bool isPersonalExperience,
+    @JsonKey(name: 'evidence_links') @Default(<String>[]) List<String> evidenceLinks,
   }) = _CommunityPost;
 
   factory CommunityPost.fromJson(Map<String, dynamic> json) =>

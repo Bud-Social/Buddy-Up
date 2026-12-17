@@ -8,7 +8,10 @@ abstract class MarketplaceRepository {
   factory MarketplaceRepository(Dio dio, {String baseUrl}) = _MarketplaceRepository;
 
   @GET('/marketplace/meal-plans/')
-  Future<dynamic> getMealPlans({@Query('diet_type') String? dietType});
+  Future<dynamic> getMealPlans({
+    @Query('diet_type') String? dietType,
+    @Query('gym') String? gym,
+  });
 
   // The account's own purchases. Filtering the paginated discovery list by
   // `is_purchased` client-side loses anything past page one.
@@ -66,7 +69,10 @@ abstract class MarketplaceRepository {
   );
 
   @GET('/marketplace/programmes/')
-  Future<dynamic> getProgrammes({@Query('category') String? category});
+  Future<dynamic> getProgrammes({
+    @Query('category') String? category,
+    @Query('gym') String? gym,
+  });
 
   @GET('/marketplace/programmes/mine/')
   Future<dynamic> getMyProgrammes();

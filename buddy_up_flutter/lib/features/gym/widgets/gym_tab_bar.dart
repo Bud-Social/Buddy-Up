@@ -13,14 +13,30 @@ class GymTabBar extends StatelessWidget {
     this.onTabChanged,
   });
 
+  static const feedTab = 'Feed';
+  static const scheduleTab = 'Schedule';
+  static const eventsTab = 'Events';
+  static const livesTab = 'Lives';
+  static const sessionsTab = 'Sessions';
+  static const coachesTab = 'Coaches';
+  static const offeringsTab = 'Programmes';
+  static const shopTab = 'Shop';
+  static const membersTab = 'Members';
+  static const reviewsTab = 'Reviews';
+  static const aboutTab = 'About';
+
   static List<String> tabsFor(bool showReviews) => [
-        'Feed',
-        'Schedule',
-        'Events',
-        'Lives',
-        'Members',
-        if (showReviews) 'Reviews',
-        'About',
+        feedTab,
+        scheduleTab,
+        eventsTab,
+        livesTab,
+        sessionsTab,
+        coachesTab,
+        offeringsTab,
+        shopTab,
+        membersTab,
+        if (showReviews) reviewsTab,
+        aboutTab,
       ];
 
   @override
@@ -28,35 +44,42 @@ class GymTabBar extends StatelessWidget {
     final tabs = tabsFor(showReviews);
     return SizedBox(
       height: 44,
-      child: ListView.builder(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        itemCount: tabs.length,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        itemBuilder: (_, i) {
-          final isActive = i == activeIndex;
-          return GestureDetector(
-            onTap: () => onTabChanged?.call(i),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: isActive ? BuddyColors.green : Colors.transparent,
-                    width: 2,
+        child: Row(
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              GestureDetector(
+                onTap: () => onTabChanged?.call(i),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: i == activeIndex
+                            ? BuddyColors.green
+                            : Colors.transparent,
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    tabs[i],
+                    style: TextStyle(
+                      color: i == activeIndex
+                          ? Theme.of(context).colorScheme.onSurface
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight:
+                          i == activeIndex ? FontWeight.w600 : FontWeight.normal,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ),
-              child: Text(
-                tabs[i],
-                style: TextStyle(
-                  color: isActive ? Theme.of(context).colorScheme.onSurface : Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }

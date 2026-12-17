@@ -237,23 +237,11 @@ class CommentSerializer(serializers.ModelSerializer):
     def get_author_data(self, obj):
         if obj.is_anonymous:
             return {'display_name': 'Anonymous BuddyUp Fit Member', 'username': '', 'avatar_url': ''}
-        if obj.gym_id is not None:
-            gym = obj.gym
-            request = self.context.get('request')
-            logo = absolute_media_url(request, getattr(gym, 'logo_url', '') or '')
-            return {
-                'user_id': '',
-                'username': gym.handle,
-                'display_name': gym.name,
-                'avatar_url': logo,
-                'verification_status': 'gym',
-                'is_gym': True,
-                'is_verified': gym.is_verified,
-                'tier': gym.tier,
-            }
+        # Human author always wins; a gym-acted comment carries the gym in
+        # ``gym_data`` (see get_gym_data) so cards can show "via <gym>".
         request = self.context.get('request')
         ctx = _viewer_context(request)
-        return {
+        data = {
             'user_id': str(obj.author.user_id),
             'username': obj.author.username,
             'display_name': obj.author.display_name,
@@ -261,6 +249,16 @@ class CommentSerializer(serializers.ModelSerializer):
             'verification_status': obj.author.verification_status,
             'followed_by_viewer': obj.author.pk in ctx['followed_ids'],
         }
+        if obj.gym_id is not None:
+            data['gym_context'] = {
+                'id': str(obj.gym_id),
+                'name': obj.gym.name,
+                'handle': obj.gym.handle,
+                'is_verified': obj.gym.is_verified,
+                'tier': obj.gym.tier,
+            }
+            data['is_gym'] = False
+        return data
 
     def get_reply_count(self, obj):
         return obj.replies.count()
@@ -347,23 +345,12 @@ class PostSerializer(serializers.ModelSerializer):
     def get_author_data(self, obj):
         if obj.is_anonymous:
             return {'display_name': 'Anonymous BuddyUp Fit Member', 'username': '', 'avatar_url': ''}
-        if obj.gym_id is not None:
-            gym = obj.gym
-            request = self.context.get('request')
-            logo = absolute_media_url(request, getattr(gym, 'logo_url', '') or '')
-            return {
-                'user_id': '',
-                'username': gym.handle,
-                'display_name': gym.name,
-                'avatar_url': logo,
-                'verification_status': 'gym',
-                'is_gym': True,
-                'is_verified': gym.is_verified,
-                'tier': gym.tier,
-            }
+        # Human author always wins. Posting "as the gym" is recorded on
+        # ``gym``/``gym_data`` and surfaced via ``gym_context`` so a card
+        # reads "Sam · via Karura Gym" instead of erasing Sam.
         request = self.context.get('request')
         ctx = _viewer_context(request)
-        return {
+        data = {
             'user_id': str(obj.author.user_id),
             'username': obj.author.username,
             'display_name': obj.author.display_name,
@@ -371,7 +358,17 @@ class PostSerializer(serializers.ModelSerializer):
             'verification_status': obj.author.verification_status,
             'followed_by_viewer': obj.author.pk in ctx['followed_ids'],
             'is_verified': obj.author.verification_status != 'none',
+            'is_gym': False,
         }
+        if obj.gym_id is not None:
+            data['gym_context'] = {
+                'id': str(obj.gym_id),
+                'name': obj.gym.name,
+                'handle': obj.gym.handle,
+                'is_verified': obj.gym.is_verified,
+                'tier': obj.gym.tier,
+            }
+        return data
 
     def get_reaction_counts(self, obj):
         if 'reactions' in getattr(obj, '_prefetched_objects_cache', {}):
@@ -629,27 +626,29 @@ class PostSerializer(serializers.ModelSerializer):
         reposts.sort(key=lambda r: (r.profile_id not in followed_ids, r.created_at))
         rows = []
         for r in reposts:
+            # The acting member is always the reposter; a gym-acted repost
+            # additionally carries ``gym_context`` so the ribbon can say
+            # "Sam · via Karura Gym" instead of erasing Sam behind the gym.
+            row = {
+                'user_id': str(r.profile.user_id),
+                'username': r.profile.username,
+                'display_name': r.profile.display_name,
+                'avatar_url': absolute_media_url(request, r.profile.avatar_url),
+                'followed_by_viewer': r.profile_id in followed_ids,
+                'is_gym': False,
+            }
             if r.gym_id is not None:
-                gym = r.gym
-                logo = getattr(gym, 'logo_url', '') or ''
-                rows.append({
-                    'user_id': str(gym.id),
-                    'username': gym.handle,
-                    'display_name': gym.name,
-                    'avatar_url': absolute_media_url(request, logo) if logo else '',
-                    'followed_by_viewer': False,
-                    'is_gym': True,
-                    'verification_status': 'gym',
-                    'is_verified': gym.is_verified,
-                    'tier': gym.tier,
-                })
-            else:
-                rows.append({
-                    'user_id': str(r.profile.user_id),
-                    'display_name': r.profile.display_name,
-                    'avatar_url': absolute_media_url(request, r.profile.avatar_url),
-                    'followed_by_viewer': r.profile_id in followed_ids,
-                })
+                row['gym_context'] = {
+                    'id': str(r.gym_id),
+                    'name': r.gym.name,
+                    'handle': r.gym.handle,
+                    'is_verified': r.gym.is_verified,
+                    'tier': r.gym.tier,
+                    'logo_url': absolute_media_url(
+                        request, getattr(r.gym, 'logo_url', '') or ''
+                    ),
+                }
+            rows.append(row)
         return rows
 
 

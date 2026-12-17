@@ -112,6 +112,22 @@ extension PostMediaX on PostMedia {
   bool get isVideo => mediaType == 'video';
 }
 
+/// Gym a post/comment was acted through ("posted as the gym"): the human
+/// author stays the author; this rides alongside for the "via ⟨gym⟩" label.
+@freezed
+abstract class GymContextData with _$GymContextData {
+  const factory GymContextData({
+    required String id,
+    @Default('') String name,
+    @Default('') String handle,
+    @JsonKey(name: 'is_verified') @Default(false) bool isVerified,
+    @Default('regular') String tier,
+  }) = _GymContextData;
+
+  factory GymContextData.fromJson(Map<String, dynamic> json) =>
+      _$GymContextDataFromJson(json);
+}
+
 @freezed
 abstract class AuthorData with _$AuthorData {
   const factory AuthorData({
@@ -126,6 +142,8 @@ abstract class AuthorData with _$AuthorData {
     @JsonKey(name: 'tier') @Default('regular') String tier,
 
     @JsonKey(name: 'followed_by_viewer') @Default(false) bool followedByViewer,
+    @JsonKey(name: 'is_gym') @Default(false) bool isGym,
+    @JsonKey(name: 'gym_context') GymContextData? gymContext,
   }) = _AuthorData;
 
   factory AuthorData.fromJson(Map<String, dynamic> json) =>
@@ -178,6 +196,10 @@ abstract class ReposterData with _$ReposterData {
     @JsonKey(name: 'verification_status') String? verificationStatus,
     @JsonKey(name: 'is_verified') @Default(false) bool isVerified,
     @JsonKey(name: 'tier') @Default('regular') String tier,
+
+    /// Gym this repost was acted through; the member above stays the
+    /// reposter ("Sam · via Karura Gym").
+    @JsonKey(name: 'gym_context') GymContextData? gymContext,
   }) = _ReposterData;
 
   factory ReposterData.fromJson(Map<String, dynamic> json) =>

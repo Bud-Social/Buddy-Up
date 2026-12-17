@@ -640,6 +640,7 @@ class MarketplaceEventSerializer(serializers.ModelSerializer):
     community_name = serializers.SerializerMethodField()
     is_registered = serializers.SerializerMethodField()
     spots_remaining = serializers.SerializerMethodField()
+    reminder_minutes = serializers.SerializerMethodField()
     cover_image_url = serializers.SerializerMethodField()
     media = EventMediaSerializer(many=True, read_only=True)
     gym_photo_roll = serializers.SerializerMethodField()
@@ -658,7 +659,7 @@ class MarketplaceEventSerializer(serializers.ModelSerializer):
             'agenda', 'cancellation_policy',
             'is_published', 'is_cancelled', 'is_draft',
             'attendee_count', 'tags', 'category', 'content_rating',
-            'is_registered', 'spots_remaining',
+            'is_registered', 'spots_remaining', 'reminder_minutes',
             'media', 'created_at',
             'member_price_artifacts', 'non_member_price_artifacts',
             'linked_live_id',
@@ -696,6 +697,13 @@ class MarketplaceEventSerializer(serializers.ModelSerializer):
         if not (request and request.user.is_authenticated):
             return False
         return EventTicket.objects.filter(event=obj, holder=request.user.profile, status='active').exists()
+
+    def get_reminder_minutes(self, obj):
+        request = self.context.get('request')
+        if not (request and request.user.is_authenticated):
+            return None
+        reminder = obj.reminders.filter(user=request.user.profile).first()
+        return reminder.reminder_minutes if reminder else None
 
     def get_cover_image_url(self, obj):
         if obj.cover_image:

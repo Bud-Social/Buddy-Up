@@ -485,6 +485,27 @@ class CommunityPost(TimestampedModel):
     is_repost = models.BooleanField(default=False)
     original_post_id = models.UUIDField(null=True, blank=True)
     is_anonymous = models.BooleanField(default=False)
+    # Pre-review visibility marker, mirroring feed.Post.moderation_status.
+    # 'limited' means the author and moderators still see it while a flag is
+    # reviewed; 'removed' mirrors a standing takedown. The takedown table stays
+    # authoritative for removals; this column is the cheap listing filter.
+    MODERATION_STATUS_CHOICES = [
+        ('clean', 'Clean'),
+        ('limited', 'Limited pending review'),
+        ('removed', 'Removed'),
+    ]
+    moderation_status = models.CharField(
+        max_length=20,
+        choices=MODERATION_STATUS_CHOICES,
+        default='clean',
+        db_index=True,
+    )
+    moderation_reason = models.CharField(max_length=50, blank=True, default='')
+    # Author-supplied context: personal-experience disclosure and links to
+    # evidence for health/performance claims. Shown on the card so a personal
+    # anecdote is distinguishable from a professional claim.
+    is_personal_experience = models.BooleanField(default=False)
+    evidence_links = models.JSONField(default=list, blank=True)
 
     def __str__(self):
         return f'Post {self.id} in {self.conversation}'

@@ -338,6 +338,9 @@ void main() {
       expect(find.byKey(const Key('gym-post-button')), findsOneWidget);
       expect(find.text('Message gym'), findsOneWidget);
 
+      // The 11-tab strip scrolls horizontally; Reviews sits off-screen.
+      await tester.ensureVisible(find.text('Reviews'));
+      await tester.pump();
       await tester.tap(find.text('Reviews'));
       await tester.pump();
       await tester.pump();

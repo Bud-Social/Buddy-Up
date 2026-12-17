@@ -19,4 +19,5 @@ urlpatterns = [
     path('payout-request/', views.PayoutRequestView.as_view(), name='payout_request'),
     path('payout-history/', views.PayoutHistoryView.as_view(), name='payout_history'),
     path('flutterwave-webhook/', views.FlutterwaveWebhookView.as_view(), name='flutterwave_webhook'),
+    path('mpesa/callback/', views.MpesaCallbackView.as_view(), name='mpesa_callback'),
 ]

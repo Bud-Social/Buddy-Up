@@ -12,7 +12,10 @@ import '../../../shared/navigation/main_header.dart';
 
 class CreateEventScreen extends ConsumerStatefulWidget {
   final String? shopHandle;
-  const CreateEventScreen({super.key, this.shopHandle});
+
+  /// When set (gym page "New event"), the event is created attached to the gym.
+  final String? gymId;
+  const CreateEventScreen({super.key, this.shopHandle, this.gymId});
 
   @override
   ConsumerState<CreateEventScreen> createState() => _CreateEventScreenState();
@@ -135,6 +138,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             .toList(),
         if (_uploadedCoverUrl != null) 'cover_image_url': _uploadedCoverUrl,
         if (widget.shopHandle != null) 'shop_handle': widget.shopHandle,
+        if (widget.gymId != null && widget.gymId!.isNotEmpty) 'gym_id': widget.gymId,
       };
 
       await repo.createEvent(data);

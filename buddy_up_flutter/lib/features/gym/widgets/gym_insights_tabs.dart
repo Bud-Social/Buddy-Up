@@ -195,9 +195,9 @@ class _TileGrid extends StatelessWidget {
 // Sessions tab
 // ---------------------------------------------------------------------------
 
-class GymSessionsTab extends ConsumerWidget {
+class GymManageSessionsTab extends ConsumerWidget {
   final String slug;
-  const GymSessionsTab({super.key, required this.slug});
+  const GymManageSessionsTab({super.key, required this.slug});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

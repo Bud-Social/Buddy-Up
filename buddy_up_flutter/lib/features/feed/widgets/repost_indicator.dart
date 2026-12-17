@@ -60,7 +60,7 @@ class _RepostIndicatorState extends State<RepostIndicator>
     }
   }
 
-    @override
+  @override
   void didUpdateWidget(RepostIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Re-trigger pulse whenever the viewer repost state changes.
@@ -88,6 +88,20 @@ class _RepostIndicatorState extends State<RepostIndicator>
     // When the viewer reposted but the backend hasn't echoed them back yet,
     // still show the stack so the pop-in has a home.
     final showStack = people.isNotEmpty || widget.viewerReposted;
+    // Label names the first (followed-first) reposter. A gym-acted repost
+    // keeps its member as the name and only appends "via <gym>" — the
+    // console's gymActor names the viewer's *own* slot, never other
+    // members' reposts.
+    final lead = people.isNotEmpty ? people.first : null;
+    final leadLabel = lead != null
+        ? (lead.displayName.isNotEmpty
+              ? lead.displayName
+              : (lead.username ?? ''))
+        : (widget.gymActor?.name ?? widget.username);
+    final viaGym =
+        lead?.gymContext?.name ??
+        (widget.viewerReposted ? widget.gymActor?.name : null);
+    final leadVerifiedGym = lead?.gymContext;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: AnimatedSwitcher(
@@ -127,16 +141,19 @@ class _RepostIndicatorState extends State<RepostIndicator>
                   Row(
                     children: [
                       if (showStack) ...[
-                                                _buildStackedAvatars(context, people),
+                        _buildStackedAvatars(context, people),
                         const SizedBox(width: 8),
                       ],
-                                            Flexible(
+                      Flexible(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Flexible(
                               child: Text(
-                                '${widget.gymActor?.name ?? widget.username} reposted',
+                                viaGym != null
+                                    ? '$leadLabel via $viaGym reposted'
+                                    : '$leadLabel reposted',
+                                key: const ValueKey('repost-label'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -146,7 +163,15 @@ class _RepostIndicatorState extends State<RepostIndicator>
                                 ),
                               ),
                             ),
-                            if (widget.gymActor?.isVerified ?? false) ...[
+                            if (leadVerifiedGym?.isVerified ?? false) ...[
+                              const SizedBox(width: 4),
+                              VerifiedGymBadge(
+                                verified: true,
+                                tier: leadVerifiedGym!.tier,
+                                size: 13,
+                              ),
+                            ] else if (lead == null &&
+                                (widget.gymActor?.isVerified ?? false)) ...[
                               const SizedBox(width: 4),
                               VerifiedGymBadge(
                                 verified: widget.gymActor!.isVerified,
@@ -174,20 +199,19 @@ class _RepostIndicatorState extends State<RepostIndicator>
     // an older feed payload has not included an avatar URL yet. Avatar then
     // falls back to the viewer's initial instead of disappearing on a light
     // surface or during the optimistic update.
-    final viewerSlot = gymActor != null ||
+    final viewerSlot =
+        gymActor != null ||
         widget.viewerReposted ||
         (widget.viewerAvatarUrl ?? '').isNotEmpty;
     // Skip a backend echo of the viewer — the animated slot below owns it.
     // Compare ids first (what the server sends); fall back to the avatar
     // for payloads that predate the id comparison on the web.
     final viewerId = widget.viewerUserId ?? '';
-    final filtered = people
-        .where((r) {
-          final id = r.userId ?? '';
-          if (viewerId.isNotEmpty && id.isNotEmpty) return id != viewerId;
-          return !viewerSlot || r.avatarUrl != widget.viewerAvatarUrl;
-        })
-        .toList();
+    final filtered = people.where((r) {
+      final id = r.userId ?? '';
+      if (viewerId.isNotEmpty && id.isNotEmpty) return id != viewerId;
+      return !viewerSlot || r.avatarUrl != widget.viewerAvatarUrl;
+    }).toList();
     final visible = filtered.take(3).toList();
     final overflow = filtered.length - visible.length;
     // Width grows with the slot count; the viewer slot reserves space while
@@ -218,12 +242,18 @@ class _RepostIndicatorState extends State<RepostIndicator>
                 decoration: BoxDecoration(
                   color: BuddyColors.surfaceRaised,
                   shape: BoxShape.circle,
-                  border: Border.all(color: BuddyColors.green.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: BuddyColors.green.withValues(alpha: 0.3),
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   '+$overflow',
-                  style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 9, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: BuddyColors.textSecondary,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -242,7 +272,9 @@ class _RepostIndicatorState extends State<RepostIndicator>
                     width: 24,
                     height: 24,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       shape: BoxShape.circle,
                       border: Border.all(color: BuddyColors.green, width: 1.5),
                     ),
@@ -251,7 +283,10 @@ class _RepostIndicatorState extends State<RepostIndicator>
                             key: const ValueKey('viewer-repost-avatar'),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(color: BuddyColors.green, width: 1.5),
+                              border: Border.all(
+                                color: BuddyColors.green,
+                                width: 1.5,
+                              ),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: gymActor.logoUrl.isNotEmpty
@@ -260,14 +295,20 @@ class _RepostIndicatorState extends State<RepostIndicator>
                                     width: 24,
                                     height: 24,
                                     fit: BoxFit.cover,
-                                    placeholder: (_, _) => const SizedBox.shrink(),
-                                    errorWidget: (_, _, _) => const SizedBox.shrink(),
+                                    placeholder: (_, _) =>
+                                        const SizedBox.shrink(),
+                                    errorWidget: (_, _, _) =>
+                                        const SizedBox.shrink(),
                                   )
                                 : Container(
                                     width: 24,
                                     height: 24,
                                     alignment: Alignment.center,
-                                    child: const Icon(LucideIcons.dumbbell, size: 13, color: BuddyColors.green),
+                                    child: const Icon(
+                                      LucideIcons.dumbbell,
+                                      size: 13,
+                                      color: BuddyColors.green,
+                                    ),
                                   ),
                           )
                         : Avatar(
@@ -281,6 +322,6 @@ class _RepostIndicatorState extends State<RepostIndicator>
             ),
         ],
       ),
-        );
+    );
   }
 }

@@ -380,6 +380,62 @@ def resolve_author(flag):
     return resolve_content_author(flag.content_type, flag.content_id)
 
 
+#: Flag reasons that hold a community post out of other members' feeds until
+#: a human decides. Everything else stays visible with a review banner: the
+#: cost of over-hiding ordinary speech is higher than that of a warning label.
+PROVISIONAL_LIMIT_REASONS = frozenset({'medical_claim', 'misinfo'})
+#: Reasons where only the high-severity flag auto-limits.
+PROVISIONAL_LIMIT_HIGH_ONLY = frozenset({'misinfo'})
+
+
+def apply_provisional_limit(flag):
+    """Hold a high-risk community post pending review, and tell its author.
+
+    Only ``messaging.community_post`` has a provisional state today. Returns
+    True when the post was actually limited (False for every other content
+    type, low-risk reasons, or a post that is already limited/removed).
+    """
+    if flag.content_type != 'messaging.community_post':
+        return False
+    if flag.flag_reason not in PROVISIONAL_LIMIT_REASONS:
+        return False
+    if (flag.flag_reason in PROVISIONAL_LIMIT_HIGH_ONLY
+            and flag.severity != 'high'):
+        return False
+
+    from apps.messaging.models import CommunityPost
+
+    post = (
+        CommunityPost.objects.filter(pk=flag.content_id)
+        .select_related('author__user')
+        .first()
+    )
+    if post is None or post.moderation_status != 'clean':
+        return False
+    post.moderation_status = 'limited'
+    post.moderation_reason = flag.flag_reason
+    post.save(update_fields=['moderation_status', 'moderation_reason', 'updated_at'])
+
+    dispatch_notification(
+        post.author.user_id,
+        'content_under_review',
+        'Your post is under review',
+        (
+            'We limited the visibility of your community post while a '
+            'moderator reviews a possible policy issue. You can still see it, '
+            'and you can appeal if it stays limited.'
+        ),
+        {
+            'content_type': 'messaging.community_post',
+            'content_id': str(post.id),
+            'reason': flag.flag_reason,
+            'appeal_path': APPEAL_PATH,
+            'can_appeal': True,
+        },
+    )
+    return True
+
+
 def remove_flagged_content(*, flag: ContentFlag, moderator, note='',
                            public_note='', reason='policy_violation'):
     """Take a flagged item down and record the action.

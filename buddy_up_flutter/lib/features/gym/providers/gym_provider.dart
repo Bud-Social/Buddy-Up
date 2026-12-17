@@ -271,6 +271,23 @@ final gymEventsProvider = FutureProvider.family<List<GymEvent>, String>((
   return _parseEventList(raw['data']);
 });
 
+/// Revenue tab: raw wallet payload (balance artifacts, ledger, donations).
+/// Kept as a map because the shape is a ledger summary, not a domain model.
+final gymWalletProvider =
+    FutureProvider.family<Map<String, dynamic>, String>((ref, slug) async {
+  final repo = ref.watch(gymRepositoryProvider);
+  final raw = await repo.getGymWallet(slug);
+  return Map<String, dynamic>.from(raw['data'] as Map? ?? const {});
+});
+
+/// Setup tab: completed onboarding steps, notes and completion time.
+final gymOnboardingChecklistProvider =
+    FutureProvider.family<Map<String, dynamic>, String>((ref, slug) async {
+  final repo = ref.watch(gymRepositoryProvider);
+  final raw = await repo.getOnboardingChecklist(slug);
+  return Map<String, dynamic>.from(raw['data'] as Map? ?? const {});
+});
+
 final gymCategoriesProvider = FutureProvider<List<GymCategory>>((ref) async {
   final repo = ref.watch(gymRepositoryProvider);
   final raw = await repo.getCategories();

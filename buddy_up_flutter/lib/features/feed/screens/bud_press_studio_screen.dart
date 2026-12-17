@@ -94,10 +94,16 @@ class BudPressStudioScreen extends ConsumerStatefulWidget {
   final List<ComposerMedia> initialLayers;
   final String initialVisibility;
 
+  /// Story mode: one layer only, 9:16 canvas, photo tools include Sound,
+  /// no layer strip/add/cover. The result is published by the caller as a
+  /// 24h `moment` — never through the feed composer.
+  final bool storyMode;
+
   const BudPressStudioScreen({
     super.key,
     required this.initialLayers,
     this.initialVisibility = 'public',
+    this.storyMode = false,
   });
 
   @override
@@ -183,7 +189,23 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
   void initState() {
     super.initState();
     _layers = List<ComposerMedia>.from(widget.initialLayers);
-    _captureMode = _layers.isEmpty;
+    if (widget.storyMode) {
+      // Stories are single-frame: keep the first layer, pin 9:16, and
+      // never enter the multi-layer capture flow with an empty start.
+      if (_layers.length > 1) _layers = [_layers.first];
+      if (_layers.isNotEmpty) {
+        final first = _layers.first;
+        _layers[0] = first.copyWith(
+          editMeta: {
+            ...(first.editMeta ?? const <String, dynamic>{}),
+            'aspect': '9:16',
+            'capture_aspect': '9:16',
+          },
+        );
+      }
+      _yourStory = true;
+    }
+    _captureMode = _layers.isEmpty && !widget.storyMode;
     _visibility = widget.initialVisibility;
     if (_layers.isNotEmpty) {
       _textBodyCtrl = TextEditingController(text: _active.textContent ?? '');
@@ -1365,6 +1387,8 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
         _Tab('crop', Icons.crop, 'Crop'),
         _Tab('filter', Icons.tune, 'Filter'),
         _Tab('overlays', Icons.sticky_note_2, 'Overlays'),
+        // Photos can carry a sound bed (story slides especially).
+        _Tab('sound', Icons.music_note, 'Sound'),
       ]);
     } else if (_isText) {
       tabs.addAll([
@@ -1374,10 +1398,10 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
     } else if (_isAudio) {
       tabs.addAll([_Tab('sound', Icons.music_note, 'Sound')]);
     }
-    tabs.addAll([
-      _Tab('cover', Icons.image_outlined, 'Cover'),
-      _Tab('audience', Icons.visibility, 'Audience'),
-    ]);
+    if (!widget.storyMode) {
+      tabs.add(_Tab('cover', Icons.image_outlined, 'Cover'));
+    }
+    tabs.add(_Tab('audience', Icons.visibility, 'Audience'));
     return tabs;
   }
 
@@ -1437,7 +1461,8 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
               : (_active.durationMs ?? _active.trimEndMs),
           trimStartMs: _active.trimStartMs,
           trimEndMs: _active.trimEndMs,
-          maxTrimMs: _maxTrimMs,
+          // Stories are short: cap at 60s in story mode (posts keep 180s).
+          maxTrimMs: widget.storyMode ? 60 * 1000 : _maxTrimMs,
           onDone: () => setState(() => _tab = 'preview'),
           onPreviewSeek: (ms) => _seekPreviewTo(ms),
           onChangeEnd: (v) => _seekPreviewTo(v.start),
@@ -3612,17 +3637,18 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bud Press Studio'),
+        title: Text(widget.storyMode ? 'Create story' : 'Bud Press Studio'),
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => _showAddLayerSheet(),
-            tooltip: 'Add layer',
-          ),
+          if (!widget.storyMode)
+            IconButton(
+              icon: const Icon(Icons.add),
+              onPressed: () => _showAddLayerSheet(),
+              tooltip: 'Add layer',
+            ),
           const SizedBox(width: 6),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -3630,7 +3656,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
               foregroundColor: Theme.of(context).colorScheme.surface,
             ),
             onPressed: _done,
-            child: const Text('Done'),
+            child: Text(widget.storyMode ? 'Share' : 'Done'),
           ),
         ],
       ),
@@ -3638,7 +3664,7 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
         children: [
           Column(
             children: [
-              if (!_fullscreenPreview) ...[
+              if (!_fullscreenPreview && !widget.storyMode) ...[
                 const SizedBox(height: 8),
                 Text(
                   '${_layers.length} layer${_layers.length == 1 ? '' : 's'}',
@@ -3743,50 +3769,51 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                       // Bottom split CTA: Your Story toggle pill + Next (Done flow).
                       Row(
                         children: [
-                          GestureDetector(
-                            onTap: () =>
-                                setState(() => _yourStory = !_yourStory),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _yourStory
-                                    ? BuddyColors.green
-                                    : cs.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
+                          if (!widget.storyMode)
+                            GestureDetector(
+                              onTap: () =>
+                                  setState(() => _yourStory = !_yourStory),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
                                   color: _yourStory
                                       ? BuddyColors.green
-                                      : cs.outlineVariant,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.auto_stories_outlined,
-                                    size: 15,
+                                      : cs.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
                                     color: _yourStory
-                                        ? cs.onPrimary
-                                        : cs.onSurfaceVariant,
+                                        ? BuddyColors.green
+                                        : cs.outlineVariant,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Your Story',
-                                    style: TextStyle(
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.auto_stories_outlined,
+                                      size: 15,
                                       color: _yourStory
                                           ? cs.onPrimary
                                           : cs.onSurfaceVariant,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Your Story',
+                                      style: TextStyle(
+                                        color: _yourStory
+                                            ? cs.onPrimary
+                                            : cs.onSurfaceVariant,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
                           const Spacer(),
                           FilledButton(
                             style: FilledButton.styleFrom(
@@ -3794,7 +3821,9 @@ class _BudPressStudioScreenState extends ConsumerState<BudPressStudioScreen> {
                               foregroundColor: cs.onPrimary,
                             ),
                             onPressed: _done,
-                            child: const Text('Next'),
+                            child: Text(
+                              widget.storyMode ? 'Share story' : 'Next',
+                            ),
                           ),
                         ],
                       ),

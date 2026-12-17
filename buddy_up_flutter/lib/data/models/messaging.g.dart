@@ -165,6 +165,7 @@ _ProfileBrief _$ProfileBriefFromJson(Map<String, dynamic> json) =>
       displayName: json['display_name'] as String? ?? '',
       avatarUrl: json['avatar_url'] as String? ?? '',
       role: json['role'] as String? ?? '',
+      verificationStatus: json['verification_status'] as String? ?? '',
     );
 
 Map<String, dynamic> _$ProfileBriefToJson(_ProfileBrief instance) =>
@@ -174,6 +175,37 @@ Map<String, dynamic> _$ProfileBriefToJson(_ProfileBrief instance) =>
       'display_name': instance.displayName,
       'avatar_url': instance.avatarUrl,
       'role': instance.role,
+      'verification_status': instance.verificationStatus,
+    };
+
+_ModerationBadge _$ModerationBadgeFromJson(Map<String, dynamic> json) =>
+    _ModerationBadge(
+      reason: json['reason'] as String? ?? '',
+      biasAssessed: json['bias_assessed'] as bool? ?? false,
+    );
+
+Map<String, dynamic> _$ModerationBadgeToJson(_ModerationBadge instance) =>
+    <String, dynamic>{
+      'reason': instance.reason,
+      'bias_assessed': instance.biasAssessed,
+    };
+
+_ModerationNotice _$ModerationNoticeFromJson(Map<String, dynamic> json) =>
+    _ModerationNotice(
+      status: json['status'] as String? ?? '',
+      reason: json['reason'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+      appealPath: json['appeal_path'] as String? ?? '',
+      canAppeal: json['can_appeal'] as bool? ?? false,
+    );
+
+Map<String, dynamic> _$ModerationNoticeToJson(_ModerationNotice instance) =>
+    <String, dynamic>{
+      'status': instance.status,
+      'reason': instance.reason,
+      'message': instance.message,
+      'appeal_path': instance.appealPath,
+      'can_appeal': instance.canAppeal,
     };
 
 _CommunityPost _$CommunityPostFromJson(Map<String, dynamic> json) =>
@@ -205,6 +237,24 @@ _CommunityPost _$CommunityPostFromJson(Map<String, dynamic> json) =>
       saveCount: (json['saveCount'] as num?)?.toInt() ?? 0,
       isRepost: json['isRepost'] as bool? ?? false,
       isAnonymous: json['isAnonymous'] as bool? ?? false,
+      moderationStatus: json['moderation_status'] as String? ?? 'clean',
+      moderationReason: json['moderation_reason'] as String? ?? '',
+      moderationNotice: json['moderation_notice'] == null
+          ? null
+          : ModerationNotice.fromJson(
+              json['moderation_notice'] as Map<String, dynamic>,
+            ),
+      moderationBadges:
+          (json['moderation_badges'] as List<dynamic>?)
+              ?.map((e) => ModerationBadge.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const <ModerationBadge>[],
+      isPersonalExperience: json['is_personal_experience'] as bool? ?? false,
+      evidenceLinks:
+          (json['evidence_links'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const <String>[],
     );
 
 Map<String, dynamic> _$CommunityPostToJson(_CommunityPost instance) =>
@@ -228,6 +278,12 @@ Map<String, dynamic> _$CommunityPostToJson(_CommunityPost instance) =>
       'saveCount': instance.saveCount,
       'isRepost': instance.isRepost,
       'isAnonymous': instance.isAnonymous,
+      'moderation_status': instance.moderationStatus,
+      'moderation_reason': instance.moderationReason,
+      'moderation_notice': instance.moderationNotice,
+      'moderation_badges': instance.moderationBadges,
+      'is_personal_experience': instance.isPersonalExperience,
+      'evidence_links': instance.evidenceLinks,
     };
 
 _CommunityListData _$CommunityListDataFromJson(Map<String, dynamic> json) =>

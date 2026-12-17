@@ -92,6 +92,7 @@ abstract class BuddyLive with _$BuddyLive {
     List<String> equipmentList,
     @JsonKey(name: 'has_rsvped') @Default(false) bool hasRsvped,
     @JsonKey(name: 'rsvp_count') @Default(0) int rsvpCount,
+    @JsonKey(name: 'rsvp_reminder_minutes') int? rsvpReminderMinutes,
     @JsonKey(name: 'artifact_fee') Map<String, dynamic>? artifactFee,
     @JsonKey(name: 'recording_consent') String? recordingConsent,
     @JsonKey(name: 'recording_status') @Default('') String recordingStatus,

@@ -339,6 +339,41 @@ class TierCheckoutView(views.APIView):
             if not phone:
                 return Response({'success': False, 'message': 'mpesa_phone is required.'},
                                 status=status.HTTP_400_BAD_REQUEST)
+            from apps.wallet import daraja as daraja_client
+
+            if daraja_client.is_configured():
+                # Daraja charges KES: seed native KES when the plan is
+                # USD-denominated, otherwise convert at the deployment rate.
+                if currency == 'KES':
+                    kes = max(int(plan.amount_minor) // 100, 1)
+                else:
+                    from decimal import Decimal
+
+                    kes = max(
+                        int(Decimal(str(response_data['amount']))
+                            * Decimal(str(settings.KES_PER_USD))),
+                        1,
+                    )
+                push = daraja_client.stk_push(phone, kes, tx_ref, f'{tier} tier'[:13])
+                sub.flutterwave_tx_ref = tx_ref
+                sub.mpesa_checkout_request_id = push.checkout_request_id
+                sub.mpesa_amount_kes = kes
+                sub.mpesa_settled_at = None
+                sub.save(update_fields=[
+                    'flutterwave_tx_ref', 'mpesa_checkout_request_id',
+                    'mpesa_amount_kes', 'mpesa_settled_at',
+                ])
+                ok = push.success or push.status == 'pending'
+                return Response({
+                    'success': ok,
+                    'data': {'tx_ref': tx_ref, 'amount': kes, 'currency': 'KES',
+                             'checkout_request_id': push.checkout_request_id,
+                             'status': 'pending' if ok else push.status,
+                             'provider': 'daraja'},
+                    'message': push.message or 'M-Pesa prompt sent. Complete on your phone.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_200_OK if ok else status.HTTP_402_PAYMENT_REQUIRED)
+
             from apps.wallet.flutterwave import FlutterwaveClient
             fw = FlutterwaveClient()
             push = fw.mpesa_stk_push(phone, response_data['amount'], tx_ref, request.user.email)
@@ -400,10 +435,40 @@ class TierConfirmView(views.APIView):
                                 status=status.HTTP_400_BAD_REQUEST)
             return _activate_tier_with_artifacts(request, gym, tier)
         tx_ref = (request.data.get('tx_ref') or '').strip()
+        checkout_id = str(request.data.get('checkout_request_id') or '')
         flutterwave_id = str(request.data.get('flutterwave_id') or '')
-        if not tx_ref or not flutterwave_id:
-            return Response({'success': False, 'message': 'tx_ref and flutterwave_id are required.'},
+        if not tx_ref or not (flutterwave_id or checkout_id):
+            return Response({'success': False, 'message': 'tx_ref and a payment reference are required.'},
                             status=status.HTTP_400_BAD_REQUEST)
+
+        if checkout_id:
+            # Daraja: the callback activates the tier; confirm is a status
+            # read only (never extend here — settlement already did).
+            sub = GymTierSubscription.objects.filter(
+                gym=gym, mpesa_checkout_request_id=checkout_id,
+            ).first()
+            if sub is None and tx_ref:
+                sub = GymTierSubscription.objects.filter(
+                    gym=gym, flutterwave_tx_ref=tx_ref, mpesa_checkout_request_id__gt='',
+                ).first()
+            if sub is None:
+                return Response({'success': False, 'message': 'Unknown checkout for this gym.'},
+                                status=status.HTTP_404_NOT_FOUND)
+            settled = sub.mpesa_settled_at is not None
+            return Response({
+                'success': settled,
+                'data': {
+                    'tier': gym.tier,
+                    'current_period_end': sub.current_period_end.isoformat() if sub.current_period_end else None,
+                    'auto_renew': sub.auto_renew,
+                    'payment_state': 'completed' if settled else 'pending',
+                },
+                'message': (
+                    f'{sub.tier} verified. Badge upgraded and capacity raised.'
+                    if settled else 'Waiting for M-Pesa confirmation…'
+                ),
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_200_OK if settled else status.HTTP_202_ACCEPTED)
 
         sub = GymTierSubscription.objects.filter(gym=gym, flutterwave_tx_ref=tx_ref)
         sub = sub.select_for_update().first()

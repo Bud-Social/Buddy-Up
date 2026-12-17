@@ -77,6 +77,12 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.wallet.tasks.process_pending_withdrawals',
         'schedule': crontab(minute='*/15'),
     },
+    # Settles STK pushes whose Daraja callback never arrived; a no-op
+    # until Daraja is configured on the deployment.
+    'reconcile-pending-mpesa': {
+        'task': 'apps.wallet.tasks.reconcile_pending_mpesa',
+        'schedule': crontab(minute='*/2'),
+    },
     # Analytics. Duplicate of the settings entries on purpose: celery.py is the
     # file an operator reads to see what the worker actually runs, and the merge
     # at the bottom already treats these two as one schedule with these keys

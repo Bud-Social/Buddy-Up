@@ -512,6 +512,7 @@ abstract class GymEvent with _$GymEvent {
     @JsonKey(name: 'is_registered', fromJson: _bool)
     @Default(false)
     bool isRegistered,
+    @JsonKey(name: 'reminder_minutes') int? reminderMinutes,
     @JsonKey(name: 'spots_remaining', fromJson: _optInt) int? spotsRemaining,
     @JsonKey(name: 'created_at', fromJson: _optStr) String? createdAt,
   }) = _GymEvent;

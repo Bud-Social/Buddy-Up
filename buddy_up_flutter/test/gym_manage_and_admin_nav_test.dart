@@ -85,6 +85,17 @@ void main() {
         'Logs', // append-only audit trail
       ]));
     });
+
+    test('sections cover every tab exactly once', () {
+      final flat = [
+        for (final section in GymManageScreen.tabSections.values) ...section,
+      ];
+      expect(flat, GymManageScreen.adminTabs);
+      expect(flat.toSet().length, flat.length);
+      for (final tab in GymManageScreen.memberTabs) {
+        expect(flat, contains(tab));
+      }
+    });
   });
 
   group('admin console navigation', () {

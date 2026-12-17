@@ -89,3 +89,52 @@ class MomentFeedAndStoryLikeTests(TestCase):
         )
         self.assertEqual(reply.status_code, status.HTTP_201_CREATED, reply.data)
         self.assertEqual(str(reply.data['data']['parent_id']), str(comment_id))
+
+    def test_story_created_via_studio_media_stays_out_of_feeds(self):
+        # The app's story flow publishes post_type='moment' with structured
+        # media[] + studio edit_meta. It must appear in the story strip's
+        # source query and in NO feed tab.
+        import json
+
+        from apps.feed.models import PostMedia
+
+        author_client = APIClient()
+        author_client.force_authenticate(self.author_user)
+        media = [{
+            'url': 'https://res.cloudinary.com/demo/image/upload/story.png',
+            'media_type': 'image',
+            'edit_meta': {
+                'filter': 'vivid', 'aspect': '9:16', 'your_story': True,
+                'text_overlays': [{
+                    'text': 'Go!', 'start_ms': 0, 'end_ms': 5000,
+                    'x': 50, 'y': 80, 'size': 1.2, 'color': 'white', 'font': 'bold',
+                }],
+            },
+        }]
+        resp = author_client.post(
+            '/api/v1/feed/create/',
+            {
+                'post_type': 'moment', 'body': '', 'visibility': 'public',
+                'media': json.dumps(media),
+            },
+            format='multipart',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+        story_id = resp.data['data']['id']
+        self.assertEqual(resp.data['data']['post_type'], 'moment')
+        pm = PostMedia.objects.get(post_id=story_id)
+        self.assertEqual(pm.edit_meta.get('filter'), 'vivid')
+
+        for tab in ('for_you', 'following', 'nearby'):
+            feed = self.client.get('/api/v1/feed/', {'tab': tab})
+            self.assertEqual(feed.status_code, status.HTTP_200_OK, feed.data)
+            ids = [str(p['id']) for p in feed.data['data']]
+            self.assertNotIn(story_id, ids, f'moment leaked into {tab}')
+
+        # …but it is a story: the strip query (messaging stories view)
+        # resolves moments by post_type, which is how the reel finds it.
+        from apps.feed.models import Post as FeedPost
+
+        self.assertTrue(
+            FeedPost.objects.filter(id=story_id, post_type='moment').exists()
+        )

@@ -289,9 +289,16 @@ class CommunityFeedNotifier extends AsyncNotifier<CommunityFeedState> {
     }
   }
 
-  Future<void> createPost(String body, {String mediaUrl = ''}) async {
+  Future<void> createPost(
+    String body, {
+    String mediaUrl = '',
+    bool isPersonalExperience = false,
+    List<String> evidenceLinks = const [],
+  }) async {
     final payload = <String, dynamic>{'body': body};
     if (mediaUrl.isNotEmpty) payload['media_url'] = mediaUrl;
+    if (isPersonalExperience) payload['is_personal_experience'] = true;
+    if (evidenceLinks.isNotEmpty) payload['evidence_links'] = evidenceLinks;
     await ref
         .read(communityRepositoryProvider)
         .createCommunityPost(communityId, payload);

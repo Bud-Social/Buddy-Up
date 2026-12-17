@@ -158,19 +158,19 @@ abstract class GymRepository {
     @Path('action') String action,
   );
 
-  @GET('/gyms/{slug}/schedule-posts/')
+  @GET('/gyms/{slug}/routine-posts/')
   Future<dynamic> getSchedulePosts(
     @Path('slug') String slug, {
     @Query('page') int? page,
   });
 
-  @POST('/gyms/{slug}/schedule-posts/')
+  @POST('/gyms/{slug}/routine-posts/')
   Future<dynamic> createSchedulePost(
     @Path('slug') String slug,
     @Body() Map<String, dynamic> data,
   );
 
-  @POST('/gyms/{slug}/schedule-posts/{postId}/enroll/')
+  @POST('/gyms/{slug}/routine-posts/{postId}/enroll/')
   Future<dynamic> enrollSlot(
     @Path('slug') String slug,
     @Path('postId') String postId,
@@ -215,4 +215,34 @@ abstract class GymRepository {
     @Path('slug') String slug, {
     @Query('upcoming') bool? upcoming,
   });
+
+  /// Accepted shop links + products for the gym page Shop tab.
+  @GET('/gyms/{slug}/shops/')
+  Future<dynamic> getGymShops(@Path('slug') String slug);
+
+  /// Revenue tab: balance, ledger and donations for owners/co-owners.
+  @GET('/gyms/{slug}/wallet/')
+  Future<dynamic> getGymWallet(
+    @Path('slug') String slug, {
+    @Query('days') int? days,
+  });
+
+  /// Setup tab: which onboarding steps the gym has completed.
+  @GET('/gyms/{slug}/onboarding-checklist/')
+  Future<dynamic> getOnboardingChecklist(@Path('slug') String slug);
+
+  @PATCH('/gyms/{slug}/onboarding-checklist/')
+  Future<dynamic> updateOnboardingChecklist(
+    @Path('slug') String slug,
+    @Body() Map<String, dynamic> data,
+  );
+
+  /// Set (minutes > 0) or clear (0) the viewer's reminder for a gym event.
+  /// The card calls with the event id; [slug] is accepted for call-site
+  /// symmetry with the other gym-scoped methods but unused on the wire.
+  @POST('/marketplace/events/{eventId}/remind/')
+  Future<dynamic> remindEvent(
+    @Path('eventId') String eventId,
+    @Body() Map<String, dynamic> data,
+  );
 }

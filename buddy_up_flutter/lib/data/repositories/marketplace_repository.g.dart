@@ -20,9 +20,12 @@ class _MarketplaceRepository implements MarketplaceRepository {
   final ParseErrorLogger? errorLogger;
 
   @override
-  Future<dynamic> getMealPlans({String? dietType}) async {
+  Future<dynamic> getMealPlans({String? dietType, String? gym}) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{r'diet_type': dietType};
+    final queryParameters = <String, dynamic>{
+      r'diet_type': dietType,
+      r'gym': gym,
+    };
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
@@ -313,9 +316,12 @@ class _MarketplaceRepository implements MarketplaceRepository {
   }
 
   @override
-  Future<dynamic> getProgrammes({String? category}) async {
+  Future<dynamic> getProgrammes({String? category, String? gym}) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{r'category': category};
+    final queryParameters = <String, dynamic>{
+      r'category': category,
+      r'gym': gym,
+    };
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;

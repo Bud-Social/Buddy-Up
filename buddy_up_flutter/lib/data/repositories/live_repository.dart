@@ -45,7 +45,10 @@ abstract class LiveRepository {
   Future<dynamic> getCredentials(@Path('id') String liveId);
 
   @POST('/lives/{id}/rsvp/')
-  Future<dynamic> rsvp(@Path('id') String liveId);
+  Future<dynamic> rsvp(
+    @Path('id') String liveId, {
+    @Body() Map<String, dynamic>? body,
+  });
 
   @POST('/lives/random-drop/start/')
   Future<dynamic> startRandomDrop(@Body() Map<String, dynamic> data);

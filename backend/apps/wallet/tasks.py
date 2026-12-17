@@ -151,6 +151,114 @@ def process_pending_withdrawals():
 
 
 @shared_task
+def reconcile_pending_mpesa():
+    """Safety net for STK pushes whose callback never arrived.
+
+    Every pending Daraja charge older than two minutes is queried; a
+    settled outcome goes through the same settlement path as the callback,
+    so wallet credits, order payments and tier activations still land
+    exactly once. Charges unanswered after an hour are failed.
+    """
+    from django.utils import timezone as tz
+
+    from . import daraja
+    from .models import ArtifactTransaction
+    from .mpesa_settlement import settle_checkout
+
+    if not daraja.is_configured():
+        return {'skipped': 'daraja_not_configured'}
+    now = tz.now()
+    summary = {'checked': 0, 'settled': 0, 'failed': 0, 'pending': 0, 'errors': 0}
+
+    def run_query(checkout_id, payload_hint=''):
+        summary['checked'] += 1
+        try:
+            result = daraja.stk_query(checkout_id)
+        except Exception:  # noqa: BLE001
+            summary['errors'] += 1
+            logger.exception('mpesa_query_failed checkout=%s', checkout_id)
+            return
+        data = result.data or {}
+        code = str(data.get('ResultCode', result.response_code or ''))
+        if code == '0':
+            amount = None
+            items = ((data.get('CallbackMetadata') or {}).get('Item') or [])
+            for item in items:
+                if isinstance(item, dict) and item.get('Name') == 'Amount':
+                    try:
+                        amount = float(item['Value'])
+                    except (TypeError, ValueError):
+                        amount = None
+            outcome = settle_checkout(checkout_id, amount, data, success=True)
+            summary['settled' if outcome in ('settled', 'already') else 'pending'] += 1
+        elif code in ('1032', '1037', '2001', '1025', '1001', '1019', '1'):
+            desc = (
+                str(data.get('ResultDesc') or '')
+                or daraja.RESULT_MESSAGES.get(int(code), 'M-Pesa payment failed.')
+            )
+            settle_checkout(checkout_id, None, data, success=False, result_desc=desc)
+            summary['failed'] += 1
+        else:
+            summary['pending'] += 1
+
+    cutoff = now - tz.timedelta(minutes=2)
+    stale = now - tz.timedelta(hours=1)
+
+    wallet_qs = ArtifactTransaction.objects.filter(
+        payment_provider='daraja', status='pending',
+        provider_ref__isnull=False, provider_ref__gt='',
+        created_at__lte=cutoff,
+    ).order_by('created_at')[:100]
+    for tx in wallet_qs:
+        if tx.created_at <= stale:
+            settle_checkout(
+                tx.provider_ref, None,
+                {'error': 'mpesa_callback_timeout'} if not tx.provider_response else tx.provider_response,
+                success=False, result_desc='M-Pesa confirmation timed out.',
+            )
+            summary['failed'] += 1
+        else:
+            run_query(tx.provider_ref)
+
+    from apps.marketplace.models import PaymentIntent
+
+    intent_qs = PaymentIntent.objects.filter(
+        provider='daraja', status='awaiting_confirmation',
+        provider_reference__gt='', created_at__lte=cutoff,
+    ).order_by('created_at')[:100]
+    for intent in intent_qs:
+        if intent.created_at <= stale:
+            settle_checkout(
+                intent.provider_reference, None,
+                {'error': 'mpesa_callback_timeout'},
+                success=False, result_desc='M-Pesa confirmation timed out.',
+            )
+            summary['failed'] += 1
+        else:
+            run_query(intent.provider_reference)
+
+    from apps.gyms.models import GymTierSubscription
+
+    tier_qs = GymTierSubscription.objects.filter(
+        mpesa_checkout_request_id__gt='', mpesa_settled_at__isnull=True,
+        updated_at__lte=cutoff,
+    ).order_by('updated_at')[:100]
+    for sub in tier_qs:
+        if sub.updated_at <= stale:
+            settle_checkout(
+                sub.mpesa_checkout_request_id, None,
+                {'error': 'mpesa_callback_timeout'},
+                success=False, result_desc='M-Pesa confirmation timed out.',
+            )
+            summary['failed'] += 1
+        else:
+            run_query(sub.mpesa_checkout_request_id)
+
+    logger.info('mpesa_reconciliation summary=%s', summary)
+    return summary
+
+
+@shared_task
 def reconcile_flutterwave_transactions():
     """Daily provider/internal-ledger reconciliation summary.
 

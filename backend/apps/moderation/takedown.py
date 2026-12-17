@@ -359,8 +359,12 @@ class GymRoutinePostHandler(ContentHandler):
 class CommunityPostHandler(ContentHandler):
     content_type = 'messaging.community_post'
     label = 'Community post'
-    # Previously reversible=False for the same reason as the two above. No
-    # soft-delete column here either, so the takedown table is the whole state.
+    # Same denormalised marker as FeedPostHandler: the community listing
+    # filters on it, the takedown row remains authoritative.
+    on_remove = ('post marked removed (moderation_status=removed)',
+                 {'moderation_status': 'removed'})
+    on_restore = ('post marked clean again (moderation_status=clean)',
+                  {'moderation_status': 'clean', 'moderation_reason': ''})
 
     def get_queryset(self):
         from apps.messaging.models import CommunityPost
@@ -578,11 +582,19 @@ def hard_delete_content(content_type, content_id):
 def clear_flag(content_type, content_id):
     """Undo the *flag* marker without undoing a takedown (the approve path).
 
-    Only ``feed.post`` carries a reversible flag marker (``moderation_status``).
-    For every other type a flag is a row in this app, not a column on the
-    content, so there is nothing to clear on the content side — and saying so
-    beats pretending a write happened.
+    Only ``feed.post`` and ``messaging.community_post`` carry a reversible
+    flag marker (``moderation_status``). For every other type a flag is a row
+    in this app, not a column on the content, so there is nothing to clear on
+    the content side — and saying so beats pretending a write happened.
     """
+    if content_type == 'messaging.community_post':
+        from apps.messaging.models import CommunityPost
+        affected = CommunityPost.objects.filter(
+            pk=content_id, moderation_status='limited',
+        ).update(moderation_status='clean', moderation_reason='')
+        if not affected:
+            return 'community post has no limited-review marker to clear'
+        return 'community post review marker cleared (moderation_status=clean)'
     if content_type != 'feed.post':
         return f'no flag marker on {content_type}; only the flag record was closed'
     from apps.feed.models import Post

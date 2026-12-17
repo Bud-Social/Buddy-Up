@@ -709,6 +709,32 @@ class EventTicket(TimestampedModel):
 SOLD_TICKET_STATUSES = ('active', 'used')
 
 
+class EventReminder(TimestampedModel):
+    """A user's reminder preference for an event (minutes before start).
+
+    Mirrors ``lives.LiveRSVP.reminder_minutes``: 0 = no reminder. Rows are
+    deleted when the user opts out instead of storing 0 forever, so the
+    sweep only ever sees live preferences.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    event = models.ForeignKey(MarketplaceEvent, on_delete=models.CASCADE, related_name='reminders')
+    user = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='event_reminders')
+    reminder_minutes = models.PositiveIntegerField(default=30)
+    reminder_sent = models.JSONField(default=list)
+
+    class Meta:
+        db_table = 'marketplace_event_reminder'
+        unique_together = ('event', 'user')
+        indexes = [
+            models.Index(fields=['event']),
+            models.Index(fields=['user']),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} reminded {self.reminder_minutes}m before {self.event.title}'
+
+
 # ---------------------------------------------------------------------------
 # Event carousel media
 # ---------------------------------------------------------------------------
@@ -1399,6 +1425,7 @@ class PaymentIntent(TimestampedModel):
 
     PROVIDER_CHOICES = [
         ('flutterwave', 'Flutterwave'),
+        ('daraja', 'M-Pesa Daraja'),
     ]
     METHOD_CHOICES = [
         ('mpesa', 'M-Pesa'),
@@ -1420,6 +1447,9 @@ class PaymentIntent(TimestampedModel):
     currency = models.CharField(max_length=5, default='KES')
     provider_reference = models.CharField(max_length=120, blank=True, db_index=True)
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='initiated')
+    # Exact KES figure sent to Daraja (the intent amount stays the order's
+    # USD figure for reporting); verified against the callback's amount.
+    provider_amount_kes = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     raw_response = models.JSONField(default=dict)    # last provider payload, for disputes
     created_by = models.ForeignKey('profiles.Profile', null=True, blank=True,
                                   on_delete=models.SET_NULL, related_name='payment_intents')

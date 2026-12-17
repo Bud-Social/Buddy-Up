@@ -6,16 +6,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../../core/auth/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../shared/widgets/avatar.dart';
+import '../../../core/upload/cloudinary_uploader.dart';
 import '../../../shared/widgets/toast.dart';
+import '../../feed/models/composer_media.dart';
 import '../../feed/providers/feed_provider.dart';
+import '../../feed/screens/bud_press_studio_screen.dart';
 import '../providers/inbox_providers.dart';
-import '../providers/messaging_provider.dart';
 
 /// Post a story (an Instagram-style fullscreen moment) from the device.
+///
+/// Flow: pick/capture → Bud Press studio in story mode (filter, adjust,
+/// crop 9:16, text/sticker overlays, sound, trim) → publish as a
+/// ``moment``. No drawing tool (by product decision). Stories are never
+/// feed posts: the payload goes through ``media[]`` with
+/// ``post_type=moment``, and the backend excludes moments from every feed.
 class StoryCreateScreen extends ConsumerStatefulWidget {
   const StoryCreateScreen({super.key});
 
@@ -25,9 +32,8 @@ class StoryCreateScreen extends ConsumerStatefulWidget {
 
 class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
   final ImagePicker _picker = ImagePicker();
-  final TextEditingController _caption = TextEditingController();
-  XFile? _media;
-  bool _isUploading = false;
+  ComposerMedia? _layer;
+  bool _busy = false;
   String? _error;
   String _visibility = 'public';
 
@@ -38,70 +44,155 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
     'private': 'Only me',
   };
 
-  @override
-  void dispose() {
-    _caption.dispose();
-    super.dispose();
-  }
+  String get _typeLabel => switch (_layer?.type) {
+    'video' => 'Video',
+    'image' => 'Photo',
+    _ => 'Media',
+  };
 
-  Future<void> _pick(ImageSource source) async {
-    setState(() => _error = null);
+  Future<void> _pickAndEdit(ImageSource source) async {
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
     try {
       final picked = source == ImageSource.camera
-          ? await _picker.pickImage(source: ImageSource.camera, maxWidth: 1440, maxHeight: 1440, imageQuality: 82)
+          ? await _picker.pickImage(
+              source: ImageSource.camera,
+              maxWidth: 1440,
+              maxHeight: 1440,
+              imageQuality: 82,
+            )
           : await _picker.pickMedia();
-      if (picked == null) return;
-      setState(() {
-        _media = picked;
-        _error = null;
-      });
+      if (picked == null || !mounted) return;
+      final isVideo =
+          picked.mimeType?.startsWith('video/') == true ||
+          picked.path.toLowerCase().endsWith('.mp4') ||
+          picked.path.toLowerCase().endsWith('.mov');
+      final item = ComposerMedia(
+        path: picked.path,
+        name: picked.name,
+        type: isVideo ? 'video' : 'image',
+        studioItemId: const Uuid().v4(),
+        editMeta: const {
+          'aspect': '9:16',
+          'capture_aspect': '9:16',
+          'your_story': true,
+        },
+      );
+      if (!mounted) return;
+      final result = await Navigator.of(context).push<BudPressStudioResult>(
+        MaterialPageRoute(
+          builder: (_) => BudPressStudioScreen(
+            initialLayers: [item],
+            initialVisibility: _visibility,
+            storyMode: true,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (result != null && result.layers.isNotEmpty) {
+        setState(() {
+          _layer = result.layers.first;
+          _visibility = result.visibility;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not capture that media.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
+  /// Uploads the edited layer and returns its media-JSON entry, mirroring
+  /// the post composer's contract (Cloudinary direct, messaging-upload
+  /// fallback so metadata-only edits still publish).
+  Future<Map<String, dynamic>> _mediaEntry(ComposerMedia layer) async {
+    final meta = <String, dynamic>{
+      ...(layer.editMeta ?? const <String, dynamic>{}),
+      'your_story': true,
+    };
+    String? url;
+    int? width;
+    int? height;
+    int? durationMs;
+    try {
+      final uploader = CloudinaryUploader(ref.read(apiClientProvider).dio);
+      final sign = await uploader.sign(
+        resourceType: layer.type == 'video' ? 'video' : 'image',
+        filename: layer.name,
+      );
+      if (sign != null) {
+        final res = await uploader.upload(file: File(layer.path), sign: sign);
+        url = res.url;
+        width = res.width;
+        height = res.height;
+        durationMs = res.durationMs;
+      }
+    } catch (_) {
+      url = null;
+    }
+    if (url == null || url.isEmpty) {
+      final dio = ref.read(apiClientProvider).dio;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(layer.path, filename: layer.name),
+      });
+      final upload = await dio.post('/messaging/upload/', data: formData);
+      final data = upload.data is Map ? upload.data['data'] : null;
+      url = (data is Map ? data['url'] : null)?.toString();
+      if (url == null || url.isEmpty) {
+        throw StateError('Upload returned no url');
+      }
+    }
+    return <String, dynamic>{
+      'url': url,
+      'media_type': layer.type == 'video' ? 'video' : 'image',
+      'width': ?width,
+      'height': ?height,
+      'duration_ms': ?durationMs,
+      if (layer.trimStartMs > 0) 'trim_start_ms': layer.trimStartMs,
+      if (layer.trimEndMs > 0) 'trim_end_ms': layer.trimEndMs,
+      'sound_id': layer.soundId,
+      'sound_volume': layer.soundVolume,
+      if (layer.coverOffsetSec != null)
+        'cover_offset_sec': layer.coverOffsetSec,
+      'edit_meta': meta,
+      if (layer.type == 'video' && layer.captions.isNotEmpty)
+        'captions': layer.captions,
+    };
+  }
+
   Future<void> _postStory() async {
-    final media = _media;
-    if (media == null || _isUploading) return;
+    final layer = _layer;
+    if (layer == null || _busy) return;
     setState(() {
-      _isUploading = true;
+      _busy = true;
       _error = null;
     });
     try {
-      // 1. Upload the media payload first.
-      final dio = ref.read(apiClientProvider4).dio;
-      final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(media.path, filename: media.name),
-      });
-      final upload = await dio.post('/messaging/upload/', data: formData);
-      final uploadData = upload.data is Map<String, dynamic> ? upload.data['data'] : null;
-      final url = (uploadData is Map<String, dynamic> ? uploadData['url'] : null)?.toString();
-      if (url == null || url.isEmpty) throw StateError('Upload returned no url');
-
-      // 2. Compose the moment (story) post.
+      final entry = await _mediaEntry(layer);
       final feedRepo = ref.read(feedRepositoryProvider);
       await feedRepo.createPost({
         'post_type': 'moment',
-        'body': _caption.text.trim(),
-        'media_urls': jsonEncode([url]),
+        'body': '',
         'visibility': _visibility,
+        'media': jsonEncode([entry]),
+        'comments_disabled': 'false',
       });
-
-      // 3. Refresh the story strip / rails.
       ref.read(storiesProvider.notifier).load();
-      if (mounted) {
-        showToast(context, 'Story posted!', type: ToastType.success);
-        if (context.canPop()) {
-          context.pop();
-        } else {
-          context.go('/messages');
-        }
-      }
-    } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Could not post your story. Try again.');
+      showToast(context, 'Story posted!', type: ToastType.success);
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/messages');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not post your story. Try again.');
+      }
     } finally {
-      if (mounted) setState(() => _isUploading = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -116,13 +207,21 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Who can see this story?',
-                  style: TextStyle(color: cs.onSurface, fontSize: 16, fontWeight: FontWeight.w600)),
+              child: Text(
+                'Who can see this story?',
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
             for (final entry in _visibilityOptions.entries)
               ListTile(
                 leading: Icon(
-                  entry.key == 'private' ? Icons.lock_outline : Icons.visibility_outlined,
+                  entry.key == 'private'
+                      ? Icons.lock_outline
+                      : Icons.visibility_outlined,
                   color: BuddyColors.green,
                 ),
                 title: Text(entry.value, style: TextStyle(color: cs.onSurface)),
@@ -142,44 +241,67 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = ref.watch(authProvider).profile;
-    final media = _media;
+    final layer = _layer;
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: cs.surface,
+      appBar: AppBar(
+        title: const Text('Create story'),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Media preview or empty state
-          if (media != null)
+          if (layer != null)
             Center(
               child: AspectRatio(
                 aspectRatio: 9 / 16,
-                child: media.mimeType?.startsWith('video/') == true
-                    ? _VideoPreview(path: media.path)
-                    : Image.file(File(media.path), fit: BoxFit.contain, width: double.infinity, height: double.infinity),
+                child: layer.type == 'video'
+                    ? _VideoPreview(path: layer.path)
+                    : Image.file(
+                        File(layer.path),
+                        fit: BoxFit.contain,
+                        width: double.infinity,
+                        height: double.infinity,
+                      ),
               ),
             )
           else
-            _EmptyState(onPickCamera: () => _pick(ImageSource.camera), onPickGallery: () => _pick(ImageSource.gallery)),
-          // Top bar
-          SafeArea(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-                if (media != null)
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.white),
-                    onPressed: () => setState(() => _media = null),
-                  ),
-              ],
+            _EmptyState(
+              busy: _busy,
+              onPickCamera: () => _pickAndEdit(ImageSource.camera),
+              onPickGallery: () => _pickAndEdit(ImageSource.gallery),
             ),
-          ),
-          // Bottom composer
-          if (media != null)
+          if (_error != null)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12, left: 24, right: 24),
+                  child: Material(
+                    color: Colors.red.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (layer != null)
             SafeArea(
               child: Align(
                 alignment: Alignment.bottomCenter,
@@ -191,70 +313,75 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.visibility_outlined, color: Colors.white70, size: 16),
+                          const Icon(
+                            Icons.visibility_outlined,
+                            color: Colors.white70,
+                            size: 16,
+                          ),
                           const SizedBox(width: 6),
-                          const Text('Who can see this story',
-                              style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          const Text(
+                            'Who can see this story',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
                           const Spacer(),
                           TextButton(
-                            onPressed: _showVisibilityPicker,
+                            onPressed: _busy ? null : _showVisibilityPicker,
                             child: Text(
                               _visibilityOptions[_visibility] ?? 'Everyone',
-                              style: const TextStyle(color: BuddyColors.green, fontSize: 12),
+                              style: const TextStyle(
+                                color: BuddyColors.green,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Row(
-                    children: [
-                      Avatar(src: profile?.avatarUrl, alt: profile?.displayName ?? 'You', size: AvatarSize.sm),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _caption,
-                          maxLength: 200,
-                          style: const TextStyle(color: Colors.white),
-                          decoration: InputDecoration(
-                            hintText: 'Add a caption…',
-                            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
-                            counterText: '',
-                            filled: true,
-                            fillColor: Colors.white10,
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(22),
-                              borderSide: BorderSide.none,
+                        children: [
+                          Text(
+                            '$_typeLabel ready · ',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
                             ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(22),
-                              borderSide: const BorderSide(color: BuddyColors.green, width: 1),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
-                        ),
+                          TextButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _pickAndEdit(ImageSource.gallery),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text(
+                              'Edit again',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          const Spacer(),
+                          FilledButton.icon(
+                            key: const ValueKey('story-publish'),
+                            onPressed: _busy ? null : _postStory,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: BuddyColors.green,
+                              foregroundColor: cs.onPrimary,
+                            ),
+                            icon: _busy
+                                ? SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: cs.onPrimary,
+                                    ),
+                                  )
+                                : const Icon(Icons.send_rounded, size: 18),
+                            label: Text(_busy ? 'Posting…' : 'Post story'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      _PublishButton(busy: _isUploading, onTap: _postStory),
                     ],
-                  ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          if (_error != null)
-            SafeArea(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 60, left: 24, right: 24),
-                  child: Material(
-                    color: Colors.red.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      child: Text(_error!, style: const TextStyle(color: Colors.white, fontSize: 13)),
-                    ),
                   ),
                 ),
               ),
@@ -268,7 +395,12 @@ class _StoryCreateScreenState extends ConsumerState<StoryCreateScreen> {
 class _EmptyState extends StatelessWidget {
   final VoidCallback onPickCamera;
   final VoidCallback onPickGallery;
-  const _EmptyState({required this.onPickCamera, required this.onPickGallery});
+  final bool busy;
+  const _EmptyState({
+    required this.onPickCamera,
+    required this.onPickGallery,
+    this.busy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -278,16 +410,29 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.camera_alt_outlined, size: 64, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
+          Icon(
+            Icons.camera_alt_outlined,
+            size: 64,
+            color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+          ),
           const SizedBox(height: 16),
-          Text('Share a moment',
-              style: TextStyle(color: cs.onSurface, fontSize: 22, fontWeight: FontWeight.bold)),
+          Text(
+            'Share a moment',
+            style: TextStyle(
+              color: cs.onSurface,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text('Your story disappears after 24 hours.',
-              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+          Text(
+            'Your story disappears after 24 hours. Edit it first — filters, crop, overlays and sound included.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+          ),
           const SizedBox(height: 28),
           ElevatedButton.icon(
-            onPressed: onPickCamera,
+            onPressed: busy ? null : onPickCamera,
             icon: const Icon(Icons.camera_alt),
             label: const Text('Take photo / video'),
             style: ElevatedButton.styleFrom(
@@ -298,13 +443,10 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: onPickGallery,
+            onPressed: busy ? null : onPickGallery,
             icon: const Icon(Icons.photo_library),
             label: const Text('Pick from gallery'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              minimumSize: const Size(0, 48),
-            ),
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48)),
           ),
         ],
       ),
@@ -318,8 +460,6 @@ class _VideoPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // MVP: surface the file path for the user to understand this is a video.
-    // The actual playback for stories in the strip is handled by StoryViewer.
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -328,10 +468,18 @@ class _VideoPreview extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.play_circle_outline, size: 64, color: Colors.white54),
+              const Icon(
+                Icons.play_circle_outline,
+                size: 64,
+                color: Colors.white54,
+              ),
               const SizedBox(height: 12),
-              Text(path.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+              Text(
+                path.split('/').last,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white38, fontSize: 12),
+              ),
             ],
           ),
         ),
@@ -339,27 +487,3 @@ class _VideoPreview extends StatelessWidget {
     );
   }
 }
-
-class _PublishButton extends StatelessWidget {
-  final bool busy;
-  final VoidCallback onTap;
-  const _PublishButton({required this.busy, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 48,
-      height: 48,
-      child: FloatingActionButton(
-        heroTag: 'publish-story',
-        backgroundColor: BuddyColors.green,
-        onPressed: busy ? null : onTap,
-        child: busy
-            ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).colorScheme.onPrimary))
-            : Icon(Icons.check, color: Theme.of(context).colorScheme.onPrimary),
-      ),
-    );
-  }
-}
-
-

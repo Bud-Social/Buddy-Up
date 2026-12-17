@@ -214,6 +214,10 @@ def moderate_policy_text(
     if flag:
         flag.save()
         logger.info('Flagged %s %s for medical claim (risk=%s)', content_type, content_id, claims.get('risk_level'))
+        # A flag row alone is invisible to members: high-risk community posts
+        # are held out of other feeds until a human reviews them.
+        from .services import apply_provisional_limit
+        apply_provisional_limit(flag)
 
 
 # ── Retention ──────────────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@ import '../providers/gym_engagement.dart';
 import '../providers/gym_posts_provider.dart';
 import '../providers/gym_insights_provider.dart';
 import 'gym_comment_sheet.dart';
-import '../../feed/screens/post_composer_screen.dart';
+import 'gym_composer_sheet.dart';
 import 'gym_saved_posts_tab.dart';
 
 enum _PostsTab { gymFeed, homeFeed, saved }
@@ -258,8 +258,6 @@ class _HomeFeedPane extends ConsumerStatefulWidget {
 }
 
 class _HomeFeedPaneState extends ConsumerState<_HomeFeedPane> {
-  bool _composerExpanded = false;
-
   @override
   Widget build(BuildContext context) {
     final feedAsync = ref.watch(gymHomeFeedProvider);
@@ -275,16 +273,6 @@ class _HomeFeedPaneState extends ConsumerState<_HomeFeedPane> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_composerExpanded)
-              SizedBox(
-                height: 580,
-                child: PostComposerScreen(
-                  gymId: widget.identity.id,
-                  gymName: widget.identity.name,
-                  onPostCreated: () =>
-                      setState(() => _composerExpanded = false),
-                ),
-              ),
             feedAsync.when(
               loading: () => const PageLoader(fullScreen: false),
               error: (_, _) => const RoleNotice(
@@ -324,10 +312,14 @@ class _HomeFeedPaneState extends ConsumerState<_HomeFeedPane> {
           child: FloatingActionButton(
             heroTag: 'gym-home-feed-composer',
             backgroundColor: BuddyColors.green,
-            onPressed: () =>
-                setState(() => _composerExpanded = !_composerExpanded),
-            child: Icon(
-              _composerExpanded ? Icons.close : Icons.edit,
+            onPressed: () => showGymComposer(
+              context,
+              slug: widget.slug,
+              gymId: widget.identity.id,
+              gymName: widget.identity.name,
+            ),
+            child: const Icon(
+              Icons.edit,
               color: BuddyColors.black,
             ),
           ),

@@ -39,7 +39,9 @@ class InitializePurchaseSerializer(serializers.Serializer):
 
 class ConfirmPurchaseSerializer(serializers.Serializer):
     tx_ref = serializers.CharField(max_length=100)
-    flutterwave_id = serializers.CharField(max_length=100)
+    # Optional: Daraja (M-Pesa) purchases confirm by tx_ref alone — the
+    # callback settles them. Flutterwave purchases still send their id.
+    flutterwave_id = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
     otp = serializers.CharField(required=False, allow_blank=True)
 
 

@@ -551,6 +551,21 @@ FLUTTERWAVE_SECRET_KEY = os.environ.get('FLUTTERWAVE_SECRET_KEY', '')
 FLUTTERWAVE_PUBLIC_KEY = os.environ.get('FLUTTERWAVE_PUBLIC_KEY', '')
 FLUTTERWAVE_WEBHOOK_HASH = os.environ.get('FLUTTERWAVE_WEBHOOK_HASH', '')
 FLUTTERWAVE_ENCRYPTION_KEY = os.environ.get('FLUTTERWAVE_ENCRYPTION_KEY', '')
+
+# Direct M-Pesa via Daraja (Lipa Na M-Pesa / STK Push). Disabled unless
+# explicitly enabled AND fully credentialed — otherwise the M-Pesa
+# branches fall back to Flutterwave, so a half-configured deployment
+# keeps working exactly as before.
+MPESA_PROVIDER_ENABLED = os.environ.get('MPESA_PROVIDER_ENABLED', 'false').lower() == 'true'
+MPESA_ENVIRONMENT = os.environ.get('MPESA_ENVIRONMENT', 'sandbox')
+MPESA_CONSUMER_KEY = os.environ.get('MPESA_CONSUMER_KEY', '')
+MPESA_CONSUMER_SECRET = os.environ.get('MPESA_CONSUMER_SECRET', '')
+MPESA_BUSINESS_SHORTCODE = os.environ.get('MPESA_BUSINESS_SHORTCODE', '')
+MPESA_PASSKEY = os.environ.get('MPESA_PASSKEY', '')
+# Publicly reachable HTTPS URL Safaricom POSTs STK outcomes to.
+MPESA_CALLBACK_URL = os.environ.get('MPESA_CALLBACK_URL', '')
+MPESA_SANDBOX_BASE_URL = os.environ.get('MPESA_SANDBOX_BASE_URL', 'https://sandbox.safaricom.co.ke')
+MPESA_PRODUCTION_BASE_URL = os.environ.get('MPESA_PRODUCTION_BASE_URL', 'https://api.safaricom.co.ke')
 KES_PER_USD = float(os.environ.get('KES_PER_USD', '129.5'))
 
 # AI microservice

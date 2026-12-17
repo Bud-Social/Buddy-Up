@@ -138,6 +138,11 @@ class ArtifactTransaction(TimestampedModel):
     tx_ref = models.CharField(max_length=100, blank=True, db_index=True)
     flutterwave_id = models.CharField(max_length=100, blank=True)
     flutterwave_response = models.JSONField(null=True, blank=True)
+    # Direct Daraja (STK Push) charge: CheckoutRequestID + the exact KES
+    # figure sent to Safaricom, so the callback can be amount-verified.
+    provider_ref = models.CharField(max_length=100, blank=True, db_index=True)
+    provider_response = models.JSONField(null=True, blank=True)
+    provider_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     description = models.CharField(max_length=255, blank=True)
     journal_entry = models.ForeignKey(
         JournalEntry, null=True, blank=True, on_delete=models.PROTECT,

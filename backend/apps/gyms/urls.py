@@ -30,7 +30,12 @@ urlpatterns = [
     path('<str:gym_slug>/invite/', views.InviteCreateView.as_view(), name='invite'),
     path('<str:gym_slug>/invites/<int:invite_id>/<str:action>/', views.InviteActionView.as_view(), name='invite_action'),
     path('<str:gym_slug>/routine-posts/', views.GymRoutinePostListView.as_view(), name='routine_posts'),
+    # Legacy alias: older app builds called these "schedule-posts" and
+    # every schedule load 404'd. Keep for one release so installed
+    # clients recover instead of showing a dead tab.
+    path('<str:gym_slug>/schedule-posts/', views.GymRoutinePostListView.as_view(), name='schedule_posts_alias'),
     path('<str:gym_slug>/routine-posts/<uuid:post_id>/', views.GymRoutinePostDetailView.as_view(), name='routine_post_detail'),
+    path('<str:gym_slug>/schedule-posts/<uuid:post_id>/', views.GymRoutinePostDetailView.as_view(), name='schedule_post_detail_alias'),
     path('<str:gym_slug>/reviews/', views.GymReviewListView.as_view(), name='reviews'),
     path('<str:gym_slug>/reviews/<uuid:review_id>/reply/', views.GymReviewReplyView.as_view(), name='review_reply'),
     path('<str:gym_slug>/feed/react/', __social_views.GymReactView.as_view(), name='feed_react'),
@@ -49,8 +54,11 @@ urlpatterns = [
     path('<str:gym_slug>/feed/', views.GymFeedListView.as_view(), name='feed'),
     path('<str:gym_slug>/donate/', views.GymDonationCreateView.as_view(), name='donate'),
     path('<str:gym_slug>/routine-posts/<uuid:post_id>/enroll/', views.SlotEnrollView.as_view(), name='slot_enroll'),
+    path('<str:gym_slug>/schedule-posts/<uuid:post_id>/enroll/', views.SlotEnrollView.as_view(), name='slot_enroll_alias'),
     path('<str:gym_slug>/my-enrollments/', views.MySlotEnrollmentsView.as_view(), name='my_enrollments'),
     path('<str:gym_slug>/events/', views.GymEventsView.as_view(), name='gym_events'),
+    path('<str:gym_slug>/shops/', views.GymShopsView.as_view(), name='gym_shops'),
+    path('<str:gym_slug>/shops/analytics/', shop_views.GymShopsView.as_view(), name='shops_analytics'),
     path('<str:gym_slug>/onboarding-checklist/', views.GymOnboardingChecklistView.as_view(), name='onboarding_checklist'),
     path('<str:gym_slug>/services/', views.GymServiceListCreateView.as_view(), name='services'),
     path('<str:gym_slug>/services/<int:service_id>/', views.GymServiceDetailView.as_view(), name='service_detail'),
@@ -84,5 +92,4 @@ urlpatterns = [
     path('<str:gym_slug>/tier/cancel/', tier_views.TierCancelView.as_view(), name='tier_cancel'),
     path('tier-webhook/', tier_views.TierWebhookView.as_view(), name='tier_webhook'),
     path('<str:gym_slug>/wallet/', tier_views.TierWalletView.as_view(), name='wallet'),
-    path('<str:gym_slug>/shops/', shop_views.GymShopsView.as_view(), name='shops'),
 ]

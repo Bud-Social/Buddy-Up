@@ -91,6 +91,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
 
   String _postType = 'text';
   String _visibility = 'public';
+  // Community-only disclosures: personal-experience flag and one evidence URL.
+  bool _personalExperience = false;
+  String _evidenceUrl = '';
   String? _gymTag;
   String? _gymTagName;
   String? _communitySlug;
@@ -1002,6 +1005,34 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
 
   // ── Destination (share drafts only) ──────────────────────────────────────
 
+  Future<void> _pickEvidenceUrl() async {
+    final controller = TextEditingController(text: _evidenceUrl);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Evidence link'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.url,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'https://…'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value != null && mounted) setState(() => _evidenceUrl = value);
+  }
+
   Future<void> _pickDestination() async {
     var gyms = <Gym>[];
     try {
@@ -1404,7 +1435,13 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         }
         await ref
             .read(communityFeedProvider(widget.communityId!).notifier)
-            .createPost(body, mediaUrl: mediaUrl);
+            .createPost(
+              body,
+              mediaUrl: mediaUrl,
+              isPersonalExperience: _personalExperience,
+              evidenceLinks:
+                  _evidenceUrl.trim().isEmpty ? const [] : [_evidenceUrl.trim()],
+            );
         widget.onPostCreated?.call();
         if (mounted) Navigator.of(context).pop();
         return;
@@ -1789,6 +1826,27 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 null,
                 _pickDestination,
               ),
+            if (_communitySlug != null ||
+                (widget.communityId ?? '').isNotEmpty) ...[
+              _buildOptionTile(
+                Icons.favorite_border,
+                _personalExperience
+                    ? 'Personal experience: disclosed'
+                    : 'Disclose personal experience',
+                _personalExperience ? LucideIcons.checkCircle : null,
+                () => setState(
+                  () => _personalExperience = !_personalExperience,
+                ),
+              ),
+              _buildOptionTile(
+                Icons.link,
+                _evidenceUrl.isEmpty
+                    ? 'Add evidence link'
+                    : 'Evidence: $_evidenceUrl',
+                null,
+                _pickEvidenceUrl,
+              ),
+            ],
           ],
         ),
       ),
