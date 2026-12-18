@@ -1,10 +1,10 @@
 /// Client-side mirror of the backend's publishing gates.
 ///
-/// Mirrors `_can_create_meal_plan` and `_resolve_commerce_publisher` in
-/// `backend/apps/marketplace/views.py`, and exists for one reason only: **do not
-/// offer an action the server will refuse.** It is convenience, not security —
-/// every one of these endpoints re-checks server-side, and a caller who forges
-/// their way past this file gets a 403 and nothing else.
+/// Mirrors `backend/apps/marketplace/creator_gates.py`, and exists for one
+/// reason only: **do not offer an action the server will refuse.** It is
+/// convenience, not security — every one of these endpoints re-checks
+/// server-side, and a caller who forges their way past this file gets a 403 and
+/// nothing else.
 ///
 /// Three deliberate rules:
 ///
@@ -25,12 +25,22 @@ library;
 /// has no verification vocabulary at all and therefore can never be "verified".
 const Map<String, String> kRoleVerificationStatuses = {
   'trainer': 'trainer',
+  'coach': 'coach',
   'practitioner': 'practitioner',
+  'therapist': 'therapist',
   'distributor': 'distributor',
 };
 
 /// The roles whose verification certifies meal-plan authority.
-const Set<String> kMealPlanRoles = {'trainer', 'practitioner'};
+///
+/// Practitioners only: nutrition is the one marketplace category where a
+/// wrong listing can hurt somebody. A gym can publish through a practitioner
+/// on its roster, which the server checks and reports via
+/// `has_verified_practitioner`.
+const Set<String> kMealPlanRoles = {'practitioner'};
+
+/// The roles whose verification certifies programme authority.
+const Set<String> kProgrammeRoles = {'trainer', 'coach', 'practitioner', 'therapist'};
 
 /// Gym memberships that count as running the gym.
 const Set<String> kGymOwnerMembershipRoles = {'owner', 'co_owner'};
@@ -68,14 +78,26 @@ class CommercePermissions {
   /// Gym handles where the caller is owner or co-owner, from `ownedGymsProvider`.
   final Set<String> ownedGymHandles;
 
+  /// Owned gyms whose own verification is approved.
+  final Set<String> verifiedGymHandles;
+
+  /// Owned gyms with a verified practitioner on staff.
+  final Set<String> gymsWithPractitioner;
+
   /// The caller's own shops, carrying `my_role` from `GET /shops/my/`.
   final List<MyShopRole> myShops;
+
+  /// True when an event-organiser application has been approved.
+  final bool hasApprovedOrganiserApplication;
 
   const CommercePermissions({
     this.role = 'user',
     this.verificationStatus = 'none',
     this.ownedGymHandles = const {},
+    this.verifiedGymHandles = const {},
+    this.gymsWithPractitioner = const {},
     this.myShops = const [],
+    this.hasApprovedOrganiserApplication = false,
   });
 
   /// Nobody holds anything. Every gate below is closed.
@@ -94,24 +116,50 @@ class CommercePermissions {
   bool get publishesUnderAShop =>
       myShops.any((shop) => kPublishingShopRoles.contains(shop.role));
 
+  /// True when the caller runs at least one verified gym.
+  bool get hasVerifiedGym =>
+      ownedGymHandles.any((handle) => verifiedGymHandles.contains(handle));
+
+  /// True when a verified gym they run has a verified practitioner.
+  bool get runsAStaffedGym => ownedGymHandles.any(
+        (handle) =>
+            verifiedGymHandles.contains(handle) &&
+            gymsWithPractitioner.contains(handle),
+      );
+
   /// True when the caller may press "create meal plan".
   ///
-  /// A verified trainer or practitioner, or anyone who runs a gym. Note what is
-  /// *not* required: a shop. `_can_create_meal_plan` deliberately dropped the shop
-  /// requirement, so a gym owner with no storefront can still publish nutrition.
+  /// A verified practitioner, or a verified gym with one on staff. The shop is
+  /// not required.
   bool get canCreateMealPlan =>
       (isVerifiedRole(role, verificationStatus) && kMealPlanRoles.contains(role)) ||
-      runsAGym;
+      runsAStaffedGym;
 
-  /// True when the caller may press "create product" or "create event".
+  /// The gym CTA the meal-plan composer should show instead of itself.
   ///
-  /// Products and events are commerce: a verified distributor with no shop, or
-  /// an owner/manager of a shop. Programmes are *not* gated here — the backend
-  /// does not gate them either, and inventing a rule would hide a button the
-  /// server happily accepts.
-  bool get canPublishCommerce =>
-      (isVerifiedRole(role, verificationStatus) && role == 'distributor') ||
-      publishesUnderAShop;
+  /// Null when no gym-specific call to action applies.
+  String? get mealPlanGymCta {
+    if (!runsAGym || canCreateMealPlan) return null;
+    if (!hasVerifiedGym) return 'Verify your gym';
+    return 'Invite a practitioner';
+  }
+
+  /// True when the caller may press "create programme".
+  bool get canCreateProgramme =>
+      (isVerifiedRole(role, verificationStatus) && kProgrammeRoles.contains(role)) ||
+      hasVerifiedGym;
+
+  /// True when the caller may press "create product".
+  ///
+  /// Products are a shop action: an owner or manager of a (server-verified)
+  /// shop. Distributors without a shop no longer publish products.
+  bool get canCreateProduct => publishesUnderAShop;
+
+  /// True when the caller may press "create event".
+  bool get canCreateEvent => hasApprovedOrganiserApplication;
+
+  /// Backwards-compatible alias used by the creator-services grid.
+  bool get canPublishCommerce => canCreateProduct;
 }
 
 /// A shop from `GET /marketplace/shops/my/`, reduced to the one field that

@@ -30,7 +30,7 @@ class BusinessRoleFlags {
   /// Owns a shop, or has ever sold a marketplace listing.
   final bool hasShop;
 
-  /// Has created or hosts at least one event.
+  /// Is an approved event organiser, or has created/hosted at least one event.
   final bool hasEvents;
 
   /// Handle of the first gym where the user is owner or co-owner.

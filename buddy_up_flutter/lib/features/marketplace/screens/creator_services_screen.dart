@@ -17,14 +17,19 @@ class CreatorServicesScreen extends ConsumerWidget {
     final cardBg = theme.colorScheme.surface;
 
     // The create affordances are gated on what the *server* will accept, not on
-    // what looks reasonable: a verified trainer/practitioner or a gym operator may
-    // write a meal plan, and only a verified distributor or an owner/manager of a
-    // shop may write a product or an event. Hiding a button the server refuses is
-    // the whole point — see utils/commerce_permissions.dart.
+    // what looks reasonable: a verified practitioner (or a staffed verified gym)
+    // may write a meal plan, verified professionals or gym owners may write a
+    // programme, approved organisers may create events, and shop owners may
+    // write products. Hiding a button the server refuses is the whole point —
+    // see utils/commerce_permissions.dart.
     final canMealPlan =
         ref.watch(canCreateMealPlanProvider).value ?? false;
-    final canCommerce =
-        ref.watch(canPublishCommerceProvider).value ?? false;
+    final canProgramme =
+        ref.watch(canCreateProgrammeProvider).value ?? false;
+    final canEvent = ref.watch(canCreateEventProvider).value ?? false;
+    final canProduct = ref.watch(canPublishCommerceProvider).value ?? false;
+    final mealPlanCta = ref.watch(mealPlanGymCtaProvider).value;
+    final canAnything = canMealPlan || canProgramme || canEvent || canProduct;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -37,6 +42,16 @@ class CreatorServicesScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // A gym owner with no practitioner on staff gets the next step
+                // instead of a composer the server would refuse.
+                if (mealPlanCta != null)
+                  _GateHint(
+                    message: mealPlanCta == 'Verify your gym'
+                        ? 'Verify your gym before publishing meal plans.'
+                        : 'Meal plans need a verified practitioner on your gym team.',
+                    actionLabel: mealPlanCta,
+                    onTap: () => context.push('/my-gyms'),
+                  ),
                 _ServiceSection(
                   title: 'Meal Plans (${services.mealPlans.length})',
                   icon: Icons.restaurant,
@@ -60,7 +75,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                   title: 'Programmes (${services.programmes.length})',
                   icon: LucideIcons.dumbbell,
                   color: const Color(0xFF60A5FA),
-                  onCreate: () => context.push('/marketplace/programmes/create'),
+                  onCreate: canProgramme ? () => context.push('/marketplace/programmes/create') : null,
                   children: services.programmes.map((p) => _ServiceTile(
                     title: p.title,
                     subtitle: '${p.purchaseCount} enrollments · ~\$${_artifactUsd(p.priceArtifacts).toStringAsFixed(2)}',
@@ -79,7 +94,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                   title: 'Events (${services.events.length})',
                   icon: Icons.event,
                   color: const Color(0xFFFBBF24),
-                  onCreate: canCommerce ? () => context.push('/marketplace/events/create') : null,
+                  onCreate: canEvent ? () => context.push('/marketplace/events/create') : null,
                   children: services.events.map((e) => _ServiceTile(
                     title: e.title,
                     subtitle: '${e.attendeeCount} attendees · ${e.startDatetime.length >= 10 ? e.startDatetime.substring(0, 10) : e.startDatetime}',
@@ -98,7 +113,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                   title: 'Products (${services.products.length})',
                   icon: Icons.shopping_bag,
                   color: const Color(0xFFF97316),
-                  onCreate: canCommerce ? () => context.push('/marketplace/products/create') : null,
+                  onCreate: canProduct ? () => context.push('/marketplace/products/create') : null,
                   children: services.products.map((p) => _ServiceTile(
                     title: p.name,
                     subtitle: '${p.clickCount} clicks',
@@ -131,11 +146,16 @@ class CreatorServicesScreen extends ConsumerWidget {
           ),
         ),
       ),
-      // A programme is the one listing anyone may create, so this button is only
-      // hidden when the caller cannot create *anything* at all.
-      floatingActionButton: canMealPlan || canCommerce
+      // Hidden only when the caller cannot create anything at all.
+      floatingActionButton: canAnything
           ? FloatingActionButton.extended(
-              onPressed: () => _showAddServiceSheet(context, canMealPlan, canCommerce),
+              onPressed: () => _showAddServiceSheet(
+                context,
+                canMealPlan: canMealPlan,
+                canProgramme: canProgramme,
+                canEvent: canEvent,
+                canProduct: canProduct,
+              ),
               backgroundColor: BuddyColors.green,
               foregroundColor: Colors.black,
               icon: const Icon(Icons.add),
@@ -148,7 +168,13 @@ class CreatorServicesScreen extends ConsumerWidget {
   /// Only the kinds the caller's permissions allow are offered. A hidden row is
   /// better than a disabled one here: a greyed-out "Product" reads as "not right
   /// now", when the truth is "not ever, for you".
-  void _showAddServiceSheet(BuildContext context, bool canMealPlan, bool canCommerce) {
+  void _showAddServiceSheet(
+    BuildContext context, {
+    required bool canMealPlan,
+    required bool canProgramme,
+    required bool canEvent,
+    required bool canProduct,
+  }) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -173,18 +199,19 @@ class CreatorServicesScreen extends ConsumerWidget {
                   context.push('/marketplace/meal-plans/create');
                 },
               ),
-            _serviceOption(
-              context,
-              icon: LucideIcons.dumbbell,
-              title: 'Training Programme',
-              subtitle: 'Multi-week workout routines',
-              color: const Color(0xFF60A5FA),
-              onTap: () {
-                Navigator.pop(context);
-                context.push('/marketplace/programmes/create');
-              },
-            ),
-            if (canCommerce)
+            if (canProgramme)
+              _serviceOption(
+                context,
+                icon: LucideIcons.dumbbell,
+                title: 'Training Programme',
+                subtitle: 'Multi-week workout routines',
+                color: const Color(0xFF60A5FA),
+                onTap: () {
+                  Navigator.pop(context);
+                  context.push('/marketplace/programmes/create');
+                },
+              ),
+            if (canEvent)
               _serviceOption(
                 context,
                 icon: Icons.event,
@@ -196,7 +223,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                   context.push('/marketplace/events/create');
                 },
               ),
-            if (canCommerce)
+            if (canProduct)
               _serviceOption(
                 context,
                 icon: Icons.shopping_bag,
@@ -552,6 +579,49 @@ class _ServiceTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Inline next step for a creator who is close to a permission but not there.
+///
+/// Shown instead of a create button: the server's refusal is a reason, and a
+/// reason with an action is more useful than a disabled control.
+class _GateHint extends StatelessWidget {
+  const _GateHint({
+    required this.message,
+    required this.actionLabel,
+    required this.onTap,
+  });
+
+  final String message;
+  final String actionLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: BuddyColors.green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, size: 18, color: BuddyColors.green),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.35),
+            ),
+          ),
+          TextButton(onPressed: onTap, child: Text(actionLabel)),
+        ],
       ),
     );
   }

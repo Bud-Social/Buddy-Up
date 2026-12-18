@@ -72,6 +72,7 @@ class GymSerializer(serializers.ModelSerializer):
     can_post = serializers.SerializerMethodField()
     services = serializers.SerializerMethodField()
     pickup_station_status = serializers.SerializerMethodField()
+    has_verified_practitioner = serializers.SerializerMethodField()
 
     class Meta:
         model = Gym
@@ -80,6 +81,7 @@ class GymSerializer(serializers.ModelSerializer):
             'category', 'content_rating', 'categories', 'access_type',
             'gym_type', 'member_limit', 'allow_member_posts',
             'can_post', 'services', 'pickup_station_status',
+            'has_verified_practitioner',
             'subscription_type', 'tier',
             'online_capacity', 'physical_capacity', 'currently_serving',
             'monthly_fee_artifacts', 'join_fee_artifacts', 'category_pricing',
@@ -251,6 +253,23 @@ class GymSerializer(serializers.ModelSerializer):
             return membership.role
         except GymMembership.DoesNotExist:
             return None
+
+    def get_has_verified_practitioner(self, obj):
+        """Whether a verified practitioner serves this gym.
+
+        The app uses this to offer "Invite a practitioner" instead of a
+        meal-plan composer the server would refuse. One query per response,
+        cached on the serializer context, rather than one per gym card.
+        """
+        cache = self.context.get('_gyms_with_practitioner')
+        if cache is None:
+            cache = set(GymMembership.objects.filter(
+                subscription_active=True,
+                member__role='practitioner',
+                member__verification_status='practitioner',
+            ).values_list('gym_id', flat=True))
+            self.context['_gyms_with_practitioner'] = cache
+        return obj.id in cache
 
     def get_is_member(self, obj):
         request = self.context.get('request')

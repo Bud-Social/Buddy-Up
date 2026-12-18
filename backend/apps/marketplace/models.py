@@ -554,6 +554,90 @@ class InventoryAdjustment(TimestampedModel):
         ]
 
 
+class InventoryImportBatch(TimestampedModel):
+    """One uploaded stock sheet, previewed before it is applied.
+
+    The file is parsed once into ``InventoryImportRow`` rows. The preview is
+    what the operator reviews; ``confirm`` applies that exact stored batch, so
+    what was reviewed is what is applied even if the file changes on disk.
+    Nothing touches stock until the batch is applied, and an applied batch is
+    terminal (re-confirming is a conflict, not a double adjustment).
+    """
+
+    STATUS_CHOICES = [
+        ('preview', 'Preview'),
+        ('applied', 'Applied'),
+        ('failed', 'Failed'),
+        ('cancelled', 'Cancelled'),
+    ]
+    MODE_CHOICES = [
+        ('absolute', 'Set stock to'),
+        ('delta', 'Adjust by'),
+    ]
+    SOURCE_FORMATS = [
+        ('csv', 'CSV'),
+        ('xlsx', 'Excel (XLSX)'),
+        ('pdf', 'PDF'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name='inventory_imports')
+    actor = models.ForeignKey('profiles.Profile', on_delete=models.PROTECT,
+                              related_name='inventory_imports')
+    source_filename = models.CharField(max_length=255)
+    source_format = models.CharField(max_length=10, choices=SOURCE_FORMATS)
+    default_mode = models.CharField(max_length=10, choices=MODE_CHOICES, default='absolute')
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='preview')
+    summary = models.JSONField(default=dict)
+    applied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'marketplace_inventory_import_batch'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['shop', '-created_at']),
+            models.Index(fields=['shop', 'status']),
+        ]
+
+    def __str__(self):
+        return f'Inventory import {self.source_filename} ({self.status})'
+
+
+class InventoryImportRow(TimestampedModel):
+    """One parsed line of an import batch, with its match and preview result.
+
+    ``error`` is the reason the row will be skipped: unknown product, ambiguous
+    name, malformed quantity, or a delta that would drive stock negative. The
+    preview stores the computed ``previous_quantity``/``resulting_quantity`` so
+    the operator sees exactly what confirm will do.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    batch = models.ForeignKey(InventoryImportBatch, on_delete=models.CASCADE, related_name='rows')
+    line_number = models.PositiveIntegerField()
+    raw = models.JSONField(default=dict)
+    barcode = models.CharField(max_length=64, blank=True)
+    name = models.CharField(max_length=200, blank=True)
+    mode = models.CharField(max_length=10, choices=InventoryImportBatch.MODE_CHOICES,
+                            default='absolute')
+    quantity = models.IntegerField(null=True, blank=True)
+    matched_product = models.ForeignKey(Product, null=True, blank=True,
+                                       on_delete=models.SET_NULL, related_name='+')
+    previous_quantity = models.IntegerField(null=True, blank=True)
+    resulting_quantity = models.IntegerField(null=True, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        db_table = 'marketplace_inventory_import_row'
+        ordering = ['line_number']
+        indexes = [
+            models.Index(fields=['batch', 'line_number']),
+        ]
+
+    def __str__(self):
+        return f'Import row {self.line_number} ({self.error or "ok"})'
+
+
 class ProductReview(TimestampedModel):
     """One review from a buyer for each purchased product line."""
     purchase = models.OneToOneField('OrderItem', on_delete=models.CASCADE, related_name='product_review')
@@ -1139,6 +1223,71 @@ class DeliveryPersonnelApplication(TimestampedModel):
 
     def __str__(self):
         return f'Delivery application: {self.profile.display_name} ({self.status})'
+
+
+class EventOrganiserApplication(TimestampedModel):
+    """A profile applying for the right to create events.
+
+    Separate from shop/gym verification on purpose: operating a storefront or
+    a gym says nothing about running an event, and an organiser may be an
+    individual with neither. Approval is what ``creator_gates.event_gate``
+    checks, so the status field is the single source of truth.
+
+    A shop or gym may be named as the organising entity, but it is optional --
+    the applicant is always the profile, and the profile is who is reviewed.
+    """
+
+    STATUS_CHOICES = APPLICATION_STATUS_CHOICES
+    ORG_TYPE_CHOICES = [
+        ('individual', 'Individual'),
+        ('shop', 'Shop / Business'),
+        ('gym', 'Gym'),
+        ('company', 'Company / Organisation'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    profile = models.ForeignKey(
+        'profiles.Profile', on_delete=models.CASCADE,
+        related_name='event_organiser_applications',
+    )
+    org_type = models.CharField(max_length=12, choices=ORG_TYPE_CHOICES, default='individual')
+    shop = models.ForeignKey(Shop, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name='event_organiser_applications')
+    gym = models.ForeignKey('gyms.Gym', null=True, blank=True, on_delete=models.SET_NULL,
+                            related_name='event_organiser_applications')
+    business_name = models.CharField(max_length=200, blank=True)
+    business_registration_number = models.CharField(max_length=100, blank=True)
+    contact_phone = models.CharField(max_length=30, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=100, blank=True)
+    website_url = models.URLField(blank=True)
+    bio = models.TextField(blank=True)
+    documents = models.JSONField(default=list)      # [{url, label}, ...]
+    status = models.CharField(
+        max_length=20, choices=APPLICATION_STATUS_CHOICES, default='draft',
+    )
+    agreed_to_policy = models.BooleanField(default=False)
+    agreed_at = models.DateTimeField(null=True, blank=True)
+
+    # Review fields
+    reviewed_by = models.ForeignKey(
+        'profiles.Profile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='reviewed_event_organiser_applications',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewer_notes = models.TextField(blank=True)
+    rejection_reason = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'marketplace_event_organiser_application'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status', '-created_at'], name='mkt_evtorg_status_idx'),
+            models.Index(fields=['profile'], name='mkt_evtorg_profile_idx'),
+        ]
+
+    def __str__(self):
+        return f'Event organiser application: {self.profile.username} ({self.status})'
 
 
 # ---------------------------------------------------------------------------

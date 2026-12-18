@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../features/marketplace/providers/applications_provider.dart';
 import '../../features/notifications/providers/notification_provider.dart';
 import '../widgets/support_dialog.dart';
 import 'business_roles.dart';
@@ -83,6 +84,10 @@ class _AppNavDrawerState extends ConsumerState<AppNavDrawer> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final roles = ref.watch(businessRolesProvider).value;
+    final applications = ref.watch(myApplicationsProvider).value;
+    final pendingApplications = applications?.where((app) => !{
+          'approved', 'rejected', 'expired',
+        }.contains(app.status)).length ?? 0;
     final unreadCount = ref.watch(unreadCountProvider).value ?? 0;
     final location = GoRouterState.of(context).matchedLocation;
     final user = auth.profile;
@@ -151,8 +156,17 @@ class _AppNavDrawerState extends ConsumerState<AppNavDrawer> {
             _section('Main'),
             for (final d in appNavDestinations.where((d) => d.group == 'Main'))
               _tile(d.icon, d.label, d.route, location),
-            if (roles != null && !roles.isEmpty) ...[
-              _section('Your business'),
+            // Always present: it is the only place that shows an application
+            // *in progress*, not just the portal it will open when approved.
+            _section('Your business'),
+            _tile(
+              LucideIcons.clipboardList,
+              'Applications',
+              '/marketplace/applications',
+              location,
+              badge: pendingApplications > 0 ? pendingApplications : null,
+            ),
+            if (roles != null && !roles.isEmpty)
               for (final entry in businessEntries(roles))
                 _tile(
                   _businessIcon(entry.key),
@@ -160,7 +174,6 @@ class _AppNavDrawerState extends ConsumerState<AppNavDrawer> {
                   entry.route,
                   location,
                 ),
-            ],
             if (auth.user?.isStaff ?? false) ...[
               _section('Staff'),
               _tile(LucideIcons.layoutDashboard, 'Admin', '/admin', location),
@@ -207,7 +220,13 @@ class _AppNavDrawerState extends ConsumerState<AppNavDrawer> {
     ),
   );
 
-  Widget _tile(IconData icon, String label, String route, String location) {
+  Widget _tile(
+    IconData icon,
+    String label,
+    String route,
+    String location, {
+    int? badge,
+  }) {
     final selected = location.startsWith(route);
     return ListTile(
       leading: Icon(
@@ -225,6 +244,23 @@ class _AppNavDrawerState extends ConsumerState<AppNavDrawer> {
           fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
         ),
       ),
+      trailing: badge == null
+          ? null
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: BuddyColors.green,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                badge > 99 ? '99+' : '$badge',
+                style: const TextStyle(
+                  color: BuddyColors.black,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
       selected: selected,
       selectedTileColor: BuddyColors.green.withValues(alpha: 0.12),
       onTap: () {

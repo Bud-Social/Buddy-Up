@@ -256,7 +256,12 @@ class GymInviteTests(TestCase):
         self._auth_as('owner@test.com')
         invite_res = self.client.post('/api/v1/gyms/invitegym/invite/',
             {'username': 'invited'}, format='json')
-        invite_id = invite_res.data['data']['id']
+        self.assertEqual(invite_res.status_code, status.HTTP_201_CREATED)
+        # The endpoint answers with {results, sent} for multi-target invites;
+        # the row itself is the durable handle.
+        invite_id = GymInvite.objects.get(
+            gym=self.gym, invited_user=self.invited_profile, status='pending',
+        ).id
 
         self._auth_as('invited@test.com')
         response = self.client.post(f'/api/v1/gyms/invitegym/invites/{invite_id}/accept/', format='json')
@@ -267,7 +272,10 @@ class GymInviteTests(TestCase):
         self._auth_as('owner@test.com')
         invite_res = self.client.post('/api/v1/gyms/invitegym/invite/',
             {'username': 'invited'}, format='json')
-        invite_id = invite_res.data['data']['id']
+        self.assertEqual(invite_res.status_code, status.HTTP_201_CREATED)
+        invite_id = GymInvite.objects.get(
+            gym=self.gym, invited_user=self.invited_profile, status='pending',
+        ).id
 
         self._auth_as('invited@test.com')
         response = self.client.post(f'/api/v1/gyms/invitegym/invites/{invite_id}/decline/', format='json')

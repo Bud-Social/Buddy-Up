@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../features/gym/providers/gym_provider.dart';
 import '../../features/feed/providers/feed_provider.dart';
+import '../../features/marketplace/providers/applications_provider.dart';
 import '../../features/marketplace/providers/marketplace_provider.dart';
 import '../../features/marketplace/utils/stations.dart';
 import 'business_roles.dart';
@@ -96,8 +97,15 @@ class BusinessRolesNotifier extends AsyncNotifier<BusinessRoleFlags> {
       });
     }, false);
 
+    // An approved organiser gets the portal even with zero events: approval is
+    // what opens it, and waiting for a first event would hide the very screen
+    // they need to create one.
+    final approvedOrganiser = await _probe(() async {
+      final apps = await ref.read(myApplicationsProvider.future);
+      return apps.any((app) => app.kind == 'event_organiser' && app.status == 'approved');
+    }, false);
     // A 403 for a non-organiser is the expected answer and reads as "no events".
-    final hasEvents = await _probe(() async {
+    final hasEvents = approvedOrganiser || await _probe(() async {
       final rows = _rows(await marketplace.getOrganisedEvents());
       return rows.isNotEmpty;
     }, false);

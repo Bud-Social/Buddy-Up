@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_provider.dart';
+import '../../../data/models/marketplace.dart';
 import '../../gym/providers/gym_provider.dart';
 import '../utils/commerce_permissions.dart';
+import 'applications_provider.dart';
 import 'marketplace_provider.dart';
 
 /// The caller's publishing rights, assembled from the same signals the backend
@@ -33,11 +35,24 @@ final commercePermissionsProvider = FutureProvider<CommercePermissions>((ref) as
       .then(parseMyShopRoles)
       .onError((_, _) => const <MyShopRole>[]);
 
+  final applications = await ref
+      .watch(myApplicationsProvider.future)
+      .onError((_, _) => const <MyApplication>[]);
+
   return CommercePermissions(
     role: profile.role,
     verificationStatus: profile.verificationStatus,
     ownedGymHandles: ownedGyms.map((gym) => gym.handle).toSet(),
+    verifiedGymHandles:
+        ownedGyms.where((gym) => gym.isVerified).map((gym) => gym.handle).toSet(),
+    gymsWithPractitioner: ownedGyms
+        .where((gym) => gym.hasVerifiedPractitioner)
+        .map((gym) => gym.handle)
+        .toSet(),
     myShops: shops,
+    hasApprovedOrganiserApplication: applications.any(
+      (app) => app.kind == 'event_organiser' && app.status == 'approved',
+    ),
   );
 });
 
@@ -48,6 +63,18 @@ final commercePermissionsProvider = FutureProvider<CommercePermissions>((ref) as
 final canCreateMealPlanProvider = Provider<AsyncValue<bool>>((ref) =>
     ref.watch(commercePermissionsProvider).whenData((p) => p.canCreateMealPlan));
 
-/// Whether the caller may create a product or an event.
+/// Whether the caller may create a product.
 final canPublishCommerceProvider = Provider<AsyncValue<bool>>((ref) =>
-    ref.watch(commercePermissionsProvider).whenData((p) => p.canPublishCommerce));
+    ref.watch(commercePermissionsProvider).whenData((p) => p.canCreateProduct));
+
+/// Whether the caller may create a programme.
+final canCreateProgrammeProvider = Provider<AsyncValue<bool>>((ref) =>
+    ref.watch(commercePermissionsProvider).whenData((p) => p.canCreateProgramme));
+
+/// Whether the caller may create an event.
+final canCreateEventProvider = Provider<AsyncValue<bool>>((ref) =>
+    ref.watch(commercePermissionsProvider).whenData((p) => p.canCreateEvent));
+
+/// The gym next step to show instead of the meal-plan composer, if any.
+final mealPlanGymCtaProvider = Provider<AsyncValue<String?>>((ref) =>
+    ref.watch(commercePermissionsProvider).whenData((p) => p.mealPlanGymCta));

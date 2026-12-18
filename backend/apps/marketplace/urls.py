@@ -13,6 +13,13 @@ urlpatterns = [
     path('register-creator/', views.RegisterCreatorView.as_view(), name='register_creator'),
     path('shops/<slug:handle>/', views.ShopDetailView.as_view(), name='shop_detail'),
     path('shops/<slug:handle>/inventory/', views.ShopInventoryView.as_view(), name='shop_inventory'),
+    # Bulk import: preview first, apply the reviewed batch second.
+    path('shops/<slug:handle>/inventory/import/', views.ShopInventoryImportView.as_view(),
+         name='shop_inventory_import'),
+    path('shops/<slug:handle>/inventory/import/template/', views.ShopInventoryTemplateView.as_view(),
+         name='shop_inventory_template'),
+    path('shops/<slug:handle>/inventory/import/<uuid:batch_id>/',
+         views.ShopInventoryImportDetailView.as_view(), name='shop_inventory_import_detail'),
     path('shops/<slug:handle>/inventory/<uuid:product_id>/', views.ShopInventoryView.as_view(), name='shop_inventory_item'),
     path('shops/<slug:handle>/public/', views.UserShopView.as_view(), name='shop_public'),
     path('shops/<slug:handle>/members/', views.ShopMembershipView.as_view(), name='shop_members'),
@@ -44,6 +51,7 @@ urlpatterns = [
     path('programmes/<uuid:programme_id>/progress/', views.ProgrammeActivityProgressView.as_view(), name='programme_progress'),
 
     # --- Products ---
+    path('barcode-lookup/', views.BarcodeLookupView.as_view(), name='barcode_lookup'),
     path('products/', views.ProductListView.as_view(), name='products'),
     path('products/<uuid:product_id>/', views.ProductDetailView.as_view(), name='product_detail'),
     path('products/<uuid:product_id>/click/', views.ProductClickView.as_view(), name='product_click'),
@@ -89,6 +97,14 @@ urlpatterns = [
     path('delivery-personnel/', views.DeliveryPersonnelSelfView.as_view(), name='delivery_personnel'),
     path('delivery-personnel-applications/', views.DeliveryPersonnelApplicationView.as_view(),
          name='delivery_personnel_applications'),
+
+    # --- Applications hub & event-organiser application ---
+    path('my-applications/', views.MyApplicationsView.as_view(), name='my_applications'),
+    path('event-organiser-applications/', views.EventOrganiserApplicationView.as_view(),
+         name='event_organiser_applications'),
+    path('event-organiser-applications/<uuid:app_id>/review/',
+         views.EventOrganiserApplicationReviewView.as_view(),
+         name='event_organiser_application_review'),
 
     # --- Courier dashboard ---
     # Every path here requires the caller to have a DeliveryPersonnel row of

@@ -343,6 +343,26 @@ class BookingTests(TestCase):
         }, format='json')
         self.assertEqual(response.status_code, status.HTTP_402_PAYMENT_REQUIRED)
 
+    def test_a_partial_hold_failure_rolls_the_whole_booking_back(self):
+        """If the second artifact cannot be held, the first must be released.
+
+        The old cleanup deleted transaction rows by hand, leaving the debited
+        balance and the escrow journal entry behind: the client paid for a
+        booking that no longer existed.
+        """
+        self.tp.pricing = {'1on1_live_60': {'dumbbell': 1, 'barbell': 1}}
+        self.tp.save(update_fields=['pricing'])
+        response = self.client.post(f'/api/v1/sessions/book/{self.trainer_profile.username}/', {
+            'session_type': '1on1_live',
+            'scheduled_at': (timezone.now() + timedelta(days=2)).isoformat(),
+            'duration_minutes': 60,
+        }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_402_PAYMENT_REQUIRED)
+        self.assertEqual(BookingSession.objects.count(), 0)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.artifact_balance.get('dumbbell'), 100)
+        self.assertEqual(self.profile.locked_balance, {})
+
     def test_overlapping_booking_rejected(self):
         start = timezone.now() + timedelta(days=2)
         first = self.client.post(f'/api/v1/sessions/book/{self.trainer_profile.username}/', {

@@ -13,9 +13,10 @@ from .models import (
     TrainingProgramme, TrainingProgrammePurchase, TrainingProgrammeReview,
     ProgrammeActivityProgress,
     Product, ProductReview, MarketplaceEvent, EventMedia, EventTicket, Cart, CartItem, DiscountCode, DiscountUsage,
+    InventoryImportBatch, InventoryImportRow,
     Order, OrderItem, OrderFulfillment, OrderCase, CreatorPayoutSetup,
     PickupStation, StationApplication, DeliveryPersonnel, DeliveryPersonnelApplication,
-    PaymentIntent,
+    EventOrganiserApplication, PaymentIntent,
 )
 from .models import APPLICATION_STATUS_CHOICES
 from apps.gyms.models import Gym
@@ -606,6 +607,36 @@ class InventoryAdjustmentSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=0)
     stock_tracking_enabled = serializers.BooleanField(required=False)
     reason = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+
+class InventoryImportRowSerializer(serializers.ModelSerializer):
+    matched_product_name = serializers.CharField(
+        source='matched_product.name', read_only=True, default=None,
+    )
+
+    class Meta:
+        model = InventoryImportRow
+        fields = [
+            'id', 'line_number', 'raw', 'barcode', 'name', 'mode', 'quantity',
+            'matched_product', 'matched_product_name', 'previous_quantity',
+            'resulting_quantity', 'error',
+        ]
+
+
+class InventoryImportBatchSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InventoryImportBatch
+        fields = [
+            'id', 'shop', 'source_filename', 'source_format', 'default_mode',
+            'status', 'summary', 'applied_at', 'created_at',
+        ]
+
+
+class InventoryImportBatchDetailSerializer(InventoryImportBatchSerializer):
+    rows = InventoryImportRowSerializer(many=True, read_only=True)
+
+    class Meta(InventoryImportBatchSerializer.Meta):
+        fields = InventoryImportBatchSerializer.Meta.fields + ['rows']
 
 
 class TrainingProgrammeReviewSerializer(serializers.ModelSerializer):
@@ -1558,6 +1589,37 @@ class DeliveryPersonnelApplicationSerializer(serializers.ModelSerializer):
     def validate_service_zones(self, value):
         if not isinstance(value, list) or any(not isinstance(zone, str) for zone in value):
             raise serializers.ValidationError('service_zones must be a list of area names.')
+        return value
+
+
+class EventOrganiserApplicationSerializer(serializers.ModelSerializer):
+    """Applicant-facing view of an event-organiser application.
+
+    Review fields are read-only for the same reason every other application
+    serializer makes them read-only: a client must not be able to POST itself
+    to ``approved``.
+    """
+
+    class Meta:
+        model = EventOrganiserApplication
+        fields = [
+            'id', 'profile', 'org_type', 'shop', 'gym',
+            'business_name', 'business_registration_number', 'contact_phone',
+            'city', 'country', 'website_url', 'bio', 'documents',
+            'status', 'agreed_to_policy', 'agreed_at',
+            'reviewer_notes', 'rejection_reason', 'reviewed_at', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'profile', 'status', 'agreed_at',
+            'reviewer_notes', 'rejection_reason', 'reviewed_at', 'created_at',
+        ]
+
+    def validate_documents(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('documents must be a list of {url, label} objects.')
+        for doc in value:
+            if not isinstance(doc, dict) or not str(doc.get('url', '')).strip():
+                raise serializers.ValidationError('Each document needs a url and a label.')
         return value
 
 

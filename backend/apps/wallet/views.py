@@ -841,7 +841,13 @@ class WithdrawView(views.APIView):
 
         profile = request.user.profile
 
-        if profile.verification_status not in ('id', 'trainer', 'practitioner', 'shop', 'gym'):
+        # Every verified standing counts, not a hand-picked subset: a verified
+        # coach or therapist used to be refused while a shop was allowed.
+        kyc_statuses = {
+            'id', 'trainer', 'coach', 'practitioner', 'therapist', 'distributor',
+            'shop', 'gym', 'gym_owner', 'shop_owner', 'delivery_partner',
+        }
+        if profile.verification_status not in kyc_statuses:
             return Response({
                 'success': False, 'data': None,
                 'message': 'ID verification is required before withdrawing.',
@@ -934,25 +940,19 @@ class WithdrawView(views.APIView):
                         'errors': None, 'pagination': None,
                     }, status=status.HTTP_201_CREATED)
                 else:
-                    tx.status = 'failed'
-                    tx.save(update_fields=['status', 'flutterwave_id', 'flutterwave_response'])
-                    if source == 'creator':
-                        credit_creator_artifacts(profile, artifact_type, quantity)
-                    else:
-                        credit_artifacts(profile, artifact_type, quantity)
+                    # Release the reservation through the one refund path that
+                    # debits escrow. Calling credit_artifacts here left the
+                    # escrow leg of the reservation stranded in the ledger.
+                    from .tasks import _refund_failed_withdrawal
+                    _refund_failed_withdrawal(tx, reason='transfer initiation failed')
                     return Response({
                         'success': False, 'data': None,
                         'message': transfer_resp.message or 'Transfer failed. Funds returned to balance.',
                         'errors': None, 'pagination': None,
                     }, status=status.HTTP_402_PAYMENT_REQUIRED)
             else:
-                tx.status = 'failed'
-                tx.flutterwave_response = recipient_resp.data
-                tx.save(update_fields=['status', 'flutterwave_response'])
-                if source == 'creator':
-                    credit_creator_artifacts(profile, artifact_type, quantity)
-                else:
-                    credit_artifacts(profile, artifact_type, quantity)
+                from .tasks import _refund_failed_withdrawal
+                _refund_failed_withdrawal(tx, reason='recipient creation failed')
                 return Response({
                     'success': False, 'data': None,
                     'message': recipient_resp.message or 'Could not create recipient.',

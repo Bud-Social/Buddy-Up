@@ -522,6 +522,10 @@ class BookingCreateView(views.APIView):
         data = serializer.validated_data
 
         trainer, _ = TrainerProfile.objects.get_or_create(profile=trainer_profile)
+        # Serialize bookings for this trainer. The overlap check below is a
+        # read-then-write: without a lock two concurrent requests both see a
+        # free window and double-book it.
+        trainer = TrainerProfile.objects.select_for_update().get(pk=trainer.pk)
         pricing = trainer.pricing or {}
         session_key = f"{data['session_type']}_{data['duration_minutes']}"
         fee = pricing.get(session_key, {'dumbbell': 2})
@@ -596,9 +600,11 @@ class BookingCreateView(views.APIView):
                 reference_id=str(booking.id),
             )
             if tx is None:
-                booking.delete()
-                for tid in tx_ids:
-                    ArtifactTransaction.objects.filter(id=tid).delete()
+                # Roll the whole booking back. Deleting the transaction rows
+                # by hand left the debited balance and the ledger's escrow
+                # journal entries behind, so the client paid for a booking
+                # that no longer existed.
+                transaction.set_rollback(True)
                 return Response({
                     'success': False, 'data': None,
                     'message': f'Insufficient {at} balance.',

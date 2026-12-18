@@ -98,6 +98,43 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
     }
   }
 
+  /// Scan a code, then try the free lookup to prefill the form.
+  ///
+  /// A miss is normal (Open Food Facts only covers food), so it only ever
+  /// fills fields that are still empty and never blocks saving.
+  Future<void> _scanBarcode() async {
+    final code = await context.push<String>('/marketplace/scan');
+    if (!mounted || code == null || code.isEmpty) return;
+    _barcodeController.text = code;
+    try {
+      final res = await ref.read(marketplaceRepositoryProvider).lookupBarcode(code);
+      final data = res is Map ? res['data'] : null;
+      if (data is Map<String, dynamic> && mounted) {
+        if (_nameController.text.trim().isEmpty) {
+          _nameController.text = '${data['name'] ?? ''}';
+        }
+        if (_brandController.text.trim().isEmpty) {
+          _brandController.text = '${data['brand'] ?? ''}';
+        }
+        if (_imageUrlController.text.trim().isEmpty) {
+          _imageUrlController.text = '${data['image_url'] ?? ''}';
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Details filled from barcode.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No lookup match. Enter the details manually.'),
+          ),
+        );
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -196,9 +233,14 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
                       controller: _barcodeController,
                       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Barcode (optional)',
                         hintText: 'EAN, UPC, or shop barcode',
+                        suffixIcon: IconButton(
+                          tooltip: 'Scan barcode',
+                          onPressed: _scanBarcode,
+                          icon: const Icon(Icons.qr_code_scanner),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),

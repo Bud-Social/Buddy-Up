@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/wizard_widgets.dart';
 import '../../messaging/providers/messaging_provider.dart';
+import '../providers/commerce_permissions_provider.dart';
 import '../providers/marketplace_provider.dart';
 
 const _disclaimerText = "This meal plan isn't medical advice — consult a professional.";
@@ -300,6 +301,12 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
   @override
   Widget build(BuildContext context) {
     const stepLabels = ['Basics', 'Schedule', 'Nutrition', 'Pricing', 'Reminders'];
+    // Creating is gated; editing an existing plan is not, so a creator who
+    // loses the credential can still fix what they already published.
+    final permissions = ref.watch(commercePermissionsProvider).value;
+    final blocked = widget.editId == null &&
+        permissions != null &&
+        !permissions.canCreateMealPlan;
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
@@ -307,7 +314,9 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
         title: Text('Meal Plan — ${stepLabels[_currentStep]}'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => context.pop()),
       ),
-      body: Column(
+      body: blocked
+          ? _MealPlanGate(cta: permissions.mealPlanGymCta)
+          : Column(
         children: [
           WizardStepIndicator(current: _currentStep, total: 5),
           Expanded(
@@ -797,6 +806,63 @@ class _MealBlockEditor extends StatelessWidget {
             onChanged: (v) => onUpdate('side_effects', v),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Shown instead of the composer when the caller may not create a meal plan.
+///
+/// The gym case is the important one: rather than a dead end, the owner is
+/// offered the exact next step (verify the gym, or invite a practitioner).
+class _MealPlanGate extends StatelessWidget {
+  const _MealPlanGate({this.cta});
+
+  /// "Invite a practitioner" / "Verify your gym", when the caller runs a gym.
+  final String? cta;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final label = cta;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.restaurant_menu, size: 44, color: cs.onSurfaceVariant),
+            const SizedBox(height: 14),
+            Text(
+              'Meal plans need a verified practitioner',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label == null
+                  ? 'Get verified as a health practitioner to publish meal plans.'
+                  : label == 'Invite a practitioner'
+                      ? 'Your gym team needs a verified practitioner before it can publish meal plans.'
+                      : 'Verify your gym before publishing meal plans.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.4),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.tonal(
+              onPressed: () => context.push(
+                label == null ? '/profile' : '/my-gyms',
+              ),
+              child: Text(
+                label ?? 'Get verified',
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

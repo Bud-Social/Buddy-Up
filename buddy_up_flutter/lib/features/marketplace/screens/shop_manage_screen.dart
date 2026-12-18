@@ -360,6 +360,20 @@ class _InventoryTab extends ConsumerStatefulWidget {
 
 class _InventoryTabState extends ConsumerState<_InventoryTab> {
   String _query = '';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scanSearch() async {
+    final code = await context.push<String>('/marketplace/scan');
+    if (!mounted || code == null || code.isEmpty) return;
+    _searchController.text = code;
+    setState(() => _query = code);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -374,12 +388,28 @@ class _InventoryTabState extends ConsumerState<_InventoryTab> {
               : 'Current stock levels for this shop.',
           style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
+        if (widget.canManage) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => context.push(
+              '/marketplace/shops/${widget.handle}/inventory/import',
+            ),
+            icon: const Icon(Icons.upload_file, size: 16),
+            label: const Text('Import stock sheet'),
+          ),
+        ],
         const SizedBox(height: 10),
         TextField(
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.qr_code_scanner),
+          controller: _searchController,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
             hintText: 'Search by barcode or product name',
             isDense: true,
+            suffixIcon: IconButton(
+              tooltip: 'Scan a barcode',
+              onPressed: _scanSearch,
+              icon: const Icon(Icons.qr_code_scanner),
+            ),
           ),
           onChanged: (value) => setState(() => _query = value),
         ),

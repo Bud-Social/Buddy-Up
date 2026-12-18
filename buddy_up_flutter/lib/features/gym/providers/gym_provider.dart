@@ -324,12 +324,24 @@ bool isGymOwnerRole(String? role) => kGymOwnerRoles.contains(role);
 bool isGymAdminRole(String? role) => kGymAdminRoles.contains(role);
 
 /// A gym the caller owns or co-owns.
+///
+/// `isVerified` and `hasVerifiedPractitioner` come from the gym list payload
+/// and let the app offer the right next step ("verify your gym" vs "invite a
+/// practitioner") instead of a create button the server will refuse.
 class OwnedGym {
   final String id;
   final String handle;
   final String name;
+  final bool isVerified;
+  final bool hasVerifiedPractitioner;
 
-  const OwnedGym({required this.id, required this.handle, required this.name});
+  const OwnedGym({
+    required this.id,
+    required this.handle,
+    required this.name,
+    this.isVerified = false,
+    this.hasVerifiedPractitioner = false,
+  });
 }
 
 /// The gyms the caller owns, derived from `GET /gyms/?my=true`.
@@ -358,9 +370,13 @@ final ownedGymsProvider = FutureProvider<List<OwnedGym>>((ref) async {
     final handle = '${row['handle'] ?? ''}'.trim();
     if (id.isEmpty || handle.isEmpty) continue;
     final name = '${row['name'] ?? ''}'.trim();
-    owned.add(
-      OwnedGym(id: id, handle: handle, name: name.isEmpty ? handle : name),
-    );
+    owned.add(OwnedGym(
+      id: id,
+      handle: handle,
+      name: name.isEmpty ? handle : name,
+      isVerified: row['is_verified'] == true,
+      hasVerifiedPractitioner: row['has_verified_practitioner'] == true,
+    ));
   }
   return owned;
 });

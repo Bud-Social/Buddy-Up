@@ -220,10 +220,11 @@ class _ForbiddenNotice extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () => context.push('/marketplace/events/create'),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Create an event'),
+              FilledButton.tonalIcon(
+                onPressed: () => context
+                    .push('/marketplace/events/organiser-application'),
+                icon: const Icon(Icons.assignment_outlined, size: 16),
+                label: const Text('Apply to organise events'),
               ),
             ],
           ),

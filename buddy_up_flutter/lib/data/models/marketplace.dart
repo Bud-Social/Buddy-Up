@@ -1453,3 +1453,148 @@ abstract class PaymentIntentResult with _$PaymentIntentResult {
   factory PaymentIntentResult.fromJson(Map<String, dynamic> json) =>
       _$PaymentIntentResultFromJson(json);
 }
+
+/// One row from `GET /marketplace/my-applications/`.
+///
+/// The hub aggregates shop certification, courier, station, event-organiser
+/// and professional-verification applications into one status vocabulary, so
+/// the sidebar can show progress without knowing each portal's model.
+class MyApplication {
+  final String kind;
+  final String id;
+  final String title;
+  final String status;
+  final String statusLabel;
+  final String? submittedAt;
+  final String? decidedAt;
+  final String rejectionReason;
+  final String nextStep;
+  final String? portalRoute;
+  final bool portalAvailable;
+  final bool resubmitAllowed;
+  final Map<String, dynamic> resource;
+
+  const MyApplication({
+    required this.kind,
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.statusLabel,
+    this.submittedAt,
+    this.decidedAt,
+    this.rejectionReason = '',
+    this.nextStep = '',
+    this.portalRoute,
+    this.portalAvailable = false,
+    this.resubmitAllowed = false,
+    this.resource = const {},
+  });
+
+  factory MyApplication.fromJson(Map<String, dynamic> json) => MyApplication(
+        kind: '${json['kind'] ?? ''}',
+        id: '${json['id'] ?? ''}',
+        title: '${json['title'] ?? ''}',
+        status: '${json['status'] ?? ''}',
+        statusLabel: '${json['status_label'] ?? json['status'] ?? ''}',
+        submittedAt: json['submitted_at'] as String?,
+        decidedAt: json['decided_at'] as String?,
+        rejectionReason: '${json['rejection_reason'] ?? ''}',
+        nextStep: '${json['next_step'] ?? ''}',
+        portalRoute: json['portal_route'] as String?,
+        portalAvailable: json['portal_available'] == true,
+        resubmitAllowed: json['resubmit_allowed'] == true,
+        resource: json['resource'] is Map<String, dynamic>
+            ? json['resource'] as Map<String, dynamic>
+            : const {},
+      );
+}
+
+/// One parsed row of an inventory import preview.
+class InventoryImportRow {
+  final int lineNumber;
+  final String barcode;
+  final String name;
+  final String mode;
+  final int? quantity;
+  final String? matchedProductName;
+  final int? previousQuantity;
+  final int? resultingQuantity;
+  final String error;
+
+  const InventoryImportRow({
+    required this.lineNumber,
+    this.barcode = '',
+    this.name = '',
+    this.mode = 'absolute',
+    this.quantity,
+    this.matchedProductName,
+    this.previousQuantity,
+    this.resultingQuantity,
+    this.error = '',
+  });
+
+  bool get isValid => error.isEmpty;
+
+  factory InventoryImportRow.fromJson(Map<String, dynamic> json) {
+    int? asInt(dynamic value) => value is int ? value : int.tryParse('${value ?? ''}');
+    return InventoryImportRow(
+      lineNumber: asInt(json['line_number']) ?? 0,
+      barcode: '${json['barcode'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      mode: '${json['mode'] ?? 'absolute'}',
+      quantity: asInt(json['quantity']),
+      matchedProductName: json['matched_product_name'] as String?,
+      previousQuantity: asInt(json['previous_quantity']),
+      resultingQuantity: asInt(json['resulting_quantity']),
+      error: '${json['error'] ?? ''}',
+    );
+  }
+}
+
+/// A stored inventory import: the preview the operator reviews, or the
+/// applied result. `status` is preview / applied / cancelled / failed.
+class InventoryImportBatch {
+  final String id;
+  final String sourceFilename;
+  final String sourceFormat;
+  final String defaultMode;
+  final String status;
+  final Map<String, dynamic> summary;
+  final List<InventoryImportRow> rows;
+
+  const InventoryImportBatch({
+    required this.id,
+    this.sourceFilename = '',
+    this.sourceFormat = '',
+    this.defaultMode = 'absolute',
+    this.status = 'preview',
+    this.summary = const {},
+    this.rows = const [],
+  });
+
+  int get errorCount => (summary['errors'] as int?) ??
+      rows.where((row) => !row.isValid).length;
+
+  int get matchedCount =>
+      (summary['matched'] as int?) ?? rows.where((row) => row.isValid).length;
+
+  factory InventoryImportBatch.fromJson(Map<String, dynamic> json) {
+    final rawRows = json['rows'];
+    return InventoryImportBatch(
+      id: '${json['id'] ?? ''}',
+      sourceFilename: '${json['source_filename'] ?? ''}',
+      sourceFormat: '${json['source_format'] ?? ''}',
+      defaultMode: '${json['default_mode'] ?? 'absolute'}',
+      status: '${json['status'] ?? 'preview'}',
+      summary: json['summary'] is Map<String, dynamic>
+          ? json['summary'] as Map<String, dynamic>
+          : const {},
+      rows: rawRows is List
+          ? rawRows
+              .whereType<Map<String, dynamic>>()
+              .map(InventoryImportRow.fromJson)
+              .toList()
+          : const [],
+    );
+  }
+}

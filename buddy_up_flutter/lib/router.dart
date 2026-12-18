@@ -58,7 +58,11 @@ import 'features/marketplace/screens/meal_plan_detail_screen.dart';
 import 'features/marketplace/screens/programme_detail_screen.dart';
 import 'features/marketplace/screens/create_product_screen.dart';
 import 'features/marketplace/screens/product_detail_screen.dart';
+import 'features/marketplace/screens/applications_screen.dart';
+import 'features/marketplace/screens/barcode_scanner_screen.dart';
 import 'features/marketplace/screens/event_detail_screen.dart';
+import 'features/marketplace/screens/event_organiser_application_screen.dart';
+import 'features/marketplace/screens/inventory_import_screen.dart';
 import 'features/marketplace/screens/event_tickets_screen.dart';
 import 'features/marketplace/screens/cart_screen.dart';
 import 'features/marketplace/screens/orders_screen.dart';
@@ -679,6 +683,10 @@ GoRouter buildRouter(WidgetRef ref) {
             },
           ),
           GoRoute(
+            path: '/marketplace/events/organiser-application',
+            builder: (_, _) => const EventOrganiserApplicationScreen(),
+          ),
+          GoRoute(
             path: '/marketplace/events/:eventId',
             builder: (_, state) {
               final eventId = state.pathParameters['eventId'] ?? '';
@@ -731,6 +739,15 @@ GoRouter buildRouter(WidgetRef ref) {
             builder: (_, _) => const CreatorStudioScreen(),
           ),
           GoRoute(
+            path: '/marketplace/applications',
+            builder: (_, _) => const ApplicationsScreen(),
+          ),
+          // Pops with the scanned value; callers await `context.push<String>`.
+          GoRoute(
+            path: '/marketplace/scan',
+            builder: (_, _) => const BarcodeScannerScreen(),
+          ),
+          GoRoute(
             path: '/marketplace/creator/discount-codes',
             builder: (_, _) => const DiscountCodesScreen(),
           ),
@@ -774,6 +791,12 @@ GoRouter buildRouter(WidgetRef ref) {
           GoRoute(
             path: '/marketplace/shops/create',
             builder: (_, _) => const CreateShopScreen(),
+          ),
+          GoRoute(
+            path: '/marketplace/shops/:handle/inventory/import',
+            builder: (_, state) => InventoryImportScreen(
+              handle: state.pathParameters['handle'] ?? '',
+            ),
           ),
           // Shop manage — owner/manager console scoped to one shop; precedes
           // the public shop detail route so the 4-segment path always wins.

@@ -104,6 +104,11 @@ abstract class MarketplaceRepository {
     @Body() Map<String, dynamic> data,
   );
 
+  /// Free barcode lookup (Open Food Facts) proxied by the backend. A 404 is a
+  /// normal "no match", not a failure.
+  @GET('/marketplace/barcode-lookup/')
+  Future<dynamic> lookupBarcode(@Query('barcode') String barcode);
+
   @GET('/marketplace/products/')
   Future<dynamic> getProducts({@Query('category') String? category});
 
@@ -277,6 +282,47 @@ abstract class MarketplaceRepository {
 
   @POST('/marketplace/delivery-personnel-applications/')
   Future<dynamic> applyAsDeliveryPersonnel(@Body() Map<String, dynamic> data);
+
+  // --- Inventory import (preview → apply) ---
+  @GET('/marketplace/shops/{handle}/inventory/import/')
+  Future<dynamic> getInventoryImports(@Path('handle') String handle);
+
+  @GET('/marketplace/shops/{handle}/inventory/import/{batchId}/')
+  Future<dynamic> getInventoryImport(
+    @Path('handle') String handle,
+    @Path('batchId') String batchId,
+  );
+
+  @POST('/marketplace/shops/{handle}/inventory/import/')
+  @MultiPart()
+  Future<dynamic> previewInventoryImport(
+    @Path('handle') String handle,
+    @Part(name: 'file') MultipartFile file,
+    @Part(name: 'mode') String mode,
+  );
+
+  @POST('/marketplace/shops/{handle}/inventory/import/{batchId}/')
+  Future<dynamic> confirmInventoryImport(
+    @Path('handle') String handle,
+    @Path('batchId') String batchId,
+    @Body() Map<String, dynamic> data,
+  );
+
+  @DELETE('/marketplace/shops/{handle}/inventory/import/{batchId}/')
+  Future<void> cancelInventoryImport(
+    @Path('handle') String handle,
+    @Path('batchId') String batchId,
+  );
+
+  // --- Applications hub & event organiser ---
+  //
+  // The hub is one aggregate over every application kind the caller has;
+  // `portal_available` says whether the matching management portal is open.
+  @GET('/marketplace/my-applications/')
+  Future<dynamic> getMyApplications();
+
+  @POST('/marketplace/event-organiser-applications/')
+  Future<dynamic> applyAsEventOrganiser(@Body() Map<String, dynamic> data);
 
   // --- Event organiser ---
   //

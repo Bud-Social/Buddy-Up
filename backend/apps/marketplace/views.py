@@ -29,15 +29,26 @@ from .models import (
     MealPlan, MealPlanPurchase, MealPlanReview,
     TrainingProgramme, TrainingProgrammePurchase, TrainingProgrammeReview,
     ProgrammeActivityProgress,
-    Product, ProductReview, InventoryAdjustment, MarketplaceEvent, EventMedia, EventTicket,
+    Product, ProductReview, InventoryAdjustment,
+    InventoryImportBatch,
+    MarketplaceEvent, EventMedia, EventTicket,
     Cart, CartItem, DiscountCode, DiscountUsage,
     Order, OrderItem, OrderFulfillment, InventoryReservation,
     CreatorPayoutSetup,
     PickupStation, StationApplication,
     DeliveryPersonnel, DeliveryPersonnelApplication,
+    EventOrganiserApplication,
     PaymentIntent,
     COURIER_TRANSITIONS, SOLD_TICKET_STATUSES, EventFeedback,
 )
+from .creator_gates import (
+    event_gate, meal_plan_gate, product_gate, programme_gate,
+)
+from .inventory_import import (
+    InventoryImportConflict, InventoryImportError, TEMPLATE_CSV,
+    apply_batch, cancel_batch, create_preview,
+)
+from apps.verification.models import VerificationSubmission
 from .serializers import (
     ShopSerializer, ShopDetailSerializer, ShopCreateSerializer,
     ShopMembershipSerializer, ShopGymLinkSerializer,
@@ -48,6 +59,7 @@ from .serializers import (
     UpdateTrainingProgrammeSerializer, UpdateMealPlanSerializer,
     ProductSerializer, ProductReviewSerializer, UpdateProductSerializer, CreateProductSerializer,
     InventoryAdjustmentSerializer,
+    InventoryImportBatchSerializer, InventoryImportBatchDetailSerializer,
     MarketplaceEventSerializer, EventMediaSerializer,
     EventTicketSerializer, CreateMealPlanSerializer, CreateTrainingProgrammeSerializer,
     CreateEventSerializer, ReviewInputSerializer,
@@ -56,6 +68,7 @@ from .serializers import (
     OrderCaseSerializer, CreatorPayoutSetupSerializer,
     PickupStationSerializer, StationApplicationSerializer,
     DeliveryPersonnelSerializer, DeliveryPersonnelApplicationSerializer,
+    EventOrganiserApplicationSerializer,
     PaymentIntentCreateSerializer, PaymentIntentSerializer,
     CourierOrderSerializer,
     OrganiserEventSerializer, EventAttendeeSerializer, OrganiserEventCheckInSerializer,
@@ -90,6 +103,22 @@ def _api_error(message, http_status, errors=None):
     nothing", and clients render both identically."""
     return Response({'success': False, 'data': None, 'message': message,
                      'errors': errors, 'pagination': None}, status=http_status)
+
+
+def _gate_error(gate):
+    """A creator-gate refusal the app can act on.
+
+    ``code`` and ``cta`` are additive fields in the house envelope: older
+    clients ignore them and still read ``message``, while the app can offer the
+    exact next step ("Invite a practitioner") instead of a dead 403.
+    """
+    payload = {
+        'success': False, 'data': None, 'message': gate.message,
+        'errors': None, 'pagination': None, 'code': gate.code,
+    }
+    if gate.cta:
+        payload['cta'] = gate.cta
+    return Response(payload, status=status.HTTP_403_FORBIDDEN)
 
 
 def _pagination_meta(paginator):
@@ -138,20 +167,6 @@ def _resolve_creator_shop(profile, shop_id=None):
     return membership_shop, None
 
 
-def _is_gym_operator(profile):
-    """Gym owners/co-owners may publish their gym's meal plans."""
-    from apps.gyms.models import GymMembership
-    return GymMembership.objects.filter(member=profile, role__in=('owner', 'co_owner')).exists()
-
-
-def _can_create_meal_plan(profile):
-    """Professional meal-plan authority is independent of Shop ownership."""
-    return (
-        (profile.is_verified_role() and profile.role in ('trainer', 'practitioner'))
-        or _is_gym_operator(profile)
-    )
-
-
 def _resolve_optional_owned_shop(profile, shop_id):
     """Meal-plan authors may attach, but do not need, a Shop."""
     if not shop_id:
@@ -163,16 +178,6 @@ def _resolve_optional_owned_shop(profile, shop_id):
     if not ShopMembership.objects.filter(shop=shop, profile=profile, role__in=('owner', 'manager')).exists():
         return None, 'You do not have permission to publish under this shop.'
     return shop, None
-
-
-def _resolve_commerce_publisher(profile, shop_id=None):
-    """Products/events require an approved Shop or a verified distributor."""
-    shop, error = _resolve_creator_shop(profile, shop_id)
-    if shop:
-        return shop, None
-    if profile.role == 'distributor' and profile.is_verified_role() and not shop_id:
-        return None, None
-    return None, error or 'Only verified distributors and approved shops can publish products or events.'
 
 
 def _order_seller_profiles(order):
@@ -503,16 +508,24 @@ class ShopDetailView(views.APIView):
         return Response({'success': True, 'data': None, 'message': 'Shop deactivated.', 'errors': None, 'pagination': None})
 
 
+def _inventory_shop(handle, request):
+    """The shop, or a 403 response, for inventory operators only."""
+    shop = get_object_or_404(Shop, handle=handle, is_active=True)
+    if not shop.memberships.filter(
+        profile=request.user.profile, role__in=('owner', 'manager'),
+    ).exists():
+        return shop, _api_error(
+            'Only shop owners and managers can manage inventory.', 403)
+    return shop, None
+
+
 class ShopInventoryView(views.APIView):
     """Shop-scoped inventory with an auditable operator-only write path."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def _shop(self, handle, request):
-        shop = get_object_or_404(Shop, handle=handle, is_active=True)
-        if not shop.memberships.filter(profile=request.user.profile, role__in=('owner', 'manager')).exists():
-            return shop, _api_error('Only shop owners and managers can manage inventory.', 403)
-        return shop, None
+        return _inventory_shop(handle, request)
 
     def get(self, request, handle):
         shop, error = self._shop(handle, request)
@@ -567,6 +580,115 @@ class ShopInventoryView(views.APIView):
                 'created_at': adjustment.created_at,
             },
         }, 'Inventory updated.'))
+
+
+class ShopInventoryImportView(views.APIView):
+    """Upload a stock sheet for preview, or list past imports.
+
+    POST parses and stores a preview; it never changes stock. Applying is a
+    second, explicit call on the batch (see the detail view).
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request, handle):
+        shop, error = _inventory_shop(handle, request)
+        if error:
+            return error
+        batches = shop.inventory_imports.all()[:50]
+        return Response(_api_ok(InventoryImportBatchSerializer(batches, many=True).data))
+
+    def post(self, request, handle):
+        shop, error = _inventory_shop(handle, request)
+        if error:
+            return error
+        default_mode = str(request.data.get('mode') or 'absolute').strip().lower()
+        if default_mode not in dict(InventoryImportBatch.MODE_CHOICES):
+            return _api_error(
+                f'mode must be one of: {[c[0] for c in InventoryImportBatch.MODE_CHOICES]}.',
+                400,
+            )
+        try:
+            batch = create_preview(
+                shop, request.user.profile, request.FILES.get('file'), default_mode,
+            )
+        except InventoryImportError as exc:
+            return Response({
+                'success': False, 'data': None, 'message': str(exc),
+                'errors': None, 'pagination': None, 'code': exc.code,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            _api_ok(InventoryImportBatchDetailSerializer(batch).data,
+                    'Preview ready. Review the rows, then confirm.'),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ShopInventoryImportDetailView(views.APIView):
+    """Read one batch, apply it (POST), or cancel it (DELETE)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _batch(self, request, handle, batch_id):
+        shop, error = _inventory_shop(handle, request)
+        if error:
+            return None, error
+        return get_object_or_404(shop.inventory_imports, id=batch_id), None
+
+    def get(self, request, handle, batch_id):
+        batch, error = self._batch(request, handle, batch_id)
+        if error:
+            return error
+        return Response(_api_ok(InventoryImportBatchDetailSerializer(batch).data))
+
+    def post(self, request, handle, batch_id):
+        """Apply the reviewed batch."""
+        batch, error = self._batch(request, handle, batch_id)
+        if error:
+            return error
+        allow_partial = (
+            str(request.data.get('allow_partial') or '').strip().lower() == 'true'
+        )
+        try:
+            batch = apply_batch(batch, allow_partial=allow_partial)
+        except InventoryImportConflict as exc:
+            return _api_error(str(exc), 409)
+        except InventoryImportError as exc:
+            return Response({
+                'success': False, 'data': None, 'message': str(exc),
+                'errors': None, 'pagination': None, 'code': exc.code,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        return Response(_api_ok(
+            InventoryImportBatchDetailSerializer(batch).data, 'Import applied.',
+        ))
+
+    def delete(self, request, handle, batch_id):
+        batch, error = self._batch(request, handle, batch_id)
+        if error:
+            return error
+        try:
+            batch = cancel_batch(batch)
+        except InventoryImportConflict as exc:
+            return _api_error(str(exc), 409)
+        return Response(_api_ok(
+            InventoryImportBatchSerializer(batch).data, 'Import cancelled.',
+        ))
+
+
+class ShopInventoryTemplateView(views.APIView):
+    """A downloadable CSV template with the accepted headers."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, handle):
+        _shop, error = _inventory_shop(handle, request)
+        if error:
+            return error
+        from django.http import HttpResponse
+        response = HttpResponse(TEMPLATE_CSV, content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="inventory-template.csv"'
+        return response
 
 
 class ShopMembershipView(views.APIView):
@@ -1318,6 +1440,225 @@ class DeliveryPersonnelApplicationView(views.APIView):
         }, status=201 if app.status == 'submitted' else 200)
 
 
+# ===========================================================================
+# Applications hub + event-organiser application
+# ===========================================================================
+# Every marketplace role already has its own application model, but they lived
+# on separate screens: a pending application was invisible unless you remembered
+# which portal you applied through. The hub below is one read-only aggregate for
+# the sidebar; each row links back to the portal that owns it.
+
+def _application_next_step(status_value, rejection_reason=''):
+    if status_value == 'draft':
+        return 'Finish and submit your application.'
+    if status_value == 'submitted':
+        return 'Submitted. We will review it shortly.'
+    if status_value == 'under_review':
+        return 'Under review. We will notify you when there is a decision.'
+    if status_value == 'more_info_needed':
+        return 'More information is needed. Update the application and resubmit.'
+    if status_value == 'approved':
+        return 'Approved. Your management portal is ready.'
+    if status_value == 'rejected':
+        reason = rejection_reason.strip()
+        return (f'{reason} You can update it and resubmit.' if reason
+                else 'Not approved. You can update it and resubmit.')
+    if status_value == 'expired':
+        return 'This verification expired. Submit a new one.'
+    return ''
+
+
+def _application_row(*, kind, obj, title, portal_route=None, resource=None):
+    status_value = obj.status
+    rejection = getattr(obj, 'rejection_reason', '') or ''
+    return {
+        'kind': kind,
+        'id': str(obj.id),
+        'title': title,
+        'status': status_value,
+        'status_label': obj.get_status_display(),
+        'submitted_at': obj.created_at,
+        'decided_at': getattr(obj, 'reviewed_at', None),
+        'rejection_reason': rejection,
+        'next_step': _application_next_step(status_value, rejection),
+        'portal_route': portal_route,
+        'portal_available': status_value == 'approved',
+        'resubmit_allowed': status_value in ('rejected', 'more_info_needed'),
+        'resource': resource or {},
+    }
+
+
+class MyApplicationsView(views.APIView):
+    """Every marketplace/professional application the caller has, in one list.
+
+    Own rows only: each filter starts from ``request.user.profile``, and shop
+    applications additionally require a membership of that shop. Staff review
+    queues live in the admin portal, not here.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        profile = request.user.profile
+        rows = []
+
+        shop_apps = (
+            ShopVerificationApplication.objects
+            .filter(db_models.Q(submitted_by=profile) |
+                    db_models.Q(shop__memberships__profile=profile))
+            .select_related('shop')
+            .distinct()
+        )
+        for app in shop_apps:
+            rows.append(_application_row(
+                kind='shop_verification', obj=app,
+                title=f'{app.shop.name} certification',
+                portal_route='/marketplace/creator-studio',
+                resource={'shop_id': str(app.shop_id), 'shop_handle': app.shop.handle},
+            ))
+
+        for app in DeliveryPersonnelApplication.objects.filter(profile=profile):
+            rows.append(_application_row(
+                kind='courier', obj=app, title='Courier application',
+                portal_route='/marketplace/delivery',
+            ))
+
+        for app in StationApplication.objects.filter(submitted_by=profile).select_related('shop', 'gym'):
+            owner = app.shop or app.gym
+            rows.append(_application_row(
+                kind='station', obj=app,
+                title=f'Pickup station application{": " + owner.name if owner else ""}',
+                portal_route='/marketplace/stations',
+                resource=(
+                    {'shop_id': str(app.shop_id)} if app.shop_id
+                    else {'gym_id': str(app.gym_id)} if app.gym_id else {}
+                ),
+            ))
+
+        for app in EventOrganiserApplication.objects.filter(profile=profile):
+            rows.append(_application_row(
+                kind='event_organiser', obj=app,
+                title='Event organiser application',
+                portal_route='/marketplace/events',
+            ))
+
+        for app in VerificationSubmission.objects.filter(profile=profile):
+            rows.append(_application_row(
+                kind='profile_verification', obj=app,
+                title=app.get_verification_type_display(),
+                resource={'verification_type': app.verification_type},
+            ))
+
+        rows.sort(key=lambda row: row['submitted_at'], reverse=True)
+        return Response(_api_ok(rows))
+
+
+class EventOrganiserApplicationView(views.APIView):
+    """Apply to create events: draft → submitted, reviewed by staff.
+
+    One live application at a time. A rejected application is kept for history
+    and the next POST starts a fresh draft; ``more_info_needed`` is editable in
+    place and resubmitted.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request):
+        apps = EventOrganiserApplication.objects.filter(profile=request.user.profile)
+        return Response(_api_ok(EventOrganiserApplicationSerializer(apps, many=True).data))
+
+    def post(self, request):
+        profile = request.user.profile
+        app = EventOrganiserApplication.objects.filter(
+            profile=profile, status__in=('draft', 'more_info_needed'),
+        ).order_by('-created_at').first()
+        if app is None:
+            app = EventOrganiserApplication(profile=profile)
+
+        serializer = EventOrganiserApplicationSerializer(app, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response({'success': False, 'data': None, 'message': 'Validation failed.',
+                             'errors': serializer.errors, 'pagination': None}, status=400)
+
+        shop = serializer.validated_data.get('shop', app.shop)
+        gym = serializer.validated_data.get('gym', app.gym)
+        if shop and not shop.memberships.filter(
+            profile=profile, role__in=('owner', 'manager'),
+        ).exists():
+            return _api_error('You do not have permission to apply on behalf of that shop.', 403)
+        if gym and not gym.memberships.filter(
+            member=profile, role__in=('owner', 'co_owner'),
+        ).exists():
+            return _api_error('You do not have permission to apply on behalf of that gym.', 403)
+
+        app = serializer.save()
+        submit = (str(request.query_params.get('submit', '')).lower() == 'true'
+                  or str(request.data.get('submit', '')).lower() == 'true')
+        if submit:
+            if not app.agreed_to_policy:
+                return _api_error('Accept the organiser policy before submitting.', 400)
+            app.status = 'submitted'
+            app.agreed_at = app.agreed_at or timezone.now()
+            app.save(update_fields=['status', 'agreed_at', 'updated_at'])
+            from apps.notifications.tasks import create_notification
+            create_notification.delay(
+                str(profile.user_id), 'organiser_application',
+                'Event organiser application submitted',
+                'Your application is under review. We will update you soon.',
+                {'application_id': str(app.id), 'application_kind': 'event_organiser',
+                 'status': 'submitted'},
+            )
+
+        return Response({
+            'success': True, 'data': EventOrganiserApplicationSerializer(app).data,
+            'message': f'Application {app.status}.', 'errors': None, 'pagination': None,
+        }, status=201 if app.status == 'submitted' else 200)
+
+
+class EventOrganiserApplicationReviewView(views.APIView):
+    """Staff decision on an organiser application (approve / reject / more info)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, app_id):
+        if not request.user.is_staff:
+            return _api_error('Admin only.', 403)
+        app = get_object_or_404(EventOrganiserApplication, id=app_id)
+        new_status = request.data.get('status')
+        valid = [choice[0] for choice in EventOrganiserApplication.STATUS_CHOICES]
+        if new_status not in valid:
+            return _api_error(f'Invalid status. Must be one of: {valid}', 400)
+
+        app.status = new_status
+        app.reviewer_notes = request.data.get('reviewer_notes', app.reviewer_notes)
+        app.rejection_reason = request.data.get('rejection_reason', app.rejection_reason)
+        app.reviewed_by = request.user.profile
+        app.reviewed_at = timezone.now()
+        app.save()
+
+        from apps.notifications.tasks import create_notification
+        labels = {
+            'approved': ('Event organiser approved', 'You can now create events.'),
+            'rejected': ('Event organiser application rejected',
+                         app.rejection_reason or 'Your application was not approved.'),
+            'more_info_needed': ('More info needed',
+                                 app.reviewer_notes or 'Please update your application.'),
+            'under_review': ('Application under review', 'We are reviewing your application.'),
+        }
+        title, body = labels.get(new_status, ('Organiser application update',
+                                              'Your application status changed.'))
+        create_notification.delay(
+            str(app.profile.user_id), 'organiser_application', title, body,
+            {'application_id': str(app.id), 'application_kind': 'event_organiser',
+             'status': new_status},
+        )
+        return Response(_api_ok(
+            EventOrganiserApplicationSerializer(app).data,
+            f'Application status updated to {new_status}.',
+        ))
+
+
 class PushDeviceView(views.APIView):
     """Register / update / delete push notification device tokens."""
     permission_classes = [permissions.IsAuthenticated]
@@ -1570,11 +1911,9 @@ class MealPlanListView(views.APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         shop_id = data.pop('shop_id', None)
-        if not _can_create_meal_plan(request.user.profile):
-            return _api_error(
-                'Only verified trainers, practitioners, and gym owners can create meal plans.',
-                status.HTTP_403_FORBIDDEN,
-            )
+        gate = meal_plan_gate(request.user.profile)
+        if not gate.allowed:
+            return _gate_error(gate)
         shop, error = _resolve_optional_owned_shop(request.user.profile, shop_id)
         if error:
             return Response({
@@ -1820,19 +2159,23 @@ class PurchaseMealPlanView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        purchase, created = MealPlanPurchase.objects.get_or_create(
-            meal_plan=plan, buyer=buyer,
-        )
-        if not created:
-            return Response({
-                'success': False, 'data': None,
-                'message': 'You already purchased this meal plan.',
-                'errors': None, 'pagination': None,
-            }, status=status.HTTP_400_BAD_REQUEST)
+        # The entitlement, the debit and the order commit together or not at
+        # all. They used to be three separate transactions, so a buyer with
+        # insufficient artifacts kept a committed purchase row and was locked
+        # out of retrying forever.
+        with transaction.atomic():
+            purchase, created = MealPlanPurchase.objects.select_for_update().get_or_create(
+                meal_plan=plan, buyer=buyer,
+            )
+            if not created:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'You already purchased this meal plan.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
 
-        if plan.price_artifacts:
-            platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
-            with transaction.atomic():
+            if plan.price_artifacts:
+                platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
                 for at, qty in plan.price_artifacts.items():
                     if not deduct_artifacts(buyer, at, qty):
                         raise ValidationError(f'Insufficient {at} tokens.')
@@ -1871,12 +2214,15 @@ class PurchaseMealPlanView(views.APIView):
                     purchase.tx_id = str(first_tx.id)
                     purchase.save(update_fields=['tx_id'])
 
-        plan.purchase_count = db_models.F('purchase_count') + 1
-        plan.save(update_fields=['purchase_count'])
+            plan.purchase_count = db_models.F('purchase_count') + 1
+            plan.save(update_fields=['purchase_count'])
+            # F() leaves an expression on the instance; the serializer would
+            # try to int() it. Re-read the stored value before rendering.
+            plan.refresh_from_db(fields=['purchase_count'])
 
-        order = _create_order_for_purchase(
-            buyer, 'meal_plan', plan, plan.title, plan.creator, plan.price_artifacts,
-        )
+            order = _create_order_for_purchase(
+                buyer, 'meal_plan', plan, plan.title, plan.creator, plan.price_artifacts,
+            )
 
         serializer = MealPlanFullSerializer(plan, context={'request': request})
         return Response({
@@ -2019,7 +2365,10 @@ class TrainingProgrammeListView(views.APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         shop_id = data.pop('shop_id', None)
-        shop, error = _resolve_creator_shop(request.user.profile, shop_id)
+        gate = programme_gate(request.user.profile)
+        if not gate.allowed:
+            return _gate_error(gate)
+        shop, error = _resolve_optional_owned_shop(request.user.profile, shop_id)
         if error:
             return Response({
                 'success': False, 'data': None, 'message': error,
@@ -2092,19 +2441,21 @@ class PurchaseTrainingProgrammeView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        purchase, created = TrainingProgrammePurchase.objects.get_or_create(
-            programme=programme, buyer=buyer,
-        )
-        if not created:
-            return Response({
-                'success': False, 'data': None,
-                'message': 'You already purchased this programme.',
-                'errors': None, 'pagination': None,
-            }, status=status.HTTP_400_BAD_REQUEST)
+        # Same all-or-nothing rule as meal plans: the entitlement cannot
+        # outlive a failed debit.
+        with transaction.atomic():
+            purchase, created = TrainingProgrammePurchase.objects.select_for_update().get_or_create(
+                programme=programme, buyer=buyer,
+            )
+            if not created:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'You already purchased this programme.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
 
-        if programme.price_artifacts:
-            platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
-            with transaction.atomic():
+            if programme.price_artifacts:
+                platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
                 for at, qty in programme.price_artifacts.items():
                     if not deduct_artifacts(buyer, at, qty):
                         raise ValidationError(f'Insufficient {at} tokens.')
@@ -2143,12 +2494,13 @@ class PurchaseTrainingProgrammeView(views.APIView):
                     purchase.tx_id = str(first_tx.id)
                     purchase.save(update_fields=['tx_id'])
 
-        programme.purchase_count = db_models.F('purchase_count') + 1
-        programme.save(update_fields=['purchase_count'])
+            programme.purchase_count = db_models.F('purchase_count') + 1
+            programme.save(update_fields=['purchase_count'])
+            programme.refresh_from_db(fields=['purchase_count'])
 
-        order = _create_order_for_purchase(
-            buyer, 'programme', programme, programme.title, programme.creator, programme.price_artifacts,
-        )
+            order = _create_order_for_purchase(
+                buyer, 'programme', programme, programme.title, programme.creator, programme.price_artifacts,
+            )
 
         serializer = TrainingProgrammeSerializer(programme, context={'request': request})
         return Response({
@@ -2196,6 +2548,70 @@ class TrainingProgrammeReviewView(views.APIView):
             'message': 'Review submitted!',
             'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+OPEN_FOOD_FACTS_URL = 'https://world.openfoodfacts.org/api/v2/product/{barcode}.json'
+# Open Food Facts asks callers to identify themselves; a browser UA or none may
+# be rate-limited or blocked.
+BARCODE_LOOKUP_USER_AGENT = 'BuddyUpFit/1.0 (https://buddyup.app; support@buddyup.app)'
+
+
+class BarcodeLookupView(views.APIView):
+    """Look up a scanned barcode on Open Food Facts (free, no API key).
+
+    A server-side proxy rather than a direct call from the app: the third party
+    asks for an identifying User-Agent, rate-limits per client, and a scan
+    should still work when the phone cannot reach it directly. Results
+    (including misses) are cached for a day.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        barcode = str(request.query_params.get('barcode') or '').strip()
+        if not barcode.isdigit() or not 6 <= len(barcode) <= 14:
+            return _api_error('barcode must be 6-14 digits.', 400)
+
+        cache_key = f'off:barcode:{barcode}'
+        cached = cache.get(cache_key)
+        if cached is not None:
+            if cached.get('found'):
+                return Response(_api_ok(cached['product'], 'OK'))
+            return _api_error('No product found for that barcode.', 404)
+
+        import requests
+
+        try:
+            response = requests.get(
+                OPEN_FOOD_FACTS_URL.format(barcode=barcode),
+                headers={'User-Agent': BARCODE_LOOKUP_USER_AGENT},
+                timeout=5,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except requests.RequestException:
+            return _api_error(
+                'The barcode service is unavailable. Enter the product manually.', 502,
+            )
+        except ValueError:
+            return _api_error(
+                'The barcode service returned an unreadable response.', 502,
+            )
+
+        product = payload.get('product') or {}
+        if payload.get('status') != 1 or not product:
+            cache.set(cache_key, {'found': False}, 86400)
+            return _api_error('No product found for that barcode.', 404)
+
+        normalised = {
+            'barcode': barcode,
+            'name': (product.get('product_name') or product.get('generic_name') or '').strip(),
+            'brand': (product.get('brands') or '').strip(),
+            'image_url': product.get('image_front_url') or product.get('image_url') or '',
+            'source': 'open_food_facts',
+        }
+        cache.set(cache_key, {'found': True, 'product': normalised}, 86400)
+        return Response(_api_ok(normalised, 'OK'))
 
 
 class ProductListView(views.APIView):
@@ -2248,12 +2664,15 @@ class ProductListView(views.APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         shop_id = data.pop('shop_id', None)
-        shop, error = _resolve_commerce_publisher(request.user.profile, shop_id)
+        shop, error = _resolve_creator_shop(request.user.profile, shop_id)
         if error:
             return Response({
                 'success': False, 'data': None, 'message': error,
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
+        gate = product_gate(shop)
+        if not gate.allowed:
+            return _gate_error(gate)
         product = Product.objects.create(
             recommended_by=request.user.profile,
             shop=shop,
@@ -2511,6 +2930,9 @@ class EventListView(views.APIView):
         if not ser.is_valid():
             return Response({'success': False, 'errors': ser.errors}, status=400)
         data = ser.validated_data
+        gate = event_gate(request.user.profile)
+        if not gate.allowed:
+            return _gate_error(gate)
         gym = None
         gym_id = data.pop('gym_id', None)
         if gym_id:
@@ -2532,10 +2954,15 @@ class EventListView(views.APIView):
             shop = None
         else:
             shop_id = data.pop('shop_id', None)
-            shop, error = _resolve_commerce_publisher(request.user.profile, shop_id)
-            if error:
-                return Response({'success': False, 'data': None, 'message': error,
-                                 'errors': None, 'pagination': None}, status=403)
+            if shop_id:
+                shop, error = _resolve_creator_shop(request.user.profile, shop_id)
+                if error:
+                    return Response({'success': False, 'data': None, 'message': error,
+                                     'errors': None, 'pagination': None}, status=403)
+            else:
+                # An approved organiser may run events as an individual; a shop
+                # is attribution, not a requirement.
+                shop = None
 
         # Visibility is only meaningful for gym-attached events: a non-gym
         # event must never hide behind a gym's member gate, and a hidden
@@ -2664,9 +3091,15 @@ class EventReminderView(views.APIView):
 class PurchaseEventTicketView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    # One transaction for the whole purchase. The event row is locked below, so
+    # the capacity check, the duplicate check, the debit and the ticket row all
+    # decide against the same state -- otherwise two buyers can both pass the
+    # sold-out check and the last seat is sold twice. Any failure after the
+    # debit rolls the debit back with the ticket.
+    @transaction.atomic
     def post(self, request, event_id):
         try:
-            event = MarketplaceEvent.objects.get(id=event_id)
+            event = MarketplaceEvent.objects.select_for_update().get(id=event_id)
         except MarketplaceEvent.DoesNotExist:
             return Response({'success': False, 'message': 'Event not found.'}, status=404)
 
@@ -2716,50 +3149,50 @@ class PurchaseEventTicketView(views.APIView):
                 is_member = False
         if price_artifacts and not event.is_free:
             from apps.wallet.utils import credit_artifacts
+            from apps.gyms.capacity import credit_gym_wallet
+            from apps.gyms.models import Gym
             platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
-            gym_credited = False
-            with transaction.atomic():
-                for at, qty in price_artifacts.items():
-                    if not deduct_artifacts(profile, at, qty):
-                        raise ValidationError(f'Insufficient {at} tokens.')
+            # Resolved once per purchase, not once per artifact type. The old
+            # flag was set inside the loop and never reset, so a multi-artifact
+            # ticket credited the gym for the first type and the creator for
+            # the rest.
+            event_gym = Gym.objects.filter(id=event.gym_id).first() if event.gym_id else None
+            for at, qty in price_artifacts.items():
+                if not deduct_artifacts(profile, at, qty):
+                    raise ValidationError(f'Insufficient {at} tokens.')
+                ArtifactTransaction.objects.create(
+                    user=profile, transaction_type='marketplace', artifact_type=at,
+                    quantity=qty, direction='debit', counterparty=event.creator,
+                    status='completed', reference_id=f'mp_et_{event.id}',
+                    fiat_amount=round(qty * ARTIFACT_VALUES.get(at, 0), 2),
+                    fiat_currency='USD',
+                )
+                if event_gym:
+                    credit_gym_wallet(
+                        event_gym, at, int(qty), kind='event_fee',
+                        reference_id=f'event:{event.id}',
+                        note='Gym event ticket fee',
+                    )
+                    continue
+                cut_qty = max(1, int(qty * platform_cut_rate))
+                creator_qty = qty - cut_qty
+                if creator_qty > 0:
+                    credit_artifacts(event.creator, at, creator_qty)
                     ArtifactTransaction.objects.create(
-                        user=profile, transaction_type='marketplace', artifact_type=at,
-                        quantity=qty, direction='debit', counterparty=event.creator,
+                        user=event.creator, transaction_type='marketplace', artifact_type=at,
+                        quantity=creator_qty, direction='credit', counterparty=profile,
                         status='completed', reference_id=f'mp_et_{event.id}',
-                        fiat_amount=round(qty * ARTIFACT_VALUES.get(at, 0), 2),
+                        fiat_amount=round(creator_qty * ARTIFACT_VALUES.get(at, 0), 2),
                         fiat_currency='USD',
                     )
-                    if event.gym_id:
-                        from apps.gyms.capacity import credit_gym_wallet
-                        from apps.gyms.models import Gym
-                        event_gym = Gym.objects.filter(id=event.gym_id).first()
-                        if event_gym:
-                            credit_gym_wallet(
-                                event_gym, at, int(qty), kind='event_fee',
-                                reference_id=f'event:{event.id}',
-                                note='Gym event ticket fee',
-                            )
-                            gym_credited = True
-                    if not gym_credited:
-                        cut_qty = max(1, int(qty * platform_cut_rate))
-                        creator_qty = qty - cut_qty
-                        if creator_qty > 0:
-                            credit_artifacts(event.creator, at, creator_qty)
-                            ArtifactTransaction.objects.create(
-                                user=event.creator, transaction_type='marketplace', artifact_type=at,
-                                quantity=creator_qty, direction='credit', counterparty=profile,
-                                status='completed', reference_id=f'mp_et_{event.id}',
-                                fiat_amount=round(creator_qty * ARTIFACT_VALUES.get(at, 0), 2),
-                                fiat_currency='USD',
-                            )
-                        if cut_qty > 0:
-                            ArtifactTransaction.objects.create(
-                                user=event.creator, transaction_type='platform_cut', artifact_type=at,
-                                quantity=cut_qty, direction='debit', status='completed',
-                                reference_id=f'mp_et_{event.id}',
-                                fiat_amount=round(cut_qty * ARTIFACT_VALUES.get(at, 0), 2),
-                                fiat_currency='USD',
-                            )
+                if cut_qty > 0:
+                    ArtifactTransaction.objects.create(
+                        user=event.creator, transaction_type='platform_cut', artifact_type=at,
+                        quantity=cut_qty, direction='debit', status='completed',
+                        reference_id=f'mp_et_{event.id}',
+                        fiat_amount=round(cut_qty * ARTIFACT_VALUES.get(at, 0), 2),
+                        fiat_currency='USD',
+                    )
 
         ticket, created = EventTicket.objects.get_or_create(
             event=event, holder=profile, defaults={
@@ -3886,17 +4319,30 @@ class CheckoutCartView(views.APIView):
                              'message': 'A delivery address is required for delivery orders.',
                              'errors': None, 'pagination': None}, status=400)
 
-        # Capacity / sold-out check per event (aggregate across cart rows)
-        for event_id, qty in event_qty.items():
+        # Capacity / sold-out check per event (aggregate across cart rows).
+        # Locked, in id order: without the lock two checkouts both read the
+        # same attendee_count and the last seat is sold twice; without the
+        # ordering two multi-event carts can lock each other in opposite order.
+        locked_events = {}
+        for event_id in sorted(event_qty):
             try:
-                ev = MarketplaceEvent.objects.get(id=event_id)
+                ev = MarketplaceEvent.objects.select_for_update().get(id=event_id)
             except MarketplaceEvent.DoesNotExist:
                 continue
-            if ev.capacity > 0 and (ev.attendee_count + qty) > ev.capacity:
+            locked_events[event_id] = ev
+            if ev.capacity > 0 and (ev.attendee_count + event_qty[event_id]) > ev.capacity:
                 return Response({'success': False, 'data': None,
                                  'message': f'"{ev.title}" has insufficient remaining spots.',
                                  'errors': None, 'pagination': None}, status=400)
-        for product_id, qty in product_qty.items():
+        # Point the cart rows at the locked instances so the attendee_count
+        # increment later in this transaction starts from the locked value.
+        for item in items:
+            if item.item_type == 'event_ticket' and item.event:
+                locked = locked_events.get(str(item.event.id))
+                if locked is not None:
+                    item.event = locked
+        for product_id in sorted(product_qty):
+            qty = product_qty[product_id]
             product = Product.objects.select_for_update().get(id=product_id)
             locked_products[product_id] = product
             reserved = InventoryReservation.objects.filter(product=product, status='reserved').aggregate(
@@ -4707,7 +5153,9 @@ class CourierOrderStatusView(views.APIView):
             return error
 
         try:
-            order = Order.objects.get(id=order_id)
+            # Lock the order: two couriers or a courier and a seller acting at
+            # once must not both pass the transition check on the same status.
+            order = Order.objects.select_for_update().get(id=order_id)
         except (Order.DoesNotExist, ValueError, TypeError):
             return _api_error('Order not found.', 404)
 
@@ -5134,7 +5582,9 @@ class OrderFulfillmentView(views.APIView):
     def patch(self, request, order_id):
         profile = request.user.profile
         try:
-            order = Order.objects.get(id=order_id)
+            # Serialize status changes: the transition check below is a
+            # read-then-write and two actors must not both apply it.
+            order = Order.objects.select_for_update().get(id=order_id)
         except Order.DoesNotExist:
             return Response({'success': False, 'message': 'Order not found.'}, status=404)
         is_seller = _is_order_seller(order, profile)
