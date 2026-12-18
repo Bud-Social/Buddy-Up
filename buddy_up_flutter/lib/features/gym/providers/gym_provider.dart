@@ -228,6 +228,18 @@ final gymDetailProvider = FutureProvider.family<Gym, String>((ref, slug) async {
   return Gym.fromJson(_asMap(raw['data']));
 });
 
+/// Pending gym invites addressed to me (by profile or email).
+final myGymInvitesProvider =
+    FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final repo = ref.watch(gymRepositoryProvider);
+  final raw = await repo.getMyGymInvites();
+  final data = raw['data'];
+  if (data is List) {
+    return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+  return const [];
+});
+
 final membersProvider = FutureProvider.family<List<GymMembership>, String>((
   ref,
   slug,

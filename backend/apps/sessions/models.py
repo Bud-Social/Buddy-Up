@@ -49,16 +49,63 @@ class TrainerProfile(TimestampedModel):
 
 
 class Availability(TimestampedModel):
+    ACTIVITY_CHOICES = [
+        ('general', 'General'),
+        ('yoga', 'Yoga'),
+        ('meditation', 'Meditation'),
+        ('strength', 'Strength'),
+        ('cardio', 'Cardio'),
+        ('weight_loss', 'Weight loss'),
+        ('nutrition', 'Nutrition'),
+        ('physio', 'Physiotherapy'),
+        ('therapy', 'Therapy'),
+        ('group', 'Group class'),
+        ('other', 'Other'),
+    ]
+    MODE_CHOICES = [
+        ('online', 'Online'),
+        ('in_person', 'In person'),
+        ('hybrid', 'Hybrid'),
+    ]
+
     trainer = models.ForeignKey(TrainerProfile, on_delete=models.CASCADE, related_name='availability')
+    # 0 = Monday … 6 = Sunday, matching Python's date.weekday().
     day_of_week = models.IntegerField()
     start_time = models.TimeField()
     end_time = models.TimeField()
     buffer_minutes = models.IntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    # What the trainer is offering in this window, so a multi-discipline
+    # professional can show yoga, strength and weight-loss slots separately.
+    activity = models.CharField(max_length=20, choices=ACTIVITY_CHOICES, default='general')
+    duration_minutes = models.IntegerField(default=60)
+    mode = models.CharField(max_length=10, choices=MODE_CHOICES, default='online')
+    # Recurring phase bounds: the window repeats weekly between these dates.
+    valid_from = models.DateField(null=True, blank=True)
+    valid_to = models.DateField(null=True, blank=True)
+    # Optional listed rates (trainer currency); the booked charge still runs
+    # through the artefact pricing, this is what the profile shows.
+    member_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    guest_rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     class Meta:
         db_table = 'sessions_availability'
         unique_together = ('trainer', 'day_of_week', 'start_time')
+
+
+class AvailabilityException(TimestampedModel):
+    """A single skipped day inside a recurring availability phase."""
+
+    trainer = models.ForeignKey(
+        TrainerProfile, on_delete=models.CASCADE,
+        related_name='availability_exceptions',
+    )
+    date = models.DateField()
+    reason = models.CharField(max_length=200, blank=True, default='')
+
+    class Meta:
+        db_table = 'sessions_availability_exception'
+        unique_together = ('trainer', 'date')
 
 
 class BookingSession(TimestampedModel):
@@ -84,6 +131,9 @@ class BookingSession(TimestampedModel):
     client = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='bookings_as_client')
     trainer = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='bookings_as_trainer')
     session_type = models.CharField(max_length=20, choices=SESSION_TYPES)
+    # The discipline booked (yoga, strength, weight loss …), copied from the
+    # availability window so per-category performance survives the booking.
+    activity = models.CharField(max_length=20, blank=True, default='')
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='pending')
     scheduled_at = models.DateTimeField(null=True, blank=True)
     duration_minutes = models.IntegerField(default=60)

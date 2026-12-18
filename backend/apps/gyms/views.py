@@ -2,11 +2,15 @@ import csv
 import io
 import logging
 import os
+import secrets
 import uuid
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from django.core.mail import send_mail
+from django.core.validators import validate_email
 from django.shortcuts import get_object_or_404
 from django.db import models as db_models
 from django.utils import timezone
@@ -1680,69 +1684,186 @@ class ManageJoinRequestView(views.APIView):
 class InviteCreateView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def post(self, request, gym_slug):
+    def _staff_gym(self, request, gym_slug):
         gym = get_object_or_404(Gym, handle__iexact=gym_slug)
         get_object_or_404(
             GymMembership, gym=gym, member=request.user.profile,
             role__in=['owner', 'co_owner'],
         )
+        return gym
 
+    def get(self, request, gym_slug):
+        """Sent invites and their outcome (pending/accepted/declined)."""
+        gym = self._staff_gym(request, gym_slug)
+        invites = (
+            gym.invites.select_related('invited_user', 'invited_by')
+            .order_by('-created_at')[:100]
+        )
+        return Response({
+            'success': True, 'data': GymInviteSerializer(invites, many=True).data,
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
+
+    def post(self, request, gym_slug):
+        gym = self._staff_gym(request, gym_slug)
         serializer = CreateInviteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        username = serializer.validated_data.get('username')
-        email = serializer.validated_data.get('email')
+        raw_targets = serializer.validated_data.get('targets') or [
+            serializer.validated_data.get('username')
+            or serializer.validated_data.get('email')
+        ]
+        seen = set()
+        results = []
+        for raw in raw_targets:
+            target = (raw or '').strip()
+            key = target.lower()
+            if not target or key in seen:
+                continue
+            seen.add(key)
+            results.append(self._invite_one(request, gym, target))
 
-        if email and not username:
-            from django.core.mail import send_mail
-            send_mail(
-                f"You've been invited to join {gym.name} on BuddyUp Fit!",
-                f"{request.user.profile.display_name} has invited you to join their gym: {gym.name}.\n\nSign up and join here: http://localhost:3002/gyms/{gym.handle}",
-                settings.DEFAULT_FROM_EMAIL or 'noreply@buddyup.com',
-                [email],
-                fail_silently=True,
-            )
-            return Response({
-                'success': True,
-                'data': None,
-                'message': f'Invite sent to {email}.',
-                'errors': None,
-                'pagination': None,
-            })
-
-        from apps.profiles.models import Profile
-        target = get_object_or_404(
-            Profile, username__iexact=username
-        )
-
-        existing = GymMembership.objects.filter(
-            gym=gym, member=target, subscription_active=True
-        ).exists()
-        if existing:
-            return Response({
-                'success': False, 'data': None,
-                'message': 'This user is already a member.',
-                'errors': None, 'pagination': None,
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        invite, created = GymInvite.objects.get_or_create(
-            gym=gym, invited_user=target,
-            defaults={'invited_by': request.user.profile, 'status': 'pending'},
-        )
-        if not created:
-            return Response({
-                'success': False, 'data': None,
-                'message': 'An invite has already been sent to this user.',
-                'errors': None, 'pagination': None,
-            }, status=status.HTTP_400_BAD_REQUEST)
-
+        sent = sum(1 for row in results if row['status'] == 'sent')
         return Response({
             'success': True,
-            'data': GymInviteSerializer(invite).data,
-            'message': 'Invite sent.',
-            'errors': None,
-            'pagination': None,
+            'data': {'results': results, 'sent': sent},
+            'message': f'{sent} invite(s) sent.',
+            'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+    def _invite_one(self, request, gym, target):
+        from apps.profiles.models import Profile
+
+        profile = None
+        if '@' in target:
+            try:
+                validate_email(target)
+            except ValidationError:
+                return {
+                    'target': target, 'status': 'invalid',
+                    'message': 'That is not a valid email address.',
+                }
+            profile = Profile.objects.filter(user__email__iexact=target).first()
+        else:
+            profile = Profile.objects.filter(username__iexact=target).first()
+            if profile is None:
+                return {
+                    'target': target, 'status': 'not_found',
+                    'message': 'No user with that username.',
+                }
+
+        if profile is not None:
+            if GymMembership.objects.filter(
+                gym=gym, member=profile, subscription_active=True,
+            ).exists():
+                return {
+                    'target': target, 'status': 'already_member',
+                    'message': 'This user is already a member.',
+                }
+            invite, created = GymInvite.objects.get_or_create(
+                gym=gym, invited_user=profile,
+                defaults={
+                    'invited_by': request.user.profile,
+                    'email': '',
+                    'status': 'pending',
+                },
+            )
+            if not created:
+                if invite.status == 'pending':
+                    return {
+                        'target': target, 'status': 'already_invited',
+                        'message': 'An invite is already pending for this user.',
+                    }
+                invite.status = 'pending'
+                invite.invited_by = request.user.profile
+                invite.save(
+                    update_fields=['status', 'invited_by', 'updated_at'],
+                )
+            return {
+                'target': target, 'status': 'sent',
+                'message': f'Invite sent to {profile.username}.',
+            }
+
+        # Email-only invite: tracked as a pending row until the invitee
+        # signs up with that address and accepts it.
+        invite = GymInvite.objects.filter(gym=gym, email__iexact=target).first()
+        if invite is not None and invite.status == 'pending':
+            return {
+                'target': target, 'status': 'already_invited',
+                'message': 'An invite is already pending for this email.',
+            }
+        if invite is None:
+            invite = GymInvite(
+                gym=gym, invited_by=request.user.profile, email=target,
+            )
+        invite.status = 'pending'
+        invite.invited_user = None
+        invite.invited_by = request.user.profile
+        invite.token = secrets.token_hex(32)
+        invite.save()
+
+        link = (
+            f"{settings.FRONTEND_BASE_URL.rstrip('/')}/gyms/{gym.handle}"
+            f'?invite={invite.token}'
+        )
+        try:
+            send_mail(
+                f"You're invited to join {gym.name} on BuddyUp Fit",
+                (
+                    f'{request.user.profile.display_name} invited you to join '
+                    f'{gym.name}.\n\nCreate an account with this email address, '
+                    f'then accept the invite here: {link}'
+                ),
+                settings.DEFAULT_FROM_EMAIL or 'noreply@buddyup.com',
+                [target],
+                fail_silently=False,
+            )
+            return {
+                'target': target, 'status': 'sent',
+                'message': f'Invite emailed to {target}.',
+            }
+        except Exception:  # noqa: BLE001
+            logger.exception('Could not email the gym invite to %s', target)
+            return {
+                'target': target, 'status': 'email_failed',
+                'message': 'Invite saved, but the email could not be sent.',
+            }
+
+
+class MyGymInvitesView(views.APIView):
+    """Pending gym invites addressed to me, by profile or by email."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        profile = request.user.profile
+        email = (request.user.email or '').lower()
+        invites = (
+            GymInvite.objects.filter(status='pending')
+            .filter(
+                db_models.Q(invited_user=profile)
+                | db_models.Q(invited_user__isnull=True, email__iexact=email)
+            )
+            .select_related('gym', 'invited_by')
+            .order_by('-created_at')
+        )
+        return Response({
+            'success': True,
+            'data': [
+                {
+                    'id': invite.id,
+                    'gym_id': str(invite.gym_id),
+                    'gym_name': invite.gym.name,
+                    'gym_handle': invite.gym.handle,
+                    'gym_logo': invite.gym.logo_url,
+                    'invited_by': invite.invited_by.display_name,
+                    'status': invite.status,
+                    'created_at': invite.created_at.isoformat(),
+                }
+                for invite in invites
+            ],
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
 
 
 class InviteActionView(views.APIView):
@@ -1751,9 +1872,25 @@ class InviteActionView(views.APIView):
     def post(self, request, gym_slug, invite_id, action):
         gym = get_object_or_404(Gym, handle__iexact=gym_slug)
         invite = get_object_or_404(
-            GymInvite, id=invite_id, gym=gym,
-            invited_user=request.user.profile, status='pending',
+            GymInvite, id=invite_id, gym=gym, status='pending',
         )
+        # Email invites have no profile until the matching account accepts;
+        # bind it at that moment so the row tracks the outcome afterwards.
+        if invite.invited_user_id is None:
+            my_email = (request.user.email or '').lower()
+            if not invite.email or invite.email.lower() != my_email:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Invite not found.', 'errors': None,
+                    'pagination': None,
+                }, status=status.HTTP_404_NOT_FOUND)
+            invite.invited_user = request.user.profile
+        elif invite.invited_user_id != request.user.profile.user_id:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Invite not found.', 'errors': None,
+                'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
 
         if action == 'accept':
             buddy_response = buddy_capacity_response(gym)
@@ -1763,7 +1900,7 @@ class InviteActionView(views.APIView):
             if cap_response is not None:
                 return cap_response
             invite.status = 'accepted'
-            invite.save(update_fields=['status'])
+            invite.save(update_fields=['status', 'invited_user'])
             existing = GymMembership.objects.filter(
                 gym=gym, member=request.user.profile
             ).first()
@@ -1781,7 +1918,7 @@ class InviteActionView(views.APIView):
 
         elif action == 'decline':
             invite.status = 'declined'
-            invite.save(update_fields=['status'])
+            invite.save(update_fields=['status', 'invited_user'])
             message = 'Invite declined.'
 
         else:
@@ -2183,10 +2320,10 @@ class MySlotEnrollmentsView(views.APIView):
 
 
 class GymShopsView(views.APIView):
-    """Shops linked to this gym (accepted links only) with their products.
+    """Shops linked to this gym (approved links only) with their products.
 
     Powers the gym page Shop tab in one call. Pending links are private
-    until the shop signs, so only ``status='accepted'`` rows surface.
+    until the shop signs, so only ``status='active'`` rows surface.
     """
 
     permission_classes = [permissions.IsAuthenticated]
@@ -2197,7 +2334,7 @@ class GymShopsView(views.APIView):
         from apps.marketplace.serializers import ProductSerializer, ShopSerializer
 
         links = (
-            ShopGymLink.objects.filter(gym=gym, status='accepted')
+            ShopGymLink.objects.filter(gym=gym, status='active')
             .select_related('shop')
             .order_by('-is_primary', 'shop__name')
         )

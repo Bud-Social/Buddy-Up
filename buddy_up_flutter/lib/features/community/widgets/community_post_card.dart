@@ -93,82 +93,11 @@ class CommunityPostCardWithTag extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: BuddyColors.green.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (communityCoverUrl != null &&
-                        communityCoverUrl!.isNotEmpty)
-                      Container(
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outlineVariant,
-                            width: 1,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.network(
-                            communityCoverUrl!,
-                            width: 16,
-                            height: 16,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                    if (communityCoverUrl != null &&
-                        communityCoverUrl!.isNotEmpty)
-                      const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        communityName,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: BuddyColors.green,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (source != null)
-              IconButton(
-                key: const ValueKey('community-report-button'),
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Report post',
-                onPressed: () => _showReportSheet(context, source),
-                icon: Icon(
-                  Icons.flag_outlined,
-                  size: 18,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-          ],
-        ),
         if (source?.moderationNotice != null)
           _ReviewNotice(notice: source!.moderationNotice!),
         PostCard(
           post: post,
+          sourceTag: source == null ? null : _sourceTag(context, source),
           onLike: onLike,
           onComment: onComment,
           onRepost: onRepost,
@@ -179,6 +108,55 @@ class CommunityPostCardWithTag extends StatelessWidget {
           onDelete: onDelete,
         ),
         if (source != null) _TrustChips(post: source),
+      ],
+    );
+  }
+
+  /// Source community tag, rendered inside the card header like the web card.
+  Widget _sourceTag(BuildContext context, CommunityPost source) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (communityCoverUrl != null && communityCoverUrl!.isNotEmpty) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: Image.network(
+              communityCoverUrl!,
+              width: 14,
+              height: 14,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.groups_outlined,
+                size: 12,
+                color: BuddyColors.green,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            communityName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: BuddyColors.green,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        InkWell(
+          key: const ValueKey('community-report-button'),
+          onTap: () => _showReportSheet(context, source),
+          child: Icon(
+            Icons.flag_outlined,
+            size: 12,
+            color: cs.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }

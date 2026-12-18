@@ -33,6 +33,7 @@ class _CreatorInsightsScreenState
   List<Map<String, dynamic>> _items = const [];
   Map<String, int> _totals = const {};
   int _focusedIndex = 0;
+  String _source = 'all';
 
   late final PageController _wheelController =
       PageController(viewportFraction: 0.32);
@@ -69,8 +70,25 @@ class _CreatorInsightsScreenState
         'short_video' || 'long_video' => Icons.play_circle_outline,
         'photo' => Icons.image_outlined,
         'moment' => Icons.auto_stories_outlined,
+        'community' => Icons.groups_outlined,
         _ => Icons.article_outlined,
       };
+
+  static const _sources = <(String, String)>[
+    ('all', 'All'),
+    ('post', 'Posts'),
+    ('story', 'Stories'),
+    ('gym', 'Gym'),
+    ('community', 'Community'),
+  ];
+
+  void _selectSource(String source) {
+    setState(() {
+      _source = source;
+      _focusedIndex = 0;
+    });
+    if (_wheelController.hasClients) _wheelController.jumpToPage(0);
+  }
 
   static String _bodyLabel(Map<String, dynamic> item) {
     final body = (item['body'] as String? ?? '').trim();
@@ -165,7 +183,10 @@ class _CreatorInsightsScreenState
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final focusItems = [..._items]
+    final visibleItems = _source == 'all'
+        ? _items
+        : _items.where((item) => item['source'] == _source).toList();
+    final focusItems = [...visibleItems]
       ..sort((a, b) =>
           ((b['views'] as num?) ?? 0).compareTo((a['views'] as num?) ?? 0));
     final focusedIndex = focusItems.isEmpty
@@ -206,6 +227,35 @@ class _CreatorInsightsScreenState
                             ],
                           ),
                           const SizedBox(height: 18),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final (value, label) in _sources) ...[
+                                  ChoiceChip(
+                                    label: Text(
+                                      label,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    selected: _source == value,
+                                    onSelected: (_) => _selectSource(value),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (visibleItems.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Center(
+                                child: Text(
+                                  'Nothing in this source yet.',
+                                  style: TextStyle(color: cs.onSurfaceVariant),
+                                ),
+                              ),
+                            ),
                           if (focused != null) ...[
                             Text(
                               'Post wheel',
@@ -251,7 +301,7 @@ class _CreatorInsightsScreenState
                             ),
                           ),
                           const SizedBox(height: 8),
-                          for (final item in _items)
+                          for (final item in visibleItems)
                             _InsightRow(
                               item: item,
                               formatDuration: _formatDuration,
@@ -315,12 +365,14 @@ class _PostWheel extends StatelessWidget {
     final scale =
         (1 - 0.22 * math.min(d, 1.0) - 0.18 * math.max(0.0, math.min(d - 1, 1)))
             .clamp(0.45, 1.0);
-    final dy = math.min(52.0, 26 * delta * delta);
-    final angle = delta * 0.22;
+    final dy = math.min(30.0, 16 * delta * delta);
+    final angle = delta * 0.18;
     final opacity = (1 - 0.4 * math.min(d, 2.2)).clamp(0.15, 1.0);
     final selected = d < 0.5;
     final item = items[index];
     final image = _CreatorInsightsScreenState._thumbUrl(item);
+    final postType = item['post_type'] as String? ?? '';
+    final body = _CreatorInsightsScreenState._bodyLabel(item);
     return Opacity(
       opacity: opacity,
       child: Transform.translate(
@@ -344,36 +396,83 @@ class _PostWheel extends StatelessWidget {
               },
               child: Semantics(
                 button: true,
-                label: 'Post ${index + 1} of ${items.length}: '
-                    '${_CreatorInsightsScreenState._bodyLabel(item)}',
+                label: 'Post ${index + 1} of ${items.length}: $body',
                 child: Center(
                   child: Container(
-                    width: 104,
-                    height: 104,
+                    width: 96,
+                    height: 118,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(10),
                       color: cs.surfaceContainerHighest,
                       border: Border.all(
-                        color: selected
-                            ? BuddyColors.green
-                            : cs.outlineVariant,
-                        width: selected ? 3 : 1,
+                        color: selected ? BuddyColors.green : cs.outlineVariant,
+                        width: selected ? 2 : 1,
                       ),
                     ),
-                    child: ClipOval(
-                      child: image.isNotEmpty
-                          ? Image.network(
-                              image,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const Icon(
-                                LucideIcons.image,
-                                color: BuddyColors.green,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: image.isNotEmpty
+                              ? Image.network(
+                                  image,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => Center(
+                                    child: Icon(
+                                      _CreatorInsightsScreenState._typeIcon(postType),
+                                      color: BuddyColors.green,
+                                      size: 22,
+                                    ),
+                                  ),
+                                )
+                              : Center(
+                                  child: Icon(
+                                    _CreatorInsightsScreenState._typeIcon(postType),
+                                    color: BuddyColors.green,
+                                    size: 22,
+                                  ),
+                                ),
+                        ),
+                        Container(
+                          color: cs.surface,
+                          padding: const EdgeInsets.all(5),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    _CreatorInsightsScreenState._typeIcon(postType),
+                                    size: 10,
+                                    color: BuddyColors.green,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Expanded(
+                                    child: Text(
+                                      body,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w600,
+                                        color: cs.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            )
-                          : const Icon(
-                              LucideIcons.image,
-                              color: BuddyColors.green,
-                            ),
+                              Text(
+                                '${item['views'] ?? 0} views',
+                                style: TextStyle(
+                                  fontSize: 8,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

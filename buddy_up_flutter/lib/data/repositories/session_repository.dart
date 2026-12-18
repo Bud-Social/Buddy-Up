@@ -27,6 +27,9 @@ abstract class SessionRepository {
   @GET('/sessions/trainers/{username}/availability/')
   Future<dynamic> getTrainerAvailability(@Path('username') String username);
 
+  @GET('/sessions/trainers/{username}/analytics/')
+  Future<dynamic> getTrainerAnalytics(@Path('username') String username);
+
   @GET('/sessions/trainers/{username}/reviews/')
   Future<dynamic> getTrainerReviews(@Path('username') String username);
 
@@ -56,6 +59,22 @@ abstract class SessionRepository {
 
   @POST('/sessions/my-availability/')
   Future<dynamic> createAvailabilitySlot(@Body() Map<String, dynamic> data);
+
+  /// Gym staff configuring a roster trainer's phases.
+  @POST('/sessions/trainers/{username}/availability/')
+  Future<dynamic> createTrainerAvailabilitySlot(
+    @Path('username') String username,
+    @Body() Map<String, dynamic> data,
+  );
+
+  @POST('/sessions/my-availability/exception/')
+  Future<dynamic> toggleAvailabilityException(@Body() Map<String, dynamic> data);
+
+  @POST('/sessions/trainers/{username}/availability/exception/')
+  Future<dynamic> toggleTrainerAvailabilityException(
+    @Path('username') String username,
+    @Body() Map<String, dynamic> data,
+  );
 
   @PUT('/sessions/my-availability/{id}/')
   Future<dynamic> updateAvailabilitySlot(

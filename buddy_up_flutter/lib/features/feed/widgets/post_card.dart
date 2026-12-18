@@ -61,6 +61,11 @@ class PostCard extends ConsumerStatefulWidget {
   /// identity instead of the acting staff member's.
   final GymActorIdentity? gymActor;
 
+  /// Optional context tag rendered inside the card header (e.g. the source
+  /// community of a community post). Kept as a widget so the feed card stays
+  /// unaware of every surface that tags it.
+  final Widget? sourceTag;
+
   const PostCard({
     super.key,
     required this.post,
@@ -75,6 +80,7 @@ class PostCard extends ConsumerStatefulWidget {
     this.onProfileTap,
     this.onPollVote,
     this.gymActor,
+    this.sourceTag,
   });
 
   @override
@@ -485,6 +491,10 @@ class _PostCardState extends ConsumerState<PostCard> {
                     fontSize: 12,
                   ),
                 ),
+                if (widget.sourceTag != null) ...[
+                  const SizedBox(height: 3),
+                  widget.sourceTag!,
+                ],
               ],
             ),
           ),

@@ -48,6 +48,16 @@ final trainerAvailabilityProvider =
           .toList();
     });
 
+final trainerAnalyticsProvider =
+    FutureProvider.family<Map<String, dynamic>, String>((ref, username) async {
+      final repo = ref.watch(sessionRepositoryProvider);
+      final raw = await repo.getTrainerAnalytics(username);
+      final data = raw['data'];
+      return data is Map
+          ? Map<String, dynamic>.from(data)
+          : const <String, dynamic>{};
+    });
+
 final trainerReviewsProvider =
     FutureProvider.family<List<SessionReview>, String>((ref, username) async {
       final repo = ref.watch(sessionRepositoryProvider);

@@ -10,21 +10,34 @@ import '../providers/gym_engagement.dart';
 import '../providers/gym_insights_provider.dart';
 import 'gym_comment_sheet.dart';
 
-/// The gym's saved posts — home-feed saves and gym-saved community posts in
-/// one list. Engagement here happens as the gym via the gym endpoints,
-/// exactly like the web console; unsave is gym-scoped.
-class GymSavedPostsTab extends ConsumerWidget {
+/// One gym post collection (saved or reposted): home-feed rows and
+/// gym-scoped community posts in one list. Engagement happens as the gym via
+/// the gym endpoints, exactly like the web console.
+class GymPostCollectionTab extends ConsumerWidget {
   final String slug;
   final GymActorIdentity identity;
-  const GymSavedPostsTab({super.key, required this.slug, required this.identity});
+  final bool reposts;
+  const GymPostCollectionTab({
+    super.key,
+    required this.slug,
+    required this.identity,
+    this.reposts = false,
+  });
+
+  FutureProvider<List<GymSavedPost>> _collection(WidgetRef ref) =>
+      reposts ? gymRepostsFeedProvider(slug) : gymSavedFeedProvider(slug);
+
+  void _invalidate(WidgetRef ref) => ref.invalidate(
+        reposts ? gymRepostsFeedProvider(slug) : gymSavedFeedProvider(slug),
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final savedAsync = ref.watch(gymSavedFeedProvider(slug));
+    final savedAsync = ref.watch(_collection(ref));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const RoleSectionTitle('Saved by this gym'),
+        RoleSectionTitle(reposts ? 'Reposted by this gym' : 'Saved by this gym'),
         const SizedBox(height: 10),
         savedAsync.when(
           loading: () => const PageLoader(fullScreen: false),
@@ -34,8 +47,10 @@ class GymSavedPostsTab extends ConsumerWidget {
           ),
           data: (saved) {
             if (saved.isEmpty) {
-              return const RoleNotice(
-                message: 'Nothing saved yet — tap the bookmark on a post from the home feed to keep it here.',
+              return RoleNotice(
+                message: reposts
+                    ? 'Nothing reposted yet — use the repost action on a post to keep it here.'
+                    : 'Nothing saved yet — tap the bookmark on a post from the home feed to keep it here.',
               );
             }
             return Column(
@@ -76,7 +91,7 @@ class GymSavedPostsTab extends ConsumerWidget {
       final dio = ref.read(apiClientProvider4).dio;
       await GymEngagementService.toggleSave(dio, slug, postId: postId, communityId: communityId);
       if (!context.mounted) return;
-      ref.invalidate(gymSavedFeedProvider(slug));
+      _invalidate(ref);
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -103,7 +118,7 @@ class GymSavedPostsTab extends ConsumerWidget {
         communityId: communityId,
       );
       if (!context.mounted) return;
-      ref.invalidate(gymSavedFeedProvider(slug));
+      _invalidate(ref);
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -123,7 +138,7 @@ class GymSavedPostsTab extends ConsumerWidget {
       final dio = ref.read(apiClientProvider4).dio;
       await GymEngagementService.repost(dio, slug, postId: postId, communityId: communityId);
       if (!context.mounted) return;
-      ref.invalidate(gymSavedFeedProvider(slug));
+      _invalidate(ref);
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

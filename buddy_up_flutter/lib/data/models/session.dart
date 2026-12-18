@@ -124,6 +124,15 @@ abstract class AvailabilitySlot with _$AvailabilitySlot {
     @JsonKey(name: 'start_time') required String startTime,
     @JsonKey(name: 'end_time') required String endTime,
     @Default(false) bool isBooked,
+    @Default('general') String activity,
+    @JsonKey(name: 'activity_label') @Default('') String activityLabel,
+    @JsonKey(name: 'duration_minutes') @Default(60) int durationMinutes,
+    @Default('online') String mode,
+    @JsonKey(name: 'mode_label') @Default('') String modeLabel,
+    @JsonKey(name: 'valid_from') String? validFrom,
+    @JsonKey(name: 'valid_to') String? validTo,
+    @JsonKey(name: 'member_rate') String? memberRate,
+    @JsonKey(name: 'guest_rate') String? guestRate,
   }) = _AvailabilitySlot;
 
   factory AvailabilitySlot.fromJson(Map<String, dynamic> json) =>

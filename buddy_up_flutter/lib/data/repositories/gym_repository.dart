@@ -72,6 +72,13 @@ abstract class GymRepository {
     @Body() Map<String, dynamic> body,
   );
 
+  /// Add (or re-role) someone on the gym's team: {username, role}.
+  @POST('/gyms/{slug}/team/add/')
+  Future<dynamic> addTeamMember(
+    @Path('slug') String slug,
+    @Body() Map<String, dynamic> data,
+  );
+
   @DELETE('/gyms/{slug}/members/{userId}/')
   Future<void> removeMember(
     @Path('slug') String slug,
@@ -145,6 +152,9 @@ abstract class GymRepository {
     @Body() Map<String, dynamic> body,
   );
 
+  @GET('/gyms/{slug}/invite/')
+  Future<dynamic> getInvites(@Path('slug') String slug);
+
   @POST('/gyms/{slug}/invite/')
   Future<dynamic> invite(
     @Path('slug') String slug,
@@ -157,6 +167,10 @@ abstract class GymRepository {
     @Path('inviteId') String inviteId,
     @Path('action') String action,
   );
+
+  /// Pending gym invites addressed to the signed-in profile or email.
+  @GET('/gyms/my-invites/')
+  Future<dynamic> getMyGymInvites();
 
   @GET('/gyms/{slug}/routine-posts/')
   Future<dynamic> getSchedulePosts(

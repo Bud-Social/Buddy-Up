@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +20,7 @@ import '../widgets/gym_insights_tabs.dart';
 import '../widgets/gym_posts_tab.dart';
 import '../widgets/gym_service_tabs.dart';
 import '../widgets/gym_composer_sheet.dart';
+import '../../feed/providers/feed_provider.dart';
 import '../../feed/widgets/gym_actor_identity.dart';
 
 
@@ -217,40 +220,45 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
             if (_actionError != null)
               RoleNotice(message: _actionError!, isError: true),
             if (_notice != null) RoleNotice(message: _notice!),
-            for (final section in sectionsFor(tabs).entries) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  section.key.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 10,
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            // One scrollable row; section names ride along as separators.
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  for (final tab in section.value)
-                    ChoiceChip(
-                      label: Text(
-                        tab == 'Requests' && requestsCount > 0
-                            ? '$tab ($requestsCount)'
-                            : tab,
+                  for (final section in sectionsFor(tabs).entries) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Text(
+                        section.key.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 9,
+                          letterSpacing: 0.8,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                      selected: labels[_tabIndex] == tab,
-                      onSelected: (_) {
-                        _clearMessages();
-                        setState(() => _tabIndex = labels.indexOf(tab));
-                      },
                     ),
+                    for (final tab in section.value) ...[
+                      ChoiceChip(
+                        label: Text(
+                          tab == 'Requests' && requestsCount > 0
+                              ? '$tab ($requestsCount)'
+                              : tab,
+                        ),
+                        selected: labels[_tabIndex] == tab,
+                        onSelected: (_) {
+                          _clearMessages();
+                          setState(() => _tabIndex = labels.indexOf(tab));
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    const SizedBox(width: 8),
+                  ],
                 ],
               ),
-              const SizedBox(height: 12),
-            ],
+            ),
+            const SizedBox(height: 12),
             const SizedBox(height: 16),
             panels[_tabIndex].$2(),
           ],
@@ -874,7 +882,16 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const RoleSectionTitle('Team'),
+        RoleSectionTitle(
+          'Team',
+          trailing: isAdmin
+              ? TextButton.icon(
+                  onPressed: _openAddTeamMember,
+                  icon: const Icon(Icons.person_add_alt, size: 14),
+                  label: const Text('Add', style: TextStyle(fontSize: 11)),
+                )
+              : null,
+        ),
         membersAsync.when(
           loading: () => const PageLoader(fullScreen: false),
           error: (error, _) => RoleNotice(
@@ -1118,30 +1135,28 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
   }
 
   Future<void> _openInvite() async {
-    final target = await showModalBottomSheet<String>(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => const _InviteSheet(),
+      builder: (_) => _InviteSheet(slug: widget.slug),
     );
-    final value = target?.trim() ?? '';
-    if (value.isEmpty || !mounted) return;
+    if (mounted) ref.invalidate(gymManageInvitesProvider(widget.slug));
+  }
 
-    setState(() {
-      _actionError = null;
-      _notice = null;
-    });
-    try {
-      await ref.read(gymInviteActionsProvider).send(widget.slug, value);
-      if (!mounted) return;
-      setState(() => _notice = 'Invite sent to $value.');
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _actionError =
-          gymManageErrorMessage(error, fallback: 'Could not send that invite.'));
-    }
+  Future<void> _openAddTeamMember() async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => _AddTeamMemberSheet(slug: widget.slug),
+    );
+    if (!mounted || message == null) return;
+    setState(() => _notice = message);
   }
 
 }
@@ -1779,24 +1794,135 @@ class _ReviewCardState extends State<_ReviewCard> {
   }
 }
 
-class _InviteSheet extends StatefulWidget {
-  const _InviteSheet();
+class _InviteSheet extends ConsumerStatefulWidget {
+  final String slug;
+
+  const _InviteSheet({required this.slug});
 
   @override
-  State<_InviteSheet> createState() => _InviteSheetState();
+  ConsumerState<_InviteSheet> createState() => _InviteSheetState();
 }
 
-class _InviteSheetState extends State<_InviteSheet> {
+class _InviteSheetState extends ConsumerState<_InviteSheet> {
   final _controller = TextEditingController();
+  final _selected = <String>{};
+  List<Map<String, dynamic>> _results = const [];
+  List<Map<String, dynamic>> _sendResults = const [];
+  bool _searching = false;
+  bool _sending = false;
+  Timer? _debounce;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    final query = value.trim();
+    setState(() {});
+    if (query.length < 2 || query.contains('@')) {
+      setState(() => _results = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () => _search(query));
+  }
+
+  Future<void> _search(String query) async {
+    setState(() => _searching = true);
+    try {
+      final raw = await ref
+          .read(profileRepositoryProvider)
+          .searchProfiles(query, null, 1);
+      final data = raw['data'];
+      final rows = <Map<String, dynamic>>[];
+      if (data is List) {
+        for (final row in data.whereType<Map>()) {
+          final map = Map<String, dynamic>.from(row);
+          final profile = map['profile'] is Map
+              ? Map<String, dynamic>.from(map['profile'] as Map)
+              : map;
+          final username = '${profile['username'] ?? ''}'.trim();
+          if (username.isEmpty) continue;
+          rows.add({
+            'username': username,
+            'display_name': '${profile['display_name'] ?? username}',
+            'avatar_url': '${profile['avatar_url'] ?? ''}',
+          });
+          if (rows.length == 6) break;
+        }
+      }
+      if (mounted) setState(() => _results = rows);
+    } catch (_) {
+      if (mounted) setState(() => _results = const []);
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  void _add(String target) {
+    final value = target.trim();
+    if (value.isEmpty) return;
+    setState(() {
+      _selected.add(value);
+      _controller.clear();
+      _results = const [];
+      _sendResults = const [];
+    });
+  }
+
+  Future<void> _send() async {
+    if (_selected.isEmpty || _sending) return;
+    setState(() {
+      _sending = true;
+      _sendResults = const [];
+    });
+    try {
+      final results = await ref
+          .read(gymInviteActionsProvider)
+          .send(widget.slug, _selected.toList());
+      if (!mounted) return;
+      setState(() {
+        _sendResults = results;
+        _selected.clear();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            gymManageErrorMessage(
+              error,
+              fallback: 'Could not send those invites.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  static Color _statusColor(String status, ColorScheme cs) => switch (status) {
+        'accepted' || 'sent' => BuddyColors.green,
+        'declined' => BuddyColors.red,
+        _ => cs.onSurfaceVariant,
+      };
+
+  static IconData _statusIcon(String status) => switch (status) {
+        'accepted' => Icons.check_circle_outline,
+        'declined' => Icons.cancel_outlined,
+        'sent' => Icons.send_outlined,
+        _ => Icons.schedule,
+      };
+
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final invitesAsync = ref.watch(gymManageInvitesProvider(widget.slug));
+    final query = _controller.text.trim();
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -1808,35 +1934,424 @@ class _InviteSheetState extends State<_InviteSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Invite members',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const Text(
+            'Invite members',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
           const SizedBox(height: 6),
           Text(
-            'Search by username, or enter an email address.',
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            'Search usernames to invite several people, or paste emails.',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           TextField(
             controller: _controller,
             autofocus: true,
+            onChanged: _onQueryChanged,
+            onSubmitted: _add,
             style: const TextStyle(fontSize: 15),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Username or email',
               hintText: 'karen or karen@example.com',
+              suffixIcon: _searching
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : IconButton(
+                      icon: const Icon(Icons.add, size: 18),
+                      onPressed: query.isEmpty ? null : () => _add(query),
+                    ),
             ),
           ),
-          const SizedBox(height: 16),
+          if (_results.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 180),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final row in _results)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Avatar(
+                        src: '${row['avatar_url']}'.isEmpty
+                            ? null
+                            : '${row['avatar_url']}',
+                        alt: '${row['display_name']}',
+                        size: AvatarSize.sm,
+                      ),
+                      title: Text(
+                        '${row['display_name']}',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      subtitle: Text(
+                        '@${row['username']}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: const Icon(Icons.add, size: 16),
+                      onTap: () => _add('${row['username']}'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (_selected.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final target in _selected)
+                  InputChip(
+                    label: Text(target, style: const TextStyle(fontSize: 11)),
+                    onDeleted: () => setState(() => _selected.remove(target)),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
                 child: ElevatedButton(
-                  onPressed: () {
-                    final value = _controller.text.trim();
-                    if (value.isNotEmpty) Navigator.pop(context, value);
-                  },
+                  onPressed: _selected.isEmpty || _sending ? null : _send,
                   style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14)),
-                  child: const Text('Send invite'),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: _sending
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          'Send ${_selected.length} invite${_selected.length == 1 ? '' : 's'}',
+                        ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+          if (_sendResults.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            for (final result in _sendResults)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      _statusIcon('${result['status']}'),
+                      size: 14,
+                      color: _statusColor('${result['status']}', cs),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${result['target']} · ${result['message'] ?? result['status']}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            'Sent invites',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
+          ),
+          const SizedBox(height: 4),
+          invitesAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(8),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+            error: (_, _) => Text(
+              'Could not load sent invites.',
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+            data: (invites) => invites.isEmpty
+                ? Text(
+                    'No invites sent yet.',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  )
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 150),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final invite in invites.take(20))
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              _statusIcon(invite.status),
+                              size: 16,
+                              color: _statusColor(invite.status, cs),
+                            ),
+                            title: Text(
+                              invite.target,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: Text(
+                              invite.status,
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: _statusColor(invite.status, cs),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Search a user and give them a team role at this gym. Owner/co-owner only
+/// (the backend enforces it too).
+class _AddTeamMemberSheet extends ConsumerStatefulWidget {
+  final String slug;
+
+  const _AddTeamMemberSheet({required this.slug});
+
+  @override
+  ConsumerState<_AddTeamMemberSheet> createState() =>
+      _AddTeamMemberSheetState();
+}
+
+class _AddTeamMemberSheetState extends ConsumerState<_AddTeamMemberSheet> {
+  final _controller = TextEditingController();
+  List<Map<String, dynamic>> _results = const [];
+  String? _selected;
+  String _role = 'trainer';
+  bool _searching = false;
+  bool _saving = false;
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    final query = value.trim();
+    setState(() {});
+    if (query.length < 2) {
+      setState(() => _results = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () => _search(query));
+  }
+
+  Future<void> _search(String query) async {
+    setState(() => _searching = true);
+    try {
+      final raw = await ref
+          .read(profileRepositoryProvider)
+          .searchProfiles(query, null, 1);
+      final data = raw['data'];
+      final rows = <Map<String, dynamic>>[];
+      if (data is List) {
+        for (final row in data.whereType<Map>()) {
+          final map = Map<String, dynamic>.from(row);
+          final profile = map['profile'] is Map
+              ? Map<String, dynamic>.from(map['profile'] as Map)
+              : map;
+          final username = '${profile['username'] ?? ''}'.trim();
+          if (username.isEmpty) continue;
+          rows.add({
+            'username': username,
+            'display_name': '${profile['display_name'] ?? username}',
+          });
+          if (rows.length == 6) break;
+        }
+      }
+      if (mounted) setState(() => _results = rows);
+    } catch (_) {
+      if (mounted) setState(() => _results = const []);
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    final username = _selected;
+    if (username == null || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final raw = await ref.read(gymRepositoryProvider).addTeamMember(
+            widget.slug,
+            {'username': username, 'role': _role},
+          );
+      ref.invalidate(gymManageMembersProvider(widget.slug));
+      if (!mounted) return;
+      Navigator.pop(
+        context,
+        raw['message']?.toString() ?? '$username → $_role.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            gymManageErrorMessage(
+              error,
+              fallback: 'Could not add that member.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Add to team',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Search the person, then pick the role they get at this gym.',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            onChanged: _onQueryChanged,
+            decoration: InputDecoration(
+              labelText: 'Username',
+              suffixIcon: _searching
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+          if (_results.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 160),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final row in _results)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        '${row['display_name']}',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      subtitle: Text(
+                        '@${row['username']}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: _selected == row['username']
+                          ? const Icon(
+                              Icons.check,
+                              size: 16,
+                              color: BuddyColors.green,
+                            )
+                          : null,
+                      onTap: () => setState(() {
+                        _selected = '${row['username']}';
+                        _results = const [];
+                        _controller.text = _selected!;
+                      }),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (_selected != null) ...[
+            const SizedBox(height: 10),
+            InputChip(
+              label: Text(_selected!),
+              onDeleted: () => setState(() {
+                _selected = null;
+                _controller.clear();
+              }),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (role, label) in const [
+                ('trainer', 'Trainer'),
+                ('moderator', 'Moderator'),
+              ])
+                ChoiceChip(
+                  label: Text(label, style: const TextStyle(fontSize: 11)),
+                  selected: _role == role,
+                  onSelected: (_) => setState(() => _role = role),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _selected == null || _saving ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          'Add as ${_role == 'trainer' ? 'trainer' : 'moderator'}',
+                        ),
                 ),
               ),
               const SizedBox(width: 8),

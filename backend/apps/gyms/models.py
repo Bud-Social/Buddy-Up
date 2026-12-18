@@ -249,8 +249,15 @@ class JoinRequest(TimestampedModel):
 
 class GymInvite(TimestampedModel):
     gym = models.ForeignKey(Gym, on_delete=models.CASCADE, related_name='invites')
-    invited_user = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='gym_invites')
+    # Null for email invites until the invitee signs up and accepts; the row
+    # (and its status) survives acceptance so the gym can track the outcome.
+    invited_user = models.ForeignKey(
+        'profiles.Profile', null=True, blank=True,
+        on_delete=models.CASCADE, related_name='gym_invites',
+    )
     invited_by = models.ForeignKey('profiles.Profile', on_delete=models.CASCADE, related_name='sent_gym_invites')
+    email = models.EmailField(blank=True, default='')
+    token = models.CharField(max_length=64, blank=True, default='', db_index=True)
     status = models.CharField(max_length=10, choices=[
         ('pending', 'Pending'),
         ('accepted', 'Accepted'),
@@ -260,9 +267,17 @@ class GymInvite(TimestampedModel):
     class Meta:
         db_table = 'gyms_invite'
         unique_together = ('gym', 'invited_user')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['gym', 'email'],
+                condition=models.Q(email__gt=''),
+                name='unique_gym_email_invite',
+            ),
+        ]
 
     def __str__(self):
-        return f'{self.invited_by.username} invited {self.invited_user.username} to {self.gym.name}'
+        target = self.invited_user.username if self.invited_user else self.email
+        return f'{self.invited_by.username} invited {target} to {self.gym.name}'
 
 
 class GymRoutinePost(TimestampedModel):

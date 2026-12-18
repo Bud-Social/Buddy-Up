@@ -182,21 +182,79 @@ class GymJoinRequestActions {
 final gymJoinRequestActionsProvider =
     Provider<GymJoinRequestActions>(GymJoinRequestActions.new);
 
-/// Invite somebody by username or email.
+/// One sent gym invite and its outcome.
+class GymInviteEntry {
+  final String id;
+  final String target;
+  final String status;
+  final String createdAt;
+
+  const GymInviteEntry({
+    required this.id,
+    required this.target,
+    required this.status,
+    required this.createdAt,
+  });
+
+  factory GymInviteEntry.fromJson(Map<String, dynamic> json) {
+    final user = json['invited_user_data'];
+    final target = user is Map
+        ? (user['username']?.toString() ?? '')
+        : (json['email']?.toString() ?? '');
+    return GymInviteEntry(
+      id: json['id']?.toString() ?? '',
+      target: target,
+      status: json['status']?.toString() ?? 'pending',
+      createdAt: json['created_at']?.toString() ?? '',
+    );
+  }
+}
+
+final gymManageInvitesProvider =
+    FutureProvider.family<List<GymInviteEntry>, String>((ref, slug) async {
+  final raw = await ref.watch(gymRepositoryProvider).getInvites(slug);
+  final data = raw['data'];
+  if (data is List) {
+    return data
+        .whereType<Map>()
+        .map((e) => GymInviteEntry.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+  return const [];
+});
+
+/// Invite one or many people by username or email.
 ///
-/// The backend takes one or the other, never both, so the shape is chosen from
-/// what was typed — sending both is a 400 the caller cannot act on.
+/// Returns one result per target (`sent`, `already_member`,
+/// `already_invited`, `not_found`, `invalid`, `email_failed`) so the sheet
+/// can report exactly which addresses went out.
 class GymInviteActions {
   final Ref _ref;
 
   GymInviteActions(this._ref);
 
-  Future<void> send(String slug, String target) async {
-    final value = target.trim();
-    if (value.isEmpty) return;
-    await _ref.read(gymRepositoryProvider).invite(slug, {
-      if (value.contains('@')) 'email': value else 'username': value,
-    });
+  Future<List<Map<String, dynamic>>> send(
+    String slug,
+    List<String> targets,
+  ) async {
+    final cleaned = targets
+        .map((target) => target.trim())
+        .where((target) => target.isNotEmpty)
+        .toList();
+    if (cleaned.isEmpty) return const [];
+    final raw = await _ref
+        .read(gymRepositoryProvider)
+        .invite(slug, {'targets': cleaned});
+    _ref.invalidate(gymManageInvitesProvider(slug));
+    final data = raw['data'];
+    final results = data is Map ? data['results'] : null;
+    if (results is List) {
+      return results
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
   }
 }
 

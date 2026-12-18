@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import (
-    TrainerProfile, Availability, BookingSession, Review, AsyncProgramme, ProgrammeWeek, ProgrammeEnrollment
+    TrainerProfile, Availability, AvailabilityException, BookingSession, Review,
+    AsyncProgramme, ProgrammeWeek, ProgrammeEnrollment,
 )
 
 
@@ -114,10 +115,22 @@ class TrainerProfileSerializer(serializers.ModelSerializer):
 
 
 class AvailabilitySerializer(serializers.ModelSerializer):
+    activity_label = serializers.CharField(source='get_activity_display', read_only=True)
+    mode_label = serializers.CharField(source='get_mode_display', read_only=True)
+
     class Meta:
         model = Availability
         fields = ['id', 'trainer_id', 'day_of_week', 'start_time', 'end_time',
-                   'buffer_minutes', 'is_active']
+                  'buffer_minutes', 'is_active', 'activity', 'activity_label',
+                  'duration_minutes', 'mode', 'mode_label', 'valid_from',
+                  'valid_to', 'member_rate', 'guest_rate']
+
+
+class AvailabilityExceptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AvailabilityException
+        fields = ['id', 'trainer_id', 'date', 'reason', 'created_at']
+        read_only_fields = ['id', 'trainer_id', 'created_at']
 
 
 class BookingSerializer(serializers.ModelSerializer):
@@ -126,7 +139,7 @@ class BookingSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BookingSession
-        fields = ['id', 'client_id', 'trainer_id', 'session_type', 'status',
+        fields = ['id', 'client_id', 'trainer_id', 'session_type', 'activity', 'status',
                    'scheduled_at', 'duration_minutes', 'artifact_fee', 'notes',
                    'escrow_tx_id', 'client_data', 'trainer_data', 'completed_at',
                    'cancelled_at', 'created_at', 'parent_series', 'recurrence_pattern',
@@ -156,6 +169,8 @@ class CreateBookingSerializer(serializers.Serializer):
     session_type = serializers.ChoiceField(choices=BookingSession.SESSION_TYPES)
     scheduled_at = serializers.DateTimeField()
     duration_minutes = serializers.IntegerField(min_value=15, max_value=180)
+    activity = serializers.CharField(max_length=20, required=False, allow_blank=True, default='')
+    availability_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     notes = serializers.CharField(max_length=300, required=False, allow_blank=True)
     recurrence_pattern = serializers.ChoiceField(choices=[('daily', 'Daily'), ('weekly', 'Weekly'), ('monthly', 'Monthly')], required=False, allow_null=True)
     recurring_weeks = serializers.IntegerField(min_value=1, max_value=52, required=False, default=1)
@@ -188,6 +203,37 @@ class AvailabilityCreateSerializer(serializers.Serializer):
     start_time = serializers.TimeField()
     end_time = serializers.TimeField()
     buffer_minutes = serializers.IntegerField(default=0, min_value=0, max_value=120)
+    activity = serializers.ChoiceField(
+        choices=Availability.ACTIVITY_CHOICES, required=False, default='general',
+    )
+    duration_minutes = serializers.IntegerField(
+        required=False, default=60, min_value=15, max_value=240,
+    )
+    mode = serializers.ChoiceField(
+        choices=Availability.MODE_CHOICES, required=False, default='online',
+    )
+    valid_from = serializers.DateField(required=False, allow_null=True, default=None)
+    valid_to = serializers.DateField(required=False, allow_null=True, default=None)
+    member_rate = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True, default=None,
+    )
+    guest_rate = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True, default=None,
+    )
+
+    def validate(self, data):
+        start = data.get('start_time')
+        end = data.get('end_time')
+        if start and end and end <= start:
+            raise serializers.ValidationError('end_time must be after start_time.')
+        valid_from = data.get('valid_from')
+        valid_to = data.get('valid_to')
+        if valid_from and valid_to and valid_to < valid_from:
+            raise serializers.ValidationError('valid_to must be on or after valid_from.')
+        for key in ('member_rate', 'guest_rate'):
+            if data.get(key) is not None and data[key] < 0:
+                raise serializers.ValidationError(f'{key} cannot be negative.')
+        return data
 
 
 class ReviewCreateSerializer(serializers.Serializer):

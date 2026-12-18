@@ -236,6 +236,48 @@ class GymSavedView(views.APIView):
         return _json_response({'count': count, 'items': data})
 
 
+class GymRepostsView(views.APIView):
+    """Posts this gym has reposted, newest first, shaped for the console."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, gym_slug):
+        gym = _gym_by_slug(gym_slug, request)
+        if gym is None:
+            return _error('Not found.', status.HTTP_404_NOT_FOUND)
+        repost_rows = list(
+            PostRepost.objects.filter(gym=gym, is_deleted=False)
+            .order_by('-created_at')
+            .values_list('post_id', flat=True)[:50]
+        )
+        from apps.feed.serializers import PostSerializer
+        posts = (
+            Post.objects.filter(id__in=repost_rows)
+            .exclude(moderation_status='removed')
+            .select_related('author', 'gym')
+        )
+        ordering = {pid: i for i, pid in enumerate(repost_rows)}
+        posts = sorted(posts, key=lambda p: ordering.get(p.id, len(repost_rows)))
+        data = list(
+            PostSerializer(posts, many=True, context={'request': request}).data
+        )
+
+        # Community reposts made by the gym, in the Saved roster's shape.
+        from apps.communities.post_payload import community_post_payload
+        from apps.messaging.models import CommunityPostRepost
+        community_reposts = list(
+            CommunityPostRepost.objects.filter(gym=gym)
+            .select_related('post__author', 'post__conversation')
+            .order_by('-created_at')[:50]
+        )
+        for repost in community_reposts:
+            data.append(
+                community_post_payload(repost.post, is_reposted_by_me=True)
+            )
+
+        return _json_response({'count': len(data), 'items': data})
+
+
 class GymCommentLikeView(views.APIView):
     """Toggle the gym's ❤️ like on a feed comment."""
     permission_classes = [permissions.IsAuthenticated]

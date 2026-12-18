@@ -2611,6 +2611,11 @@ class CreatorInsightsView(views.APIView):
             items.append(
                 {
                     'post_id': pid,
+                    'source': (
+                        'story' if p.post_type == 'moment'
+                        else 'gym' if (getattr(p, 'gym_id', None) or getattr(p, 'gym_tag_id', None))
+                        else 'post'
+                    ),
                     'post_type': p.post_type,
                     'body': (p.body or '').strip()[:160],
                     'media_url': preview_url,
@@ -2631,6 +2636,52 @@ class CreatorInsightsView(views.APIView):
                     'visibility': p.visibility,
                 }
             )
+
+        # Community posts the author published are part of their creator
+        # record too; they carry denormalised counters, so no extra analytics
+        # query is needed.
+        from apps.messaging.models import CommunityPost
+        community_posts = (
+            CommunityPost.objects.filter(author=profile)
+            .exclude(moderation_status='removed')
+            .select_related('conversation')
+            .order_by('-created_at')[:50]
+        )
+        for cp in community_posts:
+            interactions = (
+                cp.like_count + cp.comment_count + cp.repost_count
+                + cp.save_count + cp.share_count
+            )
+            totals['views'] += cp.view_count
+            totals['likes'] += cp.like_count
+            totals['comments'] += cp.comment_count
+            totals['reposts'] += cp.repost_count
+            totals['saves'] += cp.save_count
+            totals['shares'] += cp.share_count
+            totals['interactions'] += interactions
+            items.append({
+                'post_id': str(cp.id),
+                'source': 'community',
+                'post_type': 'community',
+                'body': (cp.body or '').strip()[:160],
+                'media_url': cp.media_url or '',
+                'poster_url': '',
+                'views': cp.view_count,
+                'likes': cp.like_count,
+                'comments': cp.comment_count,
+                'reposts': cp.repost_count,
+                'saves': cp.save_count,
+                'shares': cp.share_count,
+                'interactions': interactions,
+                'focus_sessions': 0,
+                'total_focus_ms': 0,
+                'avg_focus_ms': 0,
+                'watch_ms': 0,
+                'watch_heartbeats': 0,
+                'created_at': cp.created_at.isoformat(),
+                'visibility': 'community',
+                'community_name': cp.conversation.group_name or '',
+            })
 
         total_posts = len(items)
         summary = {

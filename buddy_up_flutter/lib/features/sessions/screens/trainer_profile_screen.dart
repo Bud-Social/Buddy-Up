@@ -256,6 +256,9 @@ class TrainerProfileScreen extends ConsumerWidget {
                     ),
                 ],
               ),
+              const SizedBox(height: 16),
+              _AvailabilityPreview(username: trainer.username),
+              _PortfolioSection(username: trainer.username),
               const SizedBox(height: 24),
               Row(
                 children: [
@@ -388,5 +391,259 @@ class TrainerProfileScreen extends ConsumerWidget {
     final dt = DateTime.tryParse(iso);
     if (dt == null) return iso;
     return '${dt.month}/${dt.day}/${dt.year}';
+  }
+}
+
+/// The trainer's weekly availability phases, with the activity each slot
+/// offers and any listed member/guest rates.
+class _AvailabilityPreview extends ConsumerWidget {
+  final String username;
+  const _AvailabilityPreview({required this.username});
+
+  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final async = ref.watch(trainerAvailabilityProvider(username));
+    return async.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (slots) {
+        if (slots.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Weekly slots',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final slot in slots)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BuddyColors.green.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: BuddyColors.green.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${_days[slot.dayOfWeek.clamp(0, 6)]} '
+                          '${slot.startTime}–${slot.endTime}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          [
+                            slot.activityLabel.isNotEmpty
+                                ? slot.activityLabel
+                                : slot.activity,
+                            slot.modeLabel.isNotEmpty
+                                ? slot.modeLabel
+                                : slot.mode,
+                            if (slot.memberRate != null)
+                              'member ${slot.memberRate}',
+                            if (slot.guestRate != null)
+                              'guest ${slot.guestRate}',
+                          ].join(' · '),
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Experience and outcome numbers: gyms served (with tenure), sessions,
+/// lives, activity categories and, for the professional themselves, client
+/// retention and completion. Hides until the endpoint answers.
+class _PortfolioSection extends ConsumerWidget {
+  final String username;
+  const _PortfolioSection({required this.username});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final async = ref.watch(trainerAnalyticsProvider(username));
+    return async.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (data) {
+        final gyms = (data['gyms'] as List?) ?? const [];
+        final categories = (data['categories'] as List?) ?? const [];
+        final sessions = (data['sessions_completed'] as num?)?.toInt() ?? 0;
+        if (gyms.isEmpty && categories.isEmpty && sessions == 0) {
+          return const SizedBox.shrink();
+        }
+        final retention = (data['retention_rate'] as num?)?.toDouble();
+        final completion = (data['completion_rate'] as num?)?.toDouble();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 16),
+            Text(
+              'Experience & performance',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _tile(
+                  context,
+                  'Gyms served',
+                  '${data['gyms_served'] ?? gyms.length}',
+                ),
+                _tile(
+                  context,
+                  'Days on gyms',
+                  '${data['member_for_days'] ?? 0}',
+                ),
+                _tile(context, 'Sessions', '$sessions'),
+                _tile(
+                  context,
+                  'Lives hosted',
+                  '${data['lives_hosted'] ?? 0}',
+                ),
+                if (retention != null)
+                  _tile(
+                    context,
+                    'Client retention',
+                    '${(retention * 100).round()}%',
+                  ),
+                if (completion != null)
+                  _tile(
+                    context,
+                    'Completion',
+                    '${(completion * 100).round()}%',
+                  ),
+              ],
+            ),
+            if (gyms.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final gym in gyms.whereType<Map>())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.fitness_center,
+                        size: 12,
+                        color: BuddyColors.green,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${gym['name']} · ${gym['role']}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${gym['days']} days',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            if (categories.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final category in categories.whereType<Map>())
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: BuddyColors.green.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${category['activity']} · ${category['sessions']}',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: BuddyColors.green,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tile(BuildContext context, String label, String value) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: 108,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: BuddyColors.surface,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: BuddyColors.green,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
   }
 }

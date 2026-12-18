@@ -11,11 +11,12 @@ from rest_framework.response import Response
 from apps.moderation.visibility import hide_taken_down
 from common.pagination import CursorPagination
 from .models import (
-    TrainerProfile, Availability, BookingSession, Review,
+    TrainerProfile, Availability, AvailabilityException, BookingSession, Review,
     AsyncProgramme, ProgrammeWeek, ProgrammeEnrollment,
 )
 from .serializers import (
     TrainerProfileSerializer, AvailabilitySerializer,
+    AvailabilityExceptionSerializer,
     BookingSerializer, CreateBookingSerializer,
     ReviewSerializer, ProgrammeSerializer,
     ProgrammeWeekSerializer, ProgrammeEnrollmentSerializer,
@@ -214,20 +215,165 @@ class TrainerDetailView(views.APIView):
         })
 
 
-class AvailabilityView(views.APIView):
+class TrainerAnalyticsView(views.APIView):
+    """Experience, portfolio and client outcomes for one professional.
+
+    Public numbers (gyms served, sessions, categories, lives, rating) are what
+    a viewer needs to trust the profile. Retention, conversion and revenue are
+    only returned to the professional themselves and to staff.
+    """
+
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, username):
-        profile = get_object_or_404(Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES)
+        profile = get_object_or_404(
+            Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES,
+        )
         trainer = get_object_or_404(TrainerProfile, profile=profile)
-        slots = Availability.objects.filter(trainer=trainer, is_active=True).order_by('day_of_week', 'start_time')
+        is_self = request.user.profile.user_id == profile.user_id
+        full = is_self or request.user.is_staff
+
+        from apps.gyms.models import GymMembership
+        now = timezone.now()
+        memberships = (
+            GymMembership.objects.filter(member=profile, subscription_active=True)
+            .select_related('gym')
+            .order_by('created_at')
+        )
+        gyms = [
+            {
+                'id': str(m.gym_id), 'name': m.gym.name, 'handle': m.gym.handle,
+                'role': m.role, 'since': m.created_at.isoformat(),
+                'days': max(0, (now - m.created_at).days),
+            }
+            for m in memberships
+        ]
+
+        bookings = BookingSession.objects.filter(trainer=profile)
+        completed = bookings.filter(status='completed')
+        clients = set(completed.values_list('client_id', flat=True))
+        repeat_clients = (
+            completed.values('client_id')
+            .annotate(n=db_models.Count('id'))
+            .filter(n__gt=1)
+            .count()
+        )
+        categories = [
+            {'activity': row['activity'] or 'general', 'sessions': row['n']}
+            for row in completed.values('activity')
+            .annotate(n=db_models.Count('id'))
+            .order_by('-n')[:12]
+        ]
+
+        from apps.lives.models import BuddyLive
+        lives_hosted = BuddyLive.objects.filter(host=profile).count()
+
+        data = {
+            'username': profile.username,
+            'professional_role': profile.role,
+            'verification_status': profile.verification_status,
+            'gyms': gyms,
+            'gyms_served': len(gyms),
+            'member_for_days': sum(g['days'] for g in gyms),
+            'sessions_completed': completed.count(),
+            'sessions_total': bookings.count(),
+            'categories': categories,
+            'lives_hosted': lives_hosted,
+            'average_rating': trainer.average_rating,
+            'review_count': trainer.review_count,
+        }
+        if full:
+            revenue = {}
+            for fee in completed.values_list('artifact_fee', flat=True):
+                if isinstance(fee, dict):
+                    for artifact, qty in fee.items():
+                        try:
+                            revenue[artifact] = revenue.get(artifact, 0) + int(qty or 0)
+                        except (TypeError, ValueError):
+                            continue
+            data['clients_total'] = len(clients)
+            data['clients_repeat'] = repeat_clients
+            data['retention_rate'] = (
+                round(repeat_clients / len(clients), 4) if clients else 0.0
+            )
+            data['completion_rate'] = (
+                round(completed.count() / bookings.count(), 4)
+                if bookings.count() else 0.0
+            )
+            data['revenue_artifacts'] = revenue
         return Response({
-            'success': True, 'data': AvailabilitySerializer(slots, many=True).data,
+            'success': True, 'data': data, 'message': 'OK',
+            'errors': None, 'pagination': None,
+        })
+
+
+def _can_manage_trainer(actor, target):
+    """Self, or owner/co-owner of a gym the trainer serves or belongs to."""
+    if actor.user_id == target.user_id:
+        return True
+    from apps.gyms.models import GymMembership
+
+    trainer = TrainerProfile.objects.filter(profile=target).first()
+    owned_ids = set(
+        GymMembership.objects.filter(
+            member=actor, role__in=['owner', 'co_owner'], subscription_active=True,
+        ).values_list('gym_id', flat=True)
+    )
+    if not owned_ids:
+        return False
+    if trainer is not None and trainer.serving_gym_id in owned_ids:
+        return True
+    return GymMembership.objects.filter(
+        member=target, gym_id__in=owned_ids, subscription_active=True,
+    ).exists()
+
+
+def _forbidden():
+    return Response({
+        'success': False, 'data': None, 'message': 'Not allowed.',
+        'errors': None, 'pagination': None,
+    }, status=status.HTTP_403_FORBIDDEN)
+
+
+class AvailabilityView(views.APIView):
+    """Weekly availability phases for a trainer.
+
+    GET  /trainers/<username>/availability/  (public slots, incl. exceptions)
+    GET  /my-availability/                   (same, for yourself)
+    POST both paths: create a phase. Yourself, or gym staff for a roster
+    trainer. ``day_of_week`` is 0 = Monday … 6 = Sunday.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _target(self, request, username):
+        if not username:
+            return request.user.profile
+        return get_object_or_404(
+            Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES,
+        )
+
+    def get(self, request, username=None):
+        profile = self._target(request, username)
+        trainer = get_object_or_404(TrainerProfile, profile=profile)
+        slots = Availability.objects.filter(
+            trainer=trainer, is_active=True,
+        ).order_by('day_of_week', 'start_time')
+        exceptions = AvailabilityException.objects.filter(
+            trainer=trainer,
+        ).order_by('date')
+        return Response({
+            'success': True,
+            'data': AvailabilitySerializer(slots, many=True).data,
+            'exceptions': AvailabilityExceptionSerializer(exceptions, many=True).data,
             'message': 'OK', 'errors': None, 'pagination': None,
         })
 
-    def post(self, request):
-        trainer = get_object_or_404(TrainerProfile, profile=request.user.profile)
+    def post(self, request, username=None):
+        profile = self._target(request, username)
+        if not _can_manage_trainer(request.user.profile, profile):
+            return _forbidden()
+        trainer = get_object_or_404(TrainerProfile, profile=profile)
         serializer = AvailabilityCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         slot = Availability.objects.create(
@@ -240,6 +386,122 @@ class AvailabilityView(views.APIView):
             'message': 'Availability added.',
             'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+class AvailabilityDetailView(views.APIView):
+    """Edit or retire one availability phase (owner/staff only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _slot(self, request, slot_id):
+        slot = get_object_or_404(Availability, id=slot_id)
+        if not _can_manage_trainer(request.user.profile, slot.trainer.profile):
+            return None
+        return slot
+
+    def put(self, request, slot_id):
+        slot = self._slot(request, slot_id)
+        if slot is None:
+            return _forbidden()
+        serializer = AvailabilityCreateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        for key, value in serializer.validated_data.items():
+            setattr(slot, key, value)
+        if slot.end_time <= slot.start_time:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'end_time must be after start_time.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if slot.valid_from and slot.valid_to and slot.valid_to < slot.valid_from:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'valid_to must be on or after valid_from.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        slot.save()
+        return Response({
+            'success': True, 'data': AvailabilitySerializer(slot).data,
+            'message': 'Availability updated.', 'errors': None, 'pagination': None,
+        })
+
+    def delete(self, request, slot_id):
+        slot = self._slot(request, slot_id)
+        if slot is None:
+            return _forbidden()
+        slot.is_active = False
+        slot.save(update_fields=['is_active', 'updated_at'])
+        return Response({
+            'success': True, 'data': None, 'message': 'Availability removed.',
+            'errors': None, 'pagination': None,
+        })
+
+
+class AvailabilityExceptionView(views.APIView):
+    """Toggle a skipped day inside a recurring phase."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, username=None):
+        from django.utils.dateparse import parse_date
+
+        if username:
+            profile = get_object_or_404(
+                Profile, username=username, role__in=TRAINER_DIRECTORY_ROLES,
+            )
+        else:
+            profile = request.user.profile
+        if not _can_manage_trainer(request.user.profile, profile):
+            return _forbidden()
+        trainer = get_object_or_404(TrainerProfile, profile=profile)
+        date = parse_date(str(request.data.get('date') or ''))
+        if date is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'A date (YYYY-MM-DD) is required.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        existing = AvailabilityException.objects.filter(
+            trainer=trainer, date=date,
+        ).first()
+        if existing is not None:
+            existing.delete()
+            return Response({
+                'success': True, 'data': {'date': str(date), 'active': False},
+                'message': 'Day reopened.', 'errors': None, 'pagination': None,
+            })
+        AvailabilityException.objects.create(
+            trainer=trainer, date=date,
+            reason=str(request.data.get('reason') or '')[:200],
+        )
+        return Response({
+            'success': True, 'data': {'date': str(date), 'active': True},
+            'message': 'Day marked unavailable.', 'errors': None, 'pagination': None,
+        })
+
+
+def _slot_conflict(slot, start, duration):
+    """Why ``start`` is not inside this availability phase, or None."""
+    local = timezone.localtime(start)
+    if local.weekday() != slot.day_of_week:
+        return 'That slot is not offered on that day.'
+    if slot.valid_from and local.date() < slot.valid_from:
+        return 'That slot has not started yet.'
+    if slot.valid_to and local.date() > slot.valid_to:
+        return 'That slot has ended.'
+    if AvailabilityException.objects.filter(
+        trainer=slot.trainer, date=local.date(),
+    ).exists():
+        return 'The trainer is unavailable that day.'
+    end = local + timedelta(minutes=duration)
+    if (
+        end.date() != local.date()
+        or local.time() < slot.start_time
+        or end.time() > slot.end_time
+    ):
+        return "That time is outside the slot's hours."
+    return None
 
 
 class BookingCreateView(views.APIView):
@@ -267,6 +529,30 @@ class BookingCreateView(views.APIView):
         # Prevent double-booking: reject when the requested window overlaps
         # an existing live booking for this trainer.
         new_start = data.get('scheduled_at')
+
+        # A booking that claims a published slot is validated against it; a
+        # free-form booking stays allowed (trainers take ad-hoc sessions).
+        slot = None
+        availability_id = data.get('availability_id')
+        if availability_id:
+            slot = Availability.objects.filter(
+                id=availability_id, trainer=trainer, is_active=True,
+            ).first()
+            if slot is None:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'That slot is no longer available.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if new_start is not None:
+                problem = _slot_conflict(slot, new_start, data['duration_minutes'])
+                if problem is not None:
+                    return Response({
+                        'success': False, 'data': None,
+                        'message': problem,
+                        'errors': None, 'pagination': None,
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
         if new_start is not None:
             from datetime import timedelta as _td
             new_end = new_start + _td(minutes=data['duration_minutes'])
@@ -291,6 +577,7 @@ class BookingCreateView(views.APIView):
             client=request.user.profile,
             trainer=trainer_profile,
             session_type=data['session_type'],
+            activity=slot.activity if slot else data.get('activity', ''),
             scheduled_at=data['scheduled_at'],
             duration_minutes=data['duration_minutes'],
             artifact_fee=fee,

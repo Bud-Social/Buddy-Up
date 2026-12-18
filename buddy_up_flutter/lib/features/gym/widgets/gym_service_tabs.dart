@@ -13,6 +13,7 @@ import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../marketplace/providers/marketplace_provider.dart';
 import '../../sessions/providers/session_provider.dart';
+import '../../sessions/widgets/availability_editor.dart';
 import '../providers/gym_provider.dart';
 
 /// ── Sessions tab ──────────────────────────────────────────────────────────
@@ -284,6 +285,31 @@ class _GymCoachesTabState extends ConsumerState<GymCoachesTab> {
                                 const Padding(
                                   padding: EdgeInsets.only(right: 6),
                                   child: Icon(Icons.verified, size: 16, color: BuddyColors.green),
+                                ),
+                              if (const {'owner', 'co_owner'}
+                                  .contains(widget.gym.membershipRole))
+                                IconButton(
+                                  key: ValueKey('edit-slots-${t.username}'),
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Edit availability',
+                                  icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                                  onPressed: () => showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    backgroundColor: Theme.of(context).colorScheme.surface,
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                                    ),
+                                    builder: (_) => Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        16, 16, 16,
+                                        MediaQuery.of(context).viewInsets.bottom + 16,
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: AvailabilityEditor(username: t.username),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 20),
                             ],
@@ -581,7 +607,10 @@ class _State extends ConsumerState<_TrainerMonthCalendar> {
                     for (final s in daySlots)
                       ActionChip(
                         key: ValueKey('slot-${s.id}'),
-                        label: Text('${s.startTime} – ${s.endTime}'),
+                        label: Text(
+                          '${s.startTime} – ${s.endTime}'
+                          '${s.activity != 'general' ? ' · ${s.activityLabel.isNotEmpty ? s.activityLabel : s.activity}' : ''}',
+                        ),
                         onPressed: () {
                           Navigator.of(sheetCtx).pop();
                           context.push('/trainers/${widget.username}/book');

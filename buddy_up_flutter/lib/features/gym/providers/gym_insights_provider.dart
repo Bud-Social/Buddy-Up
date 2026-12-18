@@ -237,6 +237,18 @@ class GymSavedPost {
 final gymSavedFeedProvider = FutureProvider.family<List<GymSavedPost>, String>((ref, slug) async {
   final dio = ref.read(apiClientProvider4).dio;
   final res = await dio.get('/gyms/$slug/feed/saved/');
+  return _gymPostCollection(res);
+});
+
+/// Posts the gym has reposted (feed + community) from
+/// `/gyms/<slug>/feed/reposts/`, same shape as the saved roster.
+final gymRepostsFeedProvider = FutureProvider.family<List<GymSavedPost>, String>((ref, slug) async {
+  final dio = ref.read(apiClientProvider4).dio;
+  final res = await dio.get('/gyms/$slug/feed/reposts/');
+  return _gymPostCollection(res);
+});
+
+List<GymSavedPost> _gymPostCollection(dynamic res) {
   final payload = res.data is Map<String, dynamic>
       ? (res.data as Map<String, dynamic>)['data']
       : res.data;
@@ -246,7 +258,7 @@ final gymSavedFeedProvider = FutureProvider.family<List<GymSavedPost>, String>((
       .whereType<Map>()
       .map((row) => GymSavedPost.fromJson(Map<String, dynamic>.from(row)))
       .toList();
-});
+}
 
 final gymInboxMessagesProvider =
     FutureProvider.family<List<GymInboxMessage>, ({String slug, String conversationId})>((ref, args) async {

@@ -686,16 +686,19 @@ class GymInviteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = GymInvite
-        fields = ['id', 'gym_id', 'invited_user', 'invited_user_data',
+        fields = ['id', 'gym_id', 'invited_user', 'invited_user_data', 'email',
                    'invited_by', 'invited_by_data', 'status', 'created_at']
         read_only_fields = ['id', 'gym_id', 'invited_by', 'status', 'created_at']
 
     def get_invited_user_data(self, obj):
+        user = obj.invited_user
+        if user is None:
+            return None
         return {
-            'user_id': str(obj.invited_user.user_id),
-            'username': obj.invited_user.username,
-            'display_name': obj.invited_user.display_name,
-            'avatar_url': obj.invited_user.avatar_url,
+            'user_id': str(user.user_id),
+            'username': user.username,
+            'display_name': user.display_name,
+            'avatar_url': user.avatar_url,
         }
 
     def get_invited_by_data(self, obj):
@@ -707,11 +710,19 @@ class GymInviteSerializer(serializers.ModelSerializer):
 
 
 class CreateInviteSerializer(serializers.Serializer):
+    # Legacy single-target shape, still accepted.
     username = serializers.CharField(max_length=150, required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
+    # Preferred: a batch of usernames and/or emails.
+    targets = serializers.ListField(
+        child=serializers.CharField(max_length=254),
+        required=False,
+        allow_empty=False,
+        max_length=25,
+    )
 
     def validate(self, data):
-        if not data.get('username') and not data.get('email'):
+        if not data.get('targets') and not data.get('username') and not data.get('email'):
             raise serializers.ValidationError("Either username or email must be provided.")
         return data
 

@@ -16,23 +16,6 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/toast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Tab kind for community navigation.
-enum _CommunityTabKind { all, single }
-
-/// A tab entry: either "All" (aggregated feed) or a specific community.
-class _CommunityTab {
-  final _CommunityTabKind kind;
-  final CommunityDetail? community;
-
-  _CommunityTab.all() : kind = _CommunityTabKind.all, community = null;
-  _CommunityTab.community(this.community) : kind = _CommunityTabKind.single;
-
-  String get label => kind == _CommunityTabKind.all
-      ? 'All'
-      : (community?.groupName ?? 'Community');
-  String? get id => kind == _CommunityTabKind.all ? null : community?.id;
-}
-
 class CommunityDetailScreen extends ConsumerStatefulWidget {
   const CommunityDetailScreen({super.key, required this.communityId});
 
@@ -46,21 +29,13 @@ class CommunityDetailScreen extends ConsumerStatefulWidget {
 class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   int _tab = 0;
   bool _joining = false;
-  List<CommunityDetail> _userCommunities = [];
-  int _selectedCommunityTab = 0; // 0 = All, 1+ = individual community
   final TextEditingController _memberSearchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _loadUserCommunities();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final notifier = ref.read(
-        communityFeedProvider(widget.communityId).notifier,
-      );
-      notifier.loadPosts();
-      // Pre-load the aggregated feed so the "All" tab has data immediately.
-      notifier.loadAllPosts();
+      ref.read(communityFeedProvider(widget.communityId).notifier).loadPosts();
     });
   }
 
@@ -68,33 +43,6 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   void dispose() {
     _memberSearchController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadUserCommunities() async {
-    try {
-      final raw = await ref.read(communityRepositoryProvider).getCommunities();
-      // API returns {success, data: {mine: [...], discover: [...]}}
-      final data = raw['data'] as Map<String, dynamic>?;
-      final mine = data?['mine'] as List? ?? [];
-      final communities = mine
-          .map((c) => CommunityDetail.fromJson(c as Map<String, dynamic>))
-          .toList();
-      if (mounted) setState(() => _userCommunities = communities);
-    } catch (_) {}
-  }
-
-  List<_CommunityTab> get _tabs {
-    return [
-      _CommunityTab.all(),
-      ..._userCommunities.map((c) => _CommunityTab.community(c)),
-    ];
-  }
-
-  CommunityDetail? get _selectedCommunity {
-    if (_selectedCommunityTab == 0) return null;
-    final idx = _selectedCommunityTab - 1;
-    if (idx >= 0 && idx < _userCommunities.length) return _userCommunities[idx];
-    return null;
   }
 
   void _refresh() {
@@ -619,7 +567,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                   3 => _eventsTab(detail, canManage),
                   4 => _schedulesTab(detail, canManage),
                   5 => _livesTab(detail, canManage),
-                  _ => _feedTab(state, canManage),
+                  _ => _singleCommunityTab(detail, state, canManage),
                 },
               ),
             ],
@@ -655,82 +603,6 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     final minute = dt.minute.toString().padLeft(2, '0');
     return '${weekdays[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]}, '
         '$hour12:$minute $ampm';
-  }
-
-  Widget _feedTab(CommunityFeedState state, bool canManage) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        // Community navigation tabs: "All" + individual communities
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: _tabs.asMap().entries.map((entry) {
-              final idx = entry.key;
-              final tab = entry.value;
-              final isSelected = _selectedCommunityTab == idx;
-              return Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: ChoiceChip(
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (tab.kind == _CommunityTabKind.single &&
-                          tab.community?.coverUrl.isNotEmpty == true)
-                        Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              tab.community!.coverUrl,
-                              width: 20,
-                              height: 20,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      if (tab.kind == _CommunityTabKind.single &&
-                          tab.community?.coverUrl.isNotEmpty == true)
-                        const SizedBox(width: 6),
-                      Text(tab.label),
-                    ],
-                  ),
-                  selected: isSelected,
-                  onSelected: (_) =>
-                      setState(() => _selectedCommunityTab = idx),
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected
-                        ? BuddyColors.green
-                        : cs.onSurface.withValues(alpha: 0.7),
-                  ),
-                  backgroundColor: isSelected
-                      ? BuddyColors.green.withValues(alpha: 0.1)
-                      : null,
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _selectedCommunityTab == 0
-              ? _allCommunitiesTab(state, canManage)
-              : _selectedCommunity == null
-              ? const Center(child: Text('Community not found'))
-              : _singleCommunityTab(_selectedCommunity!, state, canManage),
-        ),
-      ],
-    );
   }
 
   Widget _membersTab(CommunityDetail detail, bool canManage) {
@@ -1277,83 +1149,6 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                           await ref
                               .read(
                                 communityFeedProvider(community.id).notifier,
-                              )
-                              .deletePost(p.id);
-                        }
-                      : null,
-                );
-              }).toList(),
-            ),
-    );
-  }
-
-  Widget _allCommunitiesTab(CommunityFeedState state, bool canManage) {
-    final cs = Theme.of(context).colorScheme;
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        await ref
-            .read(communityFeedProvider(widget.communityId).notifier)
-            .refresh();
-        await ref
-            .read(communityFeedProvider(widget.communityId).notifier)
-            .loadAllPosts();
-      },
-      child: state.allPosts.isEmpty
-          ? ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                const SizedBox(height: 80),
-                Icon(
-                  LucideIcons.messagesSquare,
-                  size: 48,
-                  color: cs.onSurface.withValues(alpha: 0.4),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: Text(
-                    'No posts yet across communities',
-                    style: TextStyle(
-                      color: cs.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: state.allPosts.map((entry) {
-                final p = entry.post;
-                return CommunityPostCardWithTag(
-                  post: p.toPost(),
-                  communityPost: p,
-                  communityName: entry.communityName,
-                  communityCoverUrl: entry.communityCoverUrl,
-                  onLike: (_) => _toggleLike(entry.communityId, p.id),
-                  onComment: (_) => _commentSheet(entry.communityId, p),
-                  onRepost: (_) => _toggleRepost(entry.communityId, p.id),
-                  onSave: (_) => _toggleSave(entry.communityId, p.id),
-                  onShare: (_) => _toggleShare(p.id),
-                  onReact: (postId, reaction) =>
-                      _handleReact(entry.communityId, postId, reaction),
-                  onPin: canManage
-                      ? (_) async {
-                          await ref
-                              .read(
-                                communityFeedProvider(
-                                  entry.communityId,
-                                ).notifier,
-                              )
-                              .updatePost(p.id, {'is_pinned': !p.isPinned});
-                        }
-                      : null,
-                  onDelete: canManage
-                      ? (_) async {
-                          await ref
-                              .read(
-                                communityFeedProvider(
-                                  entry.communityId,
-                                ).notifier,
                               )
                               .deletePost(p.id);
                         }

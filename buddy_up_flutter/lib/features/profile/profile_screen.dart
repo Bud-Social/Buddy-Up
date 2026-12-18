@@ -13,6 +13,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/post.dart';
 import '../../data/models/profile.dart';
+import '../../data/models/session.dart';
 import '../../data/models/live.dart';
 import '../../data/models/messaging.dart';
 import '../../data/models/gym.dart';
@@ -34,8 +35,10 @@ import '../feed/widgets/post_card.dart';
 import '../feed/widgets/share_sheet.dart';
 import '../../core/utils/emoji_utils.dart';
 import '../messaging/providers/messaging_provider.dart';
+import '../gym/providers/gym_provider.dart';
 import '../messaging/widgets/story_strip.dart';
 import '../messaging/widgets/story_viewer.dart';
+import '../sessions/providers/session_provider.dart';
 import 'edit_profile_screen.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -366,6 +369,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         headerSliverBuilder: (context, innerBoxScrolled) => [
           _buildAppBar(p),
           SliverToBoxAdapter(child: _buildProfileHeader(p)),
+          SliverToBoxAdapter(child: _buildProfessionalBand(p)),
+          const SliverToBoxAdapter(child: _PendingGymInvites()),
           SliverToBoxAdapter(child: _buildStats(p)),
           if (p.bio.isNotEmpty) SliverToBoxAdapter(child: _buildBio(p)),
           SliverToBoxAdapter(child: _buildDetails(p)),
@@ -583,6 +588,96 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           _loadProfile();
         },
         onNewPost: () => context.push('/create'),
+      ),
+    );
+  }
+
+  /// The professional identity band: shown only while the account holds a
+  /// certified professional status, so demotion back to 'user' restores the
+  /// regular profile automatically (nothing is stored separately).
+  static const _professionalStatuses = {
+    'trainer', 'coach', 'practitioner', 'therapist',
+  };
+
+  Widget _buildProfessionalBand(Profile p) {
+    if (!_professionalStatuses.contains(p.verificationStatus)) {
+      return const SizedBox.shrink();
+    }
+    final cs = Theme.of(context).colorScheme;
+    final trainer = ref.watch(trainerProvider(p.username)).value;
+    final roleLabel =
+        p.verificationStatus[0].toUpperCase() + p.verificationStatus.substring(1);
+    return Container(
+      key: const ValueKey('professional-profile-band'),
+      margin: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            BuddyColors.green.withValues(alpha: 0.18),
+            cs.surface,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.verified, size: 16, color: BuddyColors.green),
+              const SizedBox(width: 6),
+              Text(
+                'Verified $roleLabel',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: BuddyColors.green,
+                ),
+              ),
+              const Spacer(),
+              if (trainer != null && trainer.averageRating > 0)
+                Text(
+                  '★ ${trainer.averageRating.toStringAsFixed(1)}'
+                  ' (${trainer.reviewCount})',
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                ),
+            ],
+          ),
+          if (trainer != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              [
+                if (trainer.specialties.isNotEmpty)
+                  trainer.specialties.take(3).join(' · '),
+                if (trainer.servingLabel != null) 'at ${trainer.servingLabel}',
+              ].join(' · '),
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: () => context.push('/trainers/${p.username}'),
+                icon: const Icon(Icons.calendar_month_outlined, size: 14),
+                label: const Text(
+                  'Slots & booking',
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => context.push('/sessions/availability'),
+                icon: const Icon(Icons.edit_calendar_outlined, size: 14),
+                label: const Text(
+                  'Manage availability',
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1658,4 +1753,79 @@ class _ProfileStickyTabBar extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(_ProfileStickyTabBar oldDelegate) =>
       tabBar != oldDelegate.tabBar;
+}
+
+
+/// Pending gym invites for this account (profile-targeted or emailed to its
+/// address), with the accept/decline actions the invite endpoint exposes.
+class _PendingGymInvites extends ConsumerWidget {
+  const _PendingGymInvites();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final invites = ref.watch(myGymInvitesProvider).value ?? const [];
+    if (invites.isEmpty) return const SizedBox.shrink();
+    return Container(
+      key: const ValueKey('pending-gym-invites'),
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: BuddyColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Gym invites',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (final invite in invites)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${invite['gym_name']} · invited by ${invite['invited_by']}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _respond(ref, invite, 'accept'),
+                  child: const Text('Accept', style: TextStyle(fontSize: 11)),
+                ),
+                TextButton(
+                  onPressed: () => _respond(ref, invite, 'decline'),
+                  child: const Text('Decline', style: TextStyle(fontSize: 11)),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _respond(
+    WidgetRef ref,
+    Map<String, dynamic> invite,
+    String action,
+  ) async {
+    try {
+      await ref.read(gymRepositoryProvider).respondToInvite(
+            '${invite['gym_handle']}',
+            '${invite['id']}',
+            action,
+          );
+    } catch (_) {}
+    ref.invalidate(myGymInvitesProvider);
+    ref.invalidate(gymListProvider);
+  }
 }

@@ -81,6 +81,156 @@ class TrainerTests(TestCase):
         }, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
+    def test_my_availability_get_works(self):
+        # Regression: the same view served both paths, so GET
+        # /my-availability/ used to crash on the missing username argument.
+        _auth_client(self.client, email='trainer@test.com')
+        response = self.client.get('/api/v1/sessions/my-availability/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(response.data['data']), 1)
+        self.assertIn('exceptions', response.data)
+
+    def test_availability_phase_round_trip(self):
+        _auth_client(self.client, email='trainer@test.com')
+        create = self.client.post('/api/v1/sessions/my-availability/', {
+            'day_of_week': 3, 'start_time': '07:00', 'end_time': '09:00',
+            'activity': 'yoga', 'duration_minutes': 45, 'mode': 'in_person',
+            'valid_from': '2027-01-01', 'valid_to': '2027-03-01',
+            'member_rate': '1500.00', 'guest_rate': '2000.00',
+        }, format='json')
+        self.assertEqual(create.status_code, status.HTTP_201_CREATED)
+        slot_id = create.data['data']['id']
+        self.assertEqual(create.data['data']['activity'], 'yoga')
+        self.assertEqual(create.data['data']['valid_to'], '2027-03-01')
+        self.assertEqual(create.data['data']['member_rate'], '1500.00')
+
+        update = self.client.put(
+            f'/api/v1/sessions/my-availability/{slot_id}/',
+            {'activity': 'strength', 'end_time': '10:00'},
+            format='json',
+        )
+        self.assertEqual(update.status_code, status.HTTP_200_OK)
+        self.assertEqual(update.data['data']['activity'], 'strength')
+
+        delete = self.client.delete(f'/api/v1/sessions/my-availability/{slot_id}/')
+        self.assertEqual(delete.status_code, status.HTTP_200_OK)
+        self.assertFalse(Availability.objects.get(id=slot_id).is_active)
+
+    def test_other_user_cannot_edit_availability(self):
+        slot = Availability.objects.filter(trainer=self.tp).first()
+        response = self.client.put(
+            f'/api/v1/sessions/my-availability/{slot.id}/',
+            {'activity': 'yoga'}, format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_gym_owner_can_add_slot_for_roster_trainer(self):
+        from apps.gyms.models import Gym, GymMembership
+
+        owner_user = User.objects.create_user(
+            email='gymowner@test.com', password='TestPass123!',
+        )
+        owner_profile = Profile.objects.create(
+            user=owner_user, username='gymowner', display_name='Gym Owner',
+        )
+        gym = Gym.objects.create(
+            name='Test Gym', handle='testgym', category='fitness',
+        )
+        GymMembership.objects.create(
+            gym=gym, member=owner_profile, role='owner', subscription_active=True,
+        )
+        GymMembership.objects.create(
+            gym=gym, member=self.trainer_profile, role='trainer',
+            subscription_active=True,
+        )
+        _auth_client(self.client, email='gymowner@test.com')
+        response = self.client.post(
+            f'/api/v1/sessions/trainers/{self.trainer_profile.username}/availability/',
+            {'day_of_week': 4, 'start_time': '06:00', 'end_time': '08:00'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_unrelated_member_cannot_add_slot_for_trainer(self):
+        response = self.client.post(
+            f'/api/v1/sessions/trainers/{self.trainer_profile.username}/availability/',
+            {'day_of_week': 4, 'start_time': '06:00', 'end_time': '08:00'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_trainer_analytics_returns_portfolio_and_public_metrics(self):
+        response = self.client.get(
+            f'/api/v1/sessions/trainers/{self.trainer_profile.username}/analytics/',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data['data']
+        self.assertEqual(data['username'], 'trainer1')
+        self.assertIn('gyms', data)
+        self.assertIn('categories', data)
+        # A random client must not receive client-outcome analytics.
+        self.assertNotIn('retention_rate', data)
+        self.assertNotIn('revenue_artifacts', data)
+
+    def test_trainer_analytics_self_sees_client_outcomes(self):
+        _auth_client(self.client, email='trainer@test.com')
+        response = self.client.get(
+            f'/api/v1/sessions/trainers/{self.trainer_profile.username}/analytics/',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data['data']
+        self.assertIn('retention_rate', data)
+        self.assertIn('completion_rate', data)
+        self.assertIn('revenue_artifacts', data)
+
+    def _slot_time(self, weekday, hour=10):
+        from datetime import datetime, time
+
+        day = timezone.localtime(timezone.now()).date() + timedelta(days=1)
+        while day.weekday() != weekday:
+            day += timedelta(days=1)
+        return timezone.make_aware(datetime.combine(day, time(hour, 0)))
+
+    def _book(self, when, availability_id=None):
+        payload = {
+            'session_type': '1on1_live',
+            'scheduled_at': when.isoformat(),
+            'duration_minutes': 60,
+            'activity': 'yoga',
+        }
+        if availability_id is not None:
+            payload['availability_id'] = availability_id
+        return self.client.post(
+            f'/api/v1/sessions/book/{self.trainer_profile.username}/',
+            payload,
+            format='json',
+        )
+
+    def test_booking_with_stale_slot_rejected(self):
+        response = self._book(self._slot_time(2), availability_id=999999)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_booking_from_slot_records_activity(self):
+        slot = Availability.objects.filter(trainer=self.tp).first()
+        response = self._book(self._slot_time(slot.day_of_week), availability_id=slot.id)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['data']['activity'], slot.activity)
+
+    def test_exception_day_blocks_slot_booking(self):
+        slot = Availability.objects.filter(trainer=self.tp).first()
+        when = self._slot_time(slot.day_of_week)
+        _auth_client(self.client, email='trainer@test.com')
+        toggle = self.client.post(
+            '/api/v1/sessions/my-availability/exception/',
+            {'date': when.date().isoformat()}, format='json',
+        )
+        self.assertEqual(toggle.status_code, status.HTTP_200_OK)
+        self.assertTrue(toggle.data['data']['active'])
+
+        _auth_client(self.client)
+        response = self._book(when, availability_id=slot.id)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
 
 class TrainerDiscoveryFilterTests(TestCase):
     def setUp(self):

@@ -1223,7 +1223,7 @@ $ServingVenueRefCopyWith<$Res>? get servingVenue {
 /// @nodoc
 mixin _$AvailabilitySlot {
 
- String get id;@JsonKey(name: 'day_of_week') int get dayOfWeek;@JsonKey(name: 'start_time') String get startTime;@JsonKey(name: 'end_time') String get endTime; bool get isBooked;
+ String get id;@JsonKey(name: 'day_of_week') int get dayOfWeek;@JsonKey(name: 'start_time') String get startTime;@JsonKey(name: 'end_time') String get endTime; bool get isBooked; String get activity;@JsonKey(name: 'activity_label') String get activityLabel;@JsonKey(name: 'duration_minutes') int get durationMinutes; String get mode;@JsonKey(name: 'mode_label') String get modeLabel;@JsonKey(name: 'valid_from') String? get validFrom;@JsonKey(name: 'valid_to') String? get validTo;@JsonKey(name: 'member_rate') String? get memberRate;@JsonKey(name: 'guest_rate') String? get guestRate;
 /// Create a copy of AvailabilitySlot
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1236,16 +1236,16 @@ $AvailabilitySlotCopyWith<AvailabilitySlot> get copyWith => _$AvailabilitySlotCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AvailabilitySlot&&(identical(other.id, id) || other.id == id)&&(identical(other.dayOfWeek, dayOfWeek) || other.dayOfWeek == dayOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.isBooked, isBooked) || other.isBooked == isBooked));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AvailabilitySlot&&(identical(other.id, id) || other.id == id)&&(identical(other.dayOfWeek, dayOfWeek) || other.dayOfWeek == dayOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.isBooked, isBooked) || other.isBooked == isBooked)&&(identical(other.activity, activity) || other.activity == activity)&&(identical(other.activityLabel, activityLabel) || other.activityLabel == activityLabel)&&(identical(other.durationMinutes, durationMinutes) || other.durationMinutes == durationMinutes)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.modeLabel, modeLabel) || other.modeLabel == modeLabel)&&(identical(other.validFrom, validFrom) || other.validFrom == validFrom)&&(identical(other.validTo, validTo) || other.validTo == validTo)&&(identical(other.memberRate, memberRate) || other.memberRate == memberRate)&&(identical(other.guestRate, guestRate) || other.guestRate == guestRate));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,dayOfWeek,startTime,endTime,isBooked);
+int get hashCode => Object.hash(runtimeType,id,dayOfWeek,startTime,endTime,isBooked,activity,activityLabel,durationMinutes,mode,modeLabel,validFrom,validTo,memberRate,guestRate);
 
 @override
 String toString() {
-  return 'AvailabilitySlot(id: $id, dayOfWeek: $dayOfWeek, startTime: $startTime, endTime: $endTime, isBooked: $isBooked)';
+  return 'AvailabilitySlot(id: $id, dayOfWeek: $dayOfWeek, startTime: $startTime, endTime: $endTime, isBooked: $isBooked, activity: $activity, activityLabel: $activityLabel, durationMinutes: $durationMinutes, mode: $mode, modeLabel: $modeLabel, validFrom: $validFrom, validTo: $validTo, memberRate: $memberRate, guestRate: $guestRate)';
 }
 
 
@@ -1256,7 +1256,7 @@ abstract mixin class $AvailabilitySlotCopyWith<$Res>  {
   factory $AvailabilitySlotCopyWith(AvailabilitySlot value, $Res Function(AvailabilitySlot) _then) = _$AvailabilitySlotCopyWithImpl;
 @useResult
 $Res call({
- String id,@JsonKey(name: 'day_of_week') int dayOfWeek,@JsonKey(name: 'start_time') String startTime,@JsonKey(name: 'end_time') String endTime, bool isBooked
+ String id,@JsonKey(name: 'day_of_week') int dayOfWeek,@JsonKey(name: 'start_time') String startTime,@JsonKey(name: 'end_time') String endTime, bool isBooked, String activity,@JsonKey(name: 'activity_label') String activityLabel,@JsonKey(name: 'duration_minutes') int durationMinutes, String mode,@JsonKey(name: 'mode_label') String modeLabel,@JsonKey(name: 'valid_from') String? validFrom,@JsonKey(name: 'valid_to') String? validTo,@JsonKey(name: 'member_rate') String? memberRate,@JsonKey(name: 'guest_rate') String? guestRate
 });
 
 
@@ -1273,14 +1273,23 @@ class _$AvailabilitySlotCopyWithImpl<$Res>
 
 /// Create a copy of AvailabilitySlot
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? dayOfWeek = null,Object? startTime = null,Object? endTime = null,Object? isBooked = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? dayOfWeek = null,Object? startTime = null,Object? endTime = null,Object? isBooked = null,Object? activity = null,Object? activityLabel = null,Object? durationMinutes = null,Object? mode = null,Object? modeLabel = null,Object? validFrom = freezed,Object? validTo = freezed,Object? memberRate = freezed,Object? guestRate = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,dayOfWeek: null == dayOfWeek ? _self.dayOfWeek : dayOfWeek // ignore: cast_nullable_to_non_nullable
 as int,startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String,isBooked: null == isBooked ? _self.isBooked : isBooked // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,activity: null == activity ? _self.activity : activity // ignore: cast_nullable_to_non_nullable
+as String,activityLabel: null == activityLabel ? _self.activityLabel : activityLabel // ignore: cast_nullable_to_non_nullable
+as String,durationMinutes: null == durationMinutes ? _self.durationMinutes : durationMinutes // ignore: cast_nullable_to_non_nullable
+as int,mode: null == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
+as String,modeLabel: null == modeLabel ? _self.modeLabel : modeLabel // ignore: cast_nullable_to_non_nullable
+as String,validFrom: freezed == validFrom ? _self.validFrom : validFrom // ignore: cast_nullable_to_non_nullable
+as String?,validTo: freezed == validTo ? _self.validTo : validTo // ignore: cast_nullable_to_non_nullable
+as String?,memberRate: freezed == memberRate ? _self.memberRate : memberRate // ignore: cast_nullable_to_non_nullable
+as String?,guestRate: freezed == guestRate ? _self.guestRate : guestRate // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -1365,10 +1374,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'day_of_week')  int dayOfWeek, @JsonKey(name: 'start_time')  String startTime, @JsonKey(name: 'end_time')  String endTime,  bool isBooked)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'day_of_week')  int dayOfWeek, @JsonKey(name: 'start_time')  String startTime, @JsonKey(name: 'end_time')  String endTime,  bool isBooked,  String activity, @JsonKey(name: 'activity_label')  String activityLabel, @JsonKey(name: 'duration_minutes')  int durationMinutes,  String mode, @JsonKey(name: 'mode_label')  String modeLabel, @JsonKey(name: 'valid_from')  String? validFrom, @JsonKey(name: 'valid_to')  String? validTo, @JsonKey(name: 'member_rate')  String? memberRate, @JsonKey(name: 'guest_rate')  String? guestRate)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AvailabilitySlot() when $default != null:
-return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isBooked);case _:
+return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isBooked,_that.activity,_that.activityLabel,_that.durationMinutes,_that.mode,_that.modeLabel,_that.validFrom,_that.validTo,_that.memberRate,_that.guestRate);case _:
   return orElse();
 
 }
@@ -1386,10 +1395,10 @@ return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isB
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'day_of_week')  int dayOfWeek, @JsonKey(name: 'start_time')  String startTime, @JsonKey(name: 'end_time')  String endTime,  bool isBooked)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'day_of_week')  int dayOfWeek, @JsonKey(name: 'start_time')  String startTime, @JsonKey(name: 'end_time')  String endTime,  bool isBooked,  String activity, @JsonKey(name: 'activity_label')  String activityLabel, @JsonKey(name: 'duration_minutes')  int durationMinutes,  String mode, @JsonKey(name: 'mode_label')  String modeLabel, @JsonKey(name: 'valid_from')  String? validFrom, @JsonKey(name: 'valid_to')  String? validTo, @JsonKey(name: 'member_rate')  String? memberRate, @JsonKey(name: 'guest_rate')  String? guestRate)  $default,) {final _that = this;
 switch (_that) {
 case _AvailabilitySlot():
-return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isBooked);case _:
+return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isBooked,_that.activity,_that.activityLabel,_that.durationMinutes,_that.mode,_that.modeLabel,_that.validFrom,_that.validTo,_that.memberRate,_that.guestRate);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1406,10 +1415,10 @@ return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isB
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'day_of_week')  int dayOfWeek, @JsonKey(name: 'start_time')  String startTime, @JsonKey(name: 'end_time')  String endTime,  bool isBooked)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'day_of_week')  int dayOfWeek, @JsonKey(name: 'start_time')  String startTime, @JsonKey(name: 'end_time')  String endTime,  bool isBooked,  String activity, @JsonKey(name: 'activity_label')  String activityLabel, @JsonKey(name: 'duration_minutes')  int durationMinutes,  String mode, @JsonKey(name: 'mode_label')  String modeLabel, @JsonKey(name: 'valid_from')  String? validFrom, @JsonKey(name: 'valid_to')  String? validTo, @JsonKey(name: 'member_rate')  String? memberRate, @JsonKey(name: 'guest_rate')  String? guestRate)?  $default,) {final _that = this;
 switch (_that) {
 case _AvailabilitySlot() when $default != null:
-return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isBooked);case _:
+return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isBooked,_that.activity,_that.activityLabel,_that.durationMinutes,_that.mode,_that.modeLabel,_that.validFrom,_that.validTo,_that.memberRate,_that.guestRate);case _:
   return null;
 
 }
@@ -1421,7 +1430,7 @@ return $default(_that.id,_that.dayOfWeek,_that.startTime,_that.endTime,_that.isB
 @JsonSerializable()
 
 class _AvailabilitySlot implements AvailabilitySlot {
-  const _AvailabilitySlot({required this.id, @JsonKey(name: 'day_of_week') required this.dayOfWeek, @JsonKey(name: 'start_time') required this.startTime, @JsonKey(name: 'end_time') required this.endTime, this.isBooked = false});
+  const _AvailabilitySlot({required this.id, @JsonKey(name: 'day_of_week') required this.dayOfWeek, @JsonKey(name: 'start_time') required this.startTime, @JsonKey(name: 'end_time') required this.endTime, this.isBooked = false, this.activity = 'general', @JsonKey(name: 'activity_label') this.activityLabel = '', @JsonKey(name: 'duration_minutes') this.durationMinutes = 60, this.mode = 'online', @JsonKey(name: 'mode_label') this.modeLabel = '', @JsonKey(name: 'valid_from') this.validFrom, @JsonKey(name: 'valid_to') this.validTo, @JsonKey(name: 'member_rate') this.memberRate, @JsonKey(name: 'guest_rate') this.guestRate});
   factory _AvailabilitySlot.fromJson(Map<String, dynamic> json) => _$AvailabilitySlotFromJson(json);
 
 @override final  String id;
@@ -1429,6 +1438,15 @@ class _AvailabilitySlot implements AvailabilitySlot {
 @override@JsonKey(name: 'start_time') final  String startTime;
 @override@JsonKey(name: 'end_time') final  String endTime;
 @override@JsonKey() final  bool isBooked;
+@override@JsonKey() final  String activity;
+@override@JsonKey(name: 'activity_label') final  String activityLabel;
+@override@JsonKey(name: 'duration_minutes') final  int durationMinutes;
+@override@JsonKey() final  String mode;
+@override@JsonKey(name: 'mode_label') final  String modeLabel;
+@override@JsonKey(name: 'valid_from') final  String? validFrom;
+@override@JsonKey(name: 'valid_to') final  String? validTo;
+@override@JsonKey(name: 'member_rate') final  String? memberRate;
+@override@JsonKey(name: 'guest_rate') final  String? guestRate;
 
 /// Create a copy of AvailabilitySlot
 /// with the given fields replaced by the non-null parameter values.
@@ -1443,16 +1461,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AvailabilitySlot&&(identical(other.id, id) || other.id == id)&&(identical(other.dayOfWeek, dayOfWeek) || other.dayOfWeek == dayOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.isBooked, isBooked) || other.isBooked == isBooked));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AvailabilitySlot&&(identical(other.id, id) || other.id == id)&&(identical(other.dayOfWeek, dayOfWeek) || other.dayOfWeek == dayOfWeek)&&(identical(other.startTime, startTime) || other.startTime == startTime)&&(identical(other.endTime, endTime) || other.endTime == endTime)&&(identical(other.isBooked, isBooked) || other.isBooked == isBooked)&&(identical(other.activity, activity) || other.activity == activity)&&(identical(other.activityLabel, activityLabel) || other.activityLabel == activityLabel)&&(identical(other.durationMinutes, durationMinutes) || other.durationMinutes == durationMinutes)&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.modeLabel, modeLabel) || other.modeLabel == modeLabel)&&(identical(other.validFrom, validFrom) || other.validFrom == validFrom)&&(identical(other.validTo, validTo) || other.validTo == validTo)&&(identical(other.memberRate, memberRate) || other.memberRate == memberRate)&&(identical(other.guestRate, guestRate) || other.guestRate == guestRate));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,dayOfWeek,startTime,endTime,isBooked);
+int get hashCode => Object.hash(runtimeType,id,dayOfWeek,startTime,endTime,isBooked,activity,activityLabel,durationMinutes,mode,modeLabel,validFrom,validTo,memberRate,guestRate);
 
 @override
 String toString() {
-  return 'AvailabilitySlot(id: $id, dayOfWeek: $dayOfWeek, startTime: $startTime, endTime: $endTime, isBooked: $isBooked)';
+  return 'AvailabilitySlot(id: $id, dayOfWeek: $dayOfWeek, startTime: $startTime, endTime: $endTime, isBooked: $isBooked, activity: $activity, activityLabel: $activityLabel, durationMinutes: $durationMinutes, mode: $mode, modeLabel: $modeLabel, validFrom: $validFrom, validTo: $validTo, memberRate: $memberRate, guestRate: $guestRate)';
 }
 
 
@@ -1463,7 +1481,7 @@ abstract mixin class _$AvailabilitySlotCopyWith<$Res> implements $AvailabilitySl
   factory _$AvailabilitySlotCopyWith(_AvailabilitySlot value, $Res Function(_AvailabilitySlot) _then) = __$AvailabilitySlotCopyWithImpl;
 @override @useResult
 $Res call({
- String id,@JsonKey(name: 'day_of_week') int dayOfWeek,@JsonKey(name: 'start_time') String startTime,@JsonKey(name: 'end_time') String endTime, bool isBooked
+ String id,@JsonKey(name: 'day_of_week') int dayOfWeek,@JsonKey(name: 'start_time') String startTime,@JsonKey(name: 'end_time') String endTime, bool isBooked, String activity,@JsonKey(name: 'activity_label') String activityLabel,@JsonKey(name: 'duration_minutes') int durationMinutes, String mode,@JsonKey(name: 'mode_label') String modeLabel,@JsonKey(name: 'valid_from') String? validFrom,@JsonKey(name: 'valid_to') String? validTo,@JsonKey(name: 'member_rate') String? memberRate,@JsonKey(name: 'guest_rate') String? guestRate
 });
 
 
@@ -1480,14 +1498,23 @@ class __$AvailabilitySlotCopyWithImpl<$Res>
 
 /// Create a copy of AvailabilitySlot
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? dayOfWeek = null,Object? startTime = null,Object? endTime = null,Object? isBooked = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? dayOfWeek = null,Object? startTime = null,Object? endTime = null,Object? isBooked = null,Object? activity = null,Object? activityLabel = null,Object? durationMinutes = null,Object? mode = null,Object? modeLabel = null,Object? validFrom = freezed,Object? validTo = freezed,Object? memberRate = freezed,Object? guestRate = freezed,}) {
   return _then(_AvailabilitySlot(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,dayOfWeek: null == dayOfWeek ? _self.dayOfWeek : dayOfWeek // ignore: cast_nullable_to_non_nullable
 as int,startTime: null == startTime ? _self.startTime : startTime // ignore: cast_nullable_to_non_nullable
 as String,endTime: null == endTime ? _self.endTime : endTime // ignore: cast_nullable_to_non_nullable
 as String,isBooked: null == isBooked ? _self.isBooked : isBooked // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,activity: null == activity ? _self.activity : activity // ignore: cast_nullable_to_non_nullable
+as String,activityLabel: null == activityLabel ? _self.activityLabel : activityLabel // ignore: cast_nullable_to_non_nullable
+as String,durationMinutes: null == durationMinutes ? _self.durationMinutes : durationMinutes // ignore: cast_nullable_to_non_nullable
+as int,mode: null == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
+as String,modeLabel: null == modeLabel ? _self.modeLabel : modeLabel // ignore: cast_nullable_to_non_nullable
+as String,validFrom: freezed == validFrom ? _self.validFrom : validFrom // ignore: cast_nullable_to_non_nullable
+as String?,validTo: freezed == validTo ? _self.validTo : validTo // ignore: cast_nullable_to_non_nullable
+as String?,memberRate: freezed == memberRate ? _self.memberRate : memberRate // ignore: cast_nullable_to_non_nullable
+as String?,guestRate: freezed == guestRate ? _self.guestRate : guestRate // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

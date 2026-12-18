@@ -14,8 +14,9 @@ import '../providers/gym_insights_provider.dart';
 import 'gym_comment_sheet.dart';
 import 'gym_composer_sheet.dart';
 import 'gym_saved_posts_tab.dart';
+import 'gym_insights_tabs.dart';
 
-enum _PostsTab { gymFeed, homeFeed, saved }
+enum _PostsTab { gymFeed, homeFeed, reposts, saved, community }
 
 /// The gym console's Posts surface — a nested Gym feed / Home feed / Saved
 /// trio, mirroring the web console. Both feed panes engage *as the gym*
@@ -34,45 +35,75 @@ class _GymPostsTabState extends ConsumerState<GymPostsTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    const tabs = <(_PostsTab, String)>[
+      (_PostsTab.gymFeed, 'Gym feed'),
+      (_PostsTab.homeFeed, 'Home feed'),
+      (_PostsTab.reposts, 'Reposts'),
+      (_PostsTab.saved, 'Saved'),
+      (_PostsTab.community, 'Community'),
+    ];
+    return Stack(
       children: [
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _SubTab(
-              label: 'Gym feed',
-              active: _tab == _PostsTab.gymFeed,
-              onTap: () => setState(() => _tab = _PostsTab.gymFeed),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++) ...[
+                    _SubTab(
+                      label: tabs[i].$2,
+                      active: _tab == tabs[i].$1,
+                      onTap: () => setState(() => _tab = tabs[i].$1),
+                    ),
+                    if (i < tabs.length - 1) const SizedBox(width: 8),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(width: 8),
-            _SubTab(
-              label: 'Home feed',
-              active: _tab == _PostsTab.homeFeed,
-              onTap: () => setState(() => _tab = _PostsTab.homeFeed),
-            ),
-            const SizedBox(width: 8),
-            _SubTab(
-              label: 'Saved',
-              active: _tab == _PostsTab.saved,
-              onTap: () => setState(() => _tab = _PostsTab.saved),
-            ),
+            const SizedBox(height: 10),
+            switch (_tab) {
+              _PostsTab.gymFeed => _GymFeedPane(
+                slug: widget.slug,
+                identity: widget.identity,
+              ),
+              _PostsTab.homeFeed => _HomeFeedPane(
+                slug: widget.slug,
+                identity: widget.identity,
+              ),
+              _PostsTab.reposts => GymPostCollectionTab(
+                slug: widget.slug,
+                identity: widget.identity,
+                reposts: true,
+              ),
+              _PostsTab.saved => GymPostCollectionTab(
+                slug: widget.slug,
+                identity: widget.identity,
+              ),
+              _PostsTab.community => GymCommunitiesTab(
+                slug: widget.slug,
+                gymName: widget.identity.name,
+              ),
+            },
           ],
         ),
-        const SizedBox(height: 10),
-        switch (_tab) {
-          _PostsTab.gymFeed => _GymFeedPane(
-            slug: widget.slug,
-            identity: widget.identity,
+        // One composer for every tab; the sheet switches post types itself.
+        Positioned(
+          right: 4,
+          bottom: 4,
+          child: FloatingActionButton(
+            heroTag: 'gym-posts-composer',
+            backgroundColor: BuddyColors.green,
+            onPressed: () => showGymComposer(
+              context,
+              slug: widget.slug,
+              gymId: widget.identity.id,
+              gymName: widget.identity.name,
+            ),
+            child: const Icon(Icons.edit, color: BuddyColors.black),
           ),
-          _PostsTab.homeFeed => _HomeFeedPane(
-            slug: widget.slug,
-            identity: widget.identity,
-          ),
-          _PostsTab.saved => GymSavedPostsTab(
-            slug: widget.slug,
-            identity: widget.identity,
-          ),
-        },
+        ),
       ],
     );
   }
@@ -268,9 +299,7 @@ class _HomeFeedPaneState extends ConsumerState<_HomeFeedPane> {
       gymName: widget.identity.name,
       invalidate: () => ref.invalidate(gymHomeFeedProvider),
     );
-    return Stack(
-      children: [
-        Column(
+    return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             feedAsync.when(
@@ -305,26 +334,6 @@ class _HomeFeedPaneState extends ConsumerState<_HomeFeedPane> {
               },
             ),
           ],
-        ),
-        Positioned(
-          right: 4,
-          bottom: 4,
-          child: FloatingActionButton(
-            heroTag: 'gym-home-feed-composer',
-            backgroundColor: BuddyColors.green,
-            onPressed: () => showGymComposer(
-              context,
-              slug: widget.slug,
-              gymId: widget.identity.id,
-              gymName: widget.identity.name,
-            ),
-            child: const Icon(
-              Icons.edit,
-              color: BuddyColors.black,
-            ),
-          ),
-        ),
-      ],
-    );
+        );
   }
 }

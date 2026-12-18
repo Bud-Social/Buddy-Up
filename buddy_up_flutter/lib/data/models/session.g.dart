@@ -130,6 +130,15 @@ _AvailabilitySlot _$AvailabilitySlotFromJson(Map<String, dynamic> json) =>
       startTime: json['start_time'] as String,
       endTime: json['end_time'] as String,
       isBooked: json['isBooked'] as bool? ?? false,
+      activity: json['activity'] as String? ?? 'general',
+      activityLabel: json['activity_label'] as String? ?? '',
+      durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 60,
+      mode: json['mode'] as String? ?? 'online',
+      modeLabel: json['mode_label'] as String? ?? '',
+      validFrom: json['valid_from'] as String?,
+      validTo: json['valid_to'] as String?,
+      memberRate: json['member_rate'] as String?,
+      guestRate: json['guest_rate'] as String?,
     );
 
 Map<String, dynamic> _$AvailabilitySlotToJson(_AvailabilitySlot instance) =>
@@ -139,6 +148,15 @@ Map<String, dynamic> _$AvailabilitySlotToJson(_AvailabilitySlot instance) =>
       'start_time': instance.startTime,
       'end_time': instance.endTime,
       'isBooked': instance.isBooked,
+      'activity': instance.activity,
+      'activity_label': instance.activityLabel,
+      'duration_minutes': instance.durationMinutes,
+      'mode': instance.mode,
+      'mode_label': instance.modeLabel,
+      'valid_from': instance.validFrom,
+      'valid_to': instance.validTo,
+      'member_rate': instance.memberRate,
+      'guest_rate': instance.guestRate,
     };
 
 _BookingSession _$BookingSessionFromJson(Map<String, dynamic> json) =>
