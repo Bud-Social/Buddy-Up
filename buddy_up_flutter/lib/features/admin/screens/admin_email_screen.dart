@@ -312,8 +312,10 @@ class _EmailComposerState extends ConsumerState<_EmailComposer> {
     final body = _bodyController.text.trim();
     if (subject.isEmpty || body.isEmpty || subject.length > maxSubject) return false;
     if (body.length > maxBody) return false;
-    // A UUID is a user_id; anything else with an @ is looked up by address.
-    return recipient.isNotEmpty && _looksLikeUuid(recipient);
+    // The server accepts exactly one of user_id / email, and _send sends a
+    // UUID as user_id and anything else as email. Requiring a UUID here made
+    // the address path unreachable even though the helper text offers it.
+    return recipient.isNotEmpty;
   }
 
   static final RegExp _uuid =

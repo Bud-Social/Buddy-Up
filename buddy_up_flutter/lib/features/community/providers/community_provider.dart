@@ -241,6 +241,9 @@ class CommunityFeedNotifier extends AsyncNotifier<CommunityFeedState> {
         ),
       );
     } catch (e) {
+      // Never turn a failed detail load into a data state with a null detail:
+      // that renders as "Community not found" and hides the real error.
+      if (state.hasError) return;
       state = AsyncValue.data(
         (state.value ?? const CommunityFeedState()).copyWith(
           error: e.toString(),

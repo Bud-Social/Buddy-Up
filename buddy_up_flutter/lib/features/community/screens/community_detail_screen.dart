@@ -34,8 +34,19 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(communityFeedProvider(widget.communityId).notifier).loadPosts();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Wait for the detail request before loading posts: a posts load that
+      // races it used to overwrite a failed detail load with a data state and
+      // render "Community not found" instead of the error.
+      try {
+        await ref.read(communityFeedProvider(widget.communityId).future);
+      } catch (_) {
+        return;
+      }
+      if (!mounted) return;
+      await ref
+          .read(communityFeedProvider(widget.communityId).notifier)
+          .loadPosts();
     });
   }
 
@@ -397,7 +408,10 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
           }
           final role = detail.myRole;
           final canManage = role == 'owner' || role == 'admin';
-          final isMember = detail.myRole != null;
+          // membership_role is the only role key on join/leave responses,
+          // my_role on the detail view. Reading one and not the other showed a
+          // member the Join button after they had joined.
+          final isMember = (detail.myRole ?? detail.membershipRole) != null;
 
           return Column(
             children: [

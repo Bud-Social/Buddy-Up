@@ -295,41 +295,44 @@ class _AdminStaffScreenState extends ConsumerState<AdminStaffScreen> {
                     'clear the revocation.',
               ),
             ],
-            if (_pendingRevokeId == role.id) ...[
-              const SizedBox(height: 10),
-              AdminRuleNote(
-                icon: Icons.warning_amber_outlined,
-                text: 'Revoke ${role.user.label}\'s role? They lose every '
-                    'scope immediately. The row is kept with a revocation '
-                    'timestamp, and the audit trail records the change — the '
-                    'endpoint takes no reason field, so there is nowhere to '
-                    'put one.',
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: () {
-                      setState(() => _pendingRevokeId = null);
-                      _revoke(role);
-                    },
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor: BuddyColors.red,
-                    ),
-                    icon: const Icon(Icons.block, size: 14),
-                    label: const Text('Revoke', style: TextStyle(fontSize: 12)),
+          ],
+          // Outside the `expanded` block on purpose: the Revoke action is
+          // visible on a collapsed row, so its confirmation must be too.
+          // Nesting it under `expanded` made the tap look like a no-op.
+          if (_pendingRevokeId == role.id) ...[
+            const SizedBox(height: 10),
+            AdminRuleNote(
+              icon: Icons.warning_amber_outlined,
+              text: 'Revoke ${role.user.label}\'s role? They lose every '
+                  'scope immediately. The row is kept with a revocation '
+                  'timestamp, and the audit trail records the change — the '
+                  'endpoint takes no reason field, so there is nowhere to '
+                  'put one.',
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() => _pendingRevokeId = null);
+                    _revoke(role);
+                  },
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: BuddyColors.red,
                   ),
-                  const SizedBox(width: 6),
-                  TextButton(
-                    onPressed: () => setState(() => _pendingRevokeId = null),
-                    style:
-                        TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                    child: const Text('Keep the role', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-            ],
+                  icon: const Icon(Icons.block, size: 14),
+                  label: const Text('Revoke', style: TextStyle(fontSize: 12)),
+                ),
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: () => setState(() => _pendingRevokeId = null),
+                  style:
+                      TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  child: const Text('Keep the role', style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
           ],
         ],
       ),
@@ -538,19 +541,25 @@ class _GrantPanelState extends ConsumerState<_GrantPanel> {
             ),
           ),
           const SizedBox(height: 6),
-          SwitchListTile(
-            value: _requiresSecond,
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            onChanged: (value) => setState(() => _requiresSecond = value),
-            title: const Text('Require a second approver',
-                style: TextStyle(fontSize: 13)),
-            subtitle: Text(
-              _requiresSecond
-                  ? 'The grant is raised as a request and applies nothing until '
-                      'someone else approves it.'
-                  : 'The grant applies immediately with no second pair of eyes.',
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          // SwitchListTile paints its background and ink on the nearest
+          // Material. Without this transparent one, the decorated panel above
+          // it hides both and Flutter asserts in debug builds.
+          Material(
+            color: Colors.transparent,
+            child: SwitchListTile(
+              value: _requiresSecond,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              onChanged: (value) => setState(() => _requiresSecond = value),
+              title: const Text('Require a second approver',
+                  style: TextStyle(fontSize: 13)),
+              subtitle: Text(
+                _requiresSecond
+                    ? 'The grant is raised as a request and applies nothing until '
+                        'someone else approves it.'
+                    : 'The grant applies immediately with no second pair of eyes.',
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              ),
             ),
           ),
           const SizedBox(height: 10),

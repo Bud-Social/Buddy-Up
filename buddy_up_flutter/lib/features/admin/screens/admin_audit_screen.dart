@@ -87,7 +87,13 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
           'Export ready: ${export.filename} (${export.bytes.length} bytes). '
           'The file holds exactly the rows this filter is showing.');
     } catch (e) {
-      if (mounted) setState(() => _error = apiErrorMessage(e, fallback: 'Export failed.'));
+      // The empty-export guard is a FormatException with the sentence the
+      // operator needs; apiErrorMessage would replace it with "Export failed."
+      if (mounted) {
+        setState(() => _error = e is FormatException
+            ? e.message
+            : apiErrorMessage(e, fallback: 'Export failed.'));
+      }
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
