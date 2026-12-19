@@ -38,11 +38,25 @@ refund/cancel → access revocation. Fixed items carry the test that pins them.
 ## Real-money order payments (`POST /orders/payment-intents/`)
 
 - The intent is recorded and the order moves to `payment_status='pending'`.
-- **Known gap:** nothing settles an order payment. The Flutterwave webhook only
-  resolves wallet top-ups, and checkout deliberately provisions nothing while
-  settlement is deferred. A buyer who pays by M-Pesa/card gets a pending order
-  and no entitlement. Closing this needs a webhook → intent → provisioning
-  service extracted from `CheckoutCartView`.
+- M-Pesa (Daraja) settlement exists in `apps/wallet/mpesa_settlement.py`: a
+  matching CheckoutRequestID plus an amount check marks the intent succeeded
+  and the order `payment_status='paid'`.
+- **Known gap:** settlement stops at "paid". Nothing provisions the
+  entitlements (meal-plan purchase, ticket, stock, creator credit) for a
+  deferred-settlement order, for M-Pesa or for card. Closing this needs a
+  `provision_order(order)` service extracted from `CheckoutCartView` and called
+  from settlement, with an idempotency marker on the order.
+
+## Courier payouts
+
+- On a delivered transition, `courier_payouts.pay_courier_for_order` pays the
+  courier's floored commission into their wallet.
+- Exactly once: `CourierPayout.order` is a OneToOne and each credit carries a
+  `courier_payout:<order>:<artifact>` idempotency key.
+- The earnings endpoint keeps its estimate and adds `paid_artifacts`,
+  `paid_usd` and `recent_payouts`.
+- A payout is not reversed if the order is later refunded; refund revocation
+  remains an open item.
 
 ## Session bookings (`POST /sessions/book/<username>/`)
 
@@ -63,9 +77,9 @@ refund/cancel → access revocation. Fixed items carry the test that pins them.
 
 ## Open items
 
-- Order payment settlement (above).
-- `ConfirmPurchaseView` marks a wallet top-up `failed` on any provider error,
-  including transient ones.
+- Order provisioning after settlement (above).
 - Refund/cancel revocation for direct purchases (meal plan, programme, ticket)
   is not implemented: there is no refund endpoint that also removes the
-  entitlement.
+  entitlement. Courier payouts are not reversed either.
+- Checkout's idempotency key lives for 300s even when the checkout failed, so a
+  retry inside that window is a 409.

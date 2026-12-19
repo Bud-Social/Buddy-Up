@@ -82,6 +82,16 @@ parses a stock sheet into a **stored preview**; it never changes stock.
   (`/marketplace/shops/:handle/inventory/import`): file picker, mode choice,
   per-row preview with errors, then apply or cancel.
 
+## Stock transfers
+
+`POST /marketplace/shops/<handle>/inventory/transfers/` moves stock to another
+shop; `GET` lists transfers in either direction and
+`GET .../transfers/<id>/` reads one. The caller must manage **both** shops
+(multi-branch operator). Each line matches the destination by explicit id,
+barcode, exact name, or creates a clone, and writes paired
+`InventoryAdjustment` rows on both sides referencing the transfer. Gyms and
+stations are not targets: they hold no product inventory.
+
 ## Barcode scanning
 
 - `GET /marketplace/barcode-lookup/?barcode=<6-14 digits>` proxies Open Food
