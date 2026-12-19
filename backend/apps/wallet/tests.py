@@ -353,3 +353,98 @@ class ConfirmPurchaseResilienceTests(TestCase):
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.artifact_balance, {},
                          'an unknown charge must not credit, and must not be lost')
+
+
+class WalletGiftAndTipTests(TestCase):
+    """Gifting and tipping: self-guard, ledger balance, replay safety."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.sender = User.objects.create_user(
+            email='sender@example.com', password='TestPass123!')
+        self.sender_profile = Profile.objects.create(
+            user=self.sender, username='sender', display_name='Sender',
+            artifact_balance={'dumbbell': 10},
+        )
+        self.recipient = User.objects.create_user(
+            email='recipient@example.com', password='TestPass123!')
+        self.recipient_profile = Profile.objects.create(
+            user=self.recipient, username='recipient', display_name='Recipient',
+        )
+        refresh = RefreshToken.for_user(self.sender)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+
+    def gift(self, **overrides):
+        return self.client.post('/api/v1/wallet/gift/', {
+            'username': 'recipient', 'artifact_type': 'dumbbell', 'quantity': 2,
+            **overrides,
+        }, format='json')
+
+    def test_a_gift_moves_balance_and_posts_a_balanced_entry(self):
+        before = JournalEntry.objects.count()
+        res = self.gift()
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.sender_profile.refresh_from_db()
+        self.recipient_profile.refresh_from_db()
+        self.assertEqual(self.sender_profile.artifact_balance.get('dumbbell'), 8)
+        self.assertEqual(self.recipient_profile.artifact_balance.get('dumbbell'), 2)
+        self.assertEqual(JournalEntry.objects.count(), before + 1)
+        entry = JournalEntry.objects.latest('posted_at')
+        debit = sum(l.amount for l in entry.lines.filter(direction='debit'))
+        credit = sum(l.amount for l in entry.lines.filter(direction='credit'))
+        self.assertEqual(debit, credit)
+        self.assertEqual(debit, 2)
+
+    def test_a_gift_to_yourself_is_refused(self):
+        res = self.gift(username='sender')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.sender_profile.refresh_from_db()
+        self.assertEqual(self.sender_profile.artifact_balance, {'dumbbell': 10})
+
+    def test_a_replayed_gift_with_the_same_key_is_processed_once(self):
+        first = self.client.post('/api/v1/wallet/gift/', {
+            'username': 'recipient', 'artifact_type': 'dumbbell', 'quantity': 2,
+        }, format='json', HTTP_IDEMPOTENCY_KEY='gift-replay-1')
+        second = self.client.post('/api/v1/wallet/gift/', {
+            'username': 'recipient', 'artifact_type': 'dumbbell', 'quantity': 2,
+        }, format='json', HTTP_IDEMPOTENCY_KEY='gift-replay-1')
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.json()['message'], 'Already processed.')
+        self.sender_profile.refresh_from_db()
+        self.recipient_profile.refresh_from_db()
+        self.assertEqual(self.sender_profile.artifact_balance.get('dumbbell'), 8)
+        self.assertEqual(self.recipient_profile.artifact_balance.get('dumbbell'), 2)
+        self.assertEqual(
+            ArtifactTransaction.objects.filter(transaction_type='gift_sent').count(), 1)
+
+    def test_a_gift_without_balance_is_refused(self):
+        self.sender_profile.artifact_balance = {'dumbbell': 1}
+        self.sender_profile.save(update_fields=['artifact_balance'])
+        res = self.gift(quantity=2)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.recipient_profile.refresh_from_db()
+        self.assertEqual(self.recipient_profile.artifact_balance, {})
+
+    def test_a_tip_to_yourself_is_refused(self):
+        res = self.client.post('/api/v1/wallet/tip/', {
+            'username': 'sender', 'artifact_type': 'dumbbell', 'quantity': 1,
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_tip_pays_the_recipient_minus_the_platform_cut(self):
+        res = self.client.post('/api/v1/wallet/tip/', {
+            'username': 'recipient', 'artifact_type': 'dumbbell', 'quantity': 10,
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.sender_profile.refresh_from_db()
+        self.recipient_profile.refresh_from_db()
+        self.assertEqual(self.sender_profile.artifact_balance.get('dumbbell', 0), 0)
+        received = self.recipient_profile.artifact_balance.get('dumbbell', 0)
+        self.assertGreater(received, 0)
+        self.assertLess(received, 10, 'the platform cut comes out of the tip')
+        entry = JournalEntry.objects.latest('posted_at')
+        debit = sum(l.amount for l in entry.lines.filter(direction='debit'))
+        credit = sum(l.amount for l in entry.lines.filter(direction='credit'))
+        self.assertEqual(debit, credit)
+        self.assertEqual(debit, 10)
