@@ -132,6 +132,7 @@ urlpatterns = [
     path('orders/seller/<uuid:order_id>/couriers/', views.OrderCourierListView.as_view(),
          name='seller_order_couriers'),
     path('orders/<uuid:order_id>/cases/', views.OrderCaseView.as_view(), name='order_cases'),
+    path('orders/<uuid:order_id>/refund/', views.OrderRefundView.as_view(), name='order_refund'),
     path('orders/payment-intents/', views.OrderPaymentIntentView.as_view(), name='order_payment_intents'),
     path('creator/payout-setup/', views.CreatorPayoutSetupView.as_view(), name='creator_payout_setup'),
 

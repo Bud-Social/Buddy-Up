@@ -179,11 +179,68 @@ def _parse_xlsx(content, default_mode):
     return rows
 
 
-def _parse_pdf(content, default_mode):
-    """Extract tables/text from a PDF and feed the same row parser.
+KNOWN_HEADERS = (
+    BARCODE_HEADERS | NAME_HEADERS | QUANTITY_HEADERS | MODE_HEADERS
+)
 
-    Text-layer PDFs only. A scanned page has no text to extract, and OCR is a
-    separate dependency (tesseract) that this deployment does not install.
+
+def _group_words_into_lines(words, tolerance=4.0):
+    """Cluster positioned words into visual lines by their top coordinate."""
+    lines = []
+    for word in sorted(words, key=lambda w: (w['top'], w['x0'])):
+        if lines and abs(word['top'] - lines[-1][0]['top']) <= tolerance:
+            lines[-1].append(word)
+        else:
+            lines.append([word])
+    return [sorted(line, key=lambda w: w['x0']) for line in lines]
+
+
+def _pdf_page_rows(page, default_mode, start_line):
+    """Rebuild columns from word positions against the header row.
+
+    PDF text has no cells, only coordinates. The header row defines the
+    columns; every later word is assigned to the column whose header start it
+    is nearest to (by midpoint boundaries).
+    """
+    lines = _group_words_into_lines(page.extract_words() or [])
+    if not lines:
+        return []
+    header_words = lines[0]
+    header = [word['text'] for word in header_words]
+    if not any(_normalise_header(text) in KNOWN_HEADERS for text in header):
+        raise InventoryImportError(
+            'The first line of the PDF is not a recognizable header row.',
+            code='unreadable_pdf',
+        )
+    starts = [word['x0'] for word in header_words]
+    bounds = [
+        (starts[i] + starts[i + 1]) / 2 for i in range(len(starts) - 1)
+    ]
+
+    rows = []
+    for offset, line in enumerate(lines[1:], start=1):
+        cells = {text: [] for text in header}
+        for word in line:
+            column = 0
+            while column < len(bounds) and word['x0'] > bounds[column]:
+                column += 1
+            cells[header[column]].append(word['text'])
+        parsed = _row_from_cells(
+            start_line + offset,
+            {key: ' '.join(value) for key, value in cells.items()},
+            default_mode,
+        )
+        if parsed is not None:
+            rows.append(parsed)
+    return rows
+
+
+def _parse_pdf(content, default_mode):
+    """Extract rows from a text-layer PDF.
+
+    A scanned page has no text to extract; OCR is a separate dependency
+    (tesseract) that this deployment does not install, so a scan gets a clear
+    message to export the sheet as CSV instead.
     """
     try:
         import pdfplumber
@@ -194,29 +251,24 @@ def _parse_pdf(content, default_mode):
             code='format_not_supported',
         ) from exc
 
-    rows = []
-    line_number = 0
     try:
         pdf = pdfplumber.open(io.BytesIO(content))
     except Exception as exc:
         raise InventoryImportError(
             'That PDF could not be read.', code='unreadable_pdf',
         ) from exc
+
+    rows = []
     with pdf:
-        for page in pdf.pages:
-            for table in page.extract_tables() or []:
-                if not table:
-                    continue
-                header = table[0]
-                for values in table[1:]:
-                    line_number += 1
-                    cells = {
-                        header[i]: values[i]
-                        for i in range(min(len(header), len(values)))
-                    }
-                    row = _row_from_cells(line_number + 1, cells, default_mode)
-                    if row is not None:
-                        rows.append(row)
+        try:
+            for page in pdf.pages:
+                rows.extend(_pdf_page_rows(page, default_mode, len(rows)))
+        except InventoryImportError:
+            raise
+        except Exception as exc:
+            raise InventoryImportError(
+                'That PDF could not be read.', code='unreadable_pdf',
+            ) from exc
     if not rows:
         raise InventoryImportError(
             'No rows could be read from that PDF. If it is a scan, export the '

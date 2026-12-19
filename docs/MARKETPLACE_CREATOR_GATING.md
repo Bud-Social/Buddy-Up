@@ -70,9 +70,10 @@ parses a stock sheet into a **stored preview**; it never changes stock.
 `POST .../import/<batch_id>/` applies that exact reviewed batch, and
 `DELETE .../import/<batch_id>/` cancels it.
 
-- Formats: CSV and XLSX today. PDF is wired through the same parser registry
-  but needs `pdfplumber`; when it is absent the upload is a clear 400, not a 500.
-  OCR for scanned pages needs tesseract on top of that.
+- Formats: CSV, XLSX and text-layer PDF (`pdfplumber`, installed in the backend
+  image). PDF columns are rebuilt from word positions against the header row.
+  Scanned pages need OCR (tesseract), which is not installed; they get a clear
+  message to export the sheet as CSV instead.
 - Matching: barcode (authoritative when present) → exact product name.
   Unknown or ambiguous rows are errors, never guesses.
 - Modes: `absolute` (set stock) or `delta` (adjust). Delta rows are re-based on

@@ -2156,7 +2156,7 @@ class _MarketplaceRepository implements MarketplaceRepository {
       Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
-            '/marketplace/shops/${handle}/verify/',
+            '/marketplace/shops/${handle}/certification/',
             queryParameters: queryParameters,
             data: _data,
           )

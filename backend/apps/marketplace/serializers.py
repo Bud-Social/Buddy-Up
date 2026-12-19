@@ -14,6 +14,7 @@ from .models import (
     ProgrammeActivityProgress,
     Product, ProductReview, MarketplaceEvent, EventMedia, EventTicket, Cart, CartItem, DiscountCode, DiscountUsage,
     InventoryImportBatch, InventoryImportRow, StockTransfer, StockTransferItem,
+    OrderRefund,
     Order, OrderItem, OrderFulfillment, OrderCase, CreatorPayoutSetup,
     PickupStation, StationApplication, DeliveryPersonnel, DeliveryPersonnelApplication,
     EventOrganiserApplication, PaymentIntent,
@@ -1218,6 +1219,7 @@ class OrderSerializer(serializers.ModelSerializer):
     total_usd = serializers.SerializerMethodField()
     status_label = serializers.SerializerMethodField()
     is_seller = serializers.SerializerMethodField()
+    courier = serializers.SerializerMethodField()
 
     spent_usd = serializers.SerializerMethodField()
 
@@ -1233,7 +1235,7 @@ class OrderSerializer(serializers.ModelSerializer):
                   'delivery_address', 'pickup_details', 'items_total_artifacts',
                   'discount_artifacts', 'total_artifacts', 'total_usd', 'spent_usd',
                   'discount_code', 'status_history', 'items', 'fulfillment',
-                  'pickup_station', 'delivery_personnel',
+                  'pickup_station', 'delivery_personnel', 'courier',
                   'payment_method', 'payment_status', 'payment_reference', 'payment_provider',
                   'is_seller', 'paid_at', 'created_at']
 
@@ -1254,6 +1256,26 @@ class OrderSerializer(serializers.ModelSerializer):
         if viewer is None:
             return False
         return obj.items.filter(creator=viewer).exists()
+
+    def get_courier(self, obj):
+        """Who is carrying the parcel, for the buyer's tracking screen.
+
+        Deliberately minimal: no phone, service zones or live location. The
+        buyer needs to recognise the courier at the door, not to profile them.
+        """
+        personnel = obj.delivery_personnel
+        if personnel is None:
+            return None
+        profile = personnel.profile
+        return {
+            'id': str(personnel.id),
+            'display_name': profile.display_name,
+            'avatar_url': profile.avatar_url,
+            'vehicle_type': personnel.vehicle_type,
+            'vehicle_label': dict(personnel.VEHICLE_TYPE_CHOICES).get(
+                personnel.vehicle_type, personnel.vehicle_type),
+            'rating': float(personnel.rating) if personnel.rating is not None else None,
+        }
 
 
 class SellerOrderSerializer(OrderSerializer):
@@ -1650,6 +1672,19 @@ class EventOrganiserApplicationSerializer(serializers.ModelSerializer):
             if not isinstance(doc, dict) or not str(doc.get('url', '')).strip():
                 raise serializers.ValidationError('Each document needs a url and a label.')
         return value
+
+
+class OrderRefundSerializer(serializers.ModelSerializer):
+    actor_username = serializers.CharField(source='actor.username', read_only=True)
+
+    class Meta:
+        model = OrderRefund
+        fields = [
+            'id', 'order', 'actor', 'actor_username', 'rail', 'reason',
+            'amount_artifacts', 'creator_clawback', 'platform_absorbed',
+            'provider_reference', 'courier_payout_reversed', 'created_at',
+        ]
+        read_only_fields = fields
 
 
 class PaymentIntentSerializer(serializers.ModelSerializer):

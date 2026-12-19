@@ -129,7 +129,15 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
         }
         _disclaimerAccepted = true;
       });
-    } catch (_) {}
+    } catch (_) {
+      // A silent failure here shows an empty form for an existing plan, and
+      // saving it would overwrite the plan with blanks.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load this meal plan.')),
+        );
+      }
+    }
   }
 
   @override

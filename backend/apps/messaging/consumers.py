@@ -772,7 +772,7 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
         recognised and returned without charging the sender a second time.
         """
         from django.db import IntegrityError, transaction as db_transaction
-        from apps.wallet.utils import platform_cut
+        from apps.wallet.utils import platform_cut, transfer_artifacts
         from apps.wallet.serializers import ARTIFACT_VALUES
 
         if not isinstance(quantity, int) or quantity <= 0 or quantity > 10000:
@@ -802,20 +802,27 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
                 ).first()
                 if existing:
                     return self._gift_result(existing, replayed=True)
-            ok = deduct_artifacts(self.profile, artifact_type, quantity)
-            if not ok:
-                return None
+
             cut = platform_cut('tip', artifact_type, quantity)
             host_credit = quantity - cut
-            if host_credit > 0:
-                credit_artifacts(host, artifact_type, host_credit)
+            # The same balanced transfer the wallet gift/tip endpoints use:
+            # sender debit, host credit, platform fee credit in one entry.
+            settled = transfer_artifacts(
+                self.profile, host, artifact_type, quantity,
+                operation='live_gift', idempotency_key=tx_ref,
+                reference_id=f'live_{self.live_id}', platform_fee=cut,
+            )
+            if settled is None:
+                return None
+            entry, created = settled
+
             try:
                 tx = ArtifactTransaction.objects.create(
                     user=self.profile, transaction_type='tip_sent',
                     artifact_type=artifact_type, quantity=quantity,
                     direction='debit', counterparty=host,
                     status='completed', reference_id=f'live_{self.live_id}',
-                    tx_ref=tx_ref,
+                    tx_ref=tx_ref, journal_entry=entry,
                 )
             except IntegrityError:
                 # A concurrent replay of the same gift event settled first.
@@ -823,12 +830,18 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
                     tx_ref=tx_ref, transaction_type='tip_sent',
                 )
                 return self._gift_result(existing, replayed=True)
+            if not created:
+                # Ledger already had this key but the reporting row was
+                # missing (crash between the two). The row above repairs it;
+                # nothing was charged twice.
+                pass
             if host_credit > 0:
                 ArtifactTransaction.objects.create(
                     user=host, transaction_type='tip_received',
                     artifact_type=artifact_type, quantity=host_credit,
                     direction='credit', counterparty=self.profile,
                     status='completed', reference_id=f'live_{self.live_id}',
+                    journal_entry=entry,
                 )
             if cut > 0:
                 ArtifactTransaction.objects.create(
@@ -836,6 +849,7 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
                     artifact_type=artifact_type, quantity=cut,
                     direction='debit', status='completed',
                     description=f'Platform fee ({int(platform_cut("tip", artifact_type, 100))}%)',
+                    journal_entry=entry,
                 )
         result = self._gift_result(tx)
         try:

@@ -622,3 +622,24 @@ class CourierPayoutTests(CourierTestBase):
         self.assertEqual(data['paid_artifacts'], {'sprint': 1})
         self.assertEqual(len(data['recent_payouts']), 1)
         self.assertFalse(data['is_payout'], 'the estimate field stays an estimate')
+
+
+class BuyerOrderCourierSummaryTests(CourierTestBase):
+    """The buyer's tracking screen can name the courier without extra calls."""
+
+    def test_order_detail_includes_a_minimal_courier_summary(self):
+        order = make_order(self.buyer, self.seller, 'out_for_delivery',
+                           courier=self.courier)
+        res = client_for(self.buyer).get(f'/api/v1/marketplace/orders/{order.id}/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        courier = res.json()['data']['courier']
+        self.assertEqual(courier['display_name'], self.courier_profile.display_name)
+        self.assertEqual(courier['vehicle_type'], 'motorbike')
+        self.assertNotIn('service_zones', courier)
+        self.assertNotIn('phone', courier)
+
+    def test_order_detail_without_a_courier_says_none(self):
+        order = make_order(self.buyer, self.seller, 'processing')
+        res = client_for(self.buyer).get(f'/api/v1/marketplace/orders/{order.id}/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIsNone(res.json()['data']['courier'])

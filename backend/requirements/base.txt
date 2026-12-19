@@ -37,6 +37,9 @@ requests>=2.32
 # CSV needs nothing from the stdlib beyond `csv`; xlsx does. Absent at runtime
 # the export endpoint answers 503 naming this package rather than 500.
 openpyxl>=3.1
+# PDF text-layer extraction for inventory imports (OCR is a separate,
+# deployment-level dependency and is not installed here).
+pdfplumber>=0.11
 django_extensions>=3.2
 # ffmpeg for the branded video share card (common/video_card.py). The Docker
 # image installs a system ffmpeg; this ships a static binary as a fallback so

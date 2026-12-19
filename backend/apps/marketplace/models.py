@@ -1604,6 +1604,46 @@ class CourierPayout(TimestampedModel):
         return f'Courier payout for order {self.order_id} ({self.status})'
 
 
+class OrderRefund(TimestampedModel):
+    """One completed refund for one order, with every money leg recorded.
+
+    The OneToOne is the idempotency guarantee: an order is refunded once.
+    ``rail`` says whether the buyer was paid by the provider (real money) or
+    from their wallet (artifacts), so a refund can never both return artifacts
+    and pretend the card was reversed.
+
+    ``creator_clawback`` and ``platform_absorbed`` are stored separately
+    because "who paid for the refund" is exactly the question an audit asks.
+    """
+
+    RAIL_CHOICES = [
+        ('provider', 'Provider (M-Pesa / card)'),
+        ('artifacts', 'Artifacts wallet'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name='refund_record')
+    actor = models.ForeignKey('profiles.Profile', on_delete=models.PROTECT,
+                              related_name='order_refunds')
+    rail = models.CharField(max_length=12, choices=RAIL_CHOICES)
+    reason = models.TextField()
+    amount_artifacts = models.JSONField(default=dict)      # credited back to the buyer
+    creator_clawback = models.JSONField(default=dict)      # {username: {artifact: qty}}
+    platform_absorbed = models.JSONField(default=dict)
+    provider_reference = models.CharField(max_length=120, blank=True)
+    courier_payout_reversed = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'marketplace_order_refund'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['rail', '-created_at'], name='mkt_orderrefund_idx'),
+        ]
+
+    def __str__(self):
+        return f'Refund for {self.order_id} ({self.rail})'
+
+
 class OrderCase(TimestampedModel):
     CASE_TYPES = [('refund', 'Refund'), ('return', 'Return'), ('dispute', 'Dispute')]
     STATUS_CHOICES = [('requested', 'Requested'), ('under_review', 'Under Review'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('resolved', 'Resolved')]

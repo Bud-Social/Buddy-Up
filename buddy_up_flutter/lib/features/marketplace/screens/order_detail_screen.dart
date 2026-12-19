@@ -372,6 +372,29 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           ],
         ),
       ],
+      if (order.courier != null) ...[
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Icon(
+              LucideIcons.bike,
+              size: 13,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Courier: ${order.courier!['display_name'] ?? 'Assigned'}'
+                '${(order.courier!['vehicle_label'] ?? '') != '' ? ' · ${order.courier!['vehicle_label']}' : ''}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
       if (order.deliveryAddress.isNotEmpty) ...[
         const SizedBox(height: 6),
         Row(

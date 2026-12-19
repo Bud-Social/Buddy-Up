@@ -38,9 +38,10 @@ from .models import (
     PickupStation, StationApplication,
     DeliveryPersonnel, DeliveryPersonnelApplication,
     EventOrganiserApplication,
-    PaymentIntent,
+    PaymentIntent, OrderRefund,
     COURIER_TRANSITIONS, SOLD_TICKET_STATUSES, EventFeedback,
 )
+from .order_refunds import OrderRefundError, refund_order
 from .creator_gates import (
     event_gate, meal_plan_gate, product_gate, programme_gate,
 )
@@ -71,7 +72,7 @@ from .serializers import (
     PickupStationSerializer, StationApplicationSerializer,
     DeliveryPersonnelSerializer, DeliveryPersonnelApplicationSerializer,
     EventOrganiserApplicationSerializer,
-    PaymentIntentCreateSerializer, PaymentIntentSerializer,
+    PaymentIntentCreateSerializer, PaymentIntentSerializer, OrderRefundSerializer,
     CourierOrderSerializer,
     OrganiserEventSerializer, EventAttendeeSerializer, OrganiserEventCheckInSerializer,
     estimate_commission_artifacts,
@@ -5786,6 +5787,37 @@ class OrderCaseView(views.APIView):
         serializer.is_valid(raise_exception=True)
         case = serializer.save(order=order, requester=request.user.profile)
         return Response({'success': True, 'data': OrderCaseSerializer(case).data}, status=201)
+
+
+class OrderRefundView(views.APIView):
+    """Staff-only refund: revoke the grant and record the money legs.
+
+    The provider refund itself happens out of band for the ``provider`` rail;
+    this endpoint records the reference and never credits the wallet on that
+    rail. ``artifacts`` is the wallet rail and does credit the buyer, capped
+    creator clawback included.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, order_id):
+        if not request.user.is_staff:
+            return _api_error('Only staff can issue a refund.', 403)
+        order = get_object_or_404(Order, id=order_id)
+        try:
+            refund = refund_order(
+                order,
+                actor=request.user.profile,
+                rail=request.data.get('rail') or 'provider',
+                reason=request.data.get('reason') or '',
+                provider_reference=request.data.get('provider_reference') or '',
+            )
+        except OrderRefundError as exc:
+            return _api_error(str(exc), exc.http_status)
+        return Response(
+            _api_ok(OrderRefundSerializer(refund).data, 'Refund recorded.'),
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class CreatorPayoutSetupView(views.APIView):

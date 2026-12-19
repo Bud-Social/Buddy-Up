@@ -440,7 +440,9 @@ abstract class MarketplaceRepository {
     @Body() Map<String, dynamic> data,
   );
 
-  @POST('/marketplace/shops/{handle}/verify/')
+  // The certification endpoint (the old path here was `/verify/`, which no
+  // backend route ever served).
+  @POST('/marketplace/shops/{handle}/certification/')
   Future<dynamic> submitShopVerification(
     @Path('handle') String handle,
     @Body() Map<String, dynamic> data,

@@ -83,10 +83,31 @@ refund/cancel → access revocation. Fixed items carry the test that pins them.
   `_refund_failed_withdrawal` instead of posting a fresh credit, which left the
   escrow leg stranded.
 
+## Refunds
+
+`POST /orders/<id>/refund/` (staff only) revokes the order's entitlements and
+records every money leg on `OrderRefund` (OneToOne per order, so a replay is a
+409).
+
+- `provider` rail (M-Pesa/card): the provider returns the money; the wallet is
+  **not** credited. A provider reference is required.
+- `artifacts` rail: the buyer is credited in full, creators are clawed back
+  only what they still hold (never below zero), and the platform absorbs the
+  remainder. `creator_clawback` and `platform_absorbed` are stored separately.
+- Revocation: meal-plan/programme purchases are deleted (buy again is allowed),
+  tickets become `refunded` and the attendee count drops, stock is restored
+  only for orders that were not delivered/completed.
+- Courier payouts are not reversed automatically; the record stores
+  `courier_payout_reversed=false` for staff to decide.
+
+## Live gifts
+
+Live-room gifts settle through the same `transfer_artifacts` service as wallet
+gifts and tips (sender debit, host credit, platform fee), keeping the existing
+`tx_ref` replay guard.
+
 ## Open items
 
-- Refund/cancel revocation for direct purchases (meal plan, programme, ticket)
-  is not implemented: there is no refund endpoint that also removes the
-  entitlement. Courier payouts are not reversed either.
 - Checkout's idempotency key lives for 300s even when the checkout failed, so a
   retry inside that window is a 409.
+- Provider refunds are recorded, not initiated: the refund API call is manual.

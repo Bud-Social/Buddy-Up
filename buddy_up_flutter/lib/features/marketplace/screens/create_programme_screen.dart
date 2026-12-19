@@ -120,7 +120,15 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
         }
         _disclaimerAccepted = true;
       });
-    } catch (_) {}
+    } catch (_) {
+      // Same reasoning as the meal-plan editor: an empty form for an existing
+      // programme would overwrite it on save.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load this programme.')),
+        );
+      }
+    }
   }
 
   @override

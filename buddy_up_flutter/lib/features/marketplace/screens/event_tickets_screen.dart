@@ -110,7 +110,7 @@ class _TicketCard extends StatelessWidget {
   final EventTicket ticket;
   const _TicketCard({required this.ticket});
 
-  Future<void> _downloadTicketQr(EventTicket ticket) async {
+  Future<void> _downloadTicketQr(BuildContext context, EventTicket ticket) async {
     try {
       final raw = ticket.qrDataUri!;
       final base64Part = raw.split(',').length > 1 ? raw.split(',')[1] : raw;
@@ -121,7 +121,15 @@ class _TicketCard extends StatelessWidget {
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
       );
-    } catch (_) {}
+    } catch (_) {
+      // Sharing can fail for reasons the holder can act on (no QR yet, no
+      // share target). Silence made the button look broken.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not share this ticket.')),
+        );
+      }
+    }
   }
 
   @override
@@ -169,7 +177,7 @@ class _TicketCard extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: isUsable
-                      ? () => _downloadTicketQr(ticket)
+                      ? () => _downloadTicketQr(context, ticket)
                       : null,
                   icon: const Icon(Icons.download_outlined, size: 14),
                   label: const Text('Download'),

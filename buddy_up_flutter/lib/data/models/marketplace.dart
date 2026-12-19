@@ -891,6 +891,8 @@ abstract class Order with _$Order {
     OrderFulfillment? fulfillment,
     @JsonKey(name: 'pickup_station') String? pickupStation,
     @JsonKey(name: 'delivery_personnel') String? deliveryPersonnel,
+    // {id, display_name, avatar_url, vehicle_type, vehicle_label, rating}
+    Map<String, dynamic>? courier,
     @JsonKey(name: 'payment_method') String? paymentMethod,
     @JsonKey(name: 'payment_status') @Default('unpaid') String paymentStatus,
     @JsonKey(name: 'payment_reference') String? paymentReference,
