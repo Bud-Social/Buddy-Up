@@ -17,6 +17,7 @@ from apps.gyms.models import Gym, GymMembership
 from apps.marketplace.models import (
     DeliveryPersonnel,
     DeliveryPersonnelApplication,
+    EventOrganiserApplication,
     Order,
     OrderCase,
     OrderFulfillment,
@@ -120,6 +121,10 @@ class PortalTestBase(TestCase):
             profile=self.member.profile, vehicle_type='bike', status='submitted',
             phone='+254700000000',
         )
+        self.organiser_app = EventOrganiserApplication.objects.create(
+            profile=self.member.profile, org_type='individual', status='submitted',
+            agreed_to_policy=True, business_name='Solo Events',
+        )
 
         # --- wallet ---
         self.transaction = ArtifactTransaction.objects.create(
@@ -200,6 +205,10 @@ class PortalTestBase(TestCase):
             ('courier apps', 'get', f'{PREFIX}/delivery-personnel-applications/', None),
             ('courier app review', 'patch',
              f'{PREFIX}/delivery-personnel-applications/{self.courier_app.pk}/',
+             {'status': 'approved'}),
+            ('organiser apps', 'get', f'{PREFIX}/event-organiser-applications/', None),
+            ('organiser app review', 'patch',
+             f'{PREFIX}/event-organiser-applications/{self.organiser_app.pk}/',
              {'status': 'approved'}),
             ('transactions', 'get', f'{PREFIX}/transactions/', None),
             ('transaction detail', 'get', f'{PREFIX}/transactions/{self.transaction.pk}/', None),
@@ -922,6 +931,24 @@ class LogisticsEndpointTests(PortalTestBase):
         self.assertTrue(Notification.objects.filter(
             recipient=self.member_profile,
             notification_type='delivery_application_status').exists())
+
+    def test_organiser_application_queue_and_review(self):
+        response = self.client.get(
+            f'{PREFIX}/event-organiser-applications/',
+            {'status': 'submitted', 'org_type': 'individual'},
+        )
+        self.assertEqual(response.data['pagination']['count'], 1)
+        response = self.client.patch(
+            f'{PREFIX}/event-organiser-applications/{self.organiser_app.pk}/',
+            {'status': 'approved'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.organiser_app.refresh_from_db()
+        self.assertEqual(self.organiser_app.status, 'approved')
+        self.assertEqual(self.organiser_app.reviewed_by, self.staff.profile)
+        self.assertIsNotNone(self.organiser_app.reviewed_at)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.member_profile,
+            notification_type='organiser_application_status').exists())
 
 
 class WalletEndpointTests(PortalTestBase):

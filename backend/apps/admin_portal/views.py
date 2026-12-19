@@ -28,6 +28,7 @@ from apps.gyms.models import Gym
 from apps.marketplace.models import (
     DeliveryPersonnel,
     DeliveryPersonnelApplication,
+    EventOrganiserApplication,
     Order,
     OrderCase,
     PickupStation,
@@ -56,6 +57,7 @@ from .serializers import (
     PickupStationAdminUpdateSerializer,
     PortalCommunitySerializer,
     PortalDeliveryPersonnelApplicationSerializer,
+    PortalEventOrganiserApplicationSerializer,
     PortalDeliveryPersonnelSerializer,
     PortalGymSerializer,
     PortalOrderCaseSerializer,
@@ -1161,6 +1163,75 @@ class DeliveryPersonnelApplicationReviewView(PortalView):
         app.refresh_from_db()
         return self.ok(PortalDeliveryPersonnelApplicationSerializer(app).data,
                        message=f'Delivery application reviewed: {app.status}.')
+
+
+class EventOrganiserApplicationQueueView(PortalView):
+    permission_classes = [ScopedPlatformAdmin.for_scope('events.applications.read')]
+    serializer_class = PortalEventOrganiserApplicationSerializer
+
+    def get(self, request):
+        qs = EventOrganiserApplication.objects.select_related(
+            'profile__user', 'reviewed_by', 'shop', 'gym',
+        )
+        qs = filter_choice(request, qs, 'status', EventOrganiserApplication.STATUS_CHOICES)
+        qs = filter_choice(request, qs, 'org_type', EventOrganiserApplication.ORG_TYPE_CHOICES)
+        qs = filter_text(request, qs, ['profile__username', 'profile__display_name', 'business_name'])
+        return self.paginate(request, qs.order_by('created_at'),
+                             PortalEventOrganiserApplicationSerializer)
+
+
+class EventOrganiserApplicationReviewView(PortalView):
+    permission_classes = [ScopedPlatformAdmin.for_scope('events.applications.write')]
+    serializer_class = PortalEventOrganiserApplicationSerializer
+
+    def get(self, request, application_id):
+        app = get_object_or_404(
+            EventOrganiserApplication.objects.select_related('profile__user', 'reviewed_by'),
+            pk=application_id,
+        )
+        return self.ok(PortalEventOrganiserApplicationSerializer(app).data)
+
+    def patch(self, request, application_id):
+        app = get_object_or_404(
+            EventOrganiserApplication.objects.select_related('profile__user'),
+            pk=application_id,
+        )
+        serializer = ApplicationReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        app.status = data['status']
+        if 'reviewer_notes' in data:
+            app.reviewer_notes = data['reviewer_notes']
+        if 'rejection_reason' in data:
+            app.rejection_reason = data['rejection_reason']
+        app.reviewed_by = profile_of(request.user)
+        app.reviewed_at = timezone.now()
+        app.save()
+
+        copy = {
+            'approved': ('Event organiser approved', 'You can now create events.'),
+            'rejected': ('Event organiser application rejected',
+                         'Your application was not approved.'),
+            'more_info_needed': ('More info needed',
+                                 'Please update your organiser application.'),
+            'under_review': ('Application under review',
+                             'We are reviewing your organiser application.'),
+        }
+        title, body = copy.get(
+            data['status'], ('Organiser application update',
+                             'Your application status changed.'),
+        )
+        if data['status'] == 'rejected' and app.rejection_reason:
+            body = f'{body} Reason: {app.rejection_reason}'
+        elif data['status'] == 'more_info_needed' and app.reviewer_notes:
+            body = f'{body} {app.reviewer_notes}'
+        _notify(app.profile, 'organiser_application_status', title, body,
+                {'organiser_application_id': str(app.id), 'status': app.status})
+
+        app.refresh_from_db()
+        return self.ok(PortalEventOrganiserApplicationSerializer(app).data,
+                       message=f'Organiser application reviewed: {app.status}.')
 
 
 # ---------------------------------------------------------------------------

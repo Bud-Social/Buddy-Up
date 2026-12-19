@@ -100,6 +100,9 @@ ALL_SCOPES = frozenset({
     # Wallet
     'wallet.read',
     'wallet.reconcile',
+    # Events
+    'events.applications.read',
+    'events.applications.write',
     # Analytics — the platform-wide staff console at /api/v1/portal/analytics/.
     # `analytics.read` views; `analytics.export` moves data off-platform, so it
     # is deliberately a separate scope from reading it on screen.

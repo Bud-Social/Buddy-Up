@@ -57,6 +57,9 @@ submit), `GET` for the caller's history, and
 - One live application at a time: a draft or `more_info_needed` row is reused;
   a rejected one stays in history and the next POST starts a fresh draft.
 - Review fields are read-only to the applicant.
+- Staff review runs both on the marketplace review endpoint and in the admin
+  portal queue (`/portal/event-organiser-applications/`, scopes
+  `events.applications.read` / `events.applications.write`).
 - Existing event creators are grandfathered by migration
   `0031_grandfather_event_organisers`.
 

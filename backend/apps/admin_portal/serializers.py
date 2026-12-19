@@ -17,6 +17,7 @@ from apps.gyms.models import Gym
 from apps.marketplace.models import (
     DeliveryPersonnel,
     DeliveryPersonnelApplication,
+    EventOrganiserApplication,
     Order,
     OrderCase,
     PickupStation,
@@ -620,6 +621,31 @@ class PortalDeliveryPersonnelApplicationSerializer(serializers.ModelSerializer):
             'id', 'profile', 'username', 'display_name', 'vehicle_type',
             'service_zones', 'id_document_url', 'licence_document_url',
             'phone', 'bio', 'status', 'reviewer_notes', 'rejection_reason',
+            'reviewed_by_username', 'reviewed_at', 'created_at',
+        ]
+
+    def get_username(self, obj):
+        return _attr(obj, 'profile.username')
+
+    def get_display_name(self, obj):
+        return _attr(obj, 'profile.display_name')
+
+    def get_reviewed_by_username(self, obj):
+        return _attr(obj, 'reviewed_by.username')
+
+
+class PortalEventOrganiserApplicationSerializer(serializers.ModelSerializer):
+    username = serializers.SerializerMethodField()
+    display_name = serializers.SerializerMethodField()
+    reviewed_by_username = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EventOrganiserApplication
+        fields = [
+            'id', 'profile', 'username', 'display_name', 'org_type', 'shop', 'gym',
+            'business_name', 'business_registration_number', 'contact_phone',
+            'city', 'country', 'website_url', 'bio', 'documents', 'status',
+            'agreed_to_policy', 'agreed_at', 'reviewer_notes', 'rejection_reason',
             'reviewed_by_username', 'reviewed_at', 'created_at',
         ]
 
