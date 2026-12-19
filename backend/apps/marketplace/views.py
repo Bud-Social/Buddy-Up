@@ -38,7 +38,7 @@ from .models import (
     PickupStation, StationApplication,
     DeliveryPersonnel, DeliveryPersonnelApplication,
     EventOrganiserApplication,
-    PaymentIntent, OrderRefund,
+    PaymentIntent,
     COURIER_TRANSITIONS, SOLD_TICKET_STATUSES, EventFeedback,
 )
 from .order_refunds import OrderRefundError, refund_order

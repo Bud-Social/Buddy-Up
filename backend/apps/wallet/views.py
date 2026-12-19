@@ -27,7 +27,7 @@ from apps.profiles.models import Profile
 from .flutterwave import FlutterwaveClient
 from .utils import (
     _get_profile_balance, _get_creator_balance, _get_total_balance,
-    credit_artifacts, credit_creator_artifacts,
+    credit_artifacts,
     platform_cut, calculate_fiat, reserve_withdrawal,
     transfer_artifacts,
 )

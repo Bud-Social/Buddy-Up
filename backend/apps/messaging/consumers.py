@@ -13,7 +13,7 @@ from .auth import get_user_from_token, get_token_from_scope
 from apps.lives.models import BuddyLive
 from apps.lives.access import can_access_live, has_live_admission
 from apps.wallet.models import ArtifactTransaction
-from apps.wallet.utils import deduct_artifacts, credit_artifacts
+
 
 _viewer_sets: dict[str, set] = {}
 logger = logging.getLogger(__name__)
