@@ -38,14 +38,22 @@ refund/cancel → access revocation. Fixed items carry the test that pins them.
 ## Real-money order payments (`POST /orders/payment-intents/`)
 
 - The intent is recorded and the order moves to `payment_status='pending'`.
-- M-Pesa (Daraja) settlement exists in `apps/wallet/mpesa_settlement.py`: a
-  matching CheckoutRequestID plus an amount check marks the intent succeeded
-  and the order `payment_status='paid'`.
-- **Known gap:** settlement stops at "paid". Nothing provisions the
-  entitlements (meal-plan purchase, ticket, stock, creator credit) for a
-  deferred-settlement order, for M-Pesa or for card. Closing this needs a
-  `provision_order(order)` service extracted from `CheckoutCartView` and called
-  from settlement, with an idempotency marker on the order.
+- Settlement now grants the order. `apps/marketplace/order_provisioning.py`
+  reconstructs the grant from the persisted `Order`/`OrderItem` snapshot
+  (purchases, tickets with capacity re-check, stock consumption, creator
+  credits, discount usage) and runs after:
+  - M-Pesa/Daraja: matching CheckoutRequestID + amount check in
+    `apps/wallet/mpesa_settlement.py`;
+  - Flutterwave card/M-Pesa: the signed `charge.completed` webhook in
+    `apps/wallet/views.py`, matched to the intent by `tx_ref` with an amount
+    and currency check.
+- Exactly once: `Order.entitlements_provisioned_at` is written under a row
+  lock in the same transaction as the grant. A failure rolls the grant back and
+  leaves the marker unset, so the provider retry (or the M-Pesa sweep) re-runs
+  it instead of leaving a paid, empty order.
+- Artifact checkout provisions inline and sets the same marker.
+- The tier chosen in the cart is not persisted on `OrderItem`, so a settled
+  ticket is minted at the default tier (`Standard`).
 
 ## Courier payouts
 
@@ -77,7 +85,6 @@ refund/cancel → access revocation. Fixed items carry the test that pins them.
 
 ## Open items
 
-- Order provisioning after settlement (above).
 - Refund/cancel revocation for direct purchases (meal plan, programme, ticket)
   is not implemented: there is no refund endpoint that also removes the
   entitlement. Courier payouts are not reversed either.

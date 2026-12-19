@@ -89,6 +89,12 @@ def _settle_marketplace_payment(checkout_request_id, amount_kes, payload):
             'payment_status', 'payment_method', 'payment_provider',
             'payment_reference', 'updated_at',
         ])
+        # The money is confirmed: grant what the order bought. Idempotent via
+        # the order marker, and a failure here rolls the whole settlement back
+        # so the sweep can retry instead of leaving a paid, empty order.
+        from apps.marketplace.order_provisioning import provision_order
+
+        provision_order(order)
         return 'settled'
 
 

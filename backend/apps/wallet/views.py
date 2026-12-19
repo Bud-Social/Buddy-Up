@@ -594,6 +594,52 @@ class FlutterwaveWebhookView(views.APIView):
             except ArtifactTransaction.DoesNotExist:
                 pass
 
+            # A marketplace order intent (`pi-` reference) settles from the
+            # same signed event. Wallet top-ups use `bp-` refs, so the two
+            # never collide. Exceptions are deliberately not swallowed: a
+            # failed grant must roll back and let the provider retry the
+            # webhook, rather than acknowledge a paid order that granted
+            # nothing.
+            from apps.marketplace.models import PaymentIntent
+            from apps.marketplace.order_provisioning import provision_order
+
+            with db_transaction.atomic():
+                intent = PaymentIntent.objects.select_for_update().filter(
+                    provider_reference=tx_ref, provider='flutterwave',
+                ).exclude(status__in=('succeeded', 'failed', 'cancelled')).first()
+                if intent is not None:
+                    charged_amount = event_data.get('amount')
+                    currency = event_data.get('currency')
+                    amount_ok = True
+                    try:
+                        if charged_amount is not None:
+                            amount_ok = (
+                                abs(float(charged_amount) - float(intent.amount)) < 0.01
+                                and (not currency or str(currency) == str(intent.currency))
+                            )
+                    except (TypeError, ValueError):
+                        amount_ok = False
+                    if not amount_ok:
+                        logger.warning(
+                            'Flutterwave order amount mismatch tx=%s charged=%s %s',
+                            tx_ref, charged_amount, currency,
+                        )
+                        return Response({'status': 'mismatch'}, status=400)
+                    intent.mark_succeeded(
+                        provider_reference=tx_ref, raw_response=event_data,
+                    )
+                    order = intent.order
+                    order.payment_status = 'paid'
+                    order.payment_method = 'card'
+                    order.payment_provider = 'flutterwave'
+                    order.payment_reference = tx_ref
+                    order.paid_at = order.paid_at or timezone.now()
+                    order.save(update_fields=[
+                        'payment_status', 'payment_method', 'payment_provider',
+                        'payment_reference', 'paid_at', 'updated_at',
+                    ])
+                    provision_order(order)
+
         elif event_type == 'transfer.completed':
             flutterwave_id = str(event_data.get('id', ''))
             try:

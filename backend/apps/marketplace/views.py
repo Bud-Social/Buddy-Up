@@ -4689,6 +4689,12 @@ class CheckoutCartView(views.APIView):
             discount.times_used += 1
             discount.save(update_fields=['times_used'])
 
+        if not defer_settlement:
+            # Everything above granted the order. Record it so the settlement
+            # service can never grant it a second time.
+            order.entitlements_provisioned_at = timezone.now()
+            order.save(update_fields=['entitlements_provisioned_at', 'updated_at'])
+
         cart.items.all().delete()
         cart.discount_code = None
         cart.save()

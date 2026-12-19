@@ -1411,6 +1411,10 @@ class Order(TimestampedModel):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='paid')
     status_history = models.JSONField(default=list)     # [{status, at, note}]
     paid_at = models.DateTimeField(null=True, blank=True)
+    # Set once the purchases/tickets/stock/creator credits for this order have
+    # been granted. Real-money orders provision at settlement, not checkout, so
+    # this marker is what makes settlement replay-safe.
+    entitlements_provisioned_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'marketplace_order'
