@@ -1,5 +1,6 @@
 import qrcode
 import base64
+import re
 from decimal import Decimal
 from math import asin, cos, radians, sin, sqrt
 from io import BytesIO
@@ -39,6 +40,48 @@ ARTIFACT_LABELS = {
     'dumbbell': 'Dumbbell', 'barbell': 'Barbell', 'burpee': 'Burpee',
     'squat': 'Squat', 'sprint': 'Sprint', 'pr': 'PR', 'champion': 'Champion',
 }
+
+_HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
+
+
+def station_site_errors(data, instance=None):
+    """Validation shared by the station and station-application serializers.
+
+    Coordinates are a pair (a lone latitude puts a pin in the ocean), and
+    opening hours are a day -> {open, close} map in HH:MM, because the app and
+    the public station page both render them by splitting on ':'.
+    """
+    errors = {}
+    lat = data.get('latitude', getattr(instance, 'latitude', None))
+    lng = data.get('longitude', getattr(instance, 'longitude', None))
+    if (lat is None) != (lng is None):
+        errors['latitude'] = 'Send both latitude and longitude, or neither.'
+    else:
+        try:
+            if lat is not None and not (-90 <= float(lat) <= 90):
+                errors['latitude'] = 'Latitude must be between -90 and 90.'
+            if lng is not None and not (-180 <= float(lng) <= 180):
+                errors['longitude'] = 'Longitude must be between -180 and 180.'
+        except (TypeError, ValueError):
+            errors['latitude'] = 'Coordinates must be numbers.'
+
+    hours = data.get('opening_hours', getattr(instance, 'opening_hours', None))
+    if hours:
+        if not isinstance(hours, dict):
+            errors['opening_hours'] = 'Opening hours must be a day -> {open, close} object.'
+        else:
+            for day, span in hours.items():
+                if not isinstance(span, dict):
+                    errors['opening_hours'] = f'{day}: use {{open, close}}.'
+                    break
+                bad = [
+                    key for key in ('open', 'close')
+                    if span.get(key) not in (None, '') and not _HHMM.match(str(span[key]))
+                ]
+                if bad:
+                    errors['opening_hours'] = f'{day}: {bad[0]} must be HH:MM.'
+                    break
+    return errors
 
 
 def validate_price_artifacts(value):
@@ -1421,6 +1464,12 @@ class PickupStationSerializer(serializers.ModelSerializer):
             return obj.shop.name
         return obj.gym.name if obj.gym_id else None
 
+    def validate_name(self, value):
+        value = (value or '').strip()
+        if len(value) < 2:
+            raise serializers.ValidationError('A station name is required.')
+        return value
+
     # origin_* are write-only and are not model fields, so they must be stripped
     # before validated_data reaches Model(**...).
     @staticmethod
@@ -1541,6 +1590,9 @@ class PickupStationSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {'is_primary': f'This {owner} already has a primary pickup station.'}
                 )
+        errors = station_site_errors(data, self.instance)
+        if errors:
+            raise serializers.ValidationError(errors)
         return data
 
 
@@ -1569,6 +1621,9 @@ class StationApplicationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 'An application must name exactly one applicant: a shop or a gym, not both.'
             )
+        errors = station_site_errors(data, self.instance)
+        if errors:
+            raise serializers.ValidationError(errors)
         return data
 
     def validate_documents(self, value):

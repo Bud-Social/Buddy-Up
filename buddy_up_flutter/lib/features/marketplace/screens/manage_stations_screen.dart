@@ -9,6 +9,7 @@ import '../../../data/models/marketplace.dart';
 import '../../../shared/widgets/badge.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/widgets/role_dashboard_shell.dart';
+import '../../feed/screens/location_picker_screen.dart';
 import '../../gym/providers/gym_provider.dart';
 import '../providers/marketplace_provider.dart';
 import '../providers/station_application_provider.dart';
@@ -432,6 +433,24 @@ class _StationEditorSheetState extends ConsumerState<_StationEditorSheet> {
   static String _hhmm(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+  Future<void> _pickOnMap() async {
+    final result = await Navigator.of(context).push<LocationResult>(
+      MaterialPageRoute(builder: (_) => const LocationPickerScreen()),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result.lat != null) {
+        _latitudeController.text = result.lat!.toStringAsFixed(6);
+      }
+      if (result.lng != null) {
+        _longitudeController.text = result.lng!.toStringAsFixed(6);
+      }
+      if (_addressController.text.trim().isEmpty) {
+        _addressController.text = result.label;
+      }
+    });
+  }
+
   Future<void> _save() async {
     if (_nameController.text.trim().isEmpty) {
       setState(() => _serverError = 'Give the station a name.');
@@ -569,6 +588,12 @@ class _StationEditorSheetState extends ConsumerState<_StationEditorSheet> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _pickOnMap,
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: const Text('Pick on map'),
           ),
           const SizedBox(height: 16),
           const Text('Opening hours',

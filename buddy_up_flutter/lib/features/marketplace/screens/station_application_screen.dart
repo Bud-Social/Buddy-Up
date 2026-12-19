@@ -11,6 +11,7 @@ import '../providers/marketplace_provider.dart';
 import '../providers/station_application_provider.dart';
 import '../../../data/models/gym.dart';
 import '../../../features/gym/providers/gym_provider.dart';
+import '../../feed/screens/location_picker_screen.dart';
 import '../utils/stations.dart';
 
 /// Apply for a shop or gym you own to become a pickup station.
@@ -48,6 +49,11 @@ class _StationApplicationScreenState
   final _addressController = TextEditingController();
   final _cityController = TextEditingController();
   final _countryController = TextEditingController();
+
+  /// Coordinates chosen on the map. The backend stores them so buyers can
+  /// find the station and the list can sort by distance.
+  double? _latitude;
+  double? _longitude;
 
   final _hours = <String, ({bool open, TimeOfDay from, TimeOfDay to})>{
     for (final day in stationDayKeys)
@@ -147,6 +153,22 @@ class _StationApplicationScreenState
   static String _hhmm(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+  Future<void> _pickOnMap() async {
+    final result = await Navigator.of(context).push<LocationResult>(
+      MaterialPageRoute(builder: (_) => const LocationPickerScreen()),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _latitude = result.lat;
+      _longitude = result.lng;
+      // The picked label is a full address: only fill an empty field so an
+      // address the applicant typed themselves is never overwritten.
+      if (_addressController.text.trim().isEmpty) {
+        _addressController.text = result.label;
+      }
+    });
+  }
+
   Future<void> _submit() async {
     if (!_agreed) {
       setState(() => _serverError =
@@ -166,6 +188,8 @@ class _StationApplicationScreenState
         'address': _addressController.text.trim(),
         'city': _cityController.text.trim(),
         'country': _countryController.text.trim(),
+        if (_latitude != null) 'latitude': _latitude,
+        if (_longitude != null) 'longitude': _longitude,
         'opening_hours': _openingHoursPayload(),
         'agreed_to_policy': true,
         'submit': true,
@@ -355,6 +379,23 @@ class _StationApplicationScreenState
         WizardTextField('City', _cityController, hint: 'Nairobi'),
         const SizedBox(height: 16),
         WizardTextField('Country', _countryController, hint: 'Kenya'),
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: _pickOnMap,
+          icon: const Icon(Icons.map_outlined, size: 18),
+          label: const Text('Pick location on map'),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _latitude != null && _longitude != null
+              ? 'Pinned at ${_latitude!.toStringAsFixed(5)}, ${_longitude!.toStringAsFixed(5)}'
+              : 'Optional, but a pin lets buyers find the station and sort by distance.',
+          style: TextStyle(
+            fontSize: 11,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            height: 1.35,
+          ),
+        ),
       ],
     );
   }

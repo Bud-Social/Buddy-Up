@@ -249,7 +249,8 @@ class StationApplicationTests(LogisticsTestBase):
 
         res = client.post(
             f'{self.url}?submit=true',
-            {'shop': str(self.shop.id), 'contact_phone': '+254700000000'},
+            {'shop': str(self.shop.id), 'contact_phone': '+254700000000',
+             'station_name': 'Main Gate'},
             format='json',
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
@@ -263,7 +264,8 @@ class StationApplicationTests(LogisticsTestBase):
         from apps.notifications.models import Notification
 
         client_for(self.owner).post(
-            f'{self.url}?submit=true', {'shop': str(self.shop.id)}, format='json',
+            f'{self.url}?submit=true',
+            {'shop': str(self.shop.id), 'station_name': 'Main Gate'}, format='json',
         )
         self.assertTrue(Notification.objects.filter(
             recipient=self.owner, notification_type='verification_update',
@@ -276,7 +278,8 @@ class StationApplicationTests(LogisticsTestBase):
 
     def test_gym_owner_applies_for_their_gym(self):
         res = client_for(self.gym_owner).post(
-            f'{self.url}?submit=true', {'gym': str(self.gym.id), 'city': 'Nairobi'}, format='json',
+            f'{self.url}?submit=true',
+            {'gym': str(self.gym.id), 'city': 'Nairobi', 'station_name': 'Gym Desk'}, format='json',
         )
         self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.content)
         self.assertEqual(StationApplication.objects.get().gym_id, self.gym.id)

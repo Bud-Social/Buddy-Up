@@ -8,7 +8,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.db import models as db_models, transaction
+from django.db import IntegrityError, models as db_models, transaction
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -1222,6 +1222,7 @@ class PickupStationListView(views.APIView):
             },
         })
 
+    @transaction.atomic
     def post(self, request):
         profile = request.user.profile
         shop, gym, error = _resolve_station_owner(
@@ -1237,7 +1238,17 @@ class PickupStationListView(views.APIView):
         if not serializer.is_valid():
             return Response({'success': False, 'data': None, 'message': 'Validation failed.',
                              'errors': serializer.errors, 'pagination': None}, status=400)
-        station = serializer.save()
+
+        # The serializer refuses a second primary with an actionable message;
+        # the partial unique index is the backstop for concurrent writes.
+        try:
+            station = serializer.save()
+        except IntegrityError:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Another station is already primary for this owner. Try again.',
+                'errors': None, 'pagination': None,
+            }, status=400)
         return Response({
             'success': True, 'data': PickupStationSerializer(station, context={'request': request}).data,
             'message': 'Pickup station created.', 'errors': None, 'pagination': None,
@@ -1275,6 +1286,7 @@ class PickupStationDetailView(views.APIView):
             'message': 'OK', 'errors': None, 'pagination': None,
         })
 
+    @transaction.atomic
     def patch(self, request, station_id):
         station = self.get_object(request, station_id)
         if not request.user.is_authenticated:
@@ -1305,7 +1317,14 @@ class PickupStationDetailView(views.APIView):
         if not serializer.is_valid():
             return Response({'success': False, 'data': None, 'message': 'Validation failed.',
                              'errors': serializer.errors, 'pagination': None}, status=400)
-        station = serializer.save()
+        try:
+            station = serializer.save()
+        except IntegrityError:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Another station is already primary for this owner. Try again.',
+                'errors': None, 'pagination': None,
+            }, status=400)
         return Response({
             'success': True, 'data': PickupStationSerializer(station, context={'request': request}).data,
             'message': 'Pickup station updated.', 'errors': None, 'pagination': None,
@@ -1356,6 +1375,22 @@ class StationApplicationView(views.APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    def get(self, request):
+        """The caller's own station applications, newest first.
+
+        Optional ``?shop=<id>`` / ``?gym=<id>`` narrow it to one owner so the
+        application screen can show its current state instead of starting a
+        second draft.
+        """
+        qs = StationApplication.objects.filter(
+            submitted_by=request.user.profile,
+        ).select_related('shop', 'gym')
+        if request.query_params.get('shop'):
+            qs = qs.filter(shop_id=request.query_params['shop'])
+        if request.query_params.get('gym'):
+            qs = qs.filter(gym_id=request.query_params['gym'])
+        return Response(_api_ok(StationApplicationSerializer(qs[:20], many=True).data))
+
     def post(self, request):
         profile = request.user.profile
         shop, gym, error = _resolve_station_owner(
@@ -1367,16 +1402,36 @@ class StationApplicationView(views.APIView):
 
         owner_field = 'shop' if shop else 'gym'
         owner = shop or gym
-        app, _ = StationApplication.objects.get_or_create(
-            **{owner_field: owner, 'status': 'draft'},
-            defaults={'submitted_by': profile},
-        )
-        if app.submitted_by_id != profile.pk:
+
+        # A live application already answers this request. Creating a second
+        # draft used to put the same owner in the review queue twice.
+        live = StationApplication.objects.filter(
+            **{owner_field: owner},
+            status__in=('submitted', 'under_review'),
+        ).order_by('-created_at').first()
+        if live is not None:
+            return Response({
+                'success': False, 'data': StationApplicationSerializer(live).data,
+                'message': f'Your station application for "{owner.name}" is already '
+                           f'{live.status.replace("_", " ")}.',
+                'errors': None, 'pagination': None,
+            }, status=409)
+
+        # A draft or a request for more information is editable in place.
+        app = StationApplication.objects.filter(
+            **{owner_field: owner},
+            status__in=('draft', 'more_info_needed'),
+        ).order_by('-created_at').first()
+        if app is not None and app.submitted_by_id != profile.pk:
             return Response({
                 'success': False, 'data': None,
-                'message': 'Another user already has a draft application for this shop or gym.',
+                'message': 'Another user already has an open application for this shop or gym.',
                 'errors': None, 'pagination': None,
             }, status=403)
+        if app is None:
+            app = StationApplication.objects.create(
+                **{owner_field: owner}, submitted_by=profile,
+            )
 
         payload = {k: v for k, v in request.data.items() if k not in ('shop', 'gym')}
         serializer = StationApplicationSerializer(app, data=payload, partial=True)
@@ -1385,8 +1440,18 @@ class StationApplicationView(views.APIView):
                              'errors': serializer.errors, 'pagination': None}, status=400)
         app = serializer.save()
 
-        if str(request.query_params.get('submit', '')).lower() == 'true' or \
-                str(request.data.get('submit', '')).lower() == 'true':
+        submit = (
+            str(request.query_params.get('submit', '')).lower() == 'true'
+            or str(request.data.get('submit', '')).lower() == 'true'
+        )
+        if submit:
+            if not app.station_name.strip():
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Give the pickup station a name before submitting.',
+                    'errors': {'station_name': ['A station name is required.']},
+                    'pagination': None,
+                }, status=400)
             app.status = 'submitted'
             app.save(update_fields=['status', 'updated_at'])
             _notify_station_owners(
