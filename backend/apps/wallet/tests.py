@@ -316,3 +316,40 @@ class WithdrawalSafetyTests(TestCase):
             ArtifactTransaction.objects.filter(reference_id=f'withdrawal_refund:{tx.id}').count(),
             1,
         )
+
+
+class ConfirmPurchaseResilienceTests(TestCase):
+    """A provider outage is not a failed payment."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            email='confirm@example.com', password='TestPass123!',
+        )
+        self.profile = Profile.objects.create(
+            user=self.user, username='confirmuser', display_name='Confirm User',
+        )
+        refresh = RefreshToken.for_user(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+        self.tx = ArtifactTransaction.objects.create(
+            user=self.profile, transaction_type='purchase', artifact_type='dumbbell',
+            quantity=10, direction='credit', status='pending',
+            tx_ref='BU-CONFIRM-1', fiat_amount=1.00, fiat_currency='USD',
+            payment_provider='flutterwave',
+        )
+
+    @patch('apps.wallet.flutterwave.FlutterwaveClient.verify_transaction')
+    def test_a_provider_outage_leaves_the_purchase_pending(self, verify):
+        verify.return_value = FlutterwaveResponse(
+            success=False, status='error', message='timeout', data=None,
+            flutterwave_ref=None, transport_error=True,
+        )
+        res = self.client.post('/api/v1/wallet/purchase/confirm/', {
+            'tx_ref': self.tx.tx_ref, 'flutterwave_id': '12345',
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.tx.refresh_from_db()
+        self.assertEqual(self.tx.status, 'pending')
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.artifact_balance, {},
+                         'an unknown charge must not credit, and must not be lost')

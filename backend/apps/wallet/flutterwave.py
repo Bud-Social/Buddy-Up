@@ -11,6 +11,9 @@ class FlutterwaveResponse:
     message: str
     data: dict | None
     flutterwave_ref: str | None
+    # True when the provider could not be reached at all. Callers must not
+    # treat that as "the payment failed": the charge may be live and unknown.
+    transport_error: bool = False
 
 
 class FlutterwaveClient:
@@ -41,6 +44,7 @@ class FlutterwaveClient:
             return FlutterwaveResponse(
                 success=False, status='error',
                 message=str(e), data=None, flutterwave_ref=None,
+                transport_error=True,
             )
 
     def verify_transaction(self, transaction_id: str) -> FlutterwaveResponse:

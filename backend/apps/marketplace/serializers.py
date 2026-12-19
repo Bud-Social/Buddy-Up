@@ -13,7 +13,7 @@ from .models import (
     TrainingProgramme, TrainingProgrammePurchase, TrainingProgrammeReview,
     ProgrammeActivityProgress,
     Product, ProductReview, MarketplaceEvent, EventMedia, EventTicket, Cart, CartItem, DiscountCode, DiscountUsage,
-    InventoryImportBatch, InventoryImportRow,
+    InventoryImportBatch, InventoryImportRow, StockTransfer, StockTransferItem,
     Order, OrderItem, OrderFulfillment, OrderCase, CreatorPayoutSetup,
     PickupStation, StationApplication, DeliveryPersonnel, DeliveryPersonnelApplication,
     EventOrganiserApplication, PaymentIntent,
@@ -637,6 +637,35 @@ class InventoryImportBatchDetailSerializer(InventoryImportBatchSerializer):
 
     class Meta(InventoryImportBatchSerializer.Meta):
         fields = InventoryImportBatchSerializer.Meta.fields + ['rows']
+
+
+class StockTransferItemSerializer(serializers.ModelSerializer):
+    source_product_name = serializers.CharField(source='source_product.name', read_only=True)
+    destination_product_name = serializers.CharField(
+        source='destination_product.name', read_only=True,
+    )
+
+    class Meta:
+        model = StockTransferItem
+        fields = [
+            'id', 'source_product', 'source_product_name',
+            'destination_product', 'destination_product_name', 'quantity',
+            'source_previous', 'source_resulting',
+            'destination_previous', 'destination_resulting',
+        ]
+
+
+class StockTransferSerializer(serializers.ModelSerializer):
+    items = StockTransferItemSerializer(many=True, read_only=True)
+    from_shop_handle = serializers.CharField(source='from_shop.handle', read_only=True)
+    to_shop_handle = serializers.CharField(source='to_shop.handle', read_only=True)
+
+    class Meta:
+        model = StockTransfer
+        fields = [
+            'id', 'from_shop', 'from_shop_handle', 'to_shop', 'to_shop_handle',
+            'requested_by', 'status', 'notes', 'items', 'created_at',
+        ]
 
 
 class TrainingProgrammeReviewSerializer(serializers.ModelSerializer):

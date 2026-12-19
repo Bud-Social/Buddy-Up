@@ -30,7 +30,7 @@ from .models import (
     TrainingProgramme, TrainingProgrammePurchase, TrainingProgrammeReview,
     ProgrammeActivityProgress,
     Product, ProductReview, InventoryAdjustment,
-    InventoryImportBatch,
+    InventoryImportBatch, StockTransfer,
     MarketplaceEvent, EventMedia, EventTicket,
     Cart, CartItem, DiscountCode, DiscountUsage,
     Order, OrderItem, OrderFulfillment, InventoryReservation,
@@ -48,6 +48,7 @@ from .inventory_import import (
     InventoryImportConflict, InventoryImportError, TEMPLATE_CSV,
     apply_batch, cancel_batch, create_preview,
 )
+from .inventory_transfer import StockTransferError, create_transfer
 from apps.verification.models import VerificationSubmission
 from .serializers import (
     ShopSerializer, ShopDetailSerializer, ShopCreateSerializer,
@@ -60,6 +61,7 @@ from .serializers import (
     ProductSerializer, ProductReviewSerializer, UpdateProductSerializer, CreateProductSerializer,
     InventoryAdjustmentSerializer,
     InventoryImportBatchSerializer, InventoryImportBatchDetailSerializer,
+    StockTransferSerializer,
     MarketplaceEventSerializer, EventMediaSerializer,
     EventTicketSerializer, CreateMealPlanSerializer, CreateTrainingProgrammeSerializer,
     CreateEventSerializer, ReviewInputSerializer,
@@ -689,6 +691,70 @@ class ShopInventoryTemplateView(views.APIView):
         response = HttpResponse(TEMPLATE_CSV, content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="inventory-template.csv"'
         return response
+
+
+class ShopStockTransferView(views.APIView):
+    """List stock transfers for a shop, or move stock to another shop.
+
+    Creating requires managing both shops (see ``inventory_transfer``); the
+    movement is applied immediately and audited on both sides.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, handle):
+        shop, error = _inventory_shop(handle, request)
+        if error:
+            return error
+        transfers = (
+            StockTransfer.objects.filter(
+                db_models.Q(from_shop=shop) | db_models.Q(to_shop=shop),
+            )
+            .select_related('from_shop', 'to_shop')
+            .prefetch_related('items__source_product', 'items__destination_product')
+            .order_by('-created_at')[:100]
+        )
+        return Response(_api_ok(StockTransferSerializer(transfers, many=True).data))
+
+    def post(self, request, handle):
+        shop, error = _inventory_shop(handle, request)
+        if error:
+            return error
+        to_shop_id = request.data.get('to_shop') or request.data.get('to_shop_id')
+        try:
+            to_shop = Shop.objects.get(id=to_shop_id, is_active=True)
+        except (Shop.DoesNotExist, ValueError, TypeError):
+            return _api_error('Choose an active receiving shop.', 400)
+        try:
+            transfer = create_transfer(
+                from_shop=shop,
+                to_shop=to_shop,
+                actor=request.user.profile,
+                items=request.data.get('items') or [],
+                notes=request.data.get('notes') or '',
+            )
+        except StockTransferError as exc:
+            return _api_error(str(exc), exc.http_status)
+        return Response(
+            _api_ok(StockTransferSerializer(transfer).data, 'Stock transferred.'),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ShopStockTransferDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, handle, transfer_id):
+        shop, error = _inventory_shop(handle, request)
+        if error:
+            return error
+        transfer = get_object_or_404(
+            StockTransfer.objects.filter(
+                db_models.Q(from_shop=shop) | db_models.Q(to_shop=shop),
+            ),
+            id=transfer_id,
+        )
+        return Response(_api_ok(StockTransferSerializer(transfer).data))
 
 
 class ShopMembershipView(views.APIView):
@@ -4814,6 +4880,11 @@ def _apply_fulfillment_status(order, fulfillment, new_status, note=''):
     if new_status == 'delivered' and not fulfillment.delivered_at:
         fulfillment.delivered_at = now
     fulfillment.add_timeline_entry(new_status, note=note)
+    if new_status == 'delivered':
+        # Delivery is the courier's trigger. The payout is idempotent, so the
+        # buyer confirming receipt after the courier already did pays once.
+        from .courier_payouts import pay_courier_for_order
+        pay_courier_for_order(order)
 
 
 class OrderListView(views.APIView):
@@ -5204,14 +5275,12 @@ class CourierOrderStatusView(views.APIView):
 
 
 class CourierEarningsView(views.APIView):
-    """An informational commission estimate over completed deliveries.
+    """Commission over delivered orders: the estimate plus what was paid.
 
-    READ THIS BEFORE BUILDING A PAYOUT UI: this endpoint is an estimate, not
-    money. It sums `Order.total_artifacts` over the orders the caller delivered
-    inside the requested window and multiplies by their `commission_rate`,
-    floored per artifact bucket. There is no courier ledger, no wallet posting
-    and no payout here — nothing in `apps.wallet` credits a courier, and this
-    figure must not be presented as a payable balance.
+    `commission_artifacts` is the estimate over the requested window.
+    `paid_artifacts` and `recent_payouts` come from the `CourierPayout` rows
+    actually credited to the courier's wallet on delivery, so the estimate is
+    never mistaken for the balance.
 
     The window filters on when the parcel was delivered:
     `OrderFulfillment.delivered_at`, falling back to `Order.updated_at` (when
@@ -5225,8 +5294,8 @@ class CourierEarningsView(views.APIView):
     #: Also the text sent to clients, so the two can never drift apart.
     ESTIMATE_NOTICE = (
         'Informational estimate only: the sum of delivered order values times your '
-        'commission rate. This is NOT a payable balance and NOT a payout — no '
-        'commission ledger or payout machinery exists in this service.'
+        'commission rate. This estimate is NOT a payout. Commission is paid into '
+        'your wallet on delivery; paid_artifacts is what was actually credited.'
     )
 
     def get(self, request):
@@ -5257,6 +5326,18 @@ class CourierEarningsView(views.APIView):
         window_from = start or earliest
         window_to = end or timezone.now()
 
+        from .models import CourierPayout
+        payouts = CourierPayout.objects.filter(
+            courier=personnel, status='paid',
+        ).order_by('-created_at')
+        paid_artifacts = {}
+        for payout in payouts[:200]:
+            for key, qty in (payout.artifacts or {}).items():
+                paid_artifacts[key] = paid_artifacts.get(key, 0) + qty
+        paid_usd = sum(
+            ARTIFACT_VALUES.get(key, 0) * qty for key, qty in paid_artifacts.items()
+        )
+
         return Response(_api_ok({
             'delivered_count': delivered_count,
             'delivered_value_artifacts': delivered_value,
@@ -5264,6 +5345,17 @@ class CourierEarningsView(views.APIView):
             'commission_artifacts': estimate_commission_artifacts(
                 delivered_value, personnel.commission_rate,
             ),
+            'paid_artifacts': paid_artifacts,
+            'paid_usd': round(paid_usd, 2),
+            'recent_payouts': [
+                {
+                    'order_id': str(payout.order_id),
+                    'artifacts': payout.artifacts,
+                    'total_usd': str(payout.total_usd),
+                    'paid_at': payout.paid_at,
+                }
+                for payout in payouts[:20]
+            ],
             'window': {
                 'from': window_from.isoformat() if window_from else None,
                 'to': window_to.isoformat(),

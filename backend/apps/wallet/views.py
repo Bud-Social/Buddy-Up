@@ -422,6 +422,17 @@ class ConfirmPurchaseView(views.APIView):
         fw = FlutterwaveClient()
         verification = fw.verify_transaction(data['flutterwave_id'])
 
+        if verification.transport_error:
+            # We do not know the charge's state. Marking the row failed here
+            # used to lose a real payment to a timeout; leave it pending so a
+            # retry or the webhook can still settle it.
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Could not reach the payment provider. Your payment is '
+                           'still pending; try again shortly.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
         if verification.success and verification.data:
             verified_amount = float(verification.data.get('amount', 0))
             expected_amount = float(tx.fiat_amount)

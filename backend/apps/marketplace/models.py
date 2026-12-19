@@ -638,6 +638,62 @@ class InventoryImportRow(TimestampedModel):
         return f'Import row {self.line_number} ({self.error or "ok"})'
 
 
+class StockTransfer(TimestampedModel):
+    """Stock moved between two shops, with both sides audited.
+
+    Only a profile that manages *both* shops may create one today. That is the
+    multi-branch operator case; a transfer between different owners would need
+    an offer/accept flow, which the ``status`` field leaves room for but does
+    not pretend to implement.
+
+    Gyms and pickup stations are deliberately not transfer targets: neither
+    holds product inventory, so moving stock to one would move nothing real.
+    """
+
+    STATUS_CHOICES = [
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    from_shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name='stock_transfers_out')
+    to_shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name='stock_transfers_in')
+    requested_by = models.ForeignKey('profiles.Profile', on_delete=models.PROTECT,
+                                     related_name='stock_transfers')
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='completed')
+    notes = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        db_table = 'marketplace_stock_transfer'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['from_shop', '-created_at'], name='mkt_stocktrans_from_idx'),
+            models.Index(fields=['to_shop', '-created_at'], name='mkt_stocktrans_to_idx'),
+        ]
+
+    def __str__(self):
+        return f'Stock transfer {self.from_shop_id} → {self.to_shop_id} ({self.status})'
+
+
+class StockTransferItem(TimestampedModel):
+    """One product line of a transfer, with both sides' before/after counts."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    transfer = models.ForeignKey(StockTransfer, on_delete=models.CASCADE, related_name='items')
+    source_product = models.ForeignKey(Product, on_delete=models.PROTECT,
+                                      related_name='stock_transfers_out')
+    destination_product = models.ForeignKey(Product, on_delete=models.PROTECT,
+                                            related_name='stock_transfers_in')
+    quantity = models.PositiveIntegerField()
+    source_previous = models.PositiveIntegerField()
+    source_resulting = models.PositiveIntegerField()
+    destination_previous = models.PositiveIntegerField()
+    destination_resulting = models.PositiveIntegerField()
+
+    class Meta:
+        db_table = 'marketplace_stock_transfer_item'
+
+
 class ProductReview(TimestampedModel):
     """One review from a buyer for each purchased product line."""
     purchase = models.OneToOneField('OrderItem', on_delete=models.CASCADE, related_name='product_review')
@@ -1512,6 +1568,36 @@ class InventoryReservation(TimestampedModel):
     class Meta:
         db_table = 'marketplace_inventory_reservation'
         indexes = [models.Index(fields=['product', 'status'], name='marketplace_product_2a0f6f_idx')]
+
+
+class CourierPayout(TimestampedModel):
+    """The courier's commission for one delivered order, paid exactly once.
+
+    The OneToOne on the order is the idempotency guarantee: a replayed
+    "delivered" transition finds the row and credits nothing again. The wallet
+    credits carry a matching idempotency key as a second line of defence.
+    """
+
+    STATUS_CHOICES = [('paid', 'Paid'), ('reversed', 'Reversed')]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name='courier_payout')
+    courier = models.ForeignKey(DeliveryPersonnel, on_delete=models.PROTECT,
+                                related_name='payouts')
+    commission_rate = models.DecimalField(max_digits=4, decimal_places=2)
+    artifacts = models.JSONField(default=dict)
+    total_usd = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='paid')
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'marketplace_courier_payout'
+        indexes = [
+            models.Index(fields=['courier', '-created_at'], name='mkt_courierpayout_idx'),
+        ]
+
+    def __str__(self):
+        return f'Courier payout for order {self.order_id} ({self.status})'
 
 
 class OrderCase(TimestampedModel):

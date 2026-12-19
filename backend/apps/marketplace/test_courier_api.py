@@ -26,6 +26,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.accounts.models import User
 from apps.marketplace.models import (
     COURIER_TRANSITIONS,
+    CourierPayout,
     DeliveryPersonnel,
     Order,
     OrderFulfillment,
@@ -565,3 +566,59 @@ class CourierCommissionUnitTests(CourierTestBase):
         order.refresh_from_db()
         row = self.client_courier.get(MY_ORDERS_URL).json()['data'][0]
         self.assertEqual(row['commission_artifacts'], {'sprint': 3, 'barbell': 0})
+
+# ---------------------------------------------------------------------------
+# Courier payouts
+# ---------------------------------------------------------------------------
+
+class CourierPayoutTests(CourierTestBase):
+    """Delivery pays the floored commission, exactly once, into the wallet."""
+
+    def setUp(self):
+        super().setUp()
+        self.order = make_order(
+            self.buyer, self.seller, 'out_for_delivery',
+            courier=self.courier, total_artifacts={'sprint': 10},
+        )
+
+    def deliver(self):
+        return self.client_courier.patch(
+            f'{MY_ORDERS_URL}{self.order.id}/', {'status': 'delivered'}, format='json',
+        )
+
+    def test_delivery_pays_the_commission_once(self):
+        res = self.deliver()
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        payout = CourierPayout.objects.get(order=self.order)
+        self.assertEqual(payout.artifacts, {'sprint': 1})
+        self.courier_profile.refresh_from_db()
+        self.assertEqual(self.courier_profile.artifact_balance.get('sprint'), 1)
+
+        from apps.marketplace.courier_payouts import pay_courier_for_order
+        again = pay_courier_for_order(self.order)
+        self.assertEqual(again.id, payout.id)
+        self.courier_profile.refresh_from_db()
+        self.assertEqual(self.courier_profile.artifact_balance.get('sprint'), 1,
+                         'a replay must not pay twice')
+
+    def test_an_order_with_no_courier_pays_nobody(self):
+        from apps.marketplace.courier_payouts import pay_courier_for_order
+        order = make_order(self.buyer, self.seller, 'out_for_delivery',
+                           total_artifacts={'sprint': 10})
+        self.assertIsNone(pay_courier_for_order(order))
+        self.assertEqual(CourierPayout.objects.count(), 0)
+
+    def test_a_zero_rate_pays_nothing(self):
+        self.courier.commission_rate = Decimal('0')
+        self.courier.save(update_fields=['commission_rate'])
+        self.deliver()
+        self.assertEqual(CourierPayout.objects.count(), 0)
+        self.courier_profile.refresh_from_db()
+        self.assertEqual(self.courier_profile.artifact_balance, {})
+
+    def test_earnings_reports_what_was_actually_paid(self):
+        self.deliver()
+        data = self.client_courier.get(EARNINGS_URL).json()['data']
+        self.assertEqual(data['paid_artifacts'], {'sprint': 1})
+        self.assertEqual(len(data['recent_payouts']), 1)
+        self.assertFalse(data['is_payout'], 'the estimate field stays an estimate')
