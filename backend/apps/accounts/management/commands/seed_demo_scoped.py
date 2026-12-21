@@ -167,6 +167,111 @@ class Command(BaseCommand):
                 )
                 self._count('gym_memberships', membership_created)
 
+    def _content(self, trainers, clients):
+        """Marketplace content, lives, routines and activities for the demo crew."""
+        from apps.analytics.models import ActivityRecord
+        from apps.countdowns.models import Routine, RoutinePartner
+        from apps.lives.models import BuddyLive
+        from apps.marketplace.models import (
+            MarketplaceEvent, MealPlan, Product, Shop, TrainingProgramme,
+        )
+
+        anchor = (timezone.now() + timedelta(days=14)).replace(
+            hour=18, minute=0, second=0, microsecond=0)
+        for index, (trainer, _trainer_profile) in enumerate(trainers):
+            shop, created = Shop.objects.get_or_create(
+                handle=f'demo-shop-{trainer.username}'[:60],
+                defaults={
+                    'name': f'Demo Shop {trainer.display_name}'[:200],
+                    'description': 'Demo storefront.',
+                    'category': 'fitness',
+                    'verification_status': 'verified',
+                },
+            )
+            self._count('shops', created)
+
+            _, created = MealPlan.objects.get_or_create(
+                creator=trainer, title=f'Demo {trainer.display_name} Plan',
+                defaults={
+                    'diet_type': 'balanced', 'description': 'Demo meal plan.',
+                    'price_artifacts': {'dumbbell': 5},
+                },
+            )
+            self._count('meal_plans', created)
+
+            _, created = TrainingProgramme.objects.get_or_create(
+                creator=trainer, title=f'Demo {trainer.display_name} Programme',
+                defaults={
+                    'category': 'strength', 'description': 'Demo programme.',
+                    'price_artifacts': {'dumbbell': 8},
+                },
+            )
+            self._count('programmes', created)
+
+            _, created = Product.objects.get_or_create(
+                shop=shop, name=f'Demo {trainer.display_name} Strap',
+                defaults={
+                    'brand': 'Demo', 'category': 'gear',
+                    'affiliate_url': 'https://example.com/demo',
+                    'stock_quantity': 25, 'stock_tracking_enabled': True,
+                },
+            )
+            self._count('products', created)
+
+            _, created = MarketplaceEvent.objects.get_or_create(
+                creator=trainer, title=f'Demo {trainer.display_name} Bootcamp',
+                defaults={
+                    'description': 'Demo event with tickets.',
+                    'start_datetime': anchor + timedelta(days=index),
+                    'end_datetime': anchor + timedelta(days=index, hours=2),
+                    'capacity': 30, 'is_free': False,
+                    'ticket_price_artifacts': {'dumbbell': 2},
+                },
+            )
+            self._count('events', created)
+
+            _, created = BuddyLive.objects.get_or_create(
+                host=trainer, title=f'Demo {trainer.display_name} Live',
+                defaults={
+                    'live_type': 'open_sweat', 'category': 'strength',
+                    'status': 'live', 'started_at': timezone.now(),
+                    'access': 'public',
+                },
+            )
+            self._count('lives', created)
+
+        for index, client in enumerate(clients):
+            routine, created = Routine.objects.get_or_create(
+                user=client, name=f'Demo {client.display_name} Run',
+                defaults={
+                    'type': 'run', 'target': 5, 'unit': 'km',
+                    'days': [0, 2, 4], 'visibility': 'public',
+                },
+            )
+            self._count('routines', created)
+            if trainers:
+                _, created = RoutinePartner.objects.get_or_create(
+                    routine=routine,
+                    partner=trainers[index % len(trainers)][0],
+                    defaults={'status': 'accepted', 'joined_at': timezone.now()},
+                )
+                self._count('routine_partners', created)
+
+            started = (timezone.now() - timedelta(days=index + 1)).replace(
+                minute=0, second=0, microsecond=0)
+            _, created = ActivityRecord.objects.get_or_create(
+                user=client, activity_type='run', started_at=started,
+                defaults={
+                    'duration_seconds': 1800, 'distance_meters': 5200,
+                    'avg_pace': 346, 'calories_burned': 320, 'steps': 6000,
+                    'route': [
+                        [-1.286, 36.817, 0], [-1.290, 36.820, 300],
+                        [-1.295, 36.825, 600],
+                    ],
+                },
+            )
+            self._count('activities', created)
+
     def _bookings(self, trainers, clients, per_trainer):
         if not clients:
             return
@@ -198,6 +303,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             trainers, clients = self._trainers_and_clients()
             self._gyms(trainers)
+            self._content(trainers, clients)
             self._bookings(trainers, clients, options['sessions_per_trainer'])
             summary = ', '.join(f'{k}: {v}' for k, v in sorted(self.created.items())) or 'nothing'
             if dry_run:

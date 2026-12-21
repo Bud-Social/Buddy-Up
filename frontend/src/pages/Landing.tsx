@@ -300,6 +300,70 @@ const earlyAccessPlans: EarlyAccessPlan[] = [
   },
 ];
 
+/** How each kind of account comes into being. The steps mirror the real flows. */
+const memberPaths = [
+  {
+    icon: User,
+    title: 'Members',
+    blurb: 'Train solo or with buddies, join gyms, shop the marketplace.',
+    steps: [
+      'Sign up with email or Google and verify your email',
+      'Finish onboarding: goals, activity level, what you are looking for',
+      'Find a buddy, join a gym, book a trainer or start a routine',
+    ],
+    cta: 'Create your account',
+    to: '/signup',
+  },
+  {
+    icon: GraduationCap,
+    title: 'Trainers, coaches & practitioners',
+    blurb: 'Personal trainers, coaches, therapists and health practitioners all use one professional profile.',
+    steps: [
+      'Create an account and complete your profile',
+      'Submit your credentials under Verification (trainer, coach, practitioner or therapist)',
+      'Set your availability, offerings and prices, then take bookings',
+    ],
+    cta: 'Get verified',
+    to: '/verification',
+  },
+  {
+    icon: CalendarDays,
+    title: 'Event organisers',
+    blurb: 'Run workshops, competitions, meetups and gym events.',
+    steps: [
+      'Create an account',
+      'Apply to organise events from the Events dashboard',
+      'Once approved, create events, sell tickets and check attendees in',
+    ],
+    cta: 'Open events dashboard',
+    to: '/marketplace/events',
+  },
+  {
+    icon: Building2,
+    title: 'Gyms & studios',
+    blurb: 'Physical, virtual or hybrid gyms with members, trainers and a wallet.',
+    steps: [
+      'Create your gym from your account',
+      'Complete gym verification and choose your tier',
+      'Set membership fees, invite trainers and publish your schedule',
+    ],
+    cta: 'Create a gym',
+    to: '/gyms/create',
+  },
+  {
+    icon: Utensils,
+    title: 'Shops & brands',
+    blurb: 'Sell products, meal plans, programmes and event tickets.',
+    steps: [
+      'Create your shop and apply for certification',
+      'Set up payouts and accept the creator terms',
+      'List products, manage inventory and fulfil orders',
+    ],
+    cta: 'Create a shop',
+    to: '/marketplace/shops/create',
+  },
+];
+
 export default function Landing() {
   const [activeFeature, setActiveFeature] = useState('live');
   /** Auto-rotation of the feature showcase. Stops for good once the user
@@ -400,17 +464,25 @@ export default function Landing() {
       'live',
       'gyms',
       'trainers',
-      'analytics',
+      'sessions',
+      'marketplace',
       'events',
-      'programmes',
-      'mealPlans',
-      'buddyFeed',
+      'communities',
+      'routines',
+      'wallet',
+      'analytics',
+      'business',
+      'safety',
     ];
     const id = window.setInterval(() => {
       setActiveFeature((current) => order[(order.indexOf(current) + 1) % order.length]);
     }, 5000);
     return () => window.clearInterval(id);
   }, [autoRotate, featurePaused]);
+
+  // Never index the showcase blind: a stale key (from a saved state or an
+  // old rotation list) must degrade to the first feature, not crash the page.
+  const active = features[activeFeature as keyof typeof features] ?? features.live;
 
   return (
     <div className="min-h-screen bg-buddy-black overflow-x-hidden">
@@ -479,7 +551,7 @@ export default function Landing() {
             </div>
           </div>
           <p className="mt-8 text-sm text-buddy-text-secondary">
-            Members, trainers, gyms, shops and organisers — one platform
+            Members, trainers, gyms, shops and organisers — free during early access
           </p>
         </div>
       </header>
@@ -576,6 +648,53 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ── 3b. HOW TO JOIN ── */}
+      <section id="join" className="relative max-w-6xl mx-auto px-6 py-24 scroll-mt-16">
+        <div className="text-center mb-14">
+          <span className="section-label">Get started</span>
+          <h2 className="font-display text-3xl sm:text-4xl font-extrabold mt-3 mb-4">
+            Five ways to <span className="text-buddy-green">belong</span>
+          </h2>
+          <p className="text-buddy-text-secondary max-w-2xl mx-auto">
+            Every account type is created in the app, with its own verification and console. Here
+            is the real path for each.
+          </p>
+        </div>
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6 min-w-0 [&>div]:min-w-0">
+          {memberPaths.map(({ icon: Icon, title, blurb, steps, cta, to }, index) => (
+            <Card
+              key={title}
+              className={`p-7 flex flex-col bg-buddy-surface ${
+                index === 0 ? 'md:col-span-2 xl:col-span-1' : ''
+              }`}
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <span className="w-10 h-10 rounded-xl bg-buddy-green/10 flex items-center justify-center flex-shrink-0">
+                  <Icon size={20} className="text-buddy-green" />
+                </span>
+                <h3 className="font-heading text-lg font-semibold leading-tight">{title}</h3>
+              </div>
+              <p className="text-sm text-buddy-text-secondary mb-4">{blurb}</p>
+              <ol className="space-y-2.5 mb-6">
+                {steps.map((step, stepIndex) => (
+                  <li key={step} className="flex items-start gap-2 text-sm">
+                    <span className="mt-0.5 w-5 h-5 rounded-full bg-buddy-surface-raised text-[10px] font-mono font-bold flex items-center justify-center flex-shrink-0">
+                      {stepIndex + 1}
+                    </span>
+                    <span className="text-buddy-text-secondary">{step}</span>
+                  </li>
+                ))}
+              </ol>
+              <Link to={to} className="mt-auto">
+                <Button variant="outline" className="w-full gap-2">
+                  {cta} <ChevronRight size={16} />
+                </Button>
+              </Link>
+            </Card>
+          ))}
+        </div>
+      </section>
+
       <ProductTour />
 
       {/* ── 4. FEATURE SHOWCASE ── */}
@@ -594,7 +713,7 @@ export default function Landing() {
           All the tools you need to reach your fitness goals.
         </p>
 
-        <div className="flex flex-wrap sm:flex-nowrap sm:overflow-x-auto gap-2 mb-8 scrollbar-hide sm:justify-center justify-center px-2 [scroll-padding-left:0.5rem]">
+        <div className="flex flex-nowrap gap-2 mb-8 overflow-x-auto scrollbar-hide px-2 py-1 snap-x justify-start sm:justify-center">
           {[
             'live',
             'gyms',
@@ -631,7 +750,7 @@ export default function Landing() {
                   setAutoRotate(false);
                 }}
                 aria-pressed={activeFeature === key}
-                className={`px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-2 ${
+                className={`px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap shrink-0 snap-start transition-colors flex items-center gap-2 ${
                   activeFeature === key
                     ? 'bg-buddy-green text-buddy-black'
                     : 'text-buddy-text-secondary hover:text-buddy-text-primary border border-buddy-surface'
@@ -647,13 +766,13 @@ export default function Landing() {
           <div className="grid md:grid-cols-2 gap-8 items-center min-w-0">
             <div className="min-w-0">
               <h3 className="font-heading text-2xl font-semibold mb-4 break-words">
-                {features[activeFeature as keyof typeof features].title}
+                {active.title}
               </h3>
               <p className="text-buddy-text-secondary mb-6">
-                {features[activeFeature as keyof typeof features].desc}
+                {active.desc}
               </p>
               <ul className="space-y-3">
-                {features[activeFeature as keyof typeof features].points.map((point) => (
+                {active.points.map((point) => (
                   <li key={point} className="flex items-start gap-2 text-sm">
                     <Check size={16} className="text-buddy-green mt-0.5 flex-shrink-0" />
                     <span>{point}</span>

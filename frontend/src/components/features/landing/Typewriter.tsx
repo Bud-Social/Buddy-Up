@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
 const DEFAULT_PHRASES = [
-  'Buddy Up Fit(Bud)',
-  'Your Bud is waiting',
+  'Buddy Up Fit',
+  'Your buddy is waiting',
   'Find your fitness family',
   'Train together. Stay accountable',
   'Live workouts, real buddies',

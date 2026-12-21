@@ -239,6 +239,24 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
           </ol>
         </div>
       </div>
+
+      <div className="glass-card mt-10 p-2 sm:p-3">
+        <video
+          className="w-full rounded-xl"
+          src="/tour/tour.mp4"
+          poster="/tour/marketplace.webp"
+          controls
+          muted
+          loop
+          playsInline
+          preload="none"
+        >
+          Your browser does not support the tour video.
+        </video>
+        <p className="text-[11px] text-buddy-text-secondary px-2 py-2">
+          36-second tour with close-ups of each service.
+        </p>
+      </div>
     </section>
   );
 }
