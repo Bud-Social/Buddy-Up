@@ -274,3 +274,68 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   overflow-x: auto;
   scrollbar-width: none;
 }
+
+/* ── Landing visual system: depth without excess ────────────────────── */
+.section-label {
+  display: inline-block;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #00c896;
+  padding: 4px 10px;
+  border: 1px solid rgb(0 200 150 / 0.35);
+  border-radius: 999px;
+  background: rgb(0 200 150 / 0.06);
+}
+
+.aurora {
+  position: relative;
+  isolation: isolate;
+}
+.aurora::before {
+  content: '';
+  position: absolute;
+  inset: -30% -10% auto;
+  height: 90%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 55% at 30% 30%, rgb(0 200 150 / 0.28), transparent 70%),
+    radial-gradient(32% 45% at 68% 22%, rgb(123 97 255 / 0.24), transparent 70%),
+    radial-gradient(28% 40% at 52% 60%, rgb(255 215 0 / 0.08), transparent 70%);
+  filter: blur(48px);
+  animation: aurora-drift 22s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(3%, 2%, 0) scale(1.08); }
+}
+
+.grid-fade {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse at center, black 25%, transparent 72%);
+  mask-image: radial-gradient(ellipse at center, black 25%, transparent 72%);
+}
+
+.glass-card {
+  position: relative;
+  border-radius: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.012));
+  backdrop-filter: blur(14px);
+  box-shadow: 0 30px 80px -40px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.glow-green {
+  box-shadow: 0 0 0 1px rgb(0 200 150 / 0.25), 0 18px 60px -25px rgb(0 200 150 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora::before { animation: none; }
+}

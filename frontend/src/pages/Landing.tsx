@@ -13,7 +13,6 @@ import {
   User,
   GraduationCap,
   Utensils,
-  Newspaper,
   Smartphone,
   Monitor,
   Heart,
@@ -23,17 +22,11 @@ import {
   Sparkles,
   Activity,
   CalendarDays,
-  BookOpen,
   Building2,
   BellRing,
   Briefcase,
-  Users,
-  UsersRound,
   MessageCircle,
   QrCode,
-  Watch,
-  Trophy,
-  Languages,
   TrendingUp,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -59,93 +52,140 @@ import { CONTACT_EMAILS, mailtoLink } from '@/config/contact';
 import { Navbar } from '@/components/landing/Navbar';
 import { SupportDialog } from '@/components/features/support/SupportDialog';
 import { WaitlistForm, requestWaitlistInterest } from '@/components/features/support/WaitlistForm';
-import { SuggestionForm } from '@/components/features/support/SuggestionForm';
 import { ContactForm } from '@/components/features/support/ContactForm';
 import { Modal } from '@/components/ui/Modal';
 import { Typewriter } from '@/components/features/landing/Typewriter';
+import { ProductTour } from '@/components/features/landing/ProductTour';
 
 const features = {
   live: {
     title: 'Live Sessions',
-    desc: 'Drop into live HIIT, yoga, or strength sessions anytime. Host your own or join a trainer.',
+    desc: 'Drop into live HIIT, yoga, strength or nutrition talks anytime. Host your own, co-host with a buddy, or join a trainer.',
     points: [
-      'Open Sweat — public, free lives',
-      'Buddy Circle — private group sessions',
-      'Random Drop — surprise match!',
-      'Gym scheduled lives with RSVP',
+      'Open Sweat, Buddy Circle and Random Drop formats',
+      'Gym-scheduled lives with RSVP',
+      'Co-host invites, live chat and reactions',
+      'Replays when the host keeps them',
     ],
   },
   gyms: {
-    title: 'Gyms',
-    desc: 'Discover nearby, virtual, and hybrid gyms — or register your own fitness community with live schedules, member feeds, and subscription tiers.',
+    title: 'Gyms & Studios',
+    desc: 'Find gyms that fit your taste and budget, or run your own physical, virtual or hybrid gym with tiers, schedules and a wallet.',
     points: [
-      'Nearby, virtual & hybrid discovery',
-      'Public, private, or secret gyms',
-      'Trainer & moderator roles',
+      'Physical, virtual and hybrid gyms',
+      'Regular, Mid-Level and Executive tiers',
+      'Membership, invites, join requests and exceptions',
       'Gym wallet with revenue splits',
-      'Verified badges & member reviews',
+      'Trainer, moderator and owner roles',
+      'Verified badges and member reviews',
     ],
   },
   trainers: {
-    title: 'Trainers',
-    desc: 'Find certified trainers and health practitioners — mobile, near you, virtual, verified, or affiliated with your gym. Book 1:1 sessions, buy programmes, and train with confidence.',
+    title: 'Trainers & Practitioners',
+    desc: 'Find certified trainers, coaches, therapists and health practitioners, then book 1:1 time with escrow-backed payment.',
     points: [
-      'Mobile, nearby & virtual pros',
-      'Verified badges & reviews',
-      'Gym-affiliated trainers',
-      'Session booking & escrow',
-      'Async training programmes',
-      'Availability calendar',
+      'Verified badges and reviews',
+      'Mobile, nearby, virtual or gym-affiliated',
+      '1:1 session booking with escrow',
+      'Availability calendars and recurring sessions',
+      'Async programmes and meal plans',
     ],
   },
-  mealPlans: {
-    title: 'Meal Plans',
-    desc: 'Purchase meal plans from verified nutritionists. AI-personalised to your goals and preferences.',
+  sessions: {
+    title: 'Sessions & Booking',
+    desc: 'Book, reschedule and pay for sessions in one place. Professionals manage offerings, availability and earnings from the same screen.',
     points: [
-      '11 diet types available',
-      'AI adjusts portions & macros',
-      'Shopping list included',
-      'Verified nutritionist badges',
+      'Upcoming and past bookings',
+      'Recurring sessions with per-session charges',
+      'Trainer confirmations and completion evidence',
+      'Reviews after a completed session',
     ],
   },
-  buddyFeed: {
-    title: 'Buddy Feed',
-    desc: 'Share workouts, meals, progress, and moments with your fitness family.',
+  marketplace: {
+    title: 'Marketplace & Shops',
+    desc: 'Verified shops sell meal plans, programmes, products and tickets. Buyers get orders, pickup or delivery, and one wallet.',
     points: [
-      '7 post types to share',
-      'Fitness-themed reactions',
-      'Workout & meal log cards',
-      'Progress transformations',
-    ],
-  },
-  analytics: {
-    title: 'Activity Analytics',
-    desc: 'Track every run, walk, hike, and ride with GPS — plus strength, cardio, HIIT, and yoga sessions. Distances, paces, streaks, and progress reports in one dashboard.',
-    points: [
-      'GPS tracking for runs, walks, hikes & rides',
-      'Strength, cardio, HIIT & yoga logs',
-      'Streaks that keep you honest',
-      'Shareable progress reports',
+      'Verified shops and creator studios',
+      'Meal plans, programmes, products and events',
+      'Inventory adjustments, imports and transfers',
+      'Pickup stations and courier delivery',
+      'Orders, tracking and reviews',
     ],
   },
   events: {
-    title: 'Events',
-    desc: 'Find sunrise runs, hybrid competitions, workshops, and community meetups — in person, virtual, or both. Grab a ticket and show up.',
+    title: 'Events & Organisers',
+    desc: 'Find sunrise runs, workshops and competitions, or organise your own with ticketing, door check-in and attendance stats.',
     points: [
-      'In-person, virtual & hybrid events',
+      'In-person, virtual and hybrid events',
       'Tickets with QR check-in',
-      'Gym & trainer-hosted',
+      'Organiser dashboard and attendee lists',
+      'Gym and trainer-hosted events',
       'Free and paid entry',
     ],
   },
-  programmes: {
-    title: 'Training Programmes',
-    desc: 'Follow structured multi-week programmes from verified trainers — strength blocks, run plans, and conditioning, with progress tracking built in.',
+  communities: {
+    title: 'Communities & Messaging',
+    desc: 'Join goal-based communities, chat with your buddies, and keep accountability where you already check in every day.',
     points: [
-      'Multi-week structured plans',
-      'Verified trainer authors',
-      'Progress & enrolment tracking',
-      'Bundle with 1:1 sessions',
+      'Public and private communities',
+      'Invite codes and ownership transfer',
+      'Community posts, comments and reactions',
+      'Group and 1:1 messaging',
+      'Buddies, routines and shared streaks',
+    ],
+  },
+  routines: {
+    title: 'Routines & Shared Goals',
+    desc: 'Build recurring habits with check-ins, an accountability partner and shared visibility.',
+    points: [
+      'Walking, running, cycling, hiking, gym or custom',
+      'Daily check-ins and streaks',
+      'Attach a buddy as your partner',
+      'Gym routine posts and slot enrolment',
+      'Highlights shared to your feed',
+    ],
+  },
+  wallet: {
+    title: 'Wallet & Artifacts',
+    desc: 'One wallet for the whole platform: earn artifacts, spend them on sessions and goods, gift them, or withdraw to M-Pesa.',
+    points: [
+      'Separate spendable and creator balances',
+      'Transfers, gifts and tips',
+      'Bundles, exchange rates and history',
+      'M-Pesa and card top-ups',
+      'Withdrawals, bank payouts and payout history',
+    ],
+  },
+  analytics: {
+    title: 'Progress & Insights',
+    desc: 'Track runs, walks, hikes, rides and logged workouts, then see the trends that actually predict progress.',
+    points: [
+      'GPS activities with route maps',
+      'Strength, cardio, HIIT and yoga logs',
+      'Health insights and streaks',
+      'Shareable activity highlights',
+    ],
+  },
+  business: {
+    title: 'Creator & Business Tools',
+    desc: 'The consoles behind the marketplace: shops, events, stations, courier work, applications and payouts.',
+    points: [
+      'Creator studio and shop console',
+      'Event organiser dashboard',
+      'Courier and pickup-station consoles',
+      'Applications hub with status tracking',
+      'Payout setup and discount codes',
+    ],
+  },
+  safety: {
+    title: 'Trust & Safety',
+    desc: 'Verification, clear content ratings and real moderation keep the community safe to train in.',
+    points: [
+      'Practitioner, trainer, shop and gym verification',
+      'Content ratings and age gates',
+      'Moderation and appeals',
+      'Guardians and family co-ownership',
+      'Consent and privacy controls',
     ],
   },
 };
@@ -194,144 +234,69 @@ const lifetimeGoals = [
   },
 ];
 
-/**
- * Roadmap: real scenarios our community keeps raising that BuddyUp Fit does not
- * address yet. Shipped honestly as "planned" — no fake screenshots.
- */
-const plannedFeatures = [
-  {
-    horizon: 'Near',
-    icon: Smartphone,
-    title: 'Low-data & offline-lite mode',
-    desc: "A stripped-down experience that survives patchy connectivity — train, log your session offline, sync when you're back.",
-  },
-  {
-    horizon: 'Near',
-    icon: Users,
-    title: 'Schedule-compatible buddy matching',
-    desc: 'Buddy suggestions that fit around your work hours and commute — not just your fitness level.',
-  },
-  {
-    horizon: 'Soon',
-    icon: MessageCircle,
-    title: 'SMS & WhatsApp delivery for nudges',
-    desc: 'Session reminders, streak nudges, and accountability pings already live in-app — coming to SMS and WhatsApp, where you actually read messages.',
-  },
-  {
-    horizon: 'Soon',
-    icon: QrCode,
-    title: 'Gym QR check-ins',
-    desc: 'Scan in at partner gyms, prove attendance, and let your streaks count real-world visits.',
-  },
-  {
-    horizon: 'Soon',
-    icon: Watch,
-    title: 'Wearable & health-app sync',
-    desc: 'Pull steps, heart rate, and sleep from your watch into your progress feed automatically.',
-  },
-  {
-    horizon: 'Soon',
-    icon: Building2,
-    title: 'Corporate awareness packages',
-    desc: 'Team step-count challenges, branded gym spaces, sponsored events, and workplace wellness campaigns for companies that want healthier teams.',
-  },
-  {
-    horizon: 'Soon',
-    icon: UsersRound,
-    title: 'Group & family access packages',
-    desc: 'One plan for the whole household or crew — shared memberships, family challenges, and group streaks that keep everyone accountable.',
-  },
-  {
-    horizon: 'Soon',
-    icon: Trophy,
-    title: 'Streak rewards & seasonal leagues',
-    desc: 'Holiday leagues, community challenges, and rewards you can actually redeem — earned through consistency, not spending.',
-  },
-  {
-    horizon: 'Later',
-    icon: Languages,
-    title: 'Multilanguage interface',
-    desc: 'The whole app in your language — starting with Swahili and expanding from there.',
-  },
-];
-
-const horizonStyles: Record<string, string> = {
-  Near: 'text-buddy-text-secondary border-buddy-surface-raised bg-buddy-surface-raised/40',
-  Soon: 'text-buddy-text-secondary border-buddy-surface-raised bg-buddy-surface-raised/40',
-  Later: 'text-buddy-text-secondary border-buddy-surface-raised bg-buddy-surface-raised/40',
-};
-
-// Horizon is encoded once, on the icon chip — never as a full-card tint.
-const horizonChip: Record<string, string> = {
-  Near: 'bg-buddy-green/10',
-  Soon: 'bg-buddy-gold/10',
-  Later: 'bg-buddy-surface-raised',
-};
-
-const horizonChipIcon: Record<string, string> = {
-  Near: 'text-buddy-green',
-  Soon: 'text-buddy-gold',
-  Later: 'text-buddy-text-secondary',
-};
-
-interface PricingTier {
+interface EarlyAccessPlan {
   name: string;
   price: string;
-  period: string;
-  color: string;
-  popular?: boolean;
+  note: string;
   features: string[];
   cta: string;
+  action: 'signin' | 'gym' | 'corporate';
+  popular?: boolean;
 }
 
-const pricingTiers: PricingTier[] = [
+const earlyAccessPlans: EarlyAccessPlan[] = [
   {
-    name: 'Free',
-    price: '$0',
-    period: '/month',
-    color: 'border-buddy-surface',
-    features: [
-      'Buddy system',
-      'Basic feed & posts',
-      'Join public gyms',
-      'Open Sweat lives',
-      'Reactions & comments',
-      '5 artifacts/month',
-    ],
-    cta: 'Get started',
-  },
-  {
-    name: 'Premium',
-    price: '$4.99',
-    period: '/month',
-    color: 'border-buddy-green',
+    name: 'Members',
+    price: 'Free',
+    note: 'During early access',
     popular: true,
+    action: 'signin',
+    cta: 'Create your account',
     features: [
-      'Everything in Free',
-      'Create private gyms',
-      'Full live suite',
-      'Priority feed ranking',
-      'Custom workout plans',
-      '50 artifacts/month',
-      'Analytics dashboard',
+      'Feed, buddies, communities and messaging',
+      'Live sessions and gym discovery',
+      'Marketplace, events and wallet',
+      'Artifacts to spend across the platform',
     ],
-    cta: 'Get started',
   },
   {
-    name: 'Trainer Pro',
-    price: '$14.99',
-    period: '/month',
-    color: 'border-buddy-electric',
+    name: 'Trainers & practitioners',
+    price: 'Free',
+    note: 'During early access',
+    action: 'signin',
+    cta: 'Join as a professional',
     features: [
-      'Everything in Premium',
-      'Verified trainer badge',
-      'Session booking & escrow',
-      'Sell programmes',
-      'Advanced analytics',
-      'Revenue dashboard',
-      '200 artifacts/month',
+      'Verified professional profile',
+      '1:1 bookings with escrow',
+      'Programmes and meal plans',
+      'Availability, earnings and payouts',
     ],
-    cta: 'Get started',
+  },
+  {
+    name: 'Gyms & studios',
+    price: 'Tiered',
+    note: 'Regular · Mid-Level · Executive',
+    action: 'gym',
+    cta: 'Talk to us',
+    features: [
+      'Member capacity by tier',
+      'Gym wallet and revenue splits',
+      'Tier subscription settled by M-Pesa',
+      'Set your own monthly and join fees',
+    ],
+  },
+  {
+    name: 'Corporate & teams',
+    price: 'Custom',
+    note: 'Scoped with you',
+    action: 'corporate',
+    cta: 'Request pricing',
+    features: [
+      'Team wellness memberships',
+      'Company challenges',
+      'Sponsored events and communities',
+      'Onboarding for your staff',
+    ],
   },
 ];
 
@@ -342,7 +307,6 @@ export default function Landing() {
   const [autoRotate, setAutoRotate] = useState(true);
   const [featurePaused, setFeaturePaused] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
-  const [suggestOpen, setSuggestOpen] = useState(false);
   const [installWaitlistOpen, setInstallWaitlistOpen] = useState(false);
   const navigate = useNavigate();
   const { isMobile, isTablet, isDesktop, os } = useDeviceType();
@@ -452,7 +416,7 @@ export default function Landing() {
     <div className="min-h-screen bg-buddy-black overflow-x-hidden">
       <Navbar />
       {/* ── 1. HERO ── */}
-      <header className="relative overflow-hidden">
+      <header className="relative overflow-hidden aurora">
         <div className="absolute inset-0 bg-gradient-to-b from-buddy-green/5 to-transparent pointer-events-none" />
         <div className="max-w-6xl mx-auto px-6 pt-24 pb-36 text-center relative z-10">
           {/* Icon centred on its own line (nudged slightly right of true centre),
@@ -495,13 +459,13 @@ export default function Landing() {
               >
                 Sign in to BuddyUp
               </Button>
-              <a href="#how-it-works">
+              <a href="#tour">
                 <Button
                   size="lg"
                   variant="outline"
                   className="text-base px-10 py-4 rounded-2xl gap-2"
                 >
-                  <Play size={18} /> Watch how it works
+                  <Play size={18} /> Take the tour
                 </Button>
               </a>
               <Button
@@ -515,7 +479,7 @@ export default function Landing() {
             </div>
           </div>
           <p className="mt-8 text-sm text-buddy-text-secondary">
-            Join 500,000+ people already training together
+            Members, trainers, gyms, shops and organisers — one platform
           </p>
         </div>
       </header>
@@ -612,6 +576,8 @@ export default function Landing() {
         </div>
       </section>
 
+      <ProductTour />
+
       {/* ── 4. FEATURE SHOWCASE ── */}
       <section
         id="showcase"
@@ -633,21 +599,29 @@ export default function Landing() {
             'live',
             'gyms',
             'trainers',
-            'analytics',
+            'sessions',
+            'marketplace',
             'events',
-            'programmes',
-            'mealPlans',
-            'buddyFeed',
+            'communities',
+            'routines',
+            'wallet',
+            'analytics',
+            'business',
+            'safety',
           ].map((key) => {
             const tabIcons: Record<string, React.ReactNode> = {
               live: <Radio size={16} />,
               gyms: <Dumbbell size={16} />,
               trainers: <GraduationCap size={16} />,
+              sessions: <CalendarDays size={16} />,
+              marketplace: <Utensils size={16} />,
+              events: <QrCode size={16} />,
+              communities: <MessageCircle size={16} />,
+              routines: <Flame size={16} />,
+              wallet: <Sparkles size={16} />,
               analytics: <Activity size={16} />,
-              events: <CalendarDays size={16} />,
-              programmes: <BookOpen size={16} />,
-              mealPlans: <Utensils size={16} />,
-              buddyFeed: <Newspaper size={16} />,
+              business: <Briefcase size={16} />,
+              safety: <HeartPulse size={16} />,
             };
             return (
               <button
@@ -693,11 +667,15 @@ export default function Landing() {
                   live: <Radio size={96} className="text-buddy-green" />,
                   gyms: <Dumbbell size={96} className="text-buddy-green" />,
                   trainers: <GraduationCap size={96} className="text-buddy-green" />,
+                  sessions: <CalendarDays size={96} className="text-buddy-green" />,
+                  marketplace: <Utensils size={96} className="text-buddy-green" />,
+                  events: <QrCode size={96} className="text-buddy-green" />,
+                  communities: <MessageCircle size={96} className="text-buddy-green" />,
+                  routines: <Flame size={96} className="text-buddy-green" />,
+                  wallet: <Sparkles size={96} className="text-buddy-green" />,
                   analytics: <Activity size={96} className="text-buddy-green" />,
-                  events: <CalendarDays size={96} className="text-buddy-green" />,
-                  programmes: <BookOpen size={96} className="text-buddy-green" />,
-                  mealPlans: <Utensils size={96} className="text-buddy-green" />,
-                  buddyFeed: <Sparkles size={96} className="text-buddy-green" />,
+                  business: <Briefcase size={96} className="text-buddy-green" />,
+                  safety: <HeartPulse size={96} className="text-buddy-green" />,
                 };
                 return featureIcons[activeFeature];
               })()}
@@ -724,75 +702,6 @@ export default function Landing() {
               <p className="text-buddy-text-secondary">{desc}</p>
             </Card>
           ))}
-        </div>
-      </section>
-
-      {/* ── 5b. ROADMAP (planned, not shipped) ── */}
-      <section className="max-w-6xl mx-auto px-6 py-24">
-        <h2 className="font-display text-3xl font-extrabold text-center mb-4">
-          What's <span className="text-buddy-green">Coming Next</span>
-        </h2>
-        <p className="text-buddy-text-secondary text-center mb-16 max-w-2xl mx-auto">
-          Real requests from our community that we haven't built yet — shown honestly as planned,
-          not shipped.
-        </p>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 min-w-0 [&>div]:min-w-0">
-          {plannedFeatures.map(({ title, horizon, desc, icon: Icon }) => (
-            <Card key={title} className="p-6 bg-buddy-surface">
-              <div className="flex items-center justify-between mb-4">
-                <span
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 ${horizonChip[horizon]}`}
-                >
-                  <Icon size={24} className={horizonChipIcon[horizon]} />
-                </span>
-                <span
-                  className={`text-[11px] font-semibold uppercase tracking-wide border rounded-full px-2.5 py-1 ${horizonStyles[horizon]}`}
-                >
-                  Planned · {horizon}
-                </span>
-              </div>
-              <h3 className="font-heading text-lg font-semibold mb-2">{title}</h3>
-              <p className="text-sm text-buddy-text-secondary">{desc}</p>
-            </Card>
-          ))}
-        </div>
-        <div className="text-center mt-12">
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button
-              variant="outline"
-              size="lg"
-              className="gap-2"
-              onClick={() => setSuggestOpen((v) => !v)}
-              aria-expanded={suggestOpen}
-            >
-              <Sparkles size={18} /> Suggest a feature
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              className="gap-2"
-              onClick={() => requestWaitlistInterest('corporate')}
-            >
-              <Briefcase size={18} /> Corporate waiting list
-            </Button>
-          </div>
-          <p className="mt-3 text-sm text-buddy-text-secondary">
-            Tell us what to build next — straight to the product team.
-          </p>
-        </div>
-        <div
-          className={`grid transition-all duration-500 ease-out ${
-            suggestOpen
-              ? 'grid-rows-[1fr] opacity-100 mt-8'
-              : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-          }`}
-          aria-hidden={!suggestOpen}
-        >
-          <div className="overflow-hidden">
-            <Card className="p-6 sm:p-8 bg-buddy-surface text-left max-w-2xl mx-auto">
-              <SuggestionForm />
-            </Card>
-          </div>
         </div>
       </section>
 
@@ -875,58 +784,64 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ── 8. PRICING ── */}
-      <section className="max-w-5xl mx-auto px-6 py-24">
-        <h2 className="font-display text-3xl font-extrabold text-center mb-4">
-          Simple <span className="text-buddy-green">Pricing</span>
-        </h2>
-        <p className="text-buddy-text-secondary text-center mb-3">
-          Start free. Upgrade when you're ready.
-        </p>
-        <p className="text-center text-xs text-buddy-text-secondary mb-16">
-          <span className="inline-block px-3 py-1 rounded-full bg-buddy-green/10 text-buddy-green font-semibold mr-2">
-            Launching November
-          </span>
-          Prices shown are planned launch pricing. Sign in to lock in your plan at launch.
-        </p>
-        <div className="grid md:grid-cols-3 gap-6 min-w-0 [&>div]:min-w-0">
-          {pricingTiers.map((tier) => (
+      {/* ── 8. EARLY ACCESS & PLANS ── */}
+      <section id="plans" className="relative max-w-6xl mx-auto px-6 py-24 scroll-mt-16">
+        <div className="text-center mb-14">
+          <span className="section-label">Plans</span>
+          <h2 className="font-display text-3xl sm:text-4xl font-extrabold mt-3 mb-4">
+            Free while we <span className="text-buddy-green">build together</span>
+          </h2>
+          <p className="text-buddy-text-secondary max-w-2xl mx-auto">
+            Members and professionals use BuddyUp Fit free during early access. Gyms and
+            companies get a plan scoped to their size.
+          </p>
+        </div>
+        <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6 min-w-0 [&>div]:min-w-0">
+          {earlyAccessPlans.map((plan) => (
             <Card
-              key={tier.name}
-              className={`p-8 relative ${tier.popular ? `border-2 ${tier.color} bg-buddy-surface-raised` : 'bg-buddy-surface'}`}
+              key={plan.name}
+              className={`p-7 relative flex flex-col ${
+                plan.popular
+                  ? 'border-2 border-buddy-green bg-buddy-surface-raised'
+                  : 'bg-buddy-surface'
+              }`}
             >
-              {tier.popular && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-buddy-green text-buddy-black text-xs font-bold px-4 py-1 rounded-full">
-                  Most Popular
+              {plan.popular && (
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-buddy-green text-buddy-black text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wide">
+                  Early access
                 </div>
               )}
-              <h3 className="font-heading text-xl font-semibold">{tier.name}</h3>
-              <div className="mt-4 mb-6">
-                <span className="font-display text-4xl font-extrabold">{tier.price}</span>
-                <span className="text-buddy-text-secondary text-sm">{tier.period}</span>
+              <h3 className="font-heading text-lg font-semibold">{plan.name}</h3>
+              <div className="mt-3">
+                <span className="font-display text-3xl font-extrabold">{plan.price}</span>
               </div>
-              <ul className="space-y-3 mb-8">
-                {tier.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-sm">
+              <p className="text-xs text-buddy-text-secondary mt-1 mb-5">{plan.note}</p>
+              <ul className="space-y-2.5 mb-7">
+                {plan.features.map((feature) => (
+                  <li key={feature} className="flex items-start gap-2 text-sm">
                     <Check size={14} className="text-buddy-green mt-0.5 flex-shrink-0" />
-                    {f}
+                    {feature}
                   </li>
                 ))}
               </ul>
               <Button
-                variant={tier.popular ? 'primary' : 'outline'}
-                className="w-full"
-                onClick={() => navigate('/login?next=/')}
+                variant={plan.popular ? 'primary' : 'outline'}
+                className="w-full mt-auto"
+                onClick={() => {
+                  if (plan.action === 'signin') navigate('/login?next=/');
+                  else if (plan.action === 'gym') setSupportOpen(true);
+                  else requestWaitlistInterest('corporate');
+                }}
               >
-                {tier.cta}
+                {plan.cta}
               </Button>
             </Card>
           ))}
         </div>
         <p className="text-center text-sm text-buddy-text-secondary mt-10">
-          Beat the launch rush —{' '}
+          Gym tiers and corporate packages are scoped on a call.{' '}
           <a href="#waitlist" className="text-buddy-green hover:underline font-semibold">
-            join the waiting list for the November launch
+            Join the waiting list
           </a>
           .
         </p>
@@ -1232,21 +1147,24 @@ export default function Landing() {
             <div>
               <h4 className="font-heading font-semibold text-sm mb-4">Features</h4>
               <div className="space-y-2 text-sm text-buddy-text-secondary">
-                <p>Live Sessions</p>
-                <p>Gyms</p>
-                <p>Trainers</p>
-                <p>Meal Plans</p>
-                <p>Marketplace</p>
+                <p>Train &amp; Book</p>
+                <p>Gyms &amp; Studios</p>
+                <p>Marketplace &amp; Shops</p>
+                <p>Community</p>
+                <p>Wallet &amp; Artifacts</p>
+                <p>Routines &amp; Progress</p>
+                <p>Business Tools</p>
               </div>
             </div>
             <div>
               <h4 className="font-heading font-semibold text-sm mb-4">For</h4>
               <div className="space-y-2 text-sm text-buddy-text-secondary">
-                <p>Regular Users</p>
-                <p>Trainers</p>
-                <p>Practitioners</p>
+                <p>Members</p>
+                <p>Trainers &amp; Practitioners</p>
                 <p>Gym Owners</p>
-                <p>Brands</p>
+                <p>Shops &amp; Brands</p>
+                <p>Event Organisers</p>
+                <p>Couriers</p>
               </div>
             </div>
             <div>

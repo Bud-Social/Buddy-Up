@@ -16,7 +16,8 @@ describe('Navbar', () => {
     expect(screen.getByText('Contact Us')).toBeDefined();
     fireEvent.click(screen.getByText('Services'));
     expect(screen.getByText('Live Workouts')).toBeDefined();
-    expect(screen.getByText('Activity Analytics')).toBeDefined();
+    expect(screen.getByText('Gyms & Studios')).toBeDefined();
+    expect(screen.getByText('Routines & Progress')).toBeDefined();
     expect(screen.getByText('Live Workouts').closest('a')).toHaveAttribute('href', '/services#service-live');
   });
 

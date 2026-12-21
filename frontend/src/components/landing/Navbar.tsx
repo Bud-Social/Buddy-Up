@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
-  BookOpen,
+  Briefcase,
   CalendarDays,
   ChevronDown,
   Dumbbell,
   GraduationCap,
   Menu,
   MessagesSquare,
+  QrCode,
   Radio,
+  Sparkles,
   Utensils,
   X,
 } from 'lucide-react';
@@ -25,8 +27,8 @@ const SERVICES: { icon: typeof Radio; title: string; desc: string; to: string }[
   },
   {
     icon: Dumbbell,
-    title: 'Gyms',
-    desc: 'Nearby, virtual, and hybrid communities.',
+    title: 'Gyms & Studios',
+    desc: 'Nearby, virtual and hybrid, with tiers.',
     to: '/services#service-gyms',
   },
   {
@@ -36,34 +38,46 @@ const SERVICES: { icon: typeof Radio; title: string; desc: string; to: string }[
     to: '/services#service-trainers',
   },
   {
+    icon: CalendarDays,
+    title: 'Sessions & Booking',
+    desc: 'Book 1:1 time with escrow-backed payment.',
+    to: '/services#service-sessions',
+  },
+  {
+    icon: Utensils,
+    title: 'Marketplace & Shops',
+    desc: 'Meal plans, programmes, gear and tickets.',
+    to: '/services#service-marketplace',
+  },
+  {
+    icon: QrCode,
+    title: 'Events & Organisers',
+    desc: 'Runs, workshops and door check-in.',
+    to: '/services#service-events',
+  },
+  {
     icon: MessagesSquare,
-    title: 'Communities & Messaging',
+    title: 'Communities',
     desc: 'Group chats that notice when you show up.',
     to: '/services#service-communities',
   },
   {
-    icon: CalendarDays,
-    title: 'Events',
-    desc: 'Runs, games, and workshops near you.',
-    to: '/services#service-events',
-  },
-  {
-    icon: Utensils,
-    title: 'Marketplace',
-    desc: 'Meal plans, programmes, and gear.',
-    to: '/services#service-marketplace',
-  },
-  {
-    icon: BookOpen,
-    title: 'Training Programmes',
-    desc: 'Structured multi-week plans.',
-    to: '/services#service-programmes',
-  },
-  {
     icon: Activity,
-    title: 'Activity Analytics',
-    desc: 'Runs, walks, hikes — tracked and streaked.',
-    to: '/services#service-analytics',
+    title: 'Routines & Progress',
+    desc: 'Shared habits, activities and insights.',
+    to: '/services#service-routines',
+  },
+  {
+    icon: Sparkles,
+    title: 'Wallet & Artifacts',
+    desc: 'Earn, spend, gift or withdraw.',
+    to: '/services#service-wallet',
+  },
+  {
+    icon: Briefcase,
+    title: 'Business Tools',
+    desc: 'Consoles for shops, gyms, organisers and couriers.',
+    to: '/services#service-business',
   },
 ];
 
