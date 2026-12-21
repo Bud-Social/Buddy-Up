@@ -98,9 +98,9 @@ export const TOUR_STOPS: TourStop[] = [
     id: 'mobile',
     title: 'The same app, in your hand',
     caption:
-      'The mobile build carries the full marketplace and the bottom navigation: Home, Find, Live, Activities, Profile. Scan a barcode from the product form or inventory search.',
-    image: '/tour/m-marketplace.webp',
-    alt: 'Mobile marketplace screen with Events, Meal Plans, Programmes and Products tabs.',
+      'The mobile layout puts the daily loop in the bottom bar: Home, Find, Live, Activities, Profile. The feed, marketplace and wallet are the same screens, reflowed.',
+    image: '/tour/m-feed.webp',
+    alt: 'Mobile feed with posts and the bottom navigation bar.',
     phone: true,
   },
 ];
