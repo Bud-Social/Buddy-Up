@@ -262,7 +262,7 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
           Your browser does not support the tour video.
         </video>
         <p className="text-[11px] text-buddy-text-secondary px-2 py-2">
-          36-second tour with close-ups of each service.
+          Recorded walkthrough of the live app, navigating the main services.
         </p>
       </div>
     </section>
