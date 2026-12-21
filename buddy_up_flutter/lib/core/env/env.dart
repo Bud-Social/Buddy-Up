@@ -10,12 +10,14 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 class Env {
   static const String _envOverride = String.fromEnvironment('APP_ENV');
 
-  static const String prodApiBaseUrl = 'https://backend.buddyupfit.com/api/v1';
-  static const String prodWsBaseUrl = 'wss://backend.buddyupfit.com';
-  // Failover deployment (Northflank), used only when the primary cannot be
-  // reached. The `_2` env values override these.
-  static const String prodApiBaseUrl2 = 'https://north-backend.buddyupfit.com/api/v1';
-  static const String prodWsBaseUrl2 = 'wss://north-backend.buddyupfit.com';
+  // The live API. The old backend.buddyupfit.com host was served by Railway
+  // and returned 404 once that deployment ended, so Northflank is primary.
+  static const String prodApiBaseUrl = 'https://north-backend.buddyupfit.com/api/v1';
+  static const String prodWsBaseUrl = 'wss://north-backend.buddyupfit.com';
+  // No second live deployment today. `API_BASE_URL_2` / `WS_BASE_URL_2` in the
+  // env file still add one without a code change.
+  static const String prodApiBaseUrl2 = '';
+  static const String prodWsBaseUrl2 = '';
   // BuddyUp-operated SFU endpoint. Override with LIVEKIT_URL for staging.
   static const String prodLivekitUrl = 'wss://rtc.buddyup.app';
 
