@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Calendar, Activity, Dumbbell, Heart, X, Plus, Pencil, Check,
   ArrowDown, ArrowUp, Camera, Mic, Video, Trash2, Image as ImageIcon,
-  Share2, Bell, Clock, ChevronDown,
+  Share2, Bell, Clock, ChevronDown, Zap,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -603,12 +603,16 @@ export default function Routines() {
               return (
                 <li
                   key={routine.id}
-                  className={`p-4 rounded-xl border transition-colors ${
+                  className={`group relative overflow-hidden p-4 rounded-2xl border transition-all hover:border-buddy-green/40 hover:bg-buddy-surface-raised/40 ${
                     routine.completed_today
                       ? 'bg-buddy-green/10 border-buddy-green/30'
                       : 'border-buddy-surface-raised bg-buddy-surface'
                   }`}
                 >
+                  <span
+                    aria-hidden
+                    className={`absolute inset-y-0 left-0 w-1 ${routine.completed_today ? 'bg-buddy-green' : 'bg-buddy-green/25'}`}
+                  />
                   <div className="flex items-start gap-3">
                     {/* Reorder */}
                     <div className="flex flex-col pt-1 shrink-0">
@@ -634,10 +638,17 @@ export default function Routines() {
                         {routine.tracking === 'manual' && <Badge variant="gold" label="Off-app" />}
                         {activeToday && <Badge variant="green" label="Today" />}
                       </div>
-                      <p className="text-xs text-buddy-text-secondary mt-0.5">
-                        {routine.target} {routine.unit} · {routine.streak} day streak
-                        {routine.time_of_day ? ` · ${routine.time_of_day.slice(0, 5)}` : ''}
-                        {routine.reminder_minutes.length > 0 && ` · reminder ${routine.reminder_minutes.join('/')}m`}
+                      <p className="flex items-center gap-1.5 flex-wrap text-xs text-buddy-text-secondary mt-1">
+                        <span className="font-medium text-buddy-text-primary">
+                          {routine.target} {routine.unit}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-buddy-gold/10 px-2 py-0.5 text-buddy-gold font-medium">
+                          <Zap size={11} /> {routine.streak}d streak
+                        </span>
+                        {routine.time_of_day ? <span>{routine.time_of_day.slice(0, 5)}</span> : null}
+                        {routine.reminder_minutes.length > 0 && (
+                          <span>reminder {routine.reminder_minutes.join('/')}m</span>
+                        )}
                       </p>
                       {(() => {
                         const partners = routine.partners || partnersByRoutine[routine.id] || [];
@@ -651,7 +662,7 @@ export default function Routines() {
                                 className="inline-flex items-center gap-1 rounded-full bg-buddy-surface-raised px-2 py-0.5"
                               >
                                 {partner.avatar_url && (
-                                  <img src={partner.avatar_url} alt="" className="w-4 h-4 rounded-full object-cover" />
+                                  <img src={partner.avatar_url} alt="" className="w-4 h-4 rounded-full object-cover ring-1 ring-buddy-surface" />
                                 )}
                                 @{partner.username || partner.display_name}
                                 <span className="capitalize text-buddy-text-secondary/70">({partner.status})</span>

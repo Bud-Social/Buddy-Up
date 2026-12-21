@@ -107,6 +107,6 @@ describe('Routines', () => {
     await user.click(screen.getByLabelText('Check in Gym'));
 
     await waitFor(() => expect(api.checkInRoutine).toHaveBeenCalledWith('r1'));
-    expect(await screen.findByText(/3 day streak/)).toBeInTheDocument();
+    expect(await screen.findByText(/3d streak/)).toBeInTheDocument();
   });
 });

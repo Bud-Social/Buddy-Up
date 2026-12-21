@@ -71,12 +71,12 @@ export const TOUR_STOPS: TourStop[] = [
     alt: 'Communities screen with a Create a community action and an empty state.',
   },
   {
-    id: 'routines',
-    title: 'Build shared habits',
+    id: 'activities',
+    title: 'Track everything you do',
     caption:
-      'Routines. Pick a type (walking, running, cycling, hiking, workout, gym), set a target, and attach a buddy as your accountability partner so the streak is shared.',
-    image: '/tour/routines.webp',
-    alt: 'Routines screen with routine types and an accountability partner section.',
+      'Activities. Log walks, runs, hikes, rides and workouts, follow a target, and see distance, time and calories. Share a highlight to your feed when you are done.',
+    image: '/tour/activities.webp',
+    alt: 'Activities screen with activity categories and a recent activities list.',
   },
   {
     id: 'wallet',

@@ -548,11 +548,11 @@ export default function ActivitiesPage() {
               <div
                 key={activity.id}
                 onClick={() => setSelected(selected?.id === activity.id ? null : activity)}
-                className={`cursor-pointer p-4 transition-colors hover:bg-buddy-surface/50 ${selected?.id === activity.id ? 'bg-buddy-green/5 border-buddy-green/30' : ''} border-buddy-border rounded-xl`}
+                className={`group cursor-pointer p-4 transition-all hover:bg-buddy-surface-raised/40 hover:border-buddy-green/30 ${selected?.id === activity.id ? 'bg-buddy-green/5 border-buddy-green/40' : ''} border-buddy-border rounded-2xl`}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className={`p-3 rounded-xl ${color.bg} ${color.text}`}>
+                    <div className={`p-3 rounded-2xl ring-1 ring-inset ring-white/5 ${color.bg} ${color.text}`}>
                       {(() => {
                         const Icon = ACTIVITY_ICONS[activity.activity_type] ?? MapPin;
                         return <Icon size={24} />;
@@ -596,7 +596,7 @@ export default function ActivitiesPage() {
                         {target.label}: {target.value} {target.unit}
                       </span>
                     </div>
-                    <div className="w-full bg-buddy-surface/50 rounded-full h-2 overflow-hidden">
+                    <div className="w-full bg-buddy-black/50 rounded-full h-2.5 overflow-hidden">
                       <div
                         className={`h-full transition-all duration-500 ${achieved ? 'bg-buddy-gold' : color.bg.replace('/10', '')}`}
                         style={{ width: `${progress}%` }}
@@ -609,7 +609,7 @@ export default function ActivitiesPage() {
                 {activityMetrics(activity).length > 0 && (
                   <div className="mt-3 pt-3 border-t border-buddy-border/50 grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {activityMetrics(activity).map((m) => (
-                      <div key={m.label} className="bg-buddy-surface/50 rounded-lg px-2.5 py-2">
+                      <div key={m.label} className="bg-buddy-black/40 border border-white/5 rounded-xl px-2.5 py-2">
                         <p className="text-[10px] uppercase tracking-wider text-buddy-text-secondary">{m.label}</p>
                         <p className={`text-sm font-bold font-mono ${m.tone === 'orange' ? 'text-buddy-gold' : 'text-buddy-text-primary'}`}>
                           {m.value}
