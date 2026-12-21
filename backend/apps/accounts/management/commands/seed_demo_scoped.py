@@ -277,6 +277,68 @@ class Command(BaseCommand):
             )
             self._count('activities', created)
 
+    # Human-readable pools for the bulk rows. Repeats get a numeric suffix.
+    PRODUCT_NAMES = [
+        'Whey Isolate 2kg', 'Pre-Workout Focus', 'Resistance Band Set',
+        'Shaker Bottle', 'Creatine Monohydrate', 'Kettlebell 12kg',
+        'Recovery Roller', 'Training Gloves', 'Protein Bars (12)', 'Jump Rope Pro',
+    ]
+    MEAL_PLAN_NAMES = [
+        'Lean Bulk 6-Week', 'Keto Reset', 'Plant-Based Performance',
+        'Cutting Phase 4-Week', 'Endurance Fuel', 'Gut-Friendly Basics',
+        'High-Protein Vegan', 'Balanced Maintenance', 'Pre-Event Taper',
+        'Recovery Nutrition',
+    ]
+    PROGRAMME_NAMES = [
+        'Strength Foundations 8-Week', 'Couch to 5K', 'Mobility Reset',
+        'Hypertrophy Block', "Runner's Base Builder", 'Core & Posture',
+        'HIIT Conditioning', 'Beginner Gym Guide', 'Powerbuilding 12-Week',
+        'Yoga for Athletes',
+    ]
+    EVENT_NAMES = [
+        'Sunrise City Run', 'Strength Masterclass', 'Mobility Workshop',
+        'Community Bootcamp', 'Trail Hike Meetup', 'Nutrition Talk',
+        'Beginner Yoga Flow', 'Gym Open Day', 'Charity 10K', 'Recovery Clinic',
+    ]
+    LIVE_NAMES = [
+        'Full-Body HIIT', 'Morning Mobility', 'Strength Basics', 'Yoga Flow',
+        'Core Blast', 'Run Club Warm-Up', 'Nutrition Q&A', 'Beginner Weights',
+        'Recovery Stretch', 'Dance Cardio',
+    ]
+    ROUTINE_NAMES = [
+        'Morning 5K', 'Daily Mobility', 'Strength Day', 'Evening Walk',
+        'Hydration Habit', 'Core Finisher', 'Cycling Commute', 'Gym Session',
+        'Hike Prep', 'Posture Reset',
+    ]
+
+    @staticmethod
+    def _real_name(pool, index):
+        base = pool[index % len(pool)]
+        round_no = index // len(pool)
+        return base if round_no == 0 else f'{base} · {round_no + 1}'
+
+    def _rename_bulk(self, model, field, prefix, pool):
+        """Rename legacy ``[demo] X <n>`` rows to their human name.
+
+        Keeps the index->name mapping identical to ``_real_name`` so the
+        subsequent existence check finds them and a rerun creates nothing.
+        """
+        rows = list(model.objects.filter(**{f'{field}__startswith': prefix}))
+        changed = []
+        for row in rows:
+            old = getattr(row, field)
+            try:
+                index = int(old.rsplit(' ', 1)[1])
+            except (ValueError, IndexError):
+                continue
+            new = self._real_name(pool, index)
+            if new != old:
+                setattr(row, field, new)
+                changed.append(row)
+        if changed:
+            model.objects.bulk_update(changed, [field], batch_size=200)
+        return len(changed)
+
     def _bulk(self, model, existing, key, rows, label):
         new = [row for row in rows if getattr(row, key) not in existing]
         if new:
@@ -286,9 +348,9 @@ class Command(BaseCommand):
     def _bulk_content(self, trainers, clients, count):
         """A large, visually rich set of rows for captures (``--per-service``).
 
-        Every row is keyed on a ``[demo]`` name, and existing keys are read
-        first, so re-running creates nothing. Bulk inserts keep 1,400 rows
-        affordable over a pooled remote connection.
+        Every row is keyed on its human name, and existing keys are read first,
+        so re-running creates nothing. Legacy ``[demo]`` rows are renamed in
+        place first, so the earlier bulk set converges on the same names.
         """
         if count <= 0:
             return
@@ -306,6 +368,15 @@ class Command(BaseCommand):
             return
         base = timezone.now().replace(minute=0, second=0, microsecond=0)
 
+        self.created['renamed'] = (
+            self._rename_bulk(Product, 'name', '[demo] Product ', self.PRODUCT_NAMES)
+            + self._rename_bulk(MealPlan, 'title', '[demo] Meal Plan ', self.MEAL_PLAN_NAMES)
+            + self._rename_bulk(TrainingProgramme, 'title', '[demo] Programme ', self.PROGRAMME_NAMES)
+            + self._rename_bulk(MarketplaceEvent, 'title', '[demo] Event ', self.EVENT_NAMES)
+            + self._rename_bulk(BuddyLive, 'title', '[demo] Live ', self.LIVE_NAMES)
+            + self._rename_bulk(Routine, 'name', '[demo] Routine ', self.ROUTINE_NAMES)
+        )
+
         products, meal_plans, programmes, events = [], [], [], []
         lives, routines, activities = [], [], []
         for index in range(count):
@@ -313,38 +384,37 @@ class Command(BaseCommand):
             member = members[index % len(members)]
             shop = shops[index % len(shops)]
             products.append(Product(
-                shop=shop, name=f'[demo] Product {index}', brand='Demo',
-                category='gear', affiliate_url='https://example.com/demo',
+                shop=shop, name=self._real_name(self.PRODUCT_NAMES, index),
+                brand='Demo', category='gear', affiliate_url='https://example.com/demo',
                 stock_quantity=50, stock_tracking_enabled=True,
             ))
             meal_plans.append(MealPlan(
-                creator=creator, title=f'[demo] Meal Plan {index}',
+                creator=creator, title=self._real_name(self.MEAL_PLAN_NAMES, index),
                 diet_type='balanced', price_artifacts={'dumbbell': 3},
             ))
             programmes.append(TrainingProgramme(
-                creator=creator, title=f'[demo] Programme {index}',
+                creator=creator, title=self._real_name(self.PROGRAMME_NAMES, index),
                 category='strength', price_artifacts={'dumbbell': 4},
             ))
             start = base + timedelta(days=index % 30, hours=18)
             events.append(MarketplaceEvent(
-                creator=creator, title=f'[demo] Event {index}',
+                creator=creator, title=self._real_name(self.EVENT_NAMES, index),
                 start_datetime=start, end_datetime=start + timedelta(hours=2),
                 capacity=50, is_free=(index % 2 == 0),
                 ticket_price_artifacts={} if index % 2 == 0 else {'dumbbell': 2},
             ))
             is_live = index % 3 == 0
             lives.append(BuddyLive(
-                host=creator, title=f'[demo] Live {index}',
+                host=creator, title=self._real_name(self.LIVE_NAMES, index),
                 live_type='open_sweat', category='strength',
                 status='live' if is_live else 'scheduled',
                 started_at=timezone.now() if is_live else None,
                 access='public',
             ))
             # Archived on purpose: the model allows one *active* routine per
-            # type per user, so a bulk set has to be history rather than a
-            # wall of active rows that the database would reject.
+            # type per user, so a bulk set has to be history.
             routines.append(Routine(
-                user=member, name=f'[demo] Routine {index}',
+                user=member, name=self._real_name(self.ROUTINE_NAMES, index),
                 type=['walk', 'run', 'cycle', 'gym'][index % 4],
                 target=30 + (index % 5) * 10, unit='min', days=[0, 2, 4],
                 visibility='public' if index % 2 else 'private',
@@ -360,23 +430,26 @@ class Command(BaseCommand):
                 calories_burned=200 + (index % 8) * 40,
             ))
 
+        def targets(pool):
+            return [self._real_name(pool, i) for i in range(count)]
+
         self._bulk(Product, set(Product.objects.filter(
-            name__startswith='[demo] Product ').values_list('name', flat=True)),
+            name__in=targets(self.PRODUCT_NAMES)).values_list('name', flat=True)),
             'name', products, 'bulk_products')
         self._bulk(MealPlan, set(MealPlan.objects.filter(
-            title__startswith='[demo] Meal Plan ').values_list('title', flat=True)),
+            title__in=targets(self.MEAL_PLAN_NAMES)).values_list('title', flat=True)),
             'title', meal_plans, 'bulk_meal_plans')
         self._bulk(TrainingProgramme, set(TrainingProgramme.objects.filter(
-            title__startswith='[demo] Programme ').values_list('title', flat=True)),
+            title__in=targets(self.PROGRAMME_NAMES)).values_list('title', flat=True)),
             'title', programmes, 'bulk_programmes')
         self._bulk(MarketplaceEvent, set(MarketplaceEvent.objects.filter(
-            title__startswith='[demo] Event ').values_list('title', flat=True)),
+            title__in=targets(self.EVENT_NAMES)).values_list('title', flat=True)),
             'title', events, 'bulk_events')
         self._bulk(BuddyLive, set(BuddyLive.objects.filter(
-            title__startswith='[demo] Live ').values_list('title', flat=True)),
+            title__in=targets(self.LIVE_NAMES)).values_list('title', flat=True)),
             'title', lives, 'bulk_lives')
         self._bulk(Routine, set(Routine.objects.filter(
-            name__startswith='[demo] Routine ').values_list('name', flat=True)),
+            name__in=targets(self.ROUTINE_NAMES)).values_list('name', flat=True)),
             'name', routines, 'bulk_routines')
         self._bulk(ActivityRecord, set(ActivityRecord.objects.filter(
             started_at__in=[row.started_at for row in activities],
