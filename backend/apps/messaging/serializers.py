@@ -162,11 +162,7 @@ class ConversationSerializer(serializers.ModelSerializer):
             return []
         participants = list(obj.participants.all())
         is_participant = any(p.pk == profile.pk for p in participants)
-        membership = getattr(obj, '_viewer_membership', None)
-        if membership is None:
-            membership = ConversationMembership.objects.filter(
-                conversation=obj, profile=profile,
-            ).first()
+        membership = self._viewer_membership(obj, profile)
         if not is_participant and membership is None:
             return []
         return [{
@@ -178,26 +174,34 @@ class ConversationSerializer(serializers.ModelSerializer):
             'role': p.role,
         } for p in participants]
 
+    def _viewer_membership(self, obj, profile):
+        """The viewer's membership, whatever shape the prefetch left it in.
+
+        The list view prefetches into ``_viewer_membership`` with ``to_attr``,
+        which stores a *list*, while other call sites store a single object.
+        Normalising here keeps ``.role`` from exploding on the list case.
+        """
+        membership = getattr(obj, '_viewer_membership', None)
+        if isinstance(membership, (list, tuple)):
+            membership = membership[0] if membership else None
+        if membership is None:
+            membership = ConversationMembership.objects.filter(
+                conversation=obj, profile=profile,
+            ).first()
+        return membership
+
     def get_membership_role(self, obj):
         request = self.context.get('request')
         if not (request and request.user.is_authenticated):
             return None
-        membership = getattr(obj, '_viewer_membership', None)
-        if membership is None:
-            membership = ConversationMembership.objects.filter(
-                conversation=obj, profile=request.user.profile
-            ).first()
+        membership = self._viewer_membership(obj, request.user.profile)
         return membership.role if membership else None
 
     def get_invite_code(self, obj):
         request = self.context.get('request')
         if not (request and request.user.is_authenticated):
             return None
-        membership = getattr(obj, '_viewer_membership', None)
-        if membership is None:
-            membership = ConversationMembership.objects.filter(
-                conversation=obj, profile=request.user.profile,
-            ).first()
+        membership = self._viewer_membership(obj, request.user.profile)
         return obj.invite_code if membership else None
 
     def get_unread_count(self, obj):

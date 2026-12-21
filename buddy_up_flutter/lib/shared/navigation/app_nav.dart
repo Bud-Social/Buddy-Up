@@ -30,6 +30,9 @@ class AppNav {
 }
 
 const List<BuddyNavDestination> appNavDestinations = <BuddyNavDestination>[
+  // Ordered by predicted daily usefulness, mirroring the web sidebar: the
+  // social loop first, then training, commerce, tracking (Countdowns and
+  // Routines together), money, and profile last.
   BuddyNavDestination('/feed', LucideIcons.home, 'Home', 'Main'),
   BuddyNavDestination('/discover', LucideIcons.search, 'Discover', 'Main'),
   BuddyNavDestination(
@@ -38,25 +41,6 @@ const List<BuddyNavDestination> appNavDestinations = <BuddyNavDestination>[
     'Find a Buddy',
     'Main',
   ),
-  BuddyNavDestination('/analytics', LucideIcons.activity, 'Analytics', 'Main'),
-  BuddyNavDestination('/countdowns', LucideIcons.timer, 'Countdowns', 'Main'),
-  BuddyNavDestination('/activities', LucideIcons.map, 'Activities', 'Main'),
-  BuddyNavDestination('/lives', LucideIcons.radio, 'Lives', 'Main'),
-  BuddyNavDestination('/gyms', LucideIcons.dumbbell, 'Gyms', 'Main'),
-  BuddyNavDestination('/trainers', LucideIcons.users, 'Trainers', 'Main'),
-  BuddyNavDestination(
-    '/marketplace',
-    LucideIcons.shoppingBag,
-    'Marketplace',
-    'Main',
-  ),
-  BuddyNavDestination(
-    '/routines',
-    LucideIcons.calendarDays,
-    'Routines',
-    'Main',
-  ),
-  BuddyNavDestination('/sessions', LucideIcons.calendar, 'Sessions', 'Main'),
   BuddyNavDestination(
     '/messages',
     LucideIcons.messageCircle,
@@ -64,7 +48,26 @@ const List<BuddyNavDestination> appNavDestinations = <BuddyNavDestination>[
     'Main',
   ),
   BuddyNavDestination('/communities', LucideIcons.users, 'Communities', 'Main'),
+  BuddyNavDestination('/lives', LucideIcons.radio, 'Lives', 'Main'),
+  BuddyNavDestination('/gyms', LucideIcons.dumbbell, 'Gyms', 'Main'),
+  BuddyNavDestination('/trainers', LucideIcons.users, 'Trainers', 'Main'),
+  BuddyNavDestination('/sessions', LucideIcons.calendar, 'Sessions', 'Main'),
+  BuddyNavDestination(
+    '/marketplace',
+    LucideIcons.shoppingBag,
+    'Marketplace',
+    'Main',
+  ),
+  BuddyNavDestination('/activities', LucideIcons.map, 'Activities', 'Main'),
+  BuddyNavDestination('/countdowns', LucideIcons.timer, 'Countdowns', 'Main'),
+  BuddyNavDestination(
+    '/routines',
+    LucideIcons.calendarDays,
+    'Routines',
+    'Main',
+  ),
   BuddyNavDestination('/wallet', LucideIcons.wallet, 'Wallet', 'Main'),
+  BuddyNavDestination('/analytics', LucideIcons.activity, 'Analytics', 'Main'),
   BuddyNavDestination('/profile', LucideIcons.user, 'Profile', 'Main'),
   BuddyNavDestination('/settings', LucideIcons.settings, 'Settings', 'Footer'),
   BuddyNavDestination('/help', LucideIcons.helpCircle, 'Help', 'Footer'),

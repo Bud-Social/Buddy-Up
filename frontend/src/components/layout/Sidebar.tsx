@@ -8,18 +8,25 @@ import { businessEntries as businessEntryList, type BusinessRoleKey } from './si
 import { Logo } from '@/components/ui/Logo';
 import { SupportDialog } from '@/components/features/support/SupportDialog';
 
+// Ordered by predicted daily usefulness: the social loop first (home,
+// discovery, people, messages), then training, commerce, personal tracking
+// (Countdowns and Routines together), money, and finally analytics and profile.
 const main = [
   { to: '/feed', icon: Home, label: 'Home' },
   { to: '/discover', icon: Search, label: 'Discover' },
   { to: '/buddies/find', icon: Footprints, label: 'Find a Buddy' },
-  { to: '/analytics', icon: Activity, label: 'Analytics' },
-  { to: '/countdowns', icon: Timer, label: 'Countdowns' },
-  { to: '/activities', icon: MapIcon, label: 'Activities' },
-  { to: '/lives', icon: Radio, label: 'Lives' }, { to: '/gyms', icon: Dumbbell, label: 'Gyms' },
-  { to: '/trainers', icon: Users, label: 'Trainers' }, { to: '/marketplace', icon: ShoppingBag, label: 'Marketplace' },
-  { to: '/routines', icon: CalendarDays, label: 'Routines' }, { to: '/sessions', icon: Calendar, label: 'Sessions' }, { to: '/messages', icon: MessageCircle, label: 'Messages' },
+  { to: '/messages', icon: MessageCircle, label: 'Messages' },
   { to: '/communities', icon: UsersRound, label: 'Communities' },
+  { to: '/lives', icon: Radio, label: 'Lives' },
+  { to: '/gyms', icon: Dumbbell, label: 'Gyms' },
+  { to: '/trainers', icon: Users, label: 'Trainers' },
+  { to: '/sessions', icon: Calendar, label: 'Sessions' },
+  { to: '/marketplace', icon: ShoppingBag, label: 'Marketplace' },
+  { to: '/activities', icon: MapIcon, label: 'Activities' },
+  { to: '/countdowns', icon: Timer, label: 'Countdowns' },
+  { to: '/routines', icon: CalendarDays, label: 'Routines' },
   { to: '/wallet', icon: Wallet, label: 'Wallet' },
+  { to: '/analytics', icon: Activity, label: 'Analytics' },
   { to: '/profile', icon: User, label: 'Profile' },
 ];
 const bottom = [{ to: '/settings', icon: Settings, label: 'Settings' }, { to: '/help', icon: HelpCircle, label: 'Help' }];

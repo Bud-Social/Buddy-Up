@@ -57,7 +57,17 @@ const QUICK_EMOJIS = ['❤️', '😂', '😮', '😢', '👍', '👎', '🔥', 
 function LocationCard({ lat, lng, label, isMine }: { lat: number; lng: number; label: string; isMine: boolean }) {
   const [showPopup, setShowPopup] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
-  const staticUrl = `https://staticmap.openstreetmap.de/staticmap.php?center=${lat},${lng}&zoom=15&size=400x200&markers=${lat},${lng},red-pushpin`;
+  // Static map providers die; a single composed tile from CARTO (which allows
+  // hotlinking over HTTPS) is the stable primitive. The pin overlay below marks
+  // the spot inside the tile.
+  const zoom = 15;
+  const tileCount = 2 ** zoom;
+  const tileX = Math.floor(((lng + 180) / 360) * tileCount);
+  const tileY = Math.floor(
+    ((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) *
+      tileCount,
+  );
+  const staticUrl = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tileX}/${tileY}.png`;
   
   const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
   const appleMapsUrl = `http://maps.apple.com/?q=${lat},${lng}`;

@@ -2473,7 +2473,8 @@ class TrainingProgrammeListView(views.APIView):
                     db_models.Q(shop_id__in=shop_ids)
                     | db_models.Q(creator_id__in=creator_ids)
                 )
-        qs, _taken = _hide_taken_down(qs, 'marketplace.programme', viewer=request.user).select_related('creator')
+        qs, _taken = _hide_taken_down(qs, 'marketplace.programme', viewer=request.user)
+        qs = qs.select_related('creator')
         if category:
             qs = qs.filter(category=category)
         qs = gate_mature_queryset(request, qs)

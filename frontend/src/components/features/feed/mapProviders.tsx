@@ -66,9 +66,9 @@ export function StaticMapImage({ lat, lng, zoom = 15 }: { lat: number; lng: numb
   const h = 260;
 
   const sources = [
-    // OSM staticmap service
-    `https://staticmap.openstreetmap.de/staticmap.php?center=${lat},${lng}&zoom=${zoom}&size=${w}x${h}&markers=${lat},${lng},red-pushpin`,
-    // Composed single OSM tile fallback (nearest tile at the requested zoom)
+    // Composed single OSM tile (nearest tile at the requested zoom). The old
+    // staticmap.openstreetmap.de host no longer resolves.
+
     `https://tile.openstreetmap.org/${zoom}/${Math.floor(((lng + 180) / 360) * 2 ** zoom)}/${Math.floor(((
       1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI
     ) / 2) * 2 ** zoom)}.png`,
