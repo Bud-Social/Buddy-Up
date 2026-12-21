@@ -9,7 +9,6 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { livesApi } from '@/api/lives';
 import { analyticsApi } from '@/api/analytics';
 import { profilesApi } from '@/api';
@@ -110,19 +109,6 @@ export default function Lives() {
     { key: 'upcoming', label: 'Upcoming', icon: Calendar },
     { key: 'replays', label: 'Replays', icon: Play },
   ];
-
-  const liveTypeBadge = (type: string) => {
-    const map: Record<string, { variant: 'green' | 'orange' | 'gold' | 'blue' | 'silver' | 'red'; label: string }> = {
-      open_sweat: { variant: 'green', label: 'Open Sweat' },
-      buddy_circle: { variant: 'blue', label: 'Buddy Circle' },
-      gym_live: { variant: 'gold', label: 'Gym Live' },
-      pt_session_live: { variant: 'orange', label: 'PT Session' },
-      random_drop: { variant: 'silver', label: 'Random Drop' },
-      practitioner_live: { variant: 'gold', label: 'Practitioner' },
-    };
-    const b = map[type] || { variant: 'blue' as const, label: type };
-    return <Badge variant={b.variant} label={b.label} size="sm" />;
-  };
 
   return (
     <div className="max-w-lg lg:max-w-2xl xl:max-w-3xl mx-auto p-4">

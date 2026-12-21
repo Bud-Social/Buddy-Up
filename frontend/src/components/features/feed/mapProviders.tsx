@@ -62,8 +62,6 @@ export function TileLayerWithFallback() {
 /** Static raster map with the same fallback chain (for previews/embeds). */
 export function StaticMapImage({ lat, lng, zoom = 15 }: { lat: number; lng: number; zoom?: number }) {
   const [idx, setIdx] = useState(0);
-  const w = 640;
-  const h = 260;
 
   const sources = [
     // Composed single OSM tile (nearest tile at the requested zoom). The old
