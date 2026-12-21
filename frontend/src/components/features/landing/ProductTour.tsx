@@ -47,6 +47,14 @@ export const TOUR_STOPS: TourStop[] = [
     alt: 'Sessions and Orders screen with Sessions, Programmes, Meal Plans and Orders tabs.',
   },
   {
+    id: 'gyms',
+    title: 'Gyms that fit',
+    caption:
+      'Gyms → Discover. Filter by Virtual, Hybrid or Physical, by category, city, verified only, or near me. Regular, Mid-Level and Executive gyms sit side by side.',
+    image: '/tour/gyms.webp',
+    alt: 'Gyms discovery screen with format tabs, filters and a list of gyms.',
+  },
+  {
     id: 'marketplace',
     title: 'Shop the marketplace',
     caption:
@@ -93,6 +101,14 @@ export const TOUR_STOPS: TourStop[] = [
       'Wallet. Buy tokens, send or tip them, and withdraw once verified. Spendable balance and creator earnings are shown separately so you always know what you can spend.',
     image: '/tour/wallet.webp',
     alt: 'Wallet overview with spendable balance, Buy Tokens and Send or Tip actions.',
+  },
+  {
+    id: 'insights',
+    title: 'Know what works',
+    caption:
+      'Creator Insights. Source filters, totals for views, engagement, interactions, watch time and focus, then the post wheel and every post ranked.',
+    image: '/tour/creator-insights.webp',
+    alt: 'Creator Insights dashboard with totals, source filters and a focused post.',
   },
   {
     id: 'mobile',

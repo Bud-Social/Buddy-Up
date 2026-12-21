@@ -11,7 +11,10 @@ import {
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json', 'X-Device-Id': getDeviceId() },
-  timeout: 15000,
+  // 30s: heavy first-page list queries against a remote database can exceed
+  // 15s cold, and a timeout there rendered as "could not load" for pages
+  // whose endpoints actually return 200.
+  timeout: 30000,
 });
 
 let isRefreshing = false;
