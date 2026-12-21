@@ -75,6 +75,11 @@ class Command(BaseCommand):
             '--sessions-per-trainer', type=int, default=2,
             help='Upcoming bookings to create per demo trainer (default 2).',
         )
+        parser.add_argument(
+            '--per-service', type=int, default=0,
+            help='Also create this many demo rows per service (e.g. 200). '
+                 'Idempotent: rows are keyed on a [demo] name.',
+        )
 
     # -- helpers ------------------------------------------------------------
 
@@ -272,6 +277,111 @@ class Command(BaseCommand):
             )
             self._count('activities', created)
 
+    def _bulk(self, model, existing, key, rows, label):
+        new = [row for row in rows if getattr(row, key) not in existing]
+        if new:
+            model.objects.bulk_create(new, batch_size=200, ignore_conflicts=True)
+        self.created[label] = self.created.get(label, 0) + len(new)
+
+    def _bulk_content(self, trainers, clients, count):
+        """A large, visually rich set of rows for captures (``--per-service``).
+
+        Every row is keyed on a ``[demo]`` name, and existing keys are read
+        first, so re-running creates nothing. Bulk inserts keep 1,400 rows
+        affordable over a pooled remote connection.
+        """
+        if count <= 0:
+            return
+        from apps.analytics.models import ActivityRecord
+        from apps.countdowns.models import Routine
+        from apps.lives.models import BuddyLive
+        from apps.marketplace.models import (
+            MarketplaceEvent, MealPlan, Product, Shop, TrainingProgramme,
+        )
+
+        creators = [profile for profile, _ in trainers] or list(clients)
+        members = list(clients) or creators
+        shops = list(Shop.objects.filter(handle__startswith='demo-shop-'))
+        if not creators or not shops or not members:
+            return
+        base = timezone.now().replace(minute=0, second=0, microsecond=0)
+
+        products, meal_plans, programmes, events = [], [], [], []
+        lives, routines, activities = [], [], []
+        for index in range(count):
+            creator = creators[index % len(creators)]
+            member = members[index % len(members)]
+            shop = shops[index % len(shops)]
+            products.append(Product(
+                shop=shop, name=f'[demo] Product {index}', brand='Demo',
+                category='gear', affiliate_url='https://example.com/demo',
+                stock_quantity=50, stock_tracking_enabled=True,
+            ))
+            meal_plans.append(MealPlan(
+                creator=creator, title=f'[demo] Meal Plan {index}',
+                diet_type='balanced', price_artifacts={'dumbbell': 3},
+            ))
+            programmes.append(TrainingProgramme(
+                creator=creator, title=f'[demo] Programme {index}',
+                category='strength', price_artifacts={'dumbbell': 4},
+            ))
+            start = base + timedelta(days=index % 30, hours=18)
+            events.append(MarketplaceEvent(
+                creator=creator, title=f'[demo] Event {index}',
+                start_datetime=start, end_datetime=start + timedelta(hours=2),
+                capacity=50, is_free=(index % 2 == 0),
+                ticket_price_artifacts={} if index % 2 == 0 else {'dumbbell': 2},
+            ))
+            is_live = index % 3 == 0
+            lives.append(BuddyLive(
+                host=creator, title=f'[demo] Live {index}',
+                live_type='open_sweat', category='strength',
+                status='live' if is_live else 'scheduled',
+                started_at=timezone.now() if is_live else None,
+                access='public',
+            ))
+            # Archived on purpose: the model allows one *active* routine per
+            # type per user, so a bulk set has to be history rather than a
+            # wall of active rows that the database would reject.
+            routines.append(Routine(
+                user=member, name=f'[demo] Routine {index}',
+                type=['walk', 'run', 'cycle', 'gym'][index % 4],
+                target=30 + (index % 5) * 10, unit='min', days=[0, 2, 4],
+                visibility='public' if index % 2 else 'private',
+                is_active=False,
+            ))
+            activities.append(ActivityRecord(
+                user=member,
+                activity_type=['run', 'walk', 'hike', 'cycle'][index % 4],
+                source='manual',
+                started_at=base - timedelta(hours=index + 1),
+                duration_seconds=1800 + (index % 6) * 300,
+                distance_meters=3000 + (index % 10) * 500,
+                calories_burned=200 + (index % 8) * 40,
+            ))
+
+        self._bulk(Product, set(Product.objects.filter(
+            name__startswith='[demo] Product ').values_list('name', flat=True)),
+            'name', products, 'bulk_products')
+        self._bulk(MealPlan, set(MealPlan.objects.filter(
+            title__startswith='[demo] Meal Plan ').values_list('title', flat=True)),
+            'title', meal_plans, 'bulk_meal_plans')
+        self._bulk(TrainingProgramme, set(TrainingProgramme.objects.filter(
+            title__startswith='[demo] Programme ').values_list('title', flat=True)),
+            'title', programmes, 'bulk_programmes')
+        self._bulk(MarketplaceEvent, set(MarketplaceEvent.objects.filter(
+            title__startswith='[demo] Event ').values_list('title', flat=True)),
+            'title', events, 'bulk_events')
+        self._bulk(BuddyLive, set(BuddyLive.objects.filter(
+            title__startswith='[demo] Live ').values_list('title', flat=True)),
+            'title', lives, 'bulk_lives')
+        self._bulk(Routine, set(Routine.objects.filter(
+            name__startswith='[demo] Routine ').values_list('name', flat=True)),
+            'name', routines, 'bulk_routines')
+        self._bulk(ActivityRecord, set(ActivityRecord.objects.filter(
+            started_at__in=[row.started_at for row in activities],
+        ).values_list('started_at', flat=True)), 'started_at', activities, 'bulk_activities')
+
     def _bookings(self, trainers, clients, per_trainer):
         if not clients:
             return
@@ -304,6 +414,7 @@ class Command(BaseCommand):
             trainers, clients = self._trainers_and_clients()
             self._gyms(trainers)
             self._content(trainers, clients)
+            self._bulk_content(trainers, clients, options['per_service'])
             self._bookings(trainers, clients, options['sessions_per_trainer'])
             summary = ', '.join(f'{k}: {v}' for k, v in sorted(self.created.items())) or 'nothing'
             if dry_run:
