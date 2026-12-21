@@ -275,6 +275,8 @@ export interface CreatorInsightItem {
   post_id: string;
   /** Preview of the content these metrics describe. */
   post_type?: string;
+  /** post | story | gym | community (the source filter). */
+  source?: string;
   body?: string;
   media_url?: string;
   poster_url?: string;

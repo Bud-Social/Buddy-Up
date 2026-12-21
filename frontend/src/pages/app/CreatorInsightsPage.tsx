@@ -48,6 +48,15 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'recent', label: 'Most recent' },
 ];
 
+// Mirrors the Flutter screen's source filter.
+const SOURCES: { key: string; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'post', label: 'Posts' },
+  { key: 'story', label: 'Stories' },
+  { key: 'gym', label: 'Gym' },
+  { key: 'community', label: 'Community' },
+];
+
 export default function CreatorInsightsPage() {
   const [items, setItems] = useState<CreatorInsightItem[] | null>(null);
   const [summary, setSummary] = useState<CreatorInsightSummary | null>(null);
@@ -55,6 +64,7 @@ export default function CreatorInsightsPage() {
   const [sort, setSort] = useState<SortKey>('views');
   const [ascending, setAscending] = useState(false);
   const [focusedPostId, setFocusedPostId] = useState<string | null>(null);
+  const [source, setSource] = useState('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -92,6 +102,13 @@ export default function CreatorInsightsPage() {
     return ascending ? rows.reverse() : rows;
   }, [allItems, sort, ascending]);
 
+  const visibleItems = useMemo(
+    () => (source === 'all'
+      ? sortedItems
+      : sortedItems.filter((it) => (it.source || 'post') === source)),
+    [sortedItems, source],
+  );
+
   const topPosts = useMemo(
     () => [...allItems]
       .filter((it) => num(it.views) > 0)
@@ -100,13 +117,18 @@ export default function CreatorInsightsPage() {
     [allItems],
   );
 
+  // Only choose an initial focus. Re-running on every list change would
+  // override a post the user picked from the per-post list.
   useEffect(() => {
-    if (topPosts.length > 0 && !topPosts.some((post) => post.post_id === focusedPostId)) {
+    if (focusedPostId === null && topPosts.length > 0) {
       setFocusedPostId(topPosts[0].post_id);
     }
   }, [topPosts, focusedPostId]);
 
-  const focusedPost = topPosts.find((post) => post.post_id === focusedPostId) ?? topPosts[0];
+  const focusedPost =
+    allItems.find((post) => post.post_id === focusedPostId) ??
+    topPosts[0] ??
+    visibleItems[0];
 
   if (items === null && !error) {
     return (
@@ -147,6 +169,11 @@ export default function CreatorInsightsPage() {
     { key: 'watch', label: 'Watch time', value: formatDuration(rollup('watch_ms', totalWatchMs)), icon: Clock3 },
     { key: 'avg_focus', label: 'Avg focus', value: formatDuration(num(summary?.avg_focus_ms) || avgFocusMs), icon: Timer },
     { key: 'posts', label: 'Posts analyzed', value: formatCount(num(summary?.posts) || allItems.length), icon: BarChart3 },
+    { key: 'likes', label: 'Likes', value: formatCount(allItems.reduce((s, it) => s + num(it.likes), 0)), icon: Heart },
+    { key: 'comments', label: 'Comments', value: formatCount(allItems.reduce((s, it) => s + num(it.comments), 0)), icon: MessageCircle },
+    { key: 'reposts', label: 'Reposts', value: formatCount(allItems.reduce((s, it) => s + num(it.reposts), 0)), icon: Repeat2 },
+    { key: 'saves', label: 'Saves', value: formatCount(allItems.reduce((s, it) => s + num(it.saves), 0)), icon: Bookmark },
+    { key: 'shares', label: 'Shares', value: formatCount(allItems.reduce((s, it) => s + num(it.shares), 0)), icon: Share2 },
   ];
 
   return (
@@ -170,8 +197,26 @@ export default function CreatorInsightsPage() {
         ))}
       </div>
 
+      {/* Source filter, matching the Flutter screen */}
+      <div className="flex flex-wrap gap-2">
+        {SOURCES.map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setSource(key)}
+            className={`px-3 py-1.5 rounded-full text-xs transition-colors ${
+              source === key
+                ? 'bg-buddy-green text-buddy-black font-semibold'
+                : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Top posts */}
-      {topPosts.length > 0 && (
+      {allItems.length > 0 && (
         <section>
           <div className="mb-3">
             <h2 className="font-heading font-semibold">Focus post</h2>
@@ -179,11 +224,16 @@ export default function CreatorInsightsPage() {
               Turn the carousel to inspect one post at a time.
             </p>
           </div>
-          <Card className="p-4 mb-4">
+          <Card id="post-wheel" className="p-4 mb-4">
+            {visibleItems.length === 0 && (
+              <p className="text-center text-sm text-buddy-text-secondary py-6">
+                Nothing in this source yet.
+              </p>
+            )}
             <div className="relative flex items-center justify-center min-h-24 overflow-hidden">
               <div className="absolute inset-x-0 top-1/2 h-px bg-buddy-surface-raised" />
               <div className="relative flex items-center justify-center gap-3 sm:gap-6 overflow-x-auto max-w-full px-8 py-2 snap-x">
-                {topPosts.map((post, index) => {
+                {visibleItems.map((post, index) => {
                   const selected = post.post_id === focusedPost?.post_id;
                   const meta = postTypeMeta(post.post_type);
                   const Icon = meta.icon;
@@ -350,6 +400,16 @@ export default function CreatorInsightsPage() {
                     )}
                     <span className="text-[10px] text-buddy-text-secondary/70">{timeAgo(post.created_at)}</span>
                     {index === 0 && <span className="text-[10px] text-buddy-gold font-semibold">Best performer</span>}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFocusedPostId(post.post_id);
+                        document.getElementById('post-wheel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }}
+                      className="text-[10px] text-buddy-green hover:underline ml-auto"
+                    >
+                      Preview
+                    </button>
                   </div>
                   <p className="text-sm text-buddy-text-primary line-clamp-1 mt-1">
                     {post.body || '(no caption)'}
