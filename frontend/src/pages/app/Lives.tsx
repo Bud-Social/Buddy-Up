@@ -4,6 +4,7 @@ import {
   Radio, Calendar, Play, Clock, Users, Dumbbell, Flame,
   Globe, UsersRound, Building2, Monitor, Search, X,
   Repeat, Shuffle, CheckCircle, AlertCircle, Zap, Headphones,
+  Eye, Tag, Video,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
@@ -20,6 +21,48 @@ import type { Profile } from '@/types';
 type Tab = 'live' | 'upcoming' | 'replays';
 
 const CATEGORIES = ['strength', 'cardio', 'hiit', 'yoga', 'pilates', 'stretching', 'nutrition_talk', 'q&a', 'challenge', 'other'];
+
+// Category-hashed gradient, mirroring the Flutter LiveCard so the same room
+// looks the same on both clients.
+const LIVE_GRADIENTS: [string, string][] = [
+  ['#00C896', '#7B61FF'],
+  ['#3B82F6', '#00C896'],
+  ['#FF6B35', '#FF4757'],
+  ['#FFD700', '#FF6B35'],
+  ['#7B61FF', '#3B82F6'],
+  ['#009E78', '#00C896'],
+];
+
+function liveGradient(seed: string): [string, string] {
+  const key = (seed || 'live').trim().toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) & 0x7fffffff;
+  return LIVE_GRADIENTS[hash % LIVE_GRADIENTS.length];
+}
+
+function liveStartsIn(iso: string): string {
+  const diff = new Date(iso).getTime() - Date.now();
+  if (!Number.isFinite(diff) || diff <= 0) return 'Starting now';
+  const minutes = Math.round(diff / 60000);
+  if (minutes < 60) return `Starts in ${minutes}m`;
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 48) return `Starts in ${hours}h`;
+  return `Starts in ${Math.ceil(minutes / 1440)}d`;
+}
+
+function replayDuration(start?: string | null, end?: string | null): string | null {
+  if (!start || !end) return null;
+  const seconds = Math.max(0, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 1000));
+  if (!Number.isFinite(seconds)) return null;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+const chipClass =
+  'inline-flex items-center gap-1 rounded-md bg-black/50 px-1.5 py-0.5 text-[11px] text-white';
 
 export default function Lives() {
   const navigate = useNavigate();
@@ -164,76 +207,166 @@ export default function Lives() {
         </div>
       ) : (
         <div className="space-y-3">
-          {lives.map((live) => (
-            <Card key={live.id} className="p-4 hover:bg-buddy-surface-raised transition-colors cursor-pointer" onClick={() => live.status === 'live' ? navigate(`/live/${live.id}`) : null}>
-              <div className="flex items-start gap-3">
-                <div className="relative">
-                  <Avatar src={live.host?.avatar_url} alt={live.host?.display_name || 'User'} size="lg" />
-                  {live.status === 'live' && (
-                    <div className="absolute -top-1 -right-1 w-4 h-4 bg-buddy-red rounded-full border-2 border-buddy-black animate-pulse" />
+          {lives.map((live) => {
+            const gradient = liveGradient(live.category || live.live_type);
+            const isLive = live.status === 'live';
+            const isScheduled = live.status === 'scheduled';
+            const duration = !isLive && !isScheduled
+              ? replayDuration(live.started_at, live.ended_at)
+              : null;
+            const hasFee = !!live.artifact_fee && Object.keys(live.artifact_fee).length > 0;
+            const feeLabel = hasFee
+              ? Object.entries(live.artifact_fee as Record<string, number>)
+                  .map(([key, value]) => `${value} ${key}`)
+                  .join(' + ')
+              : '';
+            return (
+              <Card
+                key={live.id}
+                className="overflow-hidden hover:border-buddy-green/40 transition-colors cursor-pointer"
+                onClick={() => (isLive ? navigate(`/live/${live.id}`) : null)}
+              >
+                <div
+                  className="relative h-36"
+                  style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
+                >
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Video size={46} className="text-white/30" />
+                  </div>
+                  <span
+                    className={`absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold text-white ${
+                      isLive ? 'bg-buddy-red' : 'bg-black/55'
+                    }`}
+                  >
+                    {isLive && <span className="w-2 h-2 rounded-full bg-white animate-pulse" />}
+                    {isLive ? 'LIVE' : isScheduled ? 'Scheduled' : 'Replay'}
+                  </span>
+                  {isLive && (
+                    <span className={`absolute top-3 right-3 ${chipClass}`}>
+                      <Eye size={12} /> {live.viewer_peak || 0}
+                    </span>
+                  )}
+                  {isScheduled && live.scheduled_for && (
+                    <span className={`absolute top-11 left-3 ${chipClass}`}>
+                      <Clock size={12} /> {liveStartsIn(live.scheduled_for)}
+                    </span>
+                  )}
+                  {duration && (
+                    <span className={`absolute bottom-3 right-3 ${chipClass}`}>
+                      <Play size={12} /> {duration}
+                    </span>
+                  )}
+                  {live.category && (
+                    <span className={`absolute bottom-3 left-3 ${chipClass} capitalize`}>
+                      <Tag size={12} /> {live.category.replaceAll('_', ' ')}
+                    </span>
                   )}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    {liveTypeBadge(live.live_type)}
-                    {live.artifact_fee && Object.keys(live.artifact_fee).length > 0 && (
-                      <span className="text-xs text-buddy-gold font-coin">💰 Paid</span>
+                <div className="p-4">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="rounded-full p-[2px] flex-shrink-0"
+                      style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
+                    >
+                      <div className="rounded-full p-[2px] bg-buddy-surface">
+                        <Avatar
+                          src={live.host?.avatar_url}
+                          alt={live.host?.display_name || 'User'}
+                          size="md"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-heading font-semibold text-sm truncate">{live.title}</h3>
+                        {hasFee && (
+                          <span className="text-[10px] text-buddy-gold font-semibold flex-shrink-0">
+                            💰 Paid
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-buddy-text-secondary truncate">
+                        {live.host?.display_name}
+                      </p>
+                      <p className="text-[11px] text-buddy-text-secondary truncate">
+                        {isLive
+                          ? ((live.viewer_peak || 0) > 0
+                              ? `${live.viewer_peak} watching now`
+                              : 'Live now')
+                          : isScheduled && live.scheduled_for
+                            ? new Date(live.scheduled_for).toLocaleString()
+                            : duration
+                              ? `Replay · ${duration}`
+                              : live.status === 'ended'
+                                ? 'Ended'
+                                : ''}
+                      </p>
+                    </div>
+                    {isLive && (
+                      <Button
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/live/${live.id}`);
+                        }}
+                      >
+                        Join
+                      </Button>
                     )}
-                  </div>
-                  <h3 className="font-heading font-semibold text-sm truncate">{live.title}</h3>
-                  <p className="text-xs text-buddy-text-secondary mt-0.5">
-                    {live.host?.display_name} · {live.category}
-                  </p>
-                  <div className="flex items-center gap-4 mt-2 text-xs text-buddy-text-secondary">
-                    <span className="flex items-center gap-1">
-                      <Users size={12} /> {live.viewer_peak || 0}
-                    </span>
-                    {live.status === 'live' && (
-                      <span className="flex items-center gap-1 text-buddy-red">
-                        <Radio size={12} /> LIVE
-                      </span>
-                    )}
-                    {live.scheduled_for && (
-                      <span className="flex items-center gap-1">
-                        <Clock size={12} /> {new Date(live.scheduled_for).toLocaleDateString()}
-                      </span>
-                    )}
-                    {live.status === 'live' && (
-                      <Button size="sm" className="ml-auto" onClick={(e) => { e.stopPropagation(); navigate(`/live/${live.id}`); }}>Join</Button>
-                    )}
-                    {live.status === 'scheduled' && (
-                      <Button size="sm" variant={live.has_rsvped ? 'primary' : 'outline'} className="ml-auto gap-1"
+                    {isScheduled && (
+                      <Button
+                        size="sm"
+                        variant={live.has_rsvped ? 'primary' : 'outline'}
                         onClick={(e) => {
                           e.stopPropagation();
                           setError('');
-                          livesApi.rsvpLive(live.id)
-                            .then(() => { setError(''); fetchLives(tab); })
-                            .catch((err: any) => setError(err?.response?.data?.message || 'Failed to RSVP.'));
-                        }}>
-                        {live.has_rsvped
-                          ? 'RSVPed'
-                          : live.artifact_fee && Object.keys(live.artifact_fee).length > 0
-                            ? `Commit ${Object.entries(live.artifact_fee).map(([k, v]) => `${v} ${k}`).join(' + ')}`
-                            : 'RSVP'}
+                          livesApi
+                            .rsvpLive(live.id)
+                            .then(() => {
+                              setError('');
+                              fetchLives(tab);
+                            })
+                            .catch((err: unknown) => {
+                              const message =
+                                (err as { response?: { data?: { message?: string } } })
+                                  ?.response?.data?.message;
+                              setError(message || 'Failed to RSVP.');
+                            });
+                        }}
+                      >
+                        {live.has_rsvped ? 'RSVPed' : hasFee ? `Commit ${feeLabel}` : 'RSVP'}
                       </Button>
                     )}
                     {live.status === 'ended' && live.replay_url && (
-                      <Button size="sm" variant="outline" className="ml-auto gap-1.5" onClick={(e) => { e.stopPropagation(); setReplayLive(live); }}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReplayLive(live);
+                        }}
+                      >
                         <Play size={12} /> Watch
                       </Button>
                     )}
                   </div>
                   {live.equipment_list?.length > 0 && (
-                    <div className="flex gap-1 mt-2">
-                      {live.equipment_list.map((e) => (
-                        <span key={e} className="text-xs bg-buddy-surface-raised px-2 py-0.5 rounded-full">{e}</span>
+                    <div className="flex flex-wrap gap-1 mt-3">
+                      {live.equipment_list.map((equipment) => (
+                        <span
+                          key={equipment}
+                          className="text-[11px] bg-buddy-surface-raised px-2 py-0.5 rounded-full text-buddy-text-secondary"
+                        >
+                          {equipment}
+                        </span>
                       ))}
                     </div>
                   )}
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
 
