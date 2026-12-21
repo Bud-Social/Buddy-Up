@@ -1,3 +1,5 @@
+import { currentWsBase, rotateWsBase } from '@/config/endpoints';
+
 type MsgHandler = (data: unknown) => void;
 
 /** Reconnect ceiling per path — the backoff below tops out at 30s. */
@@ -16,12 +18,9 @@ class WsManager {
   private deferred = new Set<string>();
   /** Paths whose current failure has already been explained once. */
   private explained = new Set<string>();
-  private baseUrl: string;
   private accessToken: string | null = null;
 
-  private constructor() {
-    this.baseUrl = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8002';
-  }
+  private constructor() {}
 
   static getInstance() { if (!WsManager.instance) WsManager.instance = new WsManager(); return WsManager.instance; }
 
@@ -79,7 +78,7 @@ class WsManager {
     // on WebSocket connects, so the token rides in the Sec-WebSocket-Protocol
     // subprotocol list (['bearer', <token>]); the backend strips and reads it
     // from there. Native clients still use the legacy ?token= query param.
-    const url = `${this.baseUrl}/${path}`;
+    const url = `${currentWsBase()}/${path}`;
     const ws = new WebSocket(url, ['bearer', this.accessToken]);
     // Per-socket, not per-path: a replaced socket's close event must never be
     // read as the new socket's handshake outcome.
@@ -100,6 +99,11 @@ class WsManager {
         this.deferred.add(path);
         return;
       }
+
+      // A close before onopen means the upgrade never completed: the host
+      // may simply be down, so rotate to the other deployment before the
+      // backoff retry. A socket that opened and then dropped keeps its host.
+      if (!opened) rotateWsBase();
 
       const attempt = (this.attempts.get(path) || 0) + 1;
       if (attempt > MAX_ATTEMPTS) return;

@@ -54,6 +54,57 @@ class ApiClient {
     );
 
     dio.interceptors.add(_authInterceptor());
+    // A connection failure (nothing answered) retries once per deployment.
+    // An HTTP answer -- even a 500 -- is final: retrying a rejected login on
+    // the other host would only hide the error.
+    dio.interceptors.add(_baseUrlFailover());
+  }
+
+  Interceptor _baseUrlFailover() {
+    return InterceptorsWrapper(
+      onError: (error, handler) async {
+        const connectionFailures = {
+          DioExceptionType.connectionError,
+          DioExceptionType.connectionTimeout,
+          DioExceptionType.receiveTimeout,
+          DioExceptionType.sendTimeout,
+        };
+        if (!connectionFailures.contains(error.type)) {
+          return handler.next(error);
+        }
+        final options = error.requestOptions;
+        final tried = <String>{
+          ...?(options.extra['triedBaseUrls'] as List?)?.cast<String>(),
+          options.baseUrl,
+        };
+        String? next;
+        for (final url in Env.apiBaseUrls) {
+          if (!tried.contains(url)) {
+            next = url;
+            break;
+          }
+        }
+        if (next == null) return handler.next(error);
+        try {
+          final response = await dio.request<dynamic>(
+            options.path.startsWith('http') ? options.path : '$next${options.path}',
+            data: options.data,
+            queryParameters: options.queryParameters,
+            options: Options(
+              method: options.method,
+              headers: options.headers,
+              contentType: options.contentType,
+              responseType: options.responseType,
+              extra: {...options.extra, 'triedBaseUrls': tried.toList()},
+            ),
+            cancelToken: options.cancelToken,
+          );
+          return handler.resolve(response);
+        } catch (_) {
+          return handler.next(error);
+        }
+      },
+    );
   }
 
   Future<void> _expireSession() async {

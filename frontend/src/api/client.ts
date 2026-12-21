@@ -1,8 +1,12 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '@/store/authStore';
 import { getDeviceId } from '@/lib/device';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8002/api/v1';
+import {
+  API_BASE_URL,
+  API_BASE_URLS,
+  isConnectionError,
+  nextApiBase,
+} from '@/config/endpoints';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -28,11 +32,24 @@ const doRefresh = async (): Promise<string> => {
   // X-Device-Id is required for cookie-authenticated refreshes: being a
   // custom header it forces a CORS preflight, which bounds CSRF to the
   // backend's origin allowlist.
-  const res = await axios.post(
-    `${API_BASE_URL}/auth/token/refresh/`,
-    refreshToken ? { refresh: refreshToken } : {},
-    { withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Device-Id': getDeviceId() } },
-  );
+  // Try each deployment on a connection failure; a real HTTP answer (401,
+  // 400…) ends the search because it is the same answer everywhere.
+  let res;
+  let lastError: unknown;
+  for (const base of API_BASE_URLS) {
+    try {
+      res = await axios.post(
+        `${base}/auth/token/refresh/`,
+        refreshToken ? { refresh: refreshToken } : {},
+        { withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Device-Id': getDeviceId() } },
+      );
+      break;
+    } catch (e) {
+      lastError = e;
+      if (!isConnectionError(e)) throw e;
+    }
+  }
+  if (!res) throw lastError;
   const { access, refresh: newRefresh } = res.data?.data || res.data;
   if (!access) throw new Error('No access token in response');
   // The rotated refresh token (when present — body/migration path) stays in
@@ -90,7 +107,24 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 apiClient.interceptors.response.use(
   (r) => r,
   async (error: AxiosError) => {
-    const orig = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const orig = error.config as InternalAxiosRequestConfig & {
+      _retry?: boolean;
+      _triedBaseUrls?: string[];
+    };
+
+    // Connection failure (nothing answered): retry once per deployment.
+    // A response -- even a 500 -- is a real answer and is handled below.
+    if (isConnectionError(error) && orig) {
+      const tried = new Set(orig._triedBaseUrls ?? []);
+      tried.add(orig.baseURL || API_BASE_URL);
+      const next = nextApiBase(tried);
+      if (next) {
+        orig._triedBaseUrls = [...tried];
+        orig.baseURL = next;
+        return apiClient(orig);
+      }
+    }
+
     // Never attempt token refresh for the auth flow itself — a failed login
     // must surface its own error ("Invalid credentials"), not a refresh 400.
     const url = orig?.url || '';

@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import { wsManager } from '@/lib/wsManager';
 import type { User, Profile } from '@/types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8002/api/v1';
+import { API_BASE_URL } from '@/config/endpoints';
 
 interface AuthState {
   isAuthenticated: boolean;

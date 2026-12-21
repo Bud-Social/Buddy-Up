@@ -61,7 +61,7 @@ export interface LiveWebSocketEvent {
   data: any;
 }
 
-const WS_BASE = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8002';
+import { currentWsBase, rotateWsBase } from '@/config/endpoints';
 
 export function useLiveWebSocket(liveId: string | undefined) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -83,11 +83,13 @@ export function useLiveWebSocket(liveId: string | undefined) {
 
     // SECURITY: token rides in Sec-WebSocket-Protocol (['bearer', token]) —
     // never in the query string, which leaks into logs/proxies/referrers.
-    const url = `${WS_BASE}/ws/live/${liveId}/`;
+    const url = `${currentWsBase()}/ws/live/${liveId}/`;
     const ws = new WebSocket(url, ['bearer', accessToken]);
+    let opened = false;
     wsRef.current = ws;
 
     ws.onopen = () => {
+      opened = true;
       setIsConnected(true);
       retryCountRef.current = 0;
     };
@@ -169,6 +171,8 @@ export function useLiveWebSocket(liveId: string | undefined) {
     ws.onclose = () => {
       setIsConnected(false);
       if (wsRef.current !== ws) return;
+      // A handshake that never completed may mean this deployment is down.
+      if (!opened) rotateWsBase();
       retryCountRef.current += 1;
       if (retryCountRef.current <= maxRetries) {
         const delay = Math.min(1000 * Math.pow(2, retryCountRef.current - 1), 30000);

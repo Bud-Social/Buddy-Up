@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useCallback } from 'react';
 import { useAuthStore } from '@/store/authStore';
+import { currentWsBase, rotateWsBase } from '@/config/endpoints';
 
 export type ChatEvent =
   | { type: 'message'; [key: string]: unknown }
@@ -19,8 +20,6 @@ interface Options {
   onEvent: (event: ChatEvent) => void;
   enabled?: boolean;
 }
-
-const WS_BASE = (import.meta.env.VITE_WS_BASE_URL ?? 'ws://localhost:8002').replace(/\/$/, '');
 
 export function useChatSocket({ conversationId, onEvent, enabled = true }: Options) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -106,7 +105,7 @@ export function useChatSocket({ conversationId, onEvent, enabled = true }: Optio
 
     // SECURITY: token rides in Sec-WebSocket-Protocol (['bearer', token]) —
     // never in the query string, which leaks into logs/proxies/referrers.
-    const url = `${WS_BASE}/ws/conversation/${conversationId}/`;
+    const url = `${currentWsBase()}/ws/conversation/${conversationId}/`;
     const ws = new WebSocket(url, ['bearer', accessToken]);
     wsRef.current = ws;
     // Per-socket: a replaced socket's close must not be read as the new one's.
@@ -138,6 +137,10 @@ export function useChatSocket({ conversationId, onEvent, enabled = true }: Optio
         console.warn('[ChatSocket] Auth/member check failed, not reconnecting');
         return;
       }
+      // Handshake never completed: the host may be down, so try the other
+      // deployment on the next attempt. An opened-then-dropped socket keeps
+      // its host.
+      if (!opened) rotateWsBase();
       const attempt = reconnectAttempts.current + 1;
       // Exponential backoff: 1s, 2s, 4s … max 30s
       const delay = Math.min(1000 * 2 ** reconnectAttempts.current, 30_000);

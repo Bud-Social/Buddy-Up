@@ -12,6 +12,10 @@ class Env {
 
   static const String prodApiBaseUrl = 'https://backend.buddyupfit.com/api/v1';
   static const String prodWsBaseUrl = 'wss://backend.buddyupfit.com';
+  // Failover deployment (Northflank), used only when the primary cannot be
+  // reached. The `_2` env values override these.
+  static const String prodApiBaseUrl2 = 'https://north-backend.buddyupfit.com/api/v1';
+  static const String prodWsBaseUrl2 = 'wss://north-backend.buddyupfit.com';
   // BuddyUp-operated SFU endpoint. Override with LIVEKIT_URL for staging.
   static const String prodLivekitUrl = 'wss://rtc.buddyup.app';
 
@@ -21,8 +25,43 @@ class Env {
 
   static bool get isLocal => _envOverride.toLowerCase() == 'local';
 
-  static String get apiBaseUrl => _pick('API_BASE_URL', prodApiBaseUrl, localApiBaseUrl);
-  static String get wsBaseUrl => _pick('WS_BASE_URL', prodWsBaseUrl, localWsBaseUrl);
+  /// HTTP base URL, primary first.
+  ///
+  /// `API_BASE_URL` is the main deployment; `API_BASE_URL_2` is only tried when
+  /// the first cannot be reached at all (see the Dio failover interceptor).
+  /// Duplicates collapse so a deployment that sets both to the same host does
+  /// not retry itself.
+  static List<String> get apiBaseUrls => _candidates(
+        'API_BASE_URL', 'API_BASE_URL_2', prodApiBaseUrl, localApiBaseUrl,
+        prodApiBaseUrl2,
+      );
+
+  static List<String> get wsBaseUrls => _candidates(
+        'WS_BASE_URL', 'WS_BASE_URL_2', prodWsBaseUrl, localWsBaseUrl,
+        prodWsBaseUrl2,
+      );
+
+  static String get apiBaseUrl => apiBaseUrls.first;
+  static String get wsBaseUrl => wsBaseUrls.first;
+
+  static List<String> _candidates(
+    String primaryKey,
+    String secondaryKey,
+    String prodFallback,
+    String localFallback,
+    String secondaryFallback,
+  ) {
+    final primary = _pick(primaryKey, prodFallback, localFallback);
+    final secondary = _get(secondaryKey, secondaryFallback);
+    final seen = <String>{};
+    return [
+      primary,
+      if (secondary.isNotEmpty) secondary,
+    ]
+        .map((url) => url.replaceAll(RegExp(r'/+$'), ''))
+        .where((url) => url.isNotEmpty && seen.add(url))
+        .toList();
+  }
   static String get agoraAppId => _get('AGORA_APP_ID', '');
   static String get livekitUrl => _pick('LIVEKIT_URL', prodLivekitUrl, localLivekitUrl);
   static String get googleMapsKey => _get('GOOGLE_MAPS_KEY', '');

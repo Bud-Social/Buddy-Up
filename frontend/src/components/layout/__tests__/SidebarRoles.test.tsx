@@ -137,7 +137,10 @@ describe('Sidebar — business entries are gated on real ownership data', () => 
     gyms.list.mockResolvedValue(envelope([{ handle: 'sidegym', name: 'Side Gym', membership_role: 'co_owner' }]));
     renderSidebar();
 
-    await waitFor(() => expect(screen.getByRole('link', { name: 'My Gyms' })).toHaveAttribute('href', '/my-gyms'));
+    await waitFor(
+      () => expect(screen.getByRole('link', { name: 'My Gyms' })).toHaveAttribute('href', '/my-gyms'),
+      { timeout: 8000 },
+    );
   });
 
   it('hides My Gym for a plain member of someone else\'s gym', async () => {

@@ -5,6 +5,8 @@
  * coordinates, health values, tokens or emails into `properties`.
  */
 
+import { API_BASE_URL } from '@/config/endpoints';
+
 const CONSENT_KEY = 'bu_analytics_consent';
 const ANON_KEY = 'bu_analytics_anon';
 const SESSION_KEY = 'bu_analytics_session';
@@ -79,7 +81,7 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 function flush(): void {
   if (queue.length === 0) return;
   const events = queue.splice(0, queue.length);
-  const base = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+  const base = API_BASE_URL;
   try {
     void fetch(`${base}/analytics/events/`, {
       method: 'POST',
