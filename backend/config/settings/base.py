@@ -181,9 +181,11 @@ CHANNEL_LAYERS = {
 # Shared cache. Redis when available (multi-worker safe: passkey challenges,
 # rate limits), otherwise local memory for dev.
 if os.environ.get('REDIS_URL'):
+    # Resilient wrapper: a Redis outage degrades to an empty cache instead of
+    # 500ing every throttled endpoint (see common/cache.py).
     CACHES = {
         'default': {
-            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'BACKEND': 'common.cache.ResilientRedisCache',
             'LOCATION': REDIS_URL,
         }
     }
