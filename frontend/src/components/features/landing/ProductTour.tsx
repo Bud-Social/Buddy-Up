@@ -252,7 +252,7 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
         <video
           className="w-full rounded-xl"
           src="/tour/tour.mp4"
-          poster="/tour/marketplace.webp"
+          poster="/tour/navigation-poster.webp"
           controls
           muted
           loop
@@ -262,7 +262,7 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
           Your browser does not support the tour video.
         </video>
         <p className="text-[11px] text-buddy-text-secondary px-2 py-2">
-          Recorded walkthrough of the live app, navigating the main services.
+          Recorded walkthrough of the Flutter app, navigating the main services.
         </p>
       </div>
     </section>
