@@ -40,6 +40,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String _maskedEmail = '';
 
   LoginStep _step = LoginStep.credentials;
+  String _otpCode = '';
   late AuthRepository _authRepo;
 
   // Apple sign-in is an iOS-only option. Android builds (and web) must not
@@ -569,11 +570,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget _buildOtpForm() {
     return Column(
       children: [
-        OtpInput(length: 6, enabled: !_isLoading, onCompleted: _handleOtp),
+        OtpInput(
+          length: 6,
+          enabled: !_isLoading,
+          onCompleted: _handleOtp,
+          onChanged: (code) => setState(() => _otpCode = code),
+        ),
         const SizedBox(height: 24),
         BuddyButton(
           label: 'Verify Code',
-          onPressed: _isLoading ? null : () {},
+          // The button used to be a no-op, so a code that did not auto-submit
+          // left the screen stuck. It now submits exactly what is on screen.
+          onPressed: _isLoading || _otpCode.length != 6
+              ? null
+              : () => _handleOtp(_otpCode),
           isLoading: _isLoading,
           fullWidth: true,
         ),

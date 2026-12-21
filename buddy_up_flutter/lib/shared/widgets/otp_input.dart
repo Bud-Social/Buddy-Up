@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 
 class OtpInput extends StatefulWidget {
   final int length;
   final void Function(String code) onCompleted;
+
+  /// Fires on every edit with the joined code, so the parent's Verify button
+  /// can submit exactly what is on screen.
+  final void Function(String code)? onChanged;
   final bool enabled;
 
   const OtpInput({
     super.key,
     this.length = 6,
     required this.onCompleted,
+    this.onChanged,
     this.enabled = true,
   });
 
@@ -20,6 +26,7 @@ class OtpInput extends StatefulWidget {
 class _OtpInputState extends State<OtpInput> {
   late List<TextEditingController> _controllers;
   late List<FocusNode> _focusNodes;
+  String? _lastCompleted;
 
   @override
   void initState() {
@@ -46,15 +53,41 @@ class _OtpInputState extends State<OtpInput> {
   }
 
   void _onChanged(int index, String value) {
+    // A pasted code (or an autofill) arrives as several characters in one box:
+    // spread it across the boxes instead of letting maxLength discard it.
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 1) {
+      var cursor = index;
+      for (final digit in digits.split('')) {
+        if (cursor >= widget.length) break;
+        _controllers[cursor].text = digit;
+        cursor += 1;
+      }
+      _focusNodes[cursor.clamp(0, widget.length - 1)].requestFocus();
+      _emit();
+      return;
+    }
     if (value.isNotEmpty && index < widget.length - 1) {
       _focusNodes[index + 1].requestFocus();
     }
     if (index == widget.length - 1 && value.isNotEmpty) {
       _focusNodes[index].unfocus();
-      final code = _controllers.map((c) => c.text).join();
-      if (code.length == widget.length) {
+    }
+    _emit();
+  }
+
+  void _emit() {
+    final code = _controllers.map((c) => c.text).join();
+    widget.onChanged?.call(code);
+    if (code.length == widget.length) {
+      // One completion per code: editing a middle box after a failed attempt
+      // must re-arm it, but a rebuild must not resubmit the same code.
+      if (_lastCompleted != code) {
+        _lastCompleted = code;
         widget.onCompleted(code);
       }
+    } else {
+      _lastCompleted = null;
     }
   }
 
@@ -72,7 +105,9 @@ class _OtpInputState extends State<OtpInput> {
             enabled: widget.enabled,
             keyboardType: TextInputType.number,
             textAlign: TextAlign.center,
-            maxLength: 1,
+            // No maxLength: it truncates a pasted/autofilled code to one digit
+            // before onChanged can spread it across the boxes.
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: const TextStyle(
               color: BuddyColors.textPrimary,
               fontSize: 20,

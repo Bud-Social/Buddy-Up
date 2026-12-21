@@ -199,16 +199,16 @@ Map<String, dynamic> _$RegistrationOTPSerializerToJson(
 
 _LoginOTPSerializer _$LoginOTPSerializerFromJson(Map<String, dynamic> json) =>
     _LoginOTPSerializer(
-      loginToken: json['loginToken'] as String,
+      loginToken: json['login_token'] as String,
       otp: json['otp'] as String,
-      rememberMe: json['rememberMe'] as bool? ?? false,
+      rememberMe: json['remember_me'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$LoginOTPSerializerToJson(_LoginOTPSerializer instance) =>
     <String, dynamic>{
-      'loginToken': instance.loginToken,
+      'login_token': instance.loginToken,
       'otp': instance.otp,
-      'rememberMe': instance.rememberMe,
+      'remember_me': instance.rememberMe,
     };
 
 _PasswordResetRequest _$PasswordResetRequestFromJson(

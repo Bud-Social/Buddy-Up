@@ -192,9 +192,11 @@ abstract class RegistrationOTPSerializer with _$RegistrationOTPSerializer {
 @freezed
 abstract class LoginOTPSerializer with _$LoginOTPSerializer {
   const factory LoginOTPSerializer({
-    required String loginToken,
+    // The backend serializer is snake_case; without these the request sent
+    // `loginToken` and was rejected with "login_token: This field is required."
+    @JsonKey(name: 'login_token') required String loginToken,
     required String otp,
-    @Default(false) bool rememberMe,
+    @JsonKey(name: 'remember_me') @Default(false) bool rememberMe,
   }) = _LoginOTPSerializer;
 
   factory LoginOTPSerializer.fromJson(Map<String, dynamic> json) =>

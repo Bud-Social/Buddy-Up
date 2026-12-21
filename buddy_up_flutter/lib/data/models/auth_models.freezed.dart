@@ -2855,7 +2855,7 @@ as String,
 /// @nodoc
 mixin _$LoginOTPSerializer {
 
- String get loginToken; String get otp; bool get rememberMe;
+@JsonKey(name: 'login_token') String get loginToken; String get otp;@JsonKey(name: 'remember_me') bool get rememberMe;
 /// Create a copy of LoginOTPSerializer
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2888,7 +2888,7 @@ abstract mixin class $LoginOTPSerializerCopyWith<$Res>  {
   factory $LoginOTPSerializerCopyWith(LoginOTPSerializer value, $Res Function(LoginOTPSerializer) _then) = _$LoginOTPSerializerCopyWithImpl;
 @useResult
 $Res call({
- String loginToken, String otp, bool rememberMe
+@JsonKey(name: 'login_token') String loginToken, String otp,@JsonKey(name: 'remember_me') bool rememberMe
 });
 
 
@@ -2995,7 +2995,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String loginToken,  String otp,  bool rememberMe)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'login_token')  String loginToken,  String otp, @JsonKey(name: 'remember_me')  bool rememberMe)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _LoginOTPSerializer() when $default != null:
 return $default(_that.loginToken,_that.otp,_that.rememberMe);case _:
@@ -3016,7 +3016,7 @@ return $default(_that.loginToken,_that.otp,_that.rememberMe);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String loginToken,  String otp,  bool rememberMe)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'login_token')  String loginToken,  String otp, @JsonKey(name: 'remember_me')  bool rememberMe)  $default,) {final _that = this;
 switch (_that) {
 case _LoginOTPSerializer():
 return $default(_that.loginToken,_that.otp,_that.rememberMe);case _:
@@ -3036,7 +3036,7 @@ return $default(_that.loginToken,_that.otp,_that.rememberMe);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String loginToken,  String otp,  bool rememberMe)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'login_token')  String loginToken,  String otp, @JsonKey(name: 'remember_me')  bool rememberMe)?  $default,) {final _that = this;
 switch (_that) {
 case _LoginOTPSerializer() when $default != null:
 return $default(_that.loginToken,_that.otp,_that.rememberMe);case _:
@@ -3051,12 +3051,12 @@ return $default(_that.loginToken,_that.otp,_that.rememberMe);case _:
 @JsonSerializable()
 
 class _LoginOTPSerializer implements LoginOTPSerializer {
-  const _LoginOTPSerializer({required this.loginToken, required this.otp, this.rememberMe = false});
+  const _LoginOTPSerializer({@JsonKey(name: 'login_token') required this.loginToken, required this.otp, @JsonKey(name: 'remember_me') this.rememberMe = false});
   factory _LoginOTPSerializer.fromJson(Map<String, dynamic> json) => _$LoginOTPSerializerFromJson(json);
 
-@override final  String loginToken;
+@override@JsonKey(name: 'login_token') final  String loginToken;
 @override final  String otp;
-@override@JsonKey() final  bool rememberMe;
+@override@JsonKey(name: 'remember_me') final  bool rememberMe;
 
 /// Create a copy of LoginOTPSerializer
 /// with the given fields replaced by the non-null parameter values.
@@ -3091,7 +3091,7 @@ abstract mixin class _$LoginOTPSerializerCopyWith<$Res> implements $LoginOTPSeri
   factory _$LoginOTPSerializerCopyWith(_LoginOTPSerializer value, $Res Function(_LoginOTPSerializer) _then) = __$LoginOTPSerializerCopyWithImpl;
 @override @useResult
 $Res call({
- String loginToken, String otp, bool rememberMe
+@JsonKey(name: 'login_token') String loginToken, String otp,@JsonKey(name: 'remember_me') bool rememberMe
 });
 
 
