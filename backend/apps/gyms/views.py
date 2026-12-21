@@ -561,6 +561,9 @@ class GymListView(views.APIView):
                 )
             ),
             avg_rating=db_models.Avg('reviews__rating'),
+            # The serializer needs the count too; computing it here avoids a
+            # COUNT query per gym card.
+            review_total=db_models.Count('reviews', distinct=True),
         )
         if delivery == 'physical':
             queryset = queryset.filter(has_physical=True)
@@ -588,8 +591,31 @@ class GymListView(views.APIView):
 
         queryset = queryset.distinct()
         queryset = gate_mature_queryset(request, queryset)
+        # Prefetch the bounded per-gym collections the serializer reads, so one
+        # page costs one query each instead of one per gym. Reviews are
+        # deliberately NOT prefetched: a popular gym can have thousands, and
+        # the average/count already come from the annotations above.
+        from apps.marketplace.models import PickupStation, StationApplication
+
         queryset = queryset.select_related('registered_profile').prefetch_related(
             'venues', 'categories', 'category_pricing',
+            db_models.Prefetch(
+                'services',
+                queryset=GymService.objects.filter(is_active=True).order_by('sort_order', 'created_at'),
+                to_attr='active_services',
+            ),
+            db_models.Prefetch(
+                'online_coaches', queryset=GymOnlineCoach.objects.all(),
+                to_attr='all_online_coaches',
+            ),
+            db_models.Prefetch(
+                'pickup_stations', queryset=PickupStation.objects.filter(is_active=True),
+                to_attr='active_pickup_stations',
+            ),
+            db_models.Prefetch(
+                'station_applications', queryset=StationApplication.objects.order_by('-created_at'),
+                to_attr='ordered_station_applications',
+            ),
         )
 
         if ordering == 'rating':

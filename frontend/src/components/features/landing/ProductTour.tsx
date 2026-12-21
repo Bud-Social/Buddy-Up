@@ -79,6 +79,14 @@ export const TOUR_STOPS: TourStop[] = [
     alt: 'Activities screen with activity categories and a recent activities list.',
   },
   {
+    id: 'routines',
+    title: 'Build shared habits',
+    caption:
+      'Routines. Pick a type (walking, running, cycling, hiking, workout, gym), set a target, and attach a buddy as your accountability partner so the streak is shared.',
+    image: '/tour/routines.webp',
+    alt: 'Routines screen with routine types, a day strip and an accountability partner card.',
+  },
+  {
     id: 'wallet',
     title: 'Own your wallet',
     caption:

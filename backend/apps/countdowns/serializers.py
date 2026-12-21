@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from .models import (
     CountdownEvent, CountdownTemplate, DayHighlightMedia, DayLog, UserCountdown,
-    Routine, RoutineCheckIn, RoutineHighlight,
+    Routine, RoutineCheckIn, RoutineHighlight, RoutinePartner,
 )
 from .services import KNOWN_SIGNALS
 
@@ -253,12 +253,29 @@ class UserCountdownSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class RoutinePartnerSummarySerializer(serializers.ModelSerializer):
+    """The accountability partner as the routine card needs it.
+
+    Embedded in the routine list so the client does not have to issue one
+    request per routine just to draw the avatars.
+    """
+
+    username = serializers.CharField(source='partner.username', read_only=True)
+    display_name = serializers.CharField(source='partner.display_name', read_only=True)
+    avatar_url = serializers.CharField(source='partner.avatar_url', read_only=True)
+
+    class Meta:
+        model = RoutinePartner
+        fields = ['id', 'username', 'display_name', 'avatar_url', 'status']
+
+
 class RoutineSerializer(serializers.ModelSerializer):
     display_name = serializers.CharField(read_only=True)
     type_label = serializers.SerializerMethodField()
     highlights = serializers.SerializerMethodField()
     checkin_count = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
+    partners = RoutinePartnerSummarySerializer(many=True, read_only=True)
 
     name = serializers.CharField(required=False, allow_blank=True, max_length=120)
     month_of_year = serializers.IntegerField(
@@ -278,7 +295,7 @@ class RoutineSerializer(serializers.ModelSerializer):
             'month_of_year', 'day_of_month', 'holiday_dates', 'special_dates',
             'reminder_minutes', 'reminder_mode', 'activation', 'tracking', 'visibility', 'sort_order',
             'streak', 'completed_today', 'last_checkin_at', 'is_active', 'seeking_partner',
-            'auto_generated', 'checkin_count', 'highlights', 'created_at', 'updated_at',
+            'auto_generated', 'checkin_count', 'highlights', 'partners', 'created_at', 'updated_at',
             'is_owner',
         ]
         read_only_fields = [

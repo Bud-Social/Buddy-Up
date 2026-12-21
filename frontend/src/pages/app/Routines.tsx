@@ -121,8 +121,7 @@ export default function Routines() {
       const data = await countdownsApi.listRoutines();
       const list = Array.isArray(data) ? data : [];
       setRoutines(list);
-      // Best-effort partner tally for the cards; failures just hide it.
-      list.forEach((routine) => { void loadPartners(routine.id); });
+      // Partners ship inside the list payload now: no per-routine requests.
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to load routines');
     } finally {

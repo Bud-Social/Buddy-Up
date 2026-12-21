@@ -192,6 +192,9 @@ class GymSerializer(serializers.ModelSerializer):
             return 'unverified'
 
     def get_online_coaches_count(self, obj):
+        prefetched = getattr(obj, 'all_online_coaches', None)
+        if prefetched is not None:
+            return sum(1 for coach in prefetched if coach.is_available)
         return obj.online_coaches.filter(is_available=True).count()
 
     def get_delivery_modes(self, obj):
@@ -212,18 +215,32 @@ class GymSerializer(serializers.ModelSerializer):
             modes.append('hybrid')
         return modes
 
+    def _viewer_membership(self, obj):
+        """The viewer's membership, resolved once for the whole page.
+
+        Role, is_member, can_post and roster visibility all need it. Resolved
+        through one query per response instead of four queries per gym.
+        """
+        request = self.context.get('request')
+        if not (request and request.user.is_authenticated):
+            return None
+        cache = self.context.get('_viewer_memberships')
+        if cache is None:
+            cache = {
+                membership.gym_id: membership
+                for membership in GymMembership.objects.filter(member=request.user.profile)
+            }
+            self.context['_viewer_memberships'] = cache
+        return cache.get(obj.pk)
+
     def _viewer_is_member(self, obj):
         """True when the requesting viewer holds an active membership here.
 
         Rosters (owners, reviewers) are member-only for non-public gyms;
         `member_count` stays visible to everyone as the count signal.
         """
-        request = self.context.get('request')
-        if not (request and request.user.is_authenticated):
-            return False
-        return GymMembership.objects.filter(
-            gym=obj, member=request.user.profile, subscription_active=True
-        ).exists()
+        membership = self._viewer_membership(obj)
+        return bool(membership and membership.subscription_active)
 
     def _roster_visible(self, obj):
         # Public gyms intentionally expose their roster; private/secret ones
@@ -245,14 +262,8 @@ class GymSerializer(serializers.ModelSerializer):
         } for om in owners]
 
     def get_membership_role(self, obj):
-        request = self.context.get('request')
-        if not (request and request.user.is_authenticated):
-            return None
-        try:
-            membership = GymMembership.objects.get(gym=obj, member=request.user.profile)
-            return membership.role
-        except GymMembership.DoesNotExist:
-            return None
+        membership = self._viewer_membership(obj)
+        return membership.role if membership else None
 
     def get_has_verified_practitioner(self, obj):
         """Whether a verified practitioner serves this gym.
@@ -272,12 +283,7 @@ class GymSerializer(serializers.ModelSerializer):
         return obj.id in cache
 
     def get_is_member(self, obj):
-        request = self.context.get('request')
-        if not (request and request.user.is_authenticated):
-            return False
-        return GymMembership.objects.filter(
-            gym=obj, member=request.user.profile, subscription_active=True
-        ).exists()
+        return self._viewer_is_member(obj)
 
     def get_can_post(self, obj):
         request = self.context.get('request')
@@ -286,9 +292,7 @@ class GymSerializer(serializers.ModelSerializer):
         cache = self.context.setdefault('_can_post_cache', {})
         if obj.pk in cache:
             return cache[obj.pk]
-        membership = GymMembership.objects.filter(
-            gym=obj, member=request.user.profile,
-        ).first()
+        membership = self._viewer_membership(obj)
         result = False
         if membership is not None and membership.subscription_active:
             if membership.role in ('owner', 'co_owner', 'trainer'):
@@ -299,6 +303,9 @@ class GymSerializer(serializers.ModelSerializer):
         return result
 
     def get_services(self, obj):
+        prefetched = getattr(obj, 'active_services', None)
+        if prefetched is not None:
+            return GymServiceSerializer(prefetched, many=True).data
         cache = self.context.setdefault('_gym_services_cache', {})
         if obj.pk not in cache:
             rows = obj.services.filter(is_active=True).order_by('sort_order', 'created_at')
@@ -312,6 +319,18 @@ class GymSerializer(serializers.ModelSerializer):
         result = ''
         try:
             from apps.marketplace.models import PickupStation, StationApplication
+            stations = getattr(obj, 'active_pickup_stations', None)
+            applications = getattr(obj, 'ordered_station_applications', None)
+            if stations is not None and applications is not None:
+                if stations:
+                    return 'active'
+                app = applications[0] if applications else None
+                if app is not None:
+                    if app.status == 'approved':
+                        return 'active'
+                    if app.status in ('pending', 'submitted', 'under_review', 'draft', 'more_info_needed'):
+                        return 'pending'
+                return ''
             if PickupStation.objects.filter(gym=obj, is_active=True).exists():
                 result = 'active'
             else:
@@ -336,11 +355,15 @@ class GymSerializer(serializers.ModelSerializer):
         from django.db.models import Avg
         if not obj.is_reviews_enabled:
             return 0
-        avg = obj.reviews.aggregate(Avg('rating'))['rating__avg']
+        # Annotated by the list view; the fallback keeps detail views correct.
+        avg = getattr(obj, 'avg_rating', None)
+        if avg is None:
+            avg = obj.reviews.aggregate(Avg('rating'))['rating__avg']
         return round(avg, 1) if avg else 0
 
     def get_review_count(self, obj):
-        return obj.reviews.count()
+        annotated = getattr(obj, 'review_total', None)
+        return annotated if annotated is not None else obj.reviews.count()
 
     def get_recent_reviewers(self, obj):
         if not self._roster_visible(obj):

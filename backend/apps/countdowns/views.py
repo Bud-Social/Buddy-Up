@@ -797,7 +797,7 @@ class RoutineListView(views.APIView):
         qs = Routine.objects.filter(
             Q(user=request.user.profile)
             | Q(partners__partner=request.user.profile, partners__status='accepted'),
-        ).distinct()
+        ).distinct().prefetch_related('partners__partner')
         return Response({
             'success': True,
             'data': RoutineSerializer(qs, many=True, context={'request': request}).data,
