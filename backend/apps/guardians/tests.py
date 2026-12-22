@@ -712,6 +712,22 @@ class GuardianVerificationApiTests(TestCase):
             {'status': 'approved'}, format='json')
         self.assertEqual(res.status_code, 403)
 
+    def test_the_link_payload_shows_the_verification_status_not_the_documents(self):
+        from apps.guardians.models import GuardianVerification
+        from apps.guardians.serializers import GuardianLinkSerializer
+
+        self.assertEqual(
+            GuardianLinkSerializer(self.link).data['verification'], None)
+        GuardianVerification.objects.create(
+            link=self.link, relationship='parent',
+            id_document_url='https://cdn.example.com/id.pdf',
+            guardianship_document_url='https://cdn.example.com/birth.pdf',
+        )
+        payload = GuardianLinkSerializer(self.link).data['verification']
+        self.assertEqual(payload['status'], 'pending')
+        self.assertNotIn('id_document_url', payload)
+        self.assertNotIn('guardianship_document_url', payload)
+
     def test_a_rejection_needs_a_reason(self):
         self.submit()
         url = f'/api/v1/guardians/verifications/{self.verification().id}/'

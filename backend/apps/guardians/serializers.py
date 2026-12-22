@@ -27,6 +27,7 @@ class GuardianLinkSerializer(serializers.Serializer):
     teen = serializers.SerializerMethodField()
     guardian = serializers.SerializerMethodField()
     hard_deletion_scheduled = serializers.SerializerMethodField()
+    verification = serializers.SerializerMethodField()
 
     def get_role(self, obj):
         request = self.context.get('request')
@@ -42,6 +43,23 @@ class GuardianLinkSerializer(serializers.Serializer):
 
     def get_hard_deletion_scheduled(self, obj):
         return obj.teen.hard_delete_at.isoformat() if obj.teen.hard_delete_at else None
+
+    def get_verification(self, obj):
+        """The guardianship review, without the documents themselves.
+
+        The dashboard needs the status to prompt "upload your documents" or
+        "rejected, see why"; the IDs and proof of guardianship stay with the
+        guardian and the staff reviewer, never in this shared payload.
+        """
+        row = getattr(obj, 'verification', None)
+        if row is None:
+            return None
+        return {
+            'status': row.status,
+            'relationship': row.relationship,
+            'rejection_reason': row.rejection_reason,
+            'reviewed_at': row.reviewed_at.isoformat() if row.reviewed_at else None,
+        }
 
 
 class GuardianInviteInputSerializer(serializers.Serializer):
