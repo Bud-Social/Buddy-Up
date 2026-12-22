@@ -376,3 +376,47 @@ class Commendation(TimestampedModel):
 
     def __str__(self):
         return f'{self.get_category_display()} for {self.recipient_id}'
+
+
+class ContentSafetyLabel(TimestampedModel):
+    """A reviewed teen-safety decision for one piece of content.
+
+    Central rather than a column on every content model: the feed, lives,
+    marketplace, gyms and communities are separate tables, and all of them use
+    UUID pks. ``content_type`` is the app label (e.g. ``marketplace.product``)
+    and ``object_id`` the row's UUID.
+
+    Absence of a label is not a verdict: surfaces decide their own default and
+    only a reviewed ``restricted`` row is excluded from teen querysets.
+    """
+
+    VERDICT_CHOICES = [
+        ('safe', 'Safe for teens'),
+        ('restricted', 'Restricted for teens'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    content_type = models.CharField(max_length=60, db_index=True)
+    object_id = models.UUIDField(db_index=True)
+    verdict = models.CharField(max_length=12, choices=VERDICT_CHOICES, default='restricted')
+    reason = models.CharField(max_length=300, blank=True)
+    reviewed_by = models.ForeignKey(
+        'profiles.Profile', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='content_safety_labels',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'moderation_content_safety_label'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['content_type', 'object_id'],
+                name='moderation_one_label_per_content',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['content_type', 'verdict']),
+        ]
+
+    def __str__(self):
+        return f'{self.content_type}:{self.object_id} = {self.verdict}'

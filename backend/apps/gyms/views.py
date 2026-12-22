@@ -591,6 +591,9 @@ class GymListView(views.APIView):
 
         queryset = queryset.distinct()
         queryset = gate_mature_queryset(request, queryset)
+        # Teen accounts get a narrower pipeline than the mature gate alone.
+        from apps.moderation.teen_safety import gate_for_teen
+        queryset = gate_for_teen(request, queryset, 'gyms.gym')
         # Prefetch the bounded per-gym collections the serializer reads, so one
         # page costs one query each instead of one per gym. Reviews are
         # deliberately NOT prefetched: a popular gym can have thousands, and
