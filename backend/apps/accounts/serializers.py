@@ -92,11 +92,18 @@ class RegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError({'dob': 'BuddyUp Fit is for users aged 16 and over. You cannot create an account at this time.'})
         data['age'] = age
 
-        # 16–17 year olds must provide a verified parental co-owner.
+        # 16–17 year olds must provide a parental co-owner the platform can
+        # actually reach. Dual activation sends the guardian their own
+        # confirmation link, so a name or phone alone is not enough.
         if 16 <= age < 18:
-            if not (data.get('guardian_name') or data.get('guardian_email') or data.get('guardian_phone')):
+            guardian_email = (data.get('guardian_email') or '').strip().lower()
+            if not guardian_email:
                 raise serializers.ValidationError({
-                    'guardian': 'Users aged 16–17 must provide a parent or guardian co-owner (name, email, or phone).',
+                    'guardian_email': 'Users aged 16–17 must provide a parent or guardian email so they can confirm the account.',
+                })
+            if guardian_email == data['email'].strip().lower():
+                raise serializers.ValidationError({
+                    'guardian_email': 'Use a different email for your parent or guardian.',
                 })
             data['requires_parental_coowner'] = True
         else:
