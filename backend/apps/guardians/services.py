@@ -12,6 +12,30 @@ def _as_user(value):
     return getattr(value, 'user', None)
 
 
+ACTIVATION_STATES = ('active', 'awaiting_email', 'awaiting_guardian')
+
+
+def activation_state_for(user):
+    """Where a user stands in activation.
+
+    Derived from real state rather than stored, so it cannot drift:
+
+    * ``awaiting_email`` -- the email is not verified yet;
+    * ``awaiting_guardian`` -- a 16-17 year old whose email is verified but
+      who has no ACTIVE guardian link;
+    * ``active`` -- email verified and, for a minor, a guardian confirmed.
+      Adults need only the email.
+    """
+    resolved = _as_user(user)
+    if resolved is None:
+        return 'awaiting_email'
+    if not getattr(resolved, 'email_verified', False):
+        return 'awaiting_email'
+    if not resolved.is_adult and active_link_for_teen(resolved) is None:
+        return 'awaiting_guardian'
+    return 'active'
+
+
 def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode()).hexdigest()
 

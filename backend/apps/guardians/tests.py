@@ -597,3 +597,51 @@ class EnforcementGateTests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class ActivationStateTests(TestCase):
+    """A 16-17 account is only active with both email and guardian confirmed."""
+
+    def setUp(self):
+        from apps.guardians.services import activation_state_for
+        self.state = activation_state_for
+
+    def test_unverified_email_waits_for_email(self):
+        user = _make_user('state-email@example.com', is_adult=False)
+        user.email_verified = False
+        user.save(update_fields=['email_verified'])
+        self.assertEqual(self.state(user), 'awaiting_email')
+
+    def test_teen_without_a_guardian_waits_for_one(self):
+        user = _make_user('state-teen@example.com', is_adult=False)
+        user.email_verified = True
+        user.save(update_fields=['email_verified'])
+        self.assertEqual(self.state(user), 'awaiting_guardian')
+
+    def test_teen_with_an_active_guardian_is_active(self):
+        from apps.guardians.models import GuardianLink
+        teen = _make_user('state-linked-teen@example.com', is_adult=False)
+        teen.email_verified = True
+        teen.save(update_fields=['email_verified'])
+        guardian = _make_user('state-guardian@example.com', is_adult=True)
+        GuardianLink.objects.create(
+            guardian=guardian, teen=teen, status='active', invite_email=guardian.email,
+        )
+        self.assertEqual(self.state(teen), 'active')
+
+    def test_a_pending_guardian_does_not_activate(self):
+        from apps.guardians.models import GuardianLink
+        teen = _make_user('state-pending-teen@example.com', is_adult=False)
+        teen.email_verified = True
+        teen.save(update_fields=['email_verified'])
+        guardian = _make_user('state-pending-guardian@example.com', is_adult=True)
+        GuardianLink.objects.create(
+            guardian=guardian, teen=teen, status='pending', invite_email=guardian.email,
+        )
+        self.assertEqual(self.state(teen), 'awaiting_guardian')
+
+    def test_an_adult_with_a_verified_email_is_active(self):
+        adult = _make_user('state-adult@example.com', is_adult=True)
+        adult.email_verified = True
+        adult.save(update_fields=['email_verified'])
+        self.assertEqual(self.state(adult), 'active')
