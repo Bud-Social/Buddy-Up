@@ -23,6 +23,7 @@ from rest_framework.response import Response
 
 from common.pagination import CursorPagination, PageNumberPagination
 from common.age_gating import gate_mature_queryset, can_view_content
+from apps.moderation.teen_safety import gate_for_teen
 from common.upload_security import inspect_upload
 from apps.moderation.takedown import active_takedown_for
 from apps.moderation.visibility import (
@@ -1028,6 +1029,7 @@ class FeedView(views.APIView):
             ).order_by('-is_pinned', '-rank', '-created_at')
             queryset = _apply_hide_mute_exclusions(queryset, user_profile)
             queryset = gate_mature_queryset(request, queryset)
+            queryset = gate_for_teen(request, queryset, 'feed.post')
             # Video-ness is verified in Python (media_urls is JSON). Scan a
             # bounded candidate window rather than every video row in the
             # table; the cap is generous enough for a long scroll session.
@@ -1095,6 +1097,7 @@ class FeedView(views.APIView):
 
             # Sprint B1: personalised ML ranking (additive; falls back to DB ranking)
             gated_queryset = gate_mature_queryset(request, queryset)
+            queryset = gate_for_teen(request, queryset, 'feed.post')
             ranked_response = _rank_for_you(
                 request, user_profile, gated_queryset, buddy_ids, followed_ids, gym_ids,
             )
@@ -1105,6 +1108,7 @@ class FeedView(views.APIView):
         # cursor-paginate in SQL instead of materialising the whole table.
         queryset = _apply_hide_mute_exclusions(queryset, user_profile)
         queryset = gate_mature_queryset(request, queryset)
+        queryset = gate_for_teen(request, queryset, 'feed.post')
         return _paginate_queryset(request, queryset)
 
 

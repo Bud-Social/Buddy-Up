@@ -13,6 +13,7 @@ from apps.moderation.visibility import hide_taken_down
 # Safe at module scope: apps.moderation.visibility imports no models, only
 # django.utils, so it cannot close an app-load cycle.
 from common.age_gating import gate_mature_queryset, can_view_content
+from apps.moderation.teen_safety import gate_for_teen
 from .models import BuddyLive, LiveAttendee, LiveReplayView, LIVE_CATEGORIES
 from .serializers import (
     BuddyLiveSerializer, CreateLiveSerializer, RandomDropRequestSerializer,
@@ -98,6 +99,7 @@ class LiveBrowserView(views.APIView):
         )[0]
 
         queryset = gate_mature_queryset(request, queryset)
+        queryset = gate_for_teen(request, queryset, 'lives.buddylive')
 
         count = queryset.count()
         paginator = CursorPagination()
@@ -1104,6 +1106,7 @@ class UserLivesView(views.APIView):
         queryset = queryset.select_related('host')
 
         queryset = gate_mature_queryset(request, queryset)
+        queryset = gate_for_teen(request, queryset, 'lives.buddylive')
 
         count = queryset.count()
         paginator = CursorPagination()

@@ -24,6 +24,7 @@ from common.upload_security import inspect_upload
 from apps.guardians.services import guardian_blocks_spends
 from apps.profiles.models import BuddyRelationship
 from common.age_gating import gate_mature_queryset, can_view_content
+from apps.moderation.teen_safety import gate_for_teen
 from .models import (
     Shop, ShopMembership, ShopGymLink, ShopVerificationApplication, PushDevice,
     MealPlan, MealPlanPurchase, MealPlanReview,
@@ -2022,6 +2023,7 @@ class MealPlanListView(views.APIView):
         if diet_type:
             qs = qs.filter(diet_type=diet_type)
         qs = gate_mature_queryset(request, qs)
+        qs = gate_for_teen(request, qs, 'marketplace.mealplan')
         qs = qs.annotate(
             _is_purchased=db_models.Exists(
                 MealPlanPurchase.objects.filter(meal_plan=db_models.OuterRef('pk'), buyer=profile),
@@ -2478,6 +2480,7 @@ class TrainingProgrammeListView(views.APIView):
         if category:
             qs = qs.filter(category=category)
         qs = gate_mature_queryset(request, qs)
+        qs = gate_for_teen(request, qs, 'marketplace.trainingprogramme')
         qs = qs.annotate(
             _is_purchased=db_models.Exists(
                 TrainingProgrammePurchase.objects.filter(programme=db_models.OuterRef('pk'), buyer=request.user.profile),
@@ -2766,6 +2769,7 @@ class ProductListView(views.APIView):
         if category:
             qs = qs.filter(category=category)
         qs = gate_mature_queryset(request, qs)
+        qs = gate_for_teen(request, qs, 'marketplace.product')
 
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(qs.order_by('-click_count'), request)
@@ -3020,6 +3024,7 @@ class EventListView(views.APIView):
             qs = qs.filter(start_datetime__gte=tz.now())
         qs = qs.distinct().order_by('start_datetime')
         qs = gate_mature_queryset(request, qs)
+        qs = gate_for_teen(request, qs, 'marketplace.event')
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(qs, request)
         serializer = MarketplaceEventSerializer(page, many=True, context={'request': request})
