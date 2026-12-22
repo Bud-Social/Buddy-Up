@@ -1730,7 +1730,7 @@ class GoogleLoginView(views.APIView):
                 user.save(update_fields=['email_verified'])
             else:
                 activation_token = _generate_activation_token(user)
-                send_activation_email.delay(str(user.id), activation_token)
+                dispatch_activation_email(str(user.id), activation_token)
                 _log_event(user, 'activation_email_sent', request, metadata={'method': 'google'})
 
                 return Response({
@@ -1835,7 +1835,7 @@ class AppleLoginView(views.APIView):
 
                 # For newly created users, send activation email instead of direct login
                 activation_token = _generate_activation_token(user)
-                send_activation_email.delay(str(user.id), activation_token)
+                dispatch_activation_email(str(user.id), activation_token)
                 _log_event(user, 'activation_email_sent', request, metadata={'method': 'apple'})
 
                 return Response({
