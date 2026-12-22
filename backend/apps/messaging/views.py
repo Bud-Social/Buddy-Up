@@ -19,6 +19,8 @@ from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
 from django.core import signing
 
+from apps.moderation.teen_safety import gate_for_teen
+
 from rest_framework import views, permissions, status
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.pagination import PageNumberPagination
@@ -1693,11 +1695,11 @@ class CommunityListView(views.APIView):
         mine = Conversation.objects.filter(
             is_community=True, participants=profile,
         ).annotate(annotated_member_count=annotate).order_by('-last_message_at')
-        discoverable = Conversation.objects.filter(
+        discoverable = gate_for_teen(request, Conversation.objects.filter(
             is_community=True, is_public=True,
         ).exclude(participants=profile).annotate(
             annotated_member_count=annotate,
-        ).order_by('-created_at')
+        ), 'messaging.conversation').order_by('-created_at')
 
         my_data = ConversationSerializer(mine, many=True, context={'request': request}).data
         discover_data = ConversationSerializer(discoverable, many=True, context={'request': request}).data
