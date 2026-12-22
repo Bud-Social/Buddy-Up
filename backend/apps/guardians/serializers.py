@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from .models import GuardianVerification
+
 
 def _person(user):
     """{username, display_name, avatar_url} for a User via its Profile."""
@@ -60,3 +62,31 @@ class GuardianPermissionsInputSerializer(serializers.Serializer):
 class GuardianAcceptInviteInputSerializer(serializers.Serializer):
     invite_token = serializers.CharField()
     new_password = serializers.CharField(min_length=1)
+
+
+class GuardianVerificationSerializer(serializers.ModelSerializer):
+    """The guardian's evidence upload. The decision fields are staff-owned."""
+
+    class Meta:
+        model = GuardianVerification
+        fields = [
+            'id', 'link', 'relationship', 'id_document_url',
+            'guardianship_document_url', 'status', 'reviewer_notes',
+            'rejection_reason', 'reviewed_at', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'link', 'status', 'reviewer_notes', 'rejection_reason',
+            'reviewed_at', 'created_at',
+        ]
+
+    def _check_url(self, value):
+        value = (value or '').strip()
+        if not value.startswith(('https://', 'http://')):
+            raise serializers.ValidationError('Upload the document first; it must be an https URL.')
+        return value
+
+    def validate_id_document_url(self, value):
+        return self._check_url(value)
+
+    def validate_guardianship_document_url(self, value):
+        return self._check_url(value)

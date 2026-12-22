@@ -9,6 +9,10 @@ urlpatterns = [
     path('links/<int:link_id>/accept/', views.GuardianLinkAcceptView.as_view(), name='guardian_link_accept'),
     path('links/<int:link_id>/permissions/', views.GuardianLinkPermissionsView.as_view(), name='guardian_link_permissions'),
     path('links/<int:link_id>/', views.GuardianLinkDeleteView.as_view(), name='guardian_link_delete'),
+    path('links/<int:link_id>/verification/', views.GuardianVerificationView.as_view(),
+         name='guardian_verification'),
+    path('verifications/<uuid:verification_id>/', views.GuardianVerificationReviewView.as_view(),
+         name='guardian_verification_review'),
     path('dashboard/', views.GuardianDashboardView.as_view(), name='guardian_dashboard'),
     path('accept-invite/', views.GuardianAcceptInviteView.as_view(), name='guardian_accept_invite'),
 ]

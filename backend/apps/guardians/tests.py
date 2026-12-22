@@ -645,3 +645,85 @@ class ActivationStateTests(TestCase):
         adult.email_verified = True
         adult.save(update_fields=['email_verified'])
         self.assertEqual(self.state(adult), 'active')
+
+
+class GuardianVerificationApiTests(TestCase):
+    """Documents belong to the guardian; the decision belongs to staff."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+
+        self.guardian = _make_user('verify-guardian@example.com', is_adult=True)
+        self.teen = _make_user('verify-teen@example.com', is_adult=False)
+        self.staff = _make_user('verify-staff@example.com', is_adult=True)
+        self.staff.is_staff = True
+        self.staff.save(update_fields=['is_staff'])
+        self.link = GuardianLink.objects.create(
+            guardian=self.guardian, teen=self.teen, status='active',
+            invite_email=self.guardian.email,
+        )
+        self.url = f'/api/v1/guardians/links/{self.link.id}/verification/'
+        self.client = APIClient()
+
+    def submit(self, user=None, **overrides):
+        self.client.force_authenticate(user=user or self.guardian)
+        return self.client.post(self.url, {
+            'relationship': 'parent',
+            'id_document_url': 'https://cdn.example.com/id.pdf',
+            'guardianship_document_url': 'https://cdn.example.com/birth.pdf',
+            **overrides,
+        }, format='json')
+
+    def verification(self):
+        from apps.guardians.models import GuardianVerification
+        return GuardianVerification.objects.get(link=self.link)
+
+    def test_the_guardian_submits_documents_for_review(self):
+        res = self.submit()
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(self.verification().status, 'pending')
+
+    def test_the_teen_cannot_see_or_submit_the_documents(self):
+        self.assertEqual(self.submit(user=self.teen).status_code, 404)
+        self.client.force_authenticate(user=self.teen)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_a_non_https_url_is_refused(self):
+        self.assertEqual(
+            self.submit(id_document_url='javascript:alert(1)').status_code, 400)
+
+    def test_staff_approval_sets_guardian_verified(self):
+        self.submit()
+        self.teen.guardian_verified = False
+        self.teen.save(update_fields=['guardian_verified'])
+        self.client.force_authenticate(user=self.staff)
+        res = self.client.patch(
+            f'/api/v1/guardians/verifications/{self.verification().id}/',
+            {'status': 'approved'}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.teen.refresh_from_db()
+        self.assertTrue(self.teen.guardian_verified)
+
+    def test_only_staff_can_review(self):
+        self.submit()
+        self.client.force_authenticate(user=self.guardian)
+        res = self.client.patch(
+            f'/api/v1/guardians/verifications/{self.verification().id}/',
+            {'status': 'approved'}, format='json')
+        self.assertEqual(res.status_code, 403)
+
+    def test_a_rejection_needs_a_reason(self):
+        self.submit()
+        url = f'/api/v1/guardians/verifications/{self.verification().id}/'
+        self.client.force_authenticate(user=self.staff)
+        self.assertEqual(
+            self.client.patch(url, {'status': 'rejected'}, format='json').status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.patch(
+                url, {'status': 'rejected', 'rejection_reason': 'Illegible'},
+                format='json',
+            ).status_code,
+            200,
+        )

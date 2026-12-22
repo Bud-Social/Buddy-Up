@@ -20,12 +20,13 @@ from apps.sessions.models import BookingSession
 from common.utils import calculate_age, hash_dob
 
 from . import tasks
-from .models import GuardianLink
+from .models import GuardianLink, GuardianVerification
 from .serializers import (
     GuardianAcceptInviteInputSerializer,
     GuardianInviteInputSerializer,
     GuardianLinkSerializer,
     GuardianPermissionsInputSerializer,
+    GuardianVerificationSerializer,
 )
 from .services import guardian_display_name, hash_token
 
@@ -336,5 +337,79 @@ class GuardianAcceptInviteView(views.APIView):
             'success': True,
             'data': GuardianLinkSerializer(link, context={'request': request}).data,
             'message': 'Password set. Your BuddyUp Fit account is ready.',
+            'errors': None, 'pagination': None,
+        })
+
+
+class GuardianVerificationView(views.APIView):
+    """GET/POST /guardians/links/<id>/verification/ - the guardian's evidence.
+
+    Only the guardian on the link may read or submit it: a teen must never be
+    able to see or edit the documents that vouch for their guardian.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, link_id):
+        link = get_object_or_404(GuardianLink, id=link_id, guardian=request.user)
+        verification = GuardianVerification.objects.filter(link=link).first()
+        return Response({
+            'success': True,
+            'data': GuardianVerificationSerializer(verification).data if verification else None,
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
+
+    def post(self, request, link_id):
+        link = get_object_or_404(GuardianLink, id=link_id, guardian=request.user)
+        existing = GuardianVerification.objects.filter(link=link).first()
+        if existing is not None and existing.status == 'approved':
+            return _error('Your guardianship is already verified.')
+        serializer = GuardianVerificationSerializer(
+            existing, data=request.data, partial=existing is not None,
+        )
+        if not serializer.is_valid():
+            return _error('Validation failed.', errors=serializer.errors)
+        verification = serializer.save(
+            link=link, status='pending', rejection_reason='',
+            reviewer_notes='', reviewed_by=None, reviewed_at=None,
+        )
+        return Response({
+            'success': True,
+            'data': GuardianVerificationSerializer(verification).data,
+            'message': 'Documents submitted for review.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_200_OK if existing else status.HTTP_201_CREATED)
+
+
+class GuardianVerificationReviewView(views.APIView):
+    """PATCH /guardians/verifications/<id>/ - staff decision on guardianship."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, verification_id):
+        if not request.user.is_staff:
+            return _error('Staff only.', code=status.HTTP_403_FORBIDDEN)
+        verification = get_object_or_404(GuardianVerification, id=verification_id)
+        decision = request.data.get('status')
+        if decision not in ('approved', 'rejected'):
+            return _error('status must be approved or rejected.')
+        reason = (request.data.get('rejection_reason') or '').strip()
+        if decision == 'rejected' and not reason:
+            return _error('A rejection reason is required.')
+        verification.status = decision
+        verification.reviewer_notes = request.data.get('reviewer_notes', '')
+        verification.rejection_reason = reason
+        verification.reviewed_by = getattr(request.user, 'profile', None)
+        verification.reviewed_at = timezone.now()
+        verification.save()
+        if decision == 'approved':
+            teen = verification.link.teen
+            if not teen.guardian_verified:
+                teen.guardian_verified = True
+                teen.save(update_fields=['guardian_verified'])
+        return Response({
+            'success': True,
+            'data': GuardianVerificationSerializer(verification).data,
+            'message': f'Guardianship verification {decision}.',
             'errors': None, 'pagination': None,
         })
