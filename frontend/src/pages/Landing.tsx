@@ -1298,6 +1298,9 @@ export default function Landing() {
                 <Link to="/community-guidelines" className="block hover:text-buddy-text-primary">
                   Community Guidelines
                 </Link>
+                <Link to="/teen-safety" className="block hover:text-buddy-text-primary">
+                  Teen &amp; Guardian Safety
+                </Link>
                 <Link to="/cookie-policy" className="block hover:text-buddy-text-primary">
                   Cookie Policy
                 </Link>
