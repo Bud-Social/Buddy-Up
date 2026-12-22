@@ -11,6 +11,7 @@ import {
   MessagesSquare,
   QrCode,
   Radio,
+  Footprints,
   Sparkles,
   Utensils,
   X,
@@ -81,6 +82,12 @@ const SERVICES: { icon: typeof Radio; title: string; desc: string; to: string }[
   },
 ];
 
+const FIND_LINKS: { icon: typeof Dumbbell; title: string; desc: string; to: string }[] = [
+  { icon: Dumbbell, title: 'Gyms', desc: 'Nearby, virtual or hybrid', to: '/gyms' },
+  { icon: GraduationCap, title: 'Trainers & Practitioners', desc: 'Verified pros near you', to: '/trainers' },
+  { icon: Footprints, title: 'Find a Buddy', desc: 'Match by goal, mode and area', to: '/buddies/find' },
+];
+
 const NAV_LINKS = [
   { label: 'About Us', to: '/about' },
   { label: 'Careers', to: '/careers' },
@@ -91,6 +98,7 @@ export function Navbar() {
   const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -104,6 +112,7 @@ export function Navbar() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setServicesOpen(false);
+        setFindOpen(false);
         setMobileOpen(false);
       }
     };
@@ -114,6 +123,7 @@ export function Navbar() {
   const goLogin = () => {
     setMobileOpen(false);
     setServicesOpen(false);
+    setFindOpen(false);
     navigate('/login?next=/');
   };
 
@@ -121,7 +131,7 @@ export function Navbar() {
     <nav
       aria-label="Primary"
       className={`fixed top-0 left-0 right-0 z-40 transition-colors ${
-        scrolled || mobileOpen || servicesOpen
+        scrolled || mobileOpen || servicesOpen || findOpen
           ? 'bg-buddy-black/90 backdrop-blur border-b border-buddy-surface'
           : 'bg-transparent border-b border-transparent'
       }`}
@@ -141,6 +151,48 @@ export function Navbar() {
           >
             About Us
           </Link>
+          <div className="relative" onMouseLeave={() => setFindOpen(false)}>
+            <button
+              type="button"
+              aria-expanded={findOpen}
+              aria-haspopup="true"
+              onClick={() => setFindOpen((v) => !v)}
+              onMouseEnter={() => setFindOpen(true)}
+              className="inline-flex items-center gap-1 px-4 py-2 text-sm leading-6 text-buddy-text-secondary hover:text-buddy-text-primary transition-colors"
+            >
+              Find{' '}
+              <ChevronDown
+                size={14}
+                className={`shrink-0 transition-transform ${findOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {findOpen && (
+              <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2 w-72">
+                <div className="grid grid-cols-1 gap-1 bg-buddy-surface border border-buddy-surface-raised rounded-2xl p-3 shadow-2xl">
+                  {FIND_LINKS.map(({ icon: Icon, title, desc, to }) => (
+                    <Link
+                      key={title}
+                      to={to}
+                      onClick={() => setFindOpen(false)}
+                      className="flex items-start gap-3 p-3 rounded-xl hover:bg-buddy-surface-raised transition-colors"
+                    >
+                      <span className="flex-shrink-0 w-9 h-9 rounded-xl bg-buddy-green/10 flex items-center justify-center">
+                        <Icon size={18} className="text-buddy-green" />
+                      </span>
+                      <span>
+                        <span className="block text-sm font-medium text-buddy-text-primary">
+                          {title}
+                        </span>
+                        <span className="block text-xs text-buddy-text-secondary mt-0.5">
+                          {desc}
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           <div className="relative" onMouseLeave={() => setServicesOpen(false)}>
             <button
               type="button"
@@ -226,6 +278,21 @@ export function Navbar() {
               {label}
             </Link>
           ))}
+          <p className="pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-buddy-text-secondary">
+            Find
+          </p>
+          <div className="grid grid-cols-1 gap-1 pb-3">
+            {FIND_LINKS.map(({ icon: Icon, title, to }) => (
+              <Link
+                key={title}
+                to={to}
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2 py-2 text-sm text-buddy-text-primary"
+              >
+                <Icon size={16} className="text-buddy-green" /> {title}
+              </Link>
+            ))}
+          </div>
           <p className="pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-buddy-text-secondary">
             Services
           </p>

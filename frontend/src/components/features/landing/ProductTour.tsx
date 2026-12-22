@@ -21,6 +21,11 @@ export interface TourStop {
   phone?: boolean;
 }
 
+// Bump when the files under /tour change: the filenames are stable, so
+// without this the CDN and browsers keep serving the previous captures.
+const TOUR_ASSET_VERSION = '2026-12-22';
+const tourAsset = (path: string) => `${path}?v=${TOUR_ASSET_VERSION}`;
+
 export const TOUR_STOPS: TourStop[] = [
   {
     id: 'buddy-finder',
@@ -175,7 +180,7 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
           <div className={`bg-buddy-black ${stop.phone ? 'flex justify-center py-8' : ''}`}>
             <img
               key={stop.id}
-              src={stop.image}
+              src={tourAsset(stop.image)}
               alt={stop.alt}
               width={stop.phone ? 300 : 1200}
               height={stop.phone ? 650 : 750}
@@ -267,8 +272,8 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
       <div className="glass-card mt-10 p-2 sm:p-3">
         <video
           className="w-full rounded-xl"
-          src="/tour/tour.mp4"
-          poster="/tour/navigation-poster.webp"
+          src={tourAsset('/tour/tour.mp4')}
+          poster={tourAsset('/tour/navigation-poster.webp')}
           controls
           muted
           loop
