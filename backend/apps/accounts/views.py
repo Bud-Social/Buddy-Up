@@ -959,6 +959,24 @@ class LoginView(views.APIView):
                 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
 
+        # A 16-17 account is not usable until a guardian confirms it. This is a
+        # gate, not a deactivation: the client can route to the linking flow and
+        # the account reactivates as soon as an active GuardianLink exists.
+        from apps.guardians.services import requires_guardian_gate
+
+        if requires_guardian_gate(user):
+            _log_event(user, 'login_blocked_guardian', request)
+            return Response({
+                'success': False,
+                'data': {'require_guardian': True},
+                'message': (
+                    'A parent or guardian still has to confirm this account '
+                    'before you can sign in.'
+                ),
+                'errors': None,
+                'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+
         user.last_login_ip = _get_client_ip(request)
         user.save(update_fields=['last_login_ip'])
 

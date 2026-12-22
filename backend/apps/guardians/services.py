@@ -58,6 +58,28 @@ def active_link_for_teen(user):
     )
 
 
+def requires_guardian_gate(user) -> bool:
+    """True when a 16-17 account must be stopped at login until confirmed.
+
+    ``is_adult=False`` alone is not proof of being a minor: it is the field's
+    default for accounts whose age was never established. Locking those out
+    would take down legacy users, so the gate only applies when the account
+    actually carries guardian evidence (or recorded a parental-coowner
+    requirement at registration). New 16-17 registrations always do.
+    """
+    resolved = _as_user(user)
+    if resolved is None or resolved.is_adult:
+        return False
+    if activation_state_for(resolved) != 'awaiting_guardian':
+        return False
+    consent = getattr(resolved, 'consent_log', None) or {}
+    return bool(
+        getattr(resolved, 'guardian_email', '')
+        or consent.get('requires_parental_coowner')
+        or GuardianLink.objects.filter(teen=resolved).exists()
+    )
+
+
 def guardian_blocks_spends(user) -> bool:
     if not is_minor(user):
         return False
