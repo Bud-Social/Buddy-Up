@@ -119,6 +119,11 @@ export const authApi = {
   register: (data: RegisterPayload) =>
     apiClient.post<ApiResponse<RegisterResponse>>('/auth/register/', data).then((r) => r.data),
 
+  /** Re-send the activation link. The server answers identically for an
+   *  unknown email, so this never reveals whether an account exists. */
+  resendActivation: (email: string) =>
+    apiClient.post<ApiResponse<null>>('/auth/resend-activation/', { email }).then((r) => r.data),
+
   verifyRegistrationOtp: (registration_token: string, otp: string) =>
     apiClient.post<ApiResponse<TokenResponse>>('/auth/verify-registration-otp/', { registration_token, otp }).then((r) => r.data),
 

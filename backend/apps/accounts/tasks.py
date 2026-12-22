@@ -207,6 +207,42 @@ def send_activation_email(self, user_id: str, activation_token: str):
         raise self.retry(exc=exc)
 
 
+def dispatch_activation_email(user_id: str, activation_token: str) -> str:
+    """Queue the activation email, or send it inline when the broker is down.
+
+    Registration used to call ``.delay()`` directly. If Redis/Celery was
+    unavailable the job was never executed while the client was still told to
+    check its inbox. A queue failure now falls back to an inline send, and the
+    caller gets the real outcome (``queued`` / ``sent`` / ``failed``) to show.
+
+    Returns one of those three strings; never raises for delivery problems.
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+    try:
+        send_activation_email.delay(user_id, activation_token)
+        return 'queued'
+    except Exception:  # noqa: BLE001 - any broker/connection failure
+        logger.exception(
+            'Activation email could not be queued; sending inline user_id=%s', user_id,
+        )
+    try:
+        # .apply() runs the task eagerly in-process, without a broker. A retry
+        # inside it surfaces as the original exception in eager mode, which the
+        # broad catch below turns into a reported failure.
+        result = send_activation_email.apply(args=[user_id, activation_token])
+        if result.successful():
+            return 'sent'
+        logger.error(
+            'Inline activation email failed user_id=%s error=%s',
+            user_id, str(result.result)[:200],
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception('Inline activation email raised user_id=%s', user_id)
+    return 'failed'
+
+
 @shared_task
 def send_otp_sms(user_id: str, otp: str):
     """Send an OTP through Africa's Talking without exposing it in logs."""

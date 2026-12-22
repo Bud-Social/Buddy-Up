@@ -16,6 +16,7 @@ export default function VerifyRegistrationOtp() {
   const regToken = searchParams.get('token') || '';
   const email = searchParams.get('email') || '';
   const activationMode = searchParams.get('activation') === 'true';
+  const deliveryFailed = searchParams.get('delivery') === 'failed';
   const fromLogin = searchParams.get('reason') === 'unverified';
   const freshOtp = searchParams.get('fresh') === '1';
 
@@ -52,7 +53,11 @@ export default function VerifyRegistrationOtp() {
   const handleResend = async () => {
     setResending(true);
     try {
-      await authApi.resendRegistrationOtp(regToken, 'email');
+      if (activationMode) {
+        await authApi.resendActivation(email);
+      } else {
+        await authApi.resendRegistrationOtp(regToken, 'email');
+      }
       setCooldown(60);
     } catch {
       setError('Failed to resend OTP. Please try again.');
@@ -85,12 +90,21 @@ export default function VerifyRegistrationOtp() {
         )}
 
         {activationMode && (
-          <div className="bg-buddy-green/10 border border-buddy-green/30 text-buddy-green rounded-xl p-4 mb-4 text-center">
-            <Mail className="w-10 h-10 mx-auto mb-2 text-buddy-green" />
-            <p className="font-semibold">Check your inbox</p>
+          <div
+            className={`rounded-xl p-4 mb-4 text-center border ${
+              deliveryFailed
+                ? 'bg-buddy-orange/10 border-buddy-orange/30 text-buddy-orange'
+                : 'bg-buddy-green/10 border-buddy-green/30 text-buddy-green'
+            }`}
+          >
+            <Mail className="w-10 h-10 mx-auto mb-2" />
+            <p className="font-semibold">
+              {deliveryFailed ? "We couldn't send the email" : 'Check your inbox'}
+            </p>
             <p className="mt-1 text-sm text-buddy-text-secondary">
-              We've sent an activation link to <strong>{email}</strong>. 
-              Click the link to activate your account, then return to log in.
+              {deliveryFailed
+                ? <>The activation email to <strong>{email}</strong> could not be delivered. Tap "Resend Activation Link" below to try again.</>
+                : <>We've sent an activation link to <strong>{email}</strong>. Click the link to activate your account, then return to log in.</>}
             </p>
           </div>
         )}

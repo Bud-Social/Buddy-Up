@@ -178,7 +178,7 @@ export default function Register() {
         }),
       });
       // Navigate to a page telling user to check email for activation link
-      navigate(`/verify-registration-otp?token=${encodeURIComponent(res.data.registration_token)}&email=${encodeURIComponent(res.data.email)}&activation=true`);
+      navigate(`/verify-registration-otp?token=${encodeURIComponent(res.data.registration_token)}&email=${encodeURIComponent(res.data.email)}&activation=true&delivery=${encodeURIComponent((res.data as { activation_email?: string }).activation_email ?? 'queued')}`);
     } catch (err: unknown) {
       const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
       setError(data?.message || 'Registration failed. Please try again.');

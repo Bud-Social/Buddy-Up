@@ -51,7 +51,7 @@ from .serializers import (
 from apps.profiles.models import Profile
 from .tasks import (
     send_otp_email, send_otp_sms, sms_delivery_configured,
-    send_security_notification_email, send_activation_email,
+    send_security_notification_email, dispatch_activation_email,
 )
 
 logger = logging.getLogger(__name__)
@@ -524,10 +524,13 @@ class RegisterView(views.APIView):
             expires_at=timezone.now() + timedelta(minutes=10),
         )
 
-        # Send activation link instead of OTP
+        # Send activation link instead of OTP. The dispatcher reports what
+        # actually happened, so the client can offer a resend instead of
+        # claiming an email went out when the queue is down.
         activation_token = _generate_activation_token(user)
-        send_activation_email.delay(str(user.id), activation_token)
-        _log_event(user, 'registration', request)
+        activation_delivery = dispatch_activation_email(str(user.id), activation_token)
+        _log_event(user, 'registration', request,
+                   metadata={'activation_email': activation_delivery})
 
         # Return a token that can be used to track registration state
         reg_token = _generate_temp_token(user, 'registration', expiry_minutes=10)
@@ -538,12 +541,59 @@ class RegisterView(views.APIView):
                 'registration_token': reg_token,
                 'email': user.email,
                 'user_id': str(user.id),
-                'message': 'Account created. Please check your email to activate your account.',
+                # queued | sent | failed. The client must not promise an email
+                # that the queue never delivered.
+                'activation_email': activation_delivery,
+                'message': (
+                    'Account created. Please check your email to activate your account.'
+                    if activation_delivery != 'failed' else
+                    'Account created, but we could not send the activation email. '
+                    'Use "resend activation" to try again.'
+                ),
             },
-            'message': 'Registration successful. Please check your email to activate your account.',
+            'message': (
+                'Registration successful. Please check your email to activate your account.'
+                if activation_delivery != 'failed' else
+                'Registration successful, but the activation email could not be sent.'
+            ),
             'errors': None,
             'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+class ResendActivationView(views.APIView):
+    """POST /auth/resend-activation/ - send a fresh activation link.
+
+    The answer is identical whether or not the account exists: this endpoint
+    is unauthenticated and must not become an email-enumeration oracle.
+    Only unverified accounts get a mail, and the token is regenerated rather
+    than reused.
+    """
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_scope = 'registration'
+
+    def post(self, request):
+        email = str(request.data.get('email') or '').strip()
+        delivery = 'ignored'
+        if email:
+            user = User.objects.filter(
+                email__iexact=email, email_verified=False,
+            ).order_by('id').first()
+            if user is not None:
+                token = _generate_activation_token(user)
+                delivery = dispatch_activation_email(str(user.id), token)
+
+        message = (
+            'If that account needs activation, a new link is on its way.'
+            if delivery != 'failed' else
+            'We could not send the email right now. Please try again shortly.'
+        )
+        return Response({
+            'success': True, 'data': None, 'message': message,
+            'errors': None, 'pagination': None,
+        })
 
 
 class VerifyRegistrationOTPView(views.APIView):
