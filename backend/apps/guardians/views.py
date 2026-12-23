@@ -1,6 +1,15 @@
+import os
 import re
 import secrets
 from datetime import timedelta
+from uuid import uuid4
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from rest_framework.parsers import FormParser, MultiPartParser
+
+from common.upload_security import inspect_upload
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -413,3 +422,39 @@ class GuardianVerificationReviewView(views.APIView):
             'message': f'Guardianship verification {decision}.',
             'errors': None, 'pagination': None,
         })
+
+
+class GuardianVerificationDocumentView(views.APIView):
+    """POST /guardians/links/<id>/verification/documents/ - upload evidence.
+
+    Multipart, guardian-only. The file is inspected (real type, not the
+    extension), size-capped and stored under a server-generated name, exactly
+    like the other upload paths. The response is the URL the verification form
+    then submits as ``id_document_url`` or ``guardianship_document_url``.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    ALLOWED_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
+    MAX_BYTES = 8 * 1024 * 1024
+
+    def post(self, request, link_id):
+        get_object_or_404(GuardianLink, id=link_id, guardian=request.user)
+        upload = request.FILES.get('file')
+        if upload is None:
+            return _error('Choose a file to upload.')
+        if upload.size and upload.size > self.MAX_BYTES:
+            return _error('The document must be 8 MB or smaller.')
+        safe, reason, payload = inspect_upload(upload, self.ALLOWED_EXTENSIONS)
+        if not safe:
+            return _error(reason, errors={'file': [reason]})
+        extension = os.path.splitext(upload.name)[1].lower()[:10] or '.pdf'
+        stored = default_storage.save(
+            f'guardians/verification/{uuid4().hex}{extension}', ContentFile(payload),
+        )
+        url = request.build_absolute_uri(f'{settings.MEDIA_URL}{stored}')
+        return Response({
+            'success': True, 'data': {'url': url},
+            'message': 'Document uploaded.', 'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)

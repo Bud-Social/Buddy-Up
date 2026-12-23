@@ -11,6 +11,8 @@ urlpatterns = [
     path('links/<int:link_id>/', views.GuardianLinkDeleteView.as_view(), name='guardian_link_delete'),
     path('links/<int:link_id>/verification/', views.GuardianVerificationView.as_view(),
          name='guardian_verification'),
+    path('links/<int:link_id>/verification/documents/', views.GuardianVerificationDocumentView.as_view(),
+         name='guardian_verification_documents'),
     path('verifications/<uuid:verification_id>/', views.GuardianVerificationReviewView.as_view(),
          name='guardian_verification_review'),
     path('dashboard/', views.GuardianDashboardView.as_view(), name='guardian_dashboard'),
