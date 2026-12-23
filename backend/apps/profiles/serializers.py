@@ -50,6 +50,9 @@ class ProfileSerializer(serializers.ModelSerializer):
     # Interests/goals live on the user's preferences JSON — surfaced so other
     # members can see them (profile pages, discover cards) for buddy matching.
     preferences = serializers.SerializerMethodField()
+    # The client uses this to render the teen-mode state. It is the persisted
+    # age flag, not a self-declared value from the request.
+    is_adult = serializers.BooleanField(source='user.is_adult', read_only=True)
 
     class Meta:
         model = Profile
@@ -60,7 +63,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             'artifact_balance', 'external_link', 'content_rating',
             'workout_schedule', 'preferences',
             'show_active_status', 'is_anonymous_posting',
-            'onboarding_completed', 'terms_accepted_at', 'marketing_consent',
+            'onboarding_completed', 'terms_accepted_at', 'marketing_consent', 'is_adult',
             'buddy_count', 'following_count', 'follower_count', 'gym_count', 'post_count',
             'is_buddy', 'is_following', 'buddy_status', 'is_blocked',
             'creator_balance', 'creator_display_name',
