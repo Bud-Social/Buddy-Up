@@ -78,6 +78,11 @@ urlpatterns = [
     path('event-organiser-applications/<uuid:application_id>/',
          views.EventOrganiserApplicationReviewView.as_view(),
          name='event_organiser_application'),
+    path('guardian-verifications/', views.GuardianVerificationQueueView.as_view(),
+         name='guardian_verifications'),
+    path('guardian-verifications/<uuid:verification_id>/',
+         views.GuardianVerificationReviewView.as_view(),
+         name='guardian_verification'),
 
     # --- Wallet (read-only) ---
     path('transactions/', views.TransactionListView.as_view(), name='transactions'),

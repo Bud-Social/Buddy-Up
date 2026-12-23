@@ -27,6 +27,7 @@ from apps.marketplace.models import (
     StationApplication,
 )
 from apps.messaging.models import Conversation
+from apps.guardians.models import GuardianVerification
 from apps.profiles.models import Profile
 from apps.wallet.models import ArtifactTransaction
 
@@ -657,6 +658,46 @@ class PortalEventOrganiserApplicationSerializer(serializers.ModelSerializer):
 
     def get_reviewed_by_username(self, obj):
         return _attr(obj, 'reviewed_by.username')
+
+
+class PortalGuardianVerificationSerializer(serializers.ModelSerializer):
+    """Guardianship evidence for staff review. Staff need the documents; the
+    rest of the portal never sees them."""
+
+    teen_username = serializers.SerializerMethodField()
+    guardian_username = serializers.SerializerMethodField()
+    reviewed_by_username = serializers.SerializerMethodField()
+
+    class Meta:
+        model = GuardianVerification
+        fields = [
+            'id', 'link', 'teen_username', 'guardian_username', 'relationship',
+            'id_document_url', 'guardianship_document_url', 'status',
+            'reviewer_notes', 'rejection_reason', 'reviewed_by_username',
+            'reviewed_at', 'created_at',
+        ]
+
+    def get_teen_username(self, obj):
+        return _attr(obj, 'link.teen.profile.username')
+
+    def get_guardian_username(self, obj):
+        return _attr(obj, 'link.guardian.profile.username')
+
+    def get_reviewed_by_username(self, obj):
+        return _attr(obj, 'reviewed_by.username')
+
+
+class GuardianVerificationReviewSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=['approved', 'rejected'])
+    reviewer_notes = serializers.CharField(required=False, allow_blank=True)
+    rejection_reason = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if attrs['status'] == 'rejected' and not attrs.get('rejection_reason'):
+            raise serializers.ValidationError(
+                {'rejection_reason': 'A reason is required when rejecting.'}
+            )
+        return attrs
 
 
 class ApplicationReviewSerializer(serializers.Serializer):

@@ -103,6 +103,9 @@ ALL_SCOPES = frozenset({
     # Events
     'events.applications.read',
     'events.applications.write',
+    # Guardian / teen safety reviews
+    'guardians.verifications.read',
+    'guardians.verifications.write',
     # Analytics — the platform-wide staff console at /api/v1/portal/analytics/.
     # `analytics.read` views; `analytics.export` moves data off-platform, so it
     # is deliberately a separate scope from reading it on screen.

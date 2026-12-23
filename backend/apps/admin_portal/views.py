@@ -25,6 +25,7 @@ from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.gyms.models import Gym
+from apps.guardians.models import GuardianVerification
 from apps.marketplace.models import (
     DeliveryPersonnel,
     DeliveryPersonnelApplication,
@@ -58,6 +59,8 @@ from .serializers import (
     PortalCommunitySerializer,
     PortalDeliveryPersonnelApplicationSerializer,
     PortalEventOrganiserApplicationSerializer,
+    PortalGuardianVerificationSerializer,
+    GuardianVerificationReviewSerializer,
     PortalDeliveryPersonnelSerializer,
     PortalGymSerializer,
     PortalOrderCaseSerializer,
@@ -1232,6 +1235,66 @@ class EventOrganiserApplicationReviewView(PortalView):
         app.refresh_from_db()
         return self.ok(PortalEventOrganiserApplicationSerializer(app).data,
                        message=f'Organiser application reviewed: {app.status}.')
+
+
+class GuardianVerificationQueueView(PortalView):
+    permission_classes = [ScopedPlatformAdmin.for_scope('guardians.verifications.read')]
+    serializer_class = PortalGuardianVerificationSerializer
+
+    def get(self, request):
+        qs = GuardianVerification.objects.select_related(
+            'link__teen__profile', 'link__guardian__profile', 'reviewed_by',
+        )
+        qs = filter_choice(request, qs, 'status', GuardianVerification.STATUS_CHOICES)
+        qs = filter_choice(request, qs, 'relationship', GuardianVerification.RELATIONSHIP_CHOICES)
+        qs = filter_text(request, qs, ['link__teen__email', 'link__guardian__email'])
+        return self.paginate(request, qs.order_by('created_at'),
+                             PortalGuardianVerificationSerializer)
+
+
+class GuardianVerificationReviewView(PortalView):
+    permission_classes = [ScopedPlatformAdmin.for_scope('guardians.verifications.write')]
+    serializer_class = PortalGuardianVerificationSerializer
+
+    def get(self, request, verification_id):
+        verification = get_object_or_404(
+            GuardianVerification.objects.select_related(
+                'link__teen__profile', 'link__guardian__profile', 'reviewed_by'),
+            pk=verification_id,
+        )
+        return self.ok(PortalGuardianVerificationSerializer(verification).data)
+
+    def patch(self, request, verification_id):
+        verification = get_object_or_404(
+            GuardianVerification.objects.select_related('link__teen'), pk=verification_id)
+        serializer = GuardianVerificationReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        verification.status = data['status']
+        verification.reviewer_notes = data.get('reviewer_notes', '')
+        verification.rejection_reason = data.get('rejection_reason', '')
+        verification.reviewed_by = profile_of(request.user)
+        verification.reviewed_at = timezone.now()
+        verification.save()
+
+        if data['status'] == 'approved':
+            teen = verification.link.teen
+            if not teen.guardian_verified:
+                teen.guardian_verified = True
+                teen.save(update_fields=['guardian_verified'])
+
+        title = ('Guardianship verified' if data['status'] == 'approved'
+                 else 'Guardianship verification rejected')
+        body = ('Your guardian\'s identity and guardianship were confirmed.'
+                if data['status'] == 'approved'
+                else f'Reason: {verification.rejection_reason}')
+        _notify(verification.link.guardian.profile, 'guardian_verification_status', title, body,
+                {'verification_id': str(verification.id), 'status': verification.status})
+
+        verification.refresh_from_db()
+        return self.ok(PortalGuardianVerificationSerializer(verification).data,
+                       message=f'Guardian verification {verification.status}.')
 
 
 # ---------------------------------------------------------------------------
