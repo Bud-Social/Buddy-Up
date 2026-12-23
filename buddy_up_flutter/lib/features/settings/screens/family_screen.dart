@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
@@ -369,6 +371,124 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     }
   }
 
+  Future<void> _openVerificationSheet(GuardianLink link) async {
+    final repo = ref.read(settingsGuardianRepoProvider);
+    String relationship = 'parent';
+    PlatformFile? idFile;
+    PlatformFile? guardianshipFile;
+    bool busy = false;
+    String? error;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: BuddyColors.surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheet) {
+          Future<void> pick({required bool isId}) async {
+            final result = await FilePicker.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+            );
+            if (result.isEmpty) return;
+            setSheet(() {
+              if (isId) {
+                idFile = result.first;
+              } else {
+                guardianshipFile = result.first;
+              }
+            });
+          }
+
+          Future<void> submit() async {
+            final id = idFile;
+            final proof = guardianshipFile;
+            if (id == null || proof == null) return;
+            setSheet(() { busy = true; error = null; });
+            try {
+              final idUpload = await repo.uploadVerificationDocument(
+                link.id,
+                MultipartFile.fromBytes(await id.xFile.readAsBytes(), filename: id.name),
+              );
+              final proofUpload = await repo.uploadVerificationDocument(
+                link.id,
+                MultipartFile.fromBytes(await proof.xFile.readAsBytes(), filename: proof.name),
+              );
+              String urlOf(dynamic raw) {
+                final data = raw is Map ? raw['data'] : null;
+                return data is Map ? '${data['url'] ?? ''}' : '';
+              }
+              await repo.submitVerification(link.id, {
+                'relationship': relationship,
+                'id_document_url': urlOf(idUpload),
+                'guardianship_document_url': urlOf(proofUpload),
+              });
+              if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+              await _load();
+            } catch (_) {
+              setSheet(() {
+                error = 'Could not submit the documents.';
+                busy = false;
+              });
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Verify guardianship',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                const Text(
+                  'Upload a government ID and proof of guardianship. Only the review team sees them.',
+                  style: TextStyle(fontSize: 12, color: BuddyColors.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: relationship,
+                  decoration: const InputDecoration(labelText: 'Relationship'),
+                  items: const [
+                    DropdownMenuItem(value: 'parent', child: Text('Parent')),
+                    DropdownMenuItem(value: 'legal_guardian', child: Text('Legal guardian')),
+                    DropdownMenuItem(value: 'other', child: Text('Other legal caregiver')),
+                  ],
+                  onChanged: (value) => setSheet(() => relationship = value ?? 'parent'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () => pick(isId: true),
+                  icon: const Icon(Icons.badge_outlined, size: 16),
+                  label: Text(idFile?.name ?? 'Choose ID document'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => pick(isId: false),
+                  icon: const Icon(Icons.description_outlined, size: 16),
+                  label: Text(guardianshipFile?.name ?? 'Choose proof of guardianship'),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(error!, style: const TextStyle(fontSize: 12, color: BuddyColors.red)),
+                ],
+                const SizedBox(height: 14),
+                BuddyButton(
+                  label: busy ? 'Submitting…' : 'Submit for review',
+                  onPressed: (busy || idFile == null || guardianshipFile == null) ? null : submit,
+                  fullWidth: true,
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _guardianLinkCard(GuardianLink link) {
     final teen = link.teen;
     return _card(
@@ -420,6 +540,19 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                 ],
               ),
             ),
+          if (link.status == 'accepted' && link.verification?['status'] != 'approved') ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _openVerificationSheet(link),
+                icon: const Icon(Icons.upload_file, size: 15),
+                label: Text(link.verification?['status'] == 'rejected'
+                    ? 'Re-submit documents'
+                    : 'Verify guardianship'),
+              ),
+            ),
+          ],
           if (link.status == 'accepted') ...[
             const SizedBox(height: 8),
             SwitchListTile(

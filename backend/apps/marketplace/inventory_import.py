@@ -17,6 +17,7 @@ that and is intentionally not pretended here.
 
 import csv
 import io
+import re
 from dataclasses import dataclass, field
 
 from django.db import transaction
@@ -235,6 +236,56 @@ def _pdf_page_rows(page, default_mode, start_line):
     return rows
 
 
+def _rows_from_text(text, default_mode, start_line):
+    """Parse OCR text: the first line with known headers defines the columns.
+
+    OCR has no coordinates, so cells are split on runs of two or more spaces
+    (or tabs) and mapped to the header by position.
+    """
+    lines = [line for line in (text or '').splitlines() if line.strip()]
+    header = None
+    rows = []
+    for offset, raw in enumerate(lines):
+        cells = [cell.strip() for cell in re.split(r'\s{2,}|\t', raw) if cell.strip()]
+        if header is None:
+            if any(_normalise_header(cell) in KNOWN_HEADERS for cell in cells):
+                header = cells
+            continue
+        if len(cells) < 2:
+            continue
+        mapped = {
+            header[index]: cells[index]
+            for index in range(min(len(header), len(cells)))
+        }
+        parsed = _row_from_cells(start_line + offset, mapped, default_mode)
+        if parsed is not None:
+            rows.append(parsed)
+    return rows
+
+
+def _ocr_pdf(content, default_mode):
+    """Read a scanned PDF by rendering pages and running tesseract.
+
+    Only used when the text layer yielded nothing. pypdfium2 ships with
+    pdfplumber, and the tesseract binary is installed in the backend image.
+    """
+    import pypdfium2
+    import pytesseract
+
+    document = pypdfium2.PdfDocument(content)
+    rows = []
+    try:
+        for page_index in range(len(document)):
+            page = document[page_index]
+            image = page.render(scale=2.0).to_pil()
+            rows.extend(_rows_from_text(
+                pytesseract.image_to_string(image), default_mode, len(rows),
+            ))
+    finally:
+        document.close()
+    return rows
+
+
 def _parse_pdf(content, default_mode):
     """Extract rows from a text-layer PDF.
 
@@ -268,6 +319,22 @@ def _parse_pdf(content, default_mode):
         except Exception as exc:
             raise InventoryImportError(
                 'That PDF could not be read.', code='unreadable_pdf',
+            ) from exc
+    if not rows:
+        # No text layer: it is a scan. OCR is the last resort.
+        try:
+            rows = _ocr_pdf(content, default_mode)
+        except ImportError as exc:
+            raise InventoryImportError(
+                'PDF OCR is not available on this deployment. Export the sheet '
+                'as CSV instead.',
+                code='format_not_supported',
+            ) from exc
+        except Exception as exc:  # noqa: BLE001 - OCR backend failure
+            raise InventoryImportError(
+                'That PDF has no text layer and OCR could not read it. Export '
+                'the sheet as CSV instead.',
+                code='unreadable_pdf',
             ) from exc
     if not rows:
         raise InventoryImportError(
