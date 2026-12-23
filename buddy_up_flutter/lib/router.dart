@@ -145,6 +145,7 @@ import 'features/admin/screens/admin_analytics_ai_quality_screen.dart';
 import 'features/admin/screens/admin_analytics_predictive_screen.dart';
 import 'features/settings/screens/moderation_screen.dart';
 import 'features/settings/widgets/standing_banner.dart';
+import 'shared/widgets/teen_mode_notice.dart';
 import 'shared/navigation/app_nav.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -1321,6 +1322,7 @@ class _AppShellState extends State<_AppShell> {
                 child: Column(
                   children: [
                     const StandingBanner(),
+                    const TeenModeNotice(),
                     Expanded(child: widget.child),
                   ],
                 ),
@@ -1339,6 +1341,7 @@ class _AppShellState extends State<_AppShell> {
         body: Column(
           children: [
             const StandingBanner(),
+            const TeenModeNotice(),
             Expanded(child: widget.child),
           ],
         ),
