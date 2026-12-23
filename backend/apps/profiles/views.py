@@ -25,7 +25,7 @@ from .meetup_serializers import (
 from common.pagination import CursorPagination, PageNumberPagination
 from common.upload_security import inspect_upload
 from common.age_gating import gate_mature_queryset, request_can_access_mature, can_view_content
-from apps.moderation.teen_safety import gate_for_teen
+from apps.moderation.teen_safety import gate_for_teen, is_teen
 from apps.ai.client import ai_post
 from apps.messaging.blocking import is_blocked_pair
 
@@ -1969,7 +1969,16 @@ class ProfileRecommendationsView(views.APIView):
             viewer=profile,
             feedback__in=('not_interested', 'irrelevant', 'already_connected'),
         ).values_list('target_id', flat=True))
-        return Profile.objects.filter(privacy_level='public').exclude(pk__in=list(exclude_ids))
+        queryset = Profile.objects.filter(privacy_level='public').exclude(pk__in=list(exclude_ids))
+        # A teen is never recommended an arbitrary adult as a buddy: only other
+        # non-adults or verified professionals (coaching is a legitimate
+        # relationship). Restricted labels still remove anyone reviewed out.
+        if is_teen(profile.user):
+            queryset = queryset.filter(
+                db_models.Q(user__is_adult=False)
+                | db_models.Q(role__in=['trainer', 'coach', 'practitioner', 'therapist'])
+            )
+        return queryset
 
     @staticmethod
     def _explanation(viewer, candidate, source):
@@ -2009,7 +2018,7 @@ class ProfileRecommendationsView(views.APIView):
         except Exception:  # noqa: BLE001
             matches = []
 
-        base_qs = self._base_qs(profile)
+        base_qs = gate_for_teen(request, self._base_qs(profile), 'profiles.profile')
 
         def _interleave(profiles):
             groups = {'trainer': [], 'practitioner': [], 'regular': []}
