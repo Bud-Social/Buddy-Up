@@ -33,6 +33,8 @@ class TeenRecommendationRulesTests(TestCase):
         self.assertNotIn('rec-teen', names, 'never yourself')
 
     def test_an_adult_still_gets_everyone(self):
-        names = self.usernames(self.peer)
+        viewer = make_profile('rec-adult-viewer', is_adult=True)
+        names = self.usernames(viewer)
         self.assertIn('rec-stranger', names)
         self.assertIn('rec-coach', names)
+        self.assertIn('rec-teen', names)
