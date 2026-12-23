@@ -25,6 +25,13 @@ export interface GuardianLink {
   teen?: GuardianParty;
   guardian?: GuardianParty;
   hard_deletion_scheduled?: string | null;
+  /** Review state of the guardian's identity/guardianship documents. */
+  verification?: {
+    status: 'pending' | 'approved' | 'rejected';
+    relationship: string;
+    rejection_reason?: string;
+    reviewed_at?: string | null;
+  } | null;
 }
 
 export interface GuardianLinksResponse {

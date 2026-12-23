@@ -229,6 +229,29 @@ export default function Family() {
                               </Button>
                             )}
                           />
+                          {link.status === 'accepted' && (
+                            <div className="mt-3 flex items-start gap-2 text-xs">
+                              <ShieldCheck
+                                size={13}
+                                className={`mt-0.5 flex-shrink-0 ${
+                                  link.verification?.status === 'approved'
+                                    ? 'text-buddy-green'
+                                    : link.verification?.status === 'rejected'
+                                      ? 'text-buddy-red'
+                                      : 'text-buddy-text-secondary'
+                                }`}
+                              />
+                              <span className="text-buddy-text-secondary">
+                                {link.verification?.status === 'approved'
+                                  ? 'Guardianship verified'
+                                  : link.verification?.status === 'rejected'
+                                    ? `Verification rejected${link.verification.rejection_reason ? `: ${link.verification.rejection_reason}` : ''}`
+                                    : link.verification?.status === 'pending'
+                                      ? 'Guardianship verification pending review'
+                                      : 'Guardianship not verified yet'}
+                              </span>
+                            </div>
+                          )}
                           {link.status === 'accepted' && stats && (
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
                               <div className="bg-buddy-surface-raised rounded-xl p-2.5 text-center">
