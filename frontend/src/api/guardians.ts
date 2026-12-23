@@ -74,6 +74,17 @@ export const guardiansApi = {
       .post<ApiResponse<GuardianLink['verification']>>(`/guardians/links/${id}/verification/`, data)
       .then((r) => r.data),
 
+  /** Upload one evidence file; returns its stored URL for the verification form. */
+  uploadVerificationDocument: (id: string | number, file: File) => {
+    const data = new FormData();
+    data.append('file', file);
+    return apiClient
+      .post<ApiResponse<{ url: string }>>(`/guardians/links/${id}/verification/documents/`, data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data);
+  },
+
   deleteLink: (id: string | number) =>
     apiClient.delete<ApiResponse<null>>(`/guardians/links/${id}/`).then((r) => r.data),
 

@@ -75,9 +75,11 @@ export default function Family() {
   const [asGuardian, setAsGuardian] = useState<GuardianLink[]>([]);
   const [asTeen, setAsTeen] = useState<GuardianLink[]>([]);
   const [verifyFor, setVerifyFor] = useState<GuardianLink['id'] | null>(null);
-  const [verifyForm, setVerifyForm] = useState({
-    idUrl: '', guardianshipUrl: '', relationship: 'parent',
-  });
+  const [verifyForm, setVerifyForm] = useState<{
+    idFile: File | null;
+    guardianshipFile: File | null;
+    relationship: string;
+  }>({ idFile: null, guardianshipFile: null, relationship: 'parent' });
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyError, setVerifyError] = useState('');
   const [dashboard, setDashboard] = useState<GuardianDashboardEntry[]>([]);
@@ -176,13 +178,19 @@ export default function Family() {
     setVerifyBusy(true);
     setVerifyError('');
     try {
+      const { idFile, guardianshipFile } = verifyForm;
+      if (!idFile || !guardianshipFile) return;
+      const [idDoc, guardianshipDoc] = await Promise.all([
+        guardiansApi.uploadVerificationDocument(link.id, idFile),
+        guardiansApi.uploadVerificationDocument(link.id, guardianshipFile),
+      ]);
       await guardiansApi.submitVerification(link.id, {
         relationship: verifyForm.relationship,
-        id_document_url: verifyForm.idUrl.trim(),
-        guardianship_document_url: verifyForm.guardianshipUrl.trim(),
+        id_document_url: idDoc.data.url,
+        guardianship_document_url: guardianshipDoc.data.url,
       });
       setVerifyFor(null);
-      setVerifyForm({ idUrl: '', guardianshipUrl: '', relationship: 'parent' });
+      setVerifyForm({ idFile: null, guardianshipFile: null, relationship: 'parent' });
       load();
     } catch (e) {
       const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
@@ -290,23 +298,31 @@ export default function Family() {
                                   <option value="legal_guardian">Legal guardian</option>
                                   <option value="other">Other legal caregiver</option>
                                 </select>
-                                <Input
-                                  value={verifyForm.idUrl}
-                                  onChange={(e) => setVerifyForm((f) => ({ ...f, idUrl: e.target.value }))}
-                                  placeholder="Your ID document URL (https://…)"
-                                />
-                                <Input
-                                  value={verifyForm.guardianshipUrl}
-                                  onChange={(e) => setVerifyForm((f) => ({ ...f, guardianshipUrl: e.target.value }))}
-                                  placeholder="Proof of guardianship URL (https://…)"
-                                />
+                                <label className="block text-xs text-buddy-text-secondary">
+                                  Your ID document (PDF or image)
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                    onChange={(e) => setVerifyForm((f) => ({ ...f, idFile: e.target.files?.[0] ?? null }))}
+                                    className="mt-1 block w-full text-xs text-buddy-text-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-buddy-surface-raised file:px-3 file:py-1.5 file:text-xs file:text-buddy-text-primary"
+                                  />
+                                </label>
+                                <label className="block text-xs text-buddy-text-secondary">
+                                  Proof of guardianship (PDF or image)
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                    onChange={(e) => setVerifyForm((f) => ({ ...f, guardianshipFile: e.target.files?.[0] ?? null }))}
+                                    className="mt-1 block w-full text-xs text-buddy-text-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-buddy-surface-raised file:px-3 file:py-1.5 file:text-xs file:text-buddy-text-primary"
+                                  />
+                                </label>
                                 {verifyError && <p className="text-xs text-buddy-red">{verifyError}</p>}
                                 <div className="flex gap-2">
                                   <Button
                                     size="sm"
                                     className="flex-1"
                                     isLoading={verifyBusy}
-                                    disabled={!verifyForm.idUrl.trim() || !verifyForm.guardianshipUrl.trim()}
+                                    disabled={!verifyForm.idFile || !verifyForm.guardianshipFile}
                                     onClick={() => handleSubmitVerification(link)}
                                   >
                                     Submit
