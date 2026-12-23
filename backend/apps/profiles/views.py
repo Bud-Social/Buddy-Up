@@ -25,6 +25,7 @@ from .meetup_serializers import (
 from common.pagination import CursorPagination, PageNumberPagination
 from common.upload_security import inspect_upload
 from common.age_gating import gate_mature_queryset, request_can_access_mature, can_view_content
+from apps.moderation.teen_safety import gate_for_teen
 from apps.ai.client import ai_post
 from apps.messaging.blocking import is_blocked_pair
 
@@ -800,6 +801,9 @@ class ProfileSearchView(views.APIView):
             ) | queryset.filter(location_country__icontains=location)
 
         queryset = gate_mature_queryset(request, queryset)
+        # Teen accounts get the restricted-content pipeline on people search
+        # too, so a restricted profile is not reachable by searching for it.
+        queryset = gate_for_teen(request, queryset, 'profiles.profile')
         queryset = optimize_profile_queryset(queryset)
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(queryset, request)
