@@ -27,8 +27,14 @@ def restricted_ids(content_type: str):
     ).values_list('object_id', flat=True)
 
 
-def gate_for_teen(request, queryset, content_type: str):
-    """Drop teen-restricted rows for a teen viewer; adults see everything."""
+def gate_for_teen(request, queryset, content_type: str, field: str = 'pk'):
+    """Drop teen-restricted rows for a teen viewer; adults see everything.
+
+    ``field`` names the column that holds the labelled id. Most content uses
+    its own UUID pk; a row whose pk is not the labelled object (e.g. a
+    TrainerProfile keyed by an auto id but labelled by its profile uuid) passes
+    ``field='profile_id'``.
+    """
     if not is_teen(getattr(request, 'user', None)):
         return queryset
-    return queryset.exclude(pk__in=restricted_ids(content_type))
+    return queryset.exclude(**{f'{field}__in': restricted_ids(content_type)})

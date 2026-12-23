@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 # Safe at module scope: apps.moderation.visibility imports no models.
 from apps.moderation.visibility import hide_taken_down
+from apps.moderation.teen_safety import gate_for_teen
 from common.pagination import CursorPagination
 from .models import (
     TrainerProfile, Availability, AvailabilityException, BookingSession, Review,
@@ -88,6 +89,9 @@ class TrainerListView(views.APIView):
         # A taken-down trainer profile -- an unverified practitioner advertising
         # treatments they are not licensed for -- must leave the directory.
         qs = hide_taken_down(qs, 'sessions.trainer_profile', viewer=request.user)[0]
+        # Teen accounts get the same restricted-content pipeline as the other
+        # discovery surfaces; the label is keyed by the profile uuid.
+        qs = gate_for_teen(request, qs, 'profiles.profile', field='profile_id')
         if location:
             qs = qs.filter(
                 db_models.Q(profile__location_city__icontains=location)
