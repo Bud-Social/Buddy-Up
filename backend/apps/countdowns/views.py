@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from common.upload_security import inspect_upload
+from apps.moderation.teen_safety import gate_for_teen
 
 from .models import (
     CountdownPartner, CountdownTemplate, DayHighlightMedia, DayLog, UserCountdown,
@@ -826,7 +827,9 @@ class PublicRoutineListView(views.APIView):
             Q(visibility='public') | Q(seeking_partner=True),
         ).exclude(user=request.user.profile).exclude(
             partners__partner=request.user.profile, partners__status='accepted',
-        ).select_related('user')[:100]
+        )
+        # Same teen pipeline as the other discovery surfaces.
+        qs = gate_for_teen(request, qs, 'countdowns.routine').select_related('user')[:100]
         return Response({
             'success': True,
             'data': RoutineSerializer(qs, many=True).data,
