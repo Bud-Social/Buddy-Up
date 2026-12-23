@@ -5,11 +5,11 @@ export default function Terms() {
     <LegalPage
       title="Terms of Service"
       subtitle="This is not medical, nutritional, legal or professional advice. BuddyUp Fit is a connection and accountability platform. Coaches, trainers and practitioners are independent providers, not employees of BuddyUp Fit."
-      updatedAt="August 2026"
+      updatedAt="December 2026"
     >
       <LegalSection title="1. Acceptance and Eligibility">
         <p>By creating an account you confirm that you are at least 16 years old, that the information you provide is accurate, and that you accept these Terms, the Privacy Policy, and the Community Guidelines. If you do not accept them, do not use the service.</p>
-        <p className="mt-2">Users aged 16–17 may only use BuddyUp Fit with a verified parental co-owner (parent or guardian), who is bound by the same Terms and may be contacted by our Trust &amp; Safety team. Accounts found to belong to users under 16 are terminated.</p>
+        <p className="mt-2">Users aged 16–17 may only use BuddyUp Fit with a confirmed parent or guardian co-owner. A 16–17 account is not fully activated until both the teen's email and the guardian's confirmation are complete; the guardian may be asked to verify their identity and guardianship. The guardian is bound by the same Terms and may be contacted by our Trust &amp; Safety team. Accounts found to belong to users under 16 are terminated.</p>
         <LegalNotice>
           You must provide accurate, current registration information. BuddyUp Fit may verify age, identity, and credentials, and may block or suspend accounts that rely on false information.
         </LegalNotice>

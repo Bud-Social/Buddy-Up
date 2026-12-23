@@ -5,7 +5,7 @@ export default function CommunityGuidelines() {
     <LegalPage
       title="Community Guidelines"
       subtitle="BuddyUp Fit exists to help people find their fitness family. These guidelines keep our community safe, inclusive, and focused on health and wellness."
-      updatedAt="August 2026"
+      updatedAt="December 2026"
     >
       <LegalSection title="1. Health & Safety">
         <div className="space-y-2">
@@ -41,7 +41,8 @@ export default function CommunityGuidelines() {
       <LegalSection title="4. Age Safety">
         <div className="space-y-2">
           <p><strong>Platform strictly 16+.</strong> Any accounts confirmed to belong to persons under 16 are permanently terminated.</p>
-          <p><strong>Parental co-owner for 16–17.</strong> Users aged 16–17 must be co-owned by a verified parent or guardian.</p>
+          <p><strong>Parental co-owner for 16–17.</strong> Users aged 16–17 must be co-owned by a confirmed parent or guardian. The account activates only after both the teen's email and the guardian's confirmation, and the guardian may be verified with identity and guardianship documents.</p>
+          <p><strong>Teens get a restricted pipeline.</strong> Content marked restricted for teens is excluded from their feed, discovery, gyms, marketplace, communities and recommendations, regardless of how it would be reached.</p>
           <p><strong>No content targeting minors.</strong> No content sexualising minors or designed to appeal inappropriately to persons under 16.</p>
           <p><strong>Zero tolerance for CSAM.</strong> Any creation or sharing of child sexual abuse material results in immediate account termination and reporting to NCMEC and local law enforcement.</p>
         </div>

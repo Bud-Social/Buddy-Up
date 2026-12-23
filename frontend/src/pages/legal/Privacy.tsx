@@ -5,7 +5,7 @@ export default function Privacy() {
     <LegalPage
       title="Privacy Policy"
       subtitle="BuddyUp Fit processes your personal data in accordance with the Kenya Data Protection Act 2019 and applicable law. This policy explains what we collect, why, how long we keep it, and your rights."
-      updatedAt="August 2026"
+      updatedAt="December 2026"
     >
       <LegalSection title="1. Data We Collect">
         <h3 className="font-medium text-buddy-text-primary mt-4 mb-2">Identity Data</h3>
@@ -89,7 +89,8 @@ export default function Privacy() {
       </LegalSection>
 
       <LegalSection title="9. Children's Privacy">
-        <p>BuddyUp Fit is not directed to users under 16. Users aged 16–17 may use the service only with a verified parental co-owner. If we learn that we have collected data from a user under 16, we will delete it promptly and terminate the account.</p>
+        <p>BuddyUp Fit is not directed to users under 16. Users aged 16–17 may use the service only with a confirmed parent or guardian co-owner. If we learn that we have collected data from a user under 16, we will delete it promptly and terminate the account.</p>
+        <p className="mt-2">For a 16–17 account we collect the guardian's name, email and phone, the guardian's confirmation of the account, and, where required, identity and proof-of-guardianship documents. Those documents are encrypted, restricted to the review team, and kept only for as long as the review and our legal obligations require. Guardians may exercise the teen's data rights on their behalf. Teen accounts are served a separate, restricted content pipeline.</p>
       </LegalSection>
 
       <LegalSection title="10. Automated Decisions & AI">
