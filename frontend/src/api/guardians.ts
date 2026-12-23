@@ -60,6 +60,20 @@ export const guardiansApi = {
   acceptLink: (id: string | number) =>
     apiClient.post<ApiResponse<GuardianLink>>(`/guardians/links/${id}/accept/`).then((r) => r.data),
 
+  /** The guardian's own identity/guardianship evidence and its review state. */
+  verification: (id: string | number) =>
+    apiClient
+      .get<ApiResponse<GuardianLink['verification']>>(`/guardians/links/${id}/verification/`)
+      .then((r) => r.data),
+
+  submitVerification: (
+    id: string | number,
+    data: { relationship: string; id_document_url: string; guardianship_document_url: string },
+  ) =>
+    apiClient
+      .post<ApiResponse<GuardianLink['verification']>>(`/guardians/links/${id}/verification/`, data)
+      .then((r) => r.data),
+
   deleteLink: (id: string | number) =>
     apiClient.delete<ApiResponse<null>>(`/guardians/links/${id}/`).then((r) => r.data),
 

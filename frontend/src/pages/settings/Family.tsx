@@ -74,6 +74,12 @@ export default function Family() {
   const [error, setError] = useState('');
   const [asGuardian, setAsGuardian] = useState<GuardianLink[]>([]);
   const [asTeen, setAsTeen] = useState<GuardianLink[]>([]);
+  const [verifyFor, setVerifyFor] = useState<GuardianLink['id'] | null>(null);
+  const [verifyForm, setVerifyForm] = useState({
+    idUrl: '', guardianshipUrl: '', relationship: 'parent',
+  });
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
   const [dashboard, setDashboard] = useState<GuardianDashboardEntry[]>([]);
 
   const [inviteForm, setInviteForm] = useState({ teen_email: '', teen_name: '', teen_dob: '' });
@@ -166,6 +172,26 @@ export default function Family() {
     }
   };
 
+  const handleSubmitVerification = async (link: GuardianLink) => {
+    setVerifyBusy(true);
+    setVerifyError('');
+    try {
+      await guardiansApi.submitVerification(link.id, {
+        relationship: verifyForm.relationship,
+        id_document_url: verifyForm.idUrl.trim(),
+        guardianship_document_url: verifyForm.guardianshipUrl.trim(),
+      });
+      setVerifyFor(null);
+      setVerifyForm({ idUrl: '', guardianshipUrl: '', relationship: 'parent' });
+      load();
+    } catch (e) {
+      const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setVerifyError(message || 'Could not submit the documents.');
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
   const dashboardFor = (link: GuardianLink) =>
     dashboard.find((d) => d.link_id === link.id);
 
@@ -251,6 +277,55 @@ export default function Family() {
                                       : 'Guardianship not verified yet'}
                               </span>
                             </div>
+                          )}
+                          {link.status === 'accepted' && link.verification?.status !== 'approved' && (
+                            verifyFor === link.id ? (
+                              <div className="mt-3 rounded-xl border border-buddy-surface-raised p-3 space-y-2">
+                                <select
+                                  value={verifyForm.relationship}
+                                  onChange={(e) => setVerifyForm((f) => ({ ...f, relationship: e.target.value }))}
+                                  className="w-full bg-buddy-surface-raised text-sm rounded-lg px-3 py-2 border border-buddy-surface text-buddy-text-primary outline-none"
+                                >
+                                  <option value="parent">Parent</option>
+                                  <option value="legal_guardian">Legal guardian</option>
+                                  <option value="other">Other legal caregiver</option>
+                                </select>
+                                <Input
+                                  value={verifyForm.idUrl}
+                                  onChange={(e) => setVerifyForm((f) => ({ ...f, idUrl: e.target.value }))}
+                                  placeholder="Your ID document URL (https://…)"
+                                />
+                                <Input
+                                  value={verifyForm.guardianshipUrl}
+                                  onChange={(e) => setVerifyForm((f) => ({ ...f, guardianshipUrl: e.target.value }))}
+                                  placeholder="Proof of guardianship URL (https://…)"
+                                />
+                                {verifyError && <p className="text-xs text-buddy-red">{verifyError}</p>}
+                                <div className="flex gap-2">
+                                  <Button
+                                    size="sm"
+                                    className="flex-1"
+                                    isLoading={verifyBusy}
+                                    disabled={!verifyForm.idUrl.trim() || !verifyForm.guardianshipUrl.trim()}
+                                    onClick={() => handleSubmitVerification(link)}
+                                  >
+                                    Submit
+                                  </Button>
+                                  <Button size="sm" variant="ghost" className="flex-1" onClick={() => setVerifyFor(null)}>
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="mt-2 w-full"
+                                onClick={() => { setVerifyFor(link.id); setVerifyError(''); }}
+                              >
+                                {link.verification?.status === 'rejected' ? 'Re-submit documents' : 'Verify guardianship'}
+                              </Button>
+                            )
                           )}
                           {link.status === 'accepted' && stats && (
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
