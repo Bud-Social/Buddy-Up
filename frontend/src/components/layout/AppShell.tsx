@@ -4,6 +4,7 @@ import { Menu, X, Bell } from 'lucide-react';
 import { BottomNav } from './BottomNav';
 import { Sidebar } from './Sidebar';
 import { StandingBanner } from './StandingBanner';
+import { TeenModeBanner } from './TeenModeBanner';
 import { IncomingCallOverlay } from '@/components/chat/IncomingCallOverlay';
 import { AlarmWatcher } from './AlarmWatcher';
 import { UploadPill } from './UploadPill';
@@ -85,6 +86,7 @@ export function AppShell() {
         )}
         <main className={`flex-1 pb-20 md:pb-0 transition-all duration-300 ${sidebarMargin}`}>
           <StandingBanner />
+          <TeenModeBanner />
           <Outlet />
         </main>
       </div>

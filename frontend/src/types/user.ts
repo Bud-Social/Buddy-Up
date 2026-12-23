@@ -18,6 +18,8 @@ export interface User {
 
 export interface Profile {
   user_id: string;
+  /** Persisted age flag from the account (false = 16-17 / not verified adult). */
+  is_adult?: boolean;
   username: string;
   display_name: string;
   bio: string;
