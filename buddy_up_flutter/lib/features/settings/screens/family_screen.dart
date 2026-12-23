@@ -343,6 +343,32 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     );
   }
 
+  Color _verificationColor(Map<String, dynamic> verification) {
+    switch (verification['status']) {
+      case 'approved':
+        return BuddyColors.green;
+      case 'rejected':
+        return BuddyColors.red;
+      default:
+        return BuddyColors.textSecondary;
+    }
+  }
+
+  String _verificationLabel(Map<String, dynamic> verification) {
+    switch (verification['status']) {
+      case 'approved':
+        return 'Guardianship verified';
+      case 'pending':
+        return 'Guardianship verification pending review';
+      case 'rejected':
+        final reason = verification['rejection_reason'];
+        return 'Guardianship verification rejected'
+            '${reason is String && reason.isNotEmpty ? ': $reason' : ''}';
+      default:
+        return 'Guardianship not verified yet';
+    }
+  }
+
   Widget _guardianLinkCard(GuardianLink link) {
     final teen = link.teen;
     return _card(
@@ -371,6 +397,29 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
               ),
             ],
           ),
+          if (link.status == 'accepted' && link.verification != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 13,
+                    color: _verificationColor(link.verification!),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      _verificationLabel(link.verification!),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _verificationColor(link.verification!),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (link.status == 'accepted') ...[
             const SizedBox(height: 8),
             SwitchListTile(

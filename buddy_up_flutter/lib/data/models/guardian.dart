@@ -33,6 +33,10 @@ class GuardianLink {
   final GuardianPerson? teen;
   final GuardianPerson? guardian;
 
+  /// Review state of the guardian's identity/guardianship documents:
+  /// {status, relationship, rejection_reason, reviewed_at} or null.
+  final Map<String, dynamic>? verification;
+
   const GuardianLink({
     required this.id,
     required this.role,
@@ -43,6 +47,7 @@ class GuardianLink {
     this.acceptedAt,
     this.teen,
     this.guardian,
+    this.verification,
   });
 
   factory GuardianLink.fromJson(Map<String, dynamic> json) {
@@ -61,6 +66,9 @@ class GuardianLink {
           rawPerms is Map<String, dynamic> ? rawPerms : const {},
       createdAt: json['created_at']?.toString() ?? '',
       acceptedAt: json['accepted_at']?.toString(),
+      verification: json['verification'] is Map<String, dynamic>
+          ? json['verification'] as Map<String, dynamic>
+          : null,
       teen: json['teen'] is Map ? GuardianPerson.fromJson(readPerson('teen')) : null,
       guardian: json['guardian'] is Map
           ? GuardianPerson.fromJson(readPerson('guardian'))
