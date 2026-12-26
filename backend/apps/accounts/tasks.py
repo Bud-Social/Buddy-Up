@@ -93,12 +93,12 @@ def send_otp_email(self, user_id: str, otp: str, purpose: str = 'registration'):
     otp_subject = {
         'registration': 'Your 6-digit verification code from BuddyUp Fit',
         'login': 'Your 6-digit verification code from BuddyUp Fit',
-        'password_reset': 'Your BuddyUp Fit password reset code',
+        'password_reset': 'Your 6-digit password reset code from BuddyUp Fit',
     }.get(purpose, 'Your BuddyUp Fit verification code')
 
     logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
         f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}"
-        "/logo-dark.png"
+        "/icons/icon-512.png"
     )
 
     html = render_to_string('emails/otp.html', {
@@ -108,7 +108,7 @@ def send_otp_email(self, user_id: str, otp: str, purpose: str = 'registration'):
         'logo_url': logo_url,
     })
     plain = (
-        f"Your one-time verification code is: {otp}\n\n"
+        f"Your 6-digit verification code is: {otp}\n\n"
         "Enter this code to continue. It expires in 10 minutes.\n"
         "If you did not request it, you can safely ignore this email."
     )
@@ -175,7 +175,7 @@ def send_activation_email(self, user_id: str, activation_token: str):
 
     logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
         f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}"
-        "/logo-dark.png"
+        "/icons/icon-512.png"
     )
 
     html = render_to_string('emails/activation.html', {

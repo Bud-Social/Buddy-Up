@@ -328,7 +328,7 @@ def logo_url():
     """Same logo the OTP email uses, so the two do not look like two products."""
     return getattr(settings, 'EMAIL_LOGO_URL', '') or (
         f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}"
-        '/logo-dark.png'
+        '/icons/icon-512.png'
     )
 
 
