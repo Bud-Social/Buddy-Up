@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/admin_portal.dart';
 import '../../../data/models/notification.dart';
-import '../../admin/providers/admin_provider.dart';
-import '../../admin/providers/governance_provider.dart';
 import '../../notifications/providers/notification_provider.dart';
+import 'portal_page.dart';
+import 'settings_providers.dart';
 
 /// The user-side half of moderation: what was done to this account, and the
 /// appeal route for it.
@@ -279,7 +279,7 @@ final currentStandingProvider =
 
 /// Appeals this account has raised.
 final myAppealsProvider = FutureProvider<PortalPage<ModerationAppeal>>((ref) async {
-  final raw = await ref.watch(adminPortalRepositoryProvider).getModerationAppeals();
+  final raw = await ref.watch(settingsAdminRepoProvider).getModerationAppeals();
   final rows = moderationRows(raw);
   return PortalPage(
     rows.map(ModerationAppeal.fromJson).toList(),
@@ -294,7 +294,7 @@ final myAppealsProvider = FutureProvider<PortalPage<ModerationAppeal>>((ref) asy
 final myCommendationsProvider =
     FutureProvider<PortalPage<ModerationCommendation>>((ref) async {
   final raw =
-      await ref.watch(adminPortalRepositoryProvider).getModerationCommendations();
+      await ref.watch(settingsAdminRepoProvider).getModerationCommendations();
   final rows = moderationRows(raw);
   return PortalPage(
     rows.map(ModerationCommendation.fromJson).toList(),

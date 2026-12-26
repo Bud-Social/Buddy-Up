@@ -184,7 +184,7 @@ export function AuthorChip({
               ? dark
                 ? 'bg-white/15 text-white hover:bg-white/25'
                 : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'
-              : 'bg-buddy-green text-buddy-black hover:bg-buddy-green/90'
+              : 'bg-buddy-green text-[#04241A] hover:bg-buddy-green/90'
           }`}
         >
           {following ? 'Following' : 'Follow'}

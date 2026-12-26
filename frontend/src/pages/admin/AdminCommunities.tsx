@@ -55,7 +55,7 @@ export default function AdminCommunities() {
 
   const filters = useMemo(
     () => ({
-      q: debouncedQuery.trim() || undefined,
+       search: debouncedQuery.trim() || undefined,
       is_public: isPublic === 'all' ? undefined : isPublic === 'true',
     }),
     [debouncedQuery, isPublic],

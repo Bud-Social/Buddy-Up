@@ -430,7 +430,7 @@ export function PostShareSheet({
       aria-label="Share post"
     >
       <div
-        className={usePopover ? 'fixed inset-0 z-40' : 'absolute inset-0 bg-buddy-black/40 backdrop-blur-sm'}
+        className={usePopover ? 'fixed inset-0 z-40' : 'absolute inset-0 bg-black/40 backdrop-blur-sm'}
         onClick={onClose}
       />
       <div ref={popRef} className={panelCls} style={popStyle} data-testid="share-sheet">

@@ -752,7 +752,7 @@ export function CallRoom({
               onKeyDown={(e) => { if (e.key === 'Enter') sendTextOnScreen(); }}
               placeholder="Text on screen…" maxLength={140}
               className="flex-1 bg-transparent outline-none text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/60" />
-            <button onClick={sendTextOnScreen} className="text-xs font-semibold text-buddy-black bg-buddy-green rounded-lg px-3 py-1.5">Send</button>
+            <button onClick={sendTextOnScreen} className="text-xs font-semibold text-[#04241A] bg-buddy-green rounded-lg px-3 py-1.5">Send</button>
             <button onClick={() => setTextMode(false)} className="text-buddy-text-secondary p-1"><X size={14} /></button>
           </div>
         )}
@@ -845,7 +845,7 @@ export function CallRoom({
             <Circle size={14} className="text-buddy-green shrink-0" fill="currentColor" />
             <span className="flex-1 min-w-0 text-xs font-semibold text-buddy-text-primary truncate">Recording saved</span>
             <a href={recordingUrl} download="buddy-call-recording" target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-full bg-buddy-green text-buddy-black text-[11px] font-bold px-3 py-1.5 hover:bg-buddy-green-deep transition-colors shrink-0">
+              className="inline-flex items-center gap-1 rounded-full bg-buddy-green text-[#04241A] text-[11px] font-bold px-3 py-1.5 hover:bg-buddy-green-deep transition-colors shrink-0">
               <Download size={12} /> Download
             </a>
             <button onClick={() => void shareRecording()}
@@ -860,7 +860,7 @@ export function CallRoom({
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
           {/* Mute */}
           <button onClick={onToggleMute} aria-label={isMuted ? 'Unmute' : 'Mute'}
-            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${isMuted ? 'bg-buddy-green text-buddy-black shadow-lg shadow-buddy-green/30' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
+            className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${isMuted ? 'bg-buddy-green text-[#04241A] shadow-lg shadow-buddy-green/30' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
             title={isMuted ? 'Unmute' : 'Mute'}>
             {isMuted ? <MicOff size={20} /> : <Mic size={20} />}
           </button>
@@ -877,7 +877,7 @@ export function CallRoom({
           {callType === 'video' && isInCall && (
             <button onClick={onToggleCamera}
               aria-label={isCameraOff ? 'Turn camera on' : 'Turn camera off'}
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${isCameraOff ? 'bg-buddy-green text-buddy-black shadow-lg shadow-buddy-green/30' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${isCameraOff ? 'bg-buddy-green text-[#04241A] shadow-lg shadow-buddy-green/30' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
               title={isCameraOff ? 'Enable camera' : 'Disable camera'}>
               {isCameraOff ? <VideoOff size={20} /> : <Video size={20} />}
             </button>
@@ -886,7 +886,7 @@ export function CallRoom({
           {isInCall && (
             <button onClick={() => setShowAddPeople((v) => !v)}
               aria-label="Add buddy"
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${showAddPeople ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${showAddPeople ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
               title="Add a buddy to the call">
               <UserPlus size={18} />
             </button>
@@ -919,7 +919,7 @@ export function CallRoom({
 
           {isInCall && (
             <button onClick={() => setShowMore((v) => !v)} aria-label="More actions"
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${showMore ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center transition-all ${showMore ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-text-primary hover:bg-buddy-surface'}`}
               title="More actions">
               <MoreVertical size={20} />
             </button>
@@ -938,7 +938,7 @@ export function CallRoom({
             </div>
             <div className="flex flex-col items-center gap-1.5">
               <button onClick={onAccept} aria-label="Accept call"
-                className="w-16 h-16 rounded-full bg-buddy-green text-buddy-black flex items-center justify-center shadow-lg shadow-buddy-green/30 hover:bg-buddy-green-deep transition-all hover:scale-105">
+                className="w-16 h-16 rounded-full bg-buddy-green text-[#04241A] flex items-center justify-center shadow-lg shadow-buddy-green/30 hover:bg-buddy-green-deep transition-all hover:scale-105">
                 {callType === 'video' ? <Video size={22} /> : <Phone size={22} />}
               </button>
               <span className="text-xs text-buddy-text-secondary">Accept</span>

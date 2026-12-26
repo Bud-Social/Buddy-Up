@@ -8,6 +8,7 @@ import {
   ACCURACY_PROXY_LABEL, formatCount, formatMilliseconds, formatMoney, formatRatio, text,
 } from './format';
 import { NothingToShow, ReportWindowLine } from './shared';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
 
 /**
  * AI quality, fallback rate, latency and cost.
@@ -39,18 +40,22 @@ export default function AiQualityTab({ window: windowParams }: { window: Analyti
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const startRequest = useLatestRequest();
+
   const load = useCallback(() => {
+    const isLatest = startRequest();
     setLoading(true);
     setError('');
     adminPortalApi
       .getAnalyticsAIQuality({ from, to })
-      .then((res) => setData(res.data || null))
+      .then((res) => { if (isLatest()) setData(res.data || null); })
       .catch((err: unknown) => {
+        if (!isLatest()) return;
         const payload = (err as { response?: { data?: { message?: string } } })?.response?.data;
         setError(payload?.message || 'Could not load AI quality metrics.');
       })
-      .finally(() => setLoading(false));
-  }, [from, to]);
+      .finally(() => { if (isLatest()) setLoading(false); });
+  }, [from, to, startRequest]);
 
   useEffect(() => { load(); }, [load]);
 

@@ -9,6 +9,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { feedApi } from '@/api';
 import { profilesApi } from '@/api';
 import { useAuthStore } from '@/store/authStore';
+import { enqueueOp, isRetryableOutboxError, storeMedia } from '@/lib/offlineOutbox';
 import type { Post } from '@/types';
 import EmojiPicker, { Theme, EmojiStyle } from 'emoji-picker-react';
 
@@ -465,18 +466,20 @@ export function PostComposer({ gymId, gymName, placeholder, onPost, fullScreen, 
       return;
     }
     setIsSubmitting(true);
+    let formData: FormData | null = null;
     try {
-      const formData = new FormData();
-      formData.append('body', content.trim());
-      formData.append('visibility', visibility);
+      formData = new FormData();
+      const fd = formData;
+      fd.append('body', content.trim());
+      fd.append('visibility', visibility);
       if (gymId) {
-        formData.append('gym', gymId);
-        formData.append('gym_tag', gymId);
+        fd.append('gym', gymId);
+        fd.append('gym_tag', gymId);
       }
-      if (locationLabel) formData.append('location_label', locationLabel);
+      if (locationLabel) fd.append('location_label', locationLabel);
       if (locationLat != null && locationLng != null) {
-        formData.append('location_lat', String(locationLat));
-        formData.append('location_lng', String(locationLng));
+        fd.append('location_lat', String(locationLat));
+        fd.append('location_lng', String(locationLng));
       }
 
       {
@@ -486,29 +489,29 @@ export function PostComposer({ gymId, gymName, placeholder, onPost, fullScreen, 
           : mediaFiles.length > 0
             ? (hasVideo ? 'short_video' : 'photo')
             : 'text';
-        formData.append('post_type', postType);
+        fd.append('post_type', postType);
         // Prefer stable uploaded URLs; fall back to raw files for anything
         // whose upload failed so posting never silently drops media.
         const uploadedUrls = mediaFiles.map(m => m.uploadedUrl).filter((u): u is string => !!u);
         if (uploadedUrls.length > 0) {
-          formData.append('media_urls', JSON.stringify(uploadedUrls));
+          fd.append('media_urls', JSON.stringify(uploadedUrls));
         }
-        mediaFiles.filter(m => !m.uploadedUrl).forEach(m => formData.append('media', m.file));
+        mediaFiles.filter(m => !m.uploadedUrl).forEach(m => fd.append('media', m.file));
         if (showPoll && pollQuestion.trim()) {
-          formData.append('poll_question', pollQuestion.trim());
-          pollOptions.filter(o => o.text.trim()).forEach(o => formData.append('poll_options', o.text.trim()));
-          formData.append('poll_allow_multiple', String(pollAllowMultiple));
+          fd.append('poll_question', pollQuestion.trim());
+          pollOptions.filter(o => o.text.trim()).forEach(o => fd.append('poll_options', o.text.trim()));
+          fd.append('poll_allow_multiple', String(pollAllowMultiple));
           const filled = pollOptions.filter(o => o.text.trim()).length;
           const maxSel = pollAllowMultiple
             ? Math.max(2, Math.min(pollMaxSelections, Math.max(filled, 2)))
             : 1;
           const minSel = pollAllowMultiple ? Math.max(1, Math.min(pollMinSelections, maxSel)) : 1;
-          formData.append('poll_min_selections', String(minSel));
-          formData.append('poll_max_selections', String(maxSel));
+          fd.append('poll_min_selections', String(minSel));
+          fd.append('poll_max_selections', String(maxSel));
         }
       }
 
-      taggedUsers.forEach(u => formData.append('mentioned_users', u.user_id));
+      taggedUsers.forEach(u => fd.append('mentioned_users', u.user_id));
 
       // Extract hashtags from content and send them as tags[] so the backend
       // can create Tag / PostTag rows for trending and topic clustering.
@@ -517,14 +520,14 @@ export function PostComposer({ gymId, gymName, placeholder, onPost, fullScreen, 
         hashtagMatches.forEach((tag) => {
           const tagName = tag.slice(1).toLowerCase();
           if (tagName.length > 0) {
-            formData.append('tags[]', tagName);
+            fd.append('tags[]', tagName);
           }
         });
       }
 
       const idempotencyKey = submitIdempotencyKeyRef.current ?? crypto.randomUUID();
       submitIdempotencyKeyRef.current = idempotencyKey;
-      const res = await feedApi.createPost(formData, idempotencyKey);
+      const res = await feedApi.createPost(fd, idempotencyKey);
       if (res.data) onPost?.(res.data);
       submitIdempotencyKeyRef.current = null;
 
@@ -549,6 +552,90 @@ export function PostComposer({ gymId, gymName, placeholder, onPost, fullScreen, 
       onClose?.();
       if (postedVideo) navigate('/videos');
     } catch (err) {
+      // Offline: park the post (media files included) in the outbox and show
+      // it pending in the feed with a clock until it publishes.
+      const retryable = isRetryableOutboxError(err);
+      const ownerId = useAuthStore.getState().user?.id;
+      if (retryable && ownerId) {
+        try {
+          const idempotencyKey = submitIdempotencyKeyRef.current ?? crypto.randomUUID();
+          submitIdempotencyKeyRef.current = idempotencyKey;
+          const body: Record<string, unknown> = {
+            client_request_id: idempotencyKey,
+            _headers: { 'Idempotency-Key': idempotencyKey },
+          };
+          const mediaIds: string[] = [];
+          for (const [key, value] of formData?.entries() ?? []) {
+            if (value instanceof File) {
+              mediaIds.push(await storeMedia(value));
+            } else if (key in body) {
+              const existing = body[key];
+              body[key] = Array.isArray(existing) ? [...existing, value] : [existing, value];
+            } else {
+              body[key] = value;
+            }
+          }
+          if (mediaIds.length) body._file_field = 'media';
+          await enqueueOp({
+            ownerId,
+            kind: 'post.create',
+            method: 'POST',
+            path: '/feed/create/',
+            body,
+            mediaIds,
+            dedupeKey: `post.create:${idempotencyKey}`,
+          });
+          const now = new Date().toISOString();
+          const optimistic = {
+            id: `client:${idempotencyKey}`,
+            author_data: {
+              user_id: profile?.user_id ?? '',
+              username: profile?.username ?? '',
+              display_name: profile?.display_name ?? 'You',
+              avatar_url: profile?.avatar_url ?? '',
+              verification_status: profile?.verification_status ?? 'none',
+              tier: 'regular',
+            },
+            post_type: showPoll ? 'poll' : mediaFiles.length ? (mediaFiles.some((m) => m.type === 'video') ? 'short_video' : 'photo') : 'text',
+            body: content.trim(),
+            is_anonymous: false,
+            media_urls: mediaFiles.map((m) => m.uploadedUrl).filter((u): u is string => !!u),
+            tags: [],
+            workout_log_data: null,
+            meal_data: null,
+            progress_data: null,
+            location_label: locationLabel ?? '',
+            view_count: 0,
+            share_count: 0,
+            save_count: 0,
+            reaction_counts: {},
+            user_reaction: null,
+            comment_count: 0,
+            repost_count: 0,
+            reposted_by_me: false,
+            is_repost: false,
+            created_at: now,
+            updated_at: now,
+          } as unknown as Post;
+          onPost?.(optimistic);
+          clearDraft();
+          submitIdempotencyKeyRef.current = null;
+          setContent('');
+          if (editorRef.current) editorRef.current.innerText = '';
+          setMediaFiles([]);
+          setTaggedUsers([]);
+          setLocationLabel('');
+          setLocationLat(null);
+          setLocationLng(null);
+          setShowPoll(false);
+          setPollQuestion('');
+          setPollOptions([{ text: '' }, { text: '' }]);
+          onClose?.();
+          return;
+        } catch {
+          // Fall through to the inline failure below.
+        }
+      }
       console.error('Post failed:', err);
     } finally {
       setIsSubmitting(false);
@@ -585,7 +672,7 @@ export function PostComposer({ gymId, gymName, placeholder, onPost, fullScreen, 
           <button
             onClick={handleSubmit}
             disabled={!canPost}
-            className="px-4 py-1.5 rounded-full bg-buddy-green text-buddy-black text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-4 py-1.5 rounded-full bg-buddy-green text-[#04241A] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isSubmitting ? 'Posting...' : 'Post'}
           </button>
@@ -957,7 +1044,7 @@ export function PostComposer({ gymId, gymName, placeholder, onPost, fullScreen, 
             <button
               onClick={handleSubmit}
               disabled={!canPost}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-buddy-green text-buddy-black text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-buddy-green/90 transition-colors"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-buddy-green text-[#04241A] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-buddy-green/90 transition-colors"
             >
               <Send size={14} />
               {isSubmitting ? 'Posting...' : 'Post'}

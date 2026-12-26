@@ -3,6 +3,7 @@ import { adminPortalApi, type AnalyticsOverview, type AnalyticsWindowParams } fr
 import { Card } from '@/components/ui/Card';
 import { formatCount, formatMoney, text } from './format';
 import { KpiCard, NothingToShow, PerformanceNotesPanel, ReportWindowLine } from './shared';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
 
 /**
  * Overview — the headline figures, grouped, plus the breakdown tables.
@@ -20,19 +21,23 @@ export default function OverviewTab({ window: windowParams }: { window: Analytic
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const startRequest = useLatestRequest();
+
   const load = useCallback(() => {
+    const isLatest = startRequest();
     setLoading(true);
     setError('');
     adminPortalApi
       .getAnalyticsOverview({ from, to })
-      .then((res) => setData(res.data || null))
+      .then((res) => { if (isLatest()) setData(res.data || null); })
       .catch((err: unknown) => {
+        if (!isLatest()) return;
         const message = (err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data;
         const detail = message?.errors ? Object.entries(message.errors).map(([k, v]) => `${k}: ${v.join(' ')}`).join(' ') : '';
         setError([message?.message, detail].filter(Boolean).join(' — ') || 'Could not load the platform overview.');
       })
-      .finally(() => setLoading(false));
-  }, [from, to]);
+      .finally(() => { if (isLatest()) setLoading(false); });
+  }, [from, to, startRequest]);
 
   useEffect(() => { load(); }, [load]);
 

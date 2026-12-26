@@ -238,7 +238,7 @@ export default function CreateEvent() {
                     onClick={() => setFormData({ ...formData, category: cat.key })}
                     className={`flex items-center gap-2 p-2 rounded-lg text-left text-xs font-medium transition-all ${
                       formData.category === cat.key
-                        ? 'bg-buddy-green text-buddy-black shadow-sm font-bold'
+                        ? 'bg-buddy-green text-[#04241A] shadow-sm font-bold'
                         : 'hover:bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                     }`}
                   >
@@ -257,7 +257,7 @@ export default function CreateEvent() {
                     key={type}
                     type="button"
                     onClick={() => setFormData({ ...formData, event_type: type })}
-                    className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors ${formData.event_type === type ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+                    className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors ${formData.event_type === type ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
                   >
                     {type.replace('_', ' ')}
                   </button>

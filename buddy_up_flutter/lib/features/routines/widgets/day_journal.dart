@@ -12,6 +12,8 @@ import '../../../data/models/routine.dart';
 import '../../analytics/widgets/activity_capture_sheet.dart';
 import '../models/routine_schedule.dart';
 import '../providers/routines_provider.dart';
+import '../../../core/offline/local_notes.dart';
+import '../../../core/offline/log_sync.dart';
 
 const _moods = [
   (emoji: '😄', label: 'great'),
@@ -52,7 +54,8 @@ Color _moodColorFor(String label) => switch (label) {
 }
 
 /// Captured-but-not-yet-uploaded media queued in the composer.
-typedef _PendingMedia = ({String kind, String filePath, int? durationMs});
+typedef _PendingMedia =
+    ({String kind, String filePath, int? durationMs, LogSyncMode syncMode});
 
 /// Day journal for the "Logs & notes" segment: date strip + calendar,
 /// mood faces, thoughts, capture buttons, saved entry cards (one entry per
@@ -73,6 +76,7 @@ class _DayJournalState extends ConsumerState<DayJournal> {
   final TextEditingController _textController = TextEditingController();
   String? _mood;
   List<DayLogEntry> _entries = const [];
+  List<LocalNote> _localNotes = const [];
   final List<_PendingMedia> _pendingMedia = [];
   bool _loading = false;
   bool _saving = false;
@@ -115,13 +119,14 @@ class _DayJournalState extends ConsumerState<DayJournal> {
 
   Future<void> _loadEntries() async {
     setState(() => _loading = true);
-    final entries = await ref
-        .read(routinesProvider.notifier)
-        .getDayLogEntries(_date);
+    final notifier = ref.read(routinesProvider.notifier);
+    final entries = await notifier.getDayLogEntries(_date);
+    final localNotes = await notifier.localNotesForDate(_date);
     if (!mounted) return;
     setState(() {
       _loading = false;
       _entries = _sortedEntries(entries);
+      _localNotes = localNotes;
     });
   }
 
@@ -138,6 +143,7 @@ class _DayJournalState extends ConsumerState<DayJournal> {
       _textController.clear();
       _pendingMedia.clear();
       _entries = const [];
+      _localNotes = const [];
     });
     await _loadEntries();
   }
@@ -172,6 +178,7 @@ class _DayJournalState extends ConsumerState<DayJournal> {
             filePath: media.filePath,
             kind: media.kind,
             durationMs: media.durationMs,
+            syncMode: media.syncMode,
           );
       if (!mounted) return;
       if (!ok) break;
@@ -184,9 +191,16 @@ class _DayJournalState extends ConsumerState<DayJournal> {
       _pendingMedia.clear();
       // _mood intentionally kept: the next entry starts from the same mood.
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Day logged')));
+    final providerError = ref.read(routinesProvider).error;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          (providerError ?? '').startsWith('Saved offline')
+              ? providerError!
+              : 'Day logged',
+        ),
+      ),
+    );
   }
 
   /// Clears the composer for another entry on the same day; the selected
@@ -206,6 +220,7 @@ class _DayJournalState extends ConsumerState<DayJournal> {
         kind: result.kind,
         filePath: result.filePath,
         durationMs: result.durationMs,
+        syncMode: result.syncMode,
       )),
     );
   }
@@ -407,7 +422,7 @@ class _DayJournalState extends ConsumerState<DayJournal> {
           ],
         ),
         const SizedBox(height: 8),
-        if (rows.isEmpty)
+        if (rows.isEmpty && _localNotes.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
@@ -443,6 +458,31 @@ class _DayJournalState extends ConsumerState<DayJournal> {
                 ),
               ),
             ),
+        if (_localNotes.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          for (final note in _localNotes)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: cs.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.lock_outline,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                title: Text(
+                  widget.state.routines
+                      .where((r) => r.id == note.targetId)
+                      .firstOrNull
+                      ?.displayName ??
+                      'Routine note',
+                ),
+                subtitle: Text('${note.text} · on this device only'),
+              ),
+            ),
+        ],
       ],
     );
   }
@@ -831,14 +871,28 @@ class _PhotoTile extends StatelessWidget {
           children: [
             Flexible(
               child: InteractiveViewer(
-                child: Image.network(
-                  media.fileUrl,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Icon(Icons.broken_image_outlined),
-                  ),
-                ),
+                child: (media.fileUrl.startsWith('/') ||
+                        media.fileUrl.startsWith('file://'))
+                    ? Image.file(
+                        File(
+                          media.fileUrl.startsWith('file://')
+                              ? Uri.parse(media.fileUrl).toFilePath()
+                              : media.fileUrl,
+                        ),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Icon(Icons.broken_image_outlined),
+                        ),
+                      )
+                    : Image.network(
+                        media.fileUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
               ),
             ),
             Align(
@@ -869,14 +923,29 @@ class _PhotoTile extends StatelessWidget {
               width: 96,
               height: 96,
               child: thumb.isNotEmpty
-                  ? Image.network(
-                      thumb,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const ColoredBox(
-                        color: Colors.black12,
-                        child: Icon(Icons.image_outlined),
-                      ),
-                    )
+                  ? (thumb.startsWith('/') || thumb.startsWith('file://'))
+                        ? Image.file(
+                            File(
+                              thumb.startsWith('file://')
+                                  ? Uri.parse(thumb).toFilePath()
+                                  : thumb,
+                            ),
+                            width: 96,
+                            height: 96,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: Colors.black12,
+                              child: Icon(Icons.image_outlined),
+                            ),
+                          )
+                        : Image.network(
+                            thumb,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: Colors.black12,
+                              child: Icon(Icons.image_outlined),
+                            ),
+                          )
                   : const ColoredBox(
                       color: Colors.black12,
                       child: Icon(Icons.image_outlined),

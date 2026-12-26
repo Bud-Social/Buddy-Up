@@ -177,10 +177,6 @@ class _AppNavDrawerState extends ConsumerState<AppNavDrawer> {
                   entry.route,
                   location,
                 ),
-            if (auth.user?.isStaff ?? false) ...[
-              _section('Staff'),
-              _tile(LucideIcons.layoutDashboard, 'Admin', '/admin', location),
-            ],
             Divider(
               color: Theme.of(context).colorScheme.outlineVariant,
             ),

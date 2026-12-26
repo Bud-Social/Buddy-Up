@@ -154,7 +154,7 @@ class _AnimatedProfileButtonState extends State<AnimatedProfileButton>
               boxShadow: widget.isHighlighted
                   ? [
                       BoxShadow(
-                        color: BuddyColors.green.withValues(alpha: 0.35),
+                        color: buddyGreenText(context).withValues(alpha: 0.35),
                         blurRadius: 10,
                         spreadRadius: 1,
                       ),
@@ -652,7 +652,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: BuddyColors.green.withValues(alpha: 0.4),
+                  color: buddyGreenText(context).withValues(alpha: 0.4),
                   width: 2,
                 ),
               ),
@@ -684,18 +684,18 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               margin: const EdgeInsets.symmetric(horizontal: 32),
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.06),
+                color: buddyGreenText(context).withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: BuddyColors.green.withValues(alpha: 0.35),
+                  color: buddyGreenText(context).withValues(alpha: 0.35),
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     LucideIcons.lock,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                     size: 22,
                   ),
                   const SizedBox(width: 12),
@@ -1048,7 +1048,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
       label: 'Story',
       icon: LucideIcons.sparkles,
       backgroundColor: cs.surfaceContainerHighest,
-      foregroundColor: BuddyColors.green,
+      foregroundColor: buddyGreenText(context),
       borderColor: cs.outlineVariant,
       onPressed: _viewStory,
     );
@@ -1172,7 +1172,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
               await launchUrl(uri, mode: LaunchMode.externalApplication);
             }
           },
-          color: BuddyColors.green,
+          color: buddyGreenText(context),
         ),
       );
     }
@@ -1395,8 +1395,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
         isReposts ? _loadReposts(reset: reset) : _loadPosts(reset: reset);
 
     if (loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      return Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       );
     }
     if (error != null && posts.isEmpty) {
@@ -1528,8 +1528,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     };
     final rows = _sharedRows[kind];
     if (rows == null) {
-      return const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      return Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       );
     }
     if (rows.isEmpty) {
@@ -1619,7 +1619,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: BuddyColors.green.withValues(alpha: 0.15),
-        child: Icon(icon, color: BuddyColors.green, size: 18),
+        child: Icon(icon, color: buddyGreenText(context), size: 18),
       ),
       title: Text(
         title,
@@ -1657,8 +1657,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
       };
     }).toList();
     if (_postsLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      return Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       );
     }
     if (matches.isEmpty) {
@@ -1882,19 +1882,19 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.12),
+        color: buddyGreenText(context).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.5)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.5)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(LucideIcons.star, size: 14, color: BuddyColors.green),
+          Icon(LucideIcons.star, size: 14, color: buddyGreenText(context)),
           const SizedBox(width: 6),
           Text(
             _prettify(role),
-            style: const TextStyle(
-              color: BuddyColors.green,
+            style: TextStyle(
+              color: buddyGreenText(context),
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),

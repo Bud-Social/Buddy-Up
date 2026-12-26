@@ -310,8 +310,8 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                         entry.teen.displayName.isNotEmpty
                             ? entry.teen.displayName[0].toUpperCase()
                             : '?',
-                        style: const TextStyle(
-                          color: BuddyColors.green,
+                        style: TextStyle(
+                          color: buddyGreenText(context),
                           fontWeight: FontWeight.bold,
                         ),
                       )

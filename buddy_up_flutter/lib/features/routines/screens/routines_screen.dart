@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +12,10 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/offline/log_sync.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/routine.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -336,10 +339,15 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
         .read(routinesProvider.notifier)
         .checkIn(routine.id);
     if (!mounted) return;
+    final pending = created != null && created.id.startsWith('client:');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          created == null ? 'Check-in failed' : 'Checked in — nice work!',
+          created == null
+              ? 'Check-in failed'
+              : pending
+              ? 'Saved offline — it will sync when you reconnect'
+              : 'Checked in — nice work!',
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -390,12 +398,19 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     valueController.dispose();
     noteController.dispose();
     if (result == true && mounted) {
-      await ref
+      final created = await ref
           .read(routinesProvider.notifier)
           .checkIn(routine.id, value: value, note: note.isEmpty ? null : note);
       if (mounted) {
+        final pending = created != null && created.id.startsWith('client:');
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Checked in — nice work!')),
+          SnackBar(
+            content: Text(
+              pending
+                  ? 'Saved offline — it will sync when you reconnect'
+                  : 'Checked in — nice work!',
+            ),
+          ),
         );
       }
     }
@@ -935,7 +950,21 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     var highlights = List<RoutineHighlight>.of(routine.highlights);
     var kind = 'photo';
     var busy = false;
+    var highlightMode = await logSyncMode();
+    final locals = await ref.read(routinesProvider.notifier).localRoutineHighlights(routine.id);
+    if (locals.isNotEmpty) {
+      final serverClientIds = {
+        for (final h in highlights)
+          if (h.clientId.isNotEmpty) h.clientId,
+      };
+      highlights = [
+        for (final h in locals)
+          if (!serverClientIds.contains(h.clientId)) h,
+        ...highlights,
+      ];
+    }
 
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -946,18 +975,35 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           Future<void> refresh() async {
-            final raw = await ref
-                .read(routineRepositoryProvider)
-                .getHighlights(routine.id);
-            final data = raw is Map ? raw['data'] : raw;
-            final list = (data is List ? data : const [])
-                .whereType<Map>()
-                .map(
-                  (e) =>
-                      RoutineHighlight.fromJson(Map<String, dynamic>.from(e)),
-                )
-                .toList();
-            if (ctx.mounted) setSheetState(() => highlights = list);
+            try {
+              final raw = await ref
+                  .read(routineRepositoryProvider)
+                  .getHighlights(routine.id);
+              final data = raw is Map ? raw['data'] : raw;
+              final list = (data is List ? data : const [])
+                  .whereType<Map>()
+                  .map(
+                    (e) =>
+                        RoutineHighlight.fromJson(Map<String, dynamic>.from(e)),
+                  )
+                  .toList();
+              if (ctx.mounted) {
+                final locals = await ref
+                    .read(routinesProvider.notifier)
+                    .localRoutineHighlights(routine.id);
+                final serverClientIds = {
+                  for (final h in list)
+                    if (h.clientId.isNotEmpty) h.clientId,
+                };
+                setSheetState(() => highlights = [
+                      for (final h in locals)
+                        if (!serverClientIds.contains(h.clientId)) h,
+                      ...list,
+                    ]);
+              }
+            } catch (_) {
+              // Offline: keep the current (possibly optimistic) list.
+            }
           }
 
           Future<void> add() async {
@@ -987,18 +1033,35 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                 setSheetState(() => busy = false);
                 return;
               }
-              await ref
-                  .read(routineRepositoryProvider)
+              final saved = await ref
+                  .read(routinesProvider.notifier)
                   .uploadHighlight(
-                    routine.id,
-                    await MultipartFile.fromFile(path, filename: filename),
-                    kind,
-                    '',
-                    '0',
+                    routineId: routine.id,
+                    filePath: path,
+                    filename: filename,
+                    kind: kind,
+                    syncMode: highlightMode,
                   );
               await refresh();
               await ref.read(routinesProvider.notifier).load();
-            } catch (_) {
+              if (!saved && ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ref.read(routinesProvider).error ??
+                          'Could not upload that highlight.',
+                    ),
+                  ),
+                );
+              } else if (ctx.mounted &&
+                  (ref.read(routinesProvider).error ?? '').startsWith(
+                    'Saved',
+                  )) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text(ref.read(routinesProvider).error!)),
+                );
+              }
+            } catch (e) {
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(
@@ -1018,7 +1081,40 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                   .deleteHighlight(routine.id, highlight.id);
               await refresh();
               await ref.read(routinesProvider.notifier).load();
-            } catch (_) {
+            } catch (e) {
+              if (ctx.mounted && isRetryableOutboxError(e)) {
+                final ownerId = ref.read(authProvider).user?.id;
+                if (ownerId != null) {
+                  await ref
+                      .read(outboxStoreProvider)
+                      .add(
+                        ownerId: ownerId,
+                        kind: 'routine.highlight_delete',
+                        method: 'DELETE',
+                        path:
+                            '/countdowns/routines/${routine.id}/highlights/${highlight.id}/',
+                        dedupeKey: 'highlight.delete:${highlight.id}',
+                      );
+                  await ref
+                      .read(offlineSyncServiceProvider)
+                      .refreshCount(ownerId);
+                  if (ctx.mounted) {
+                    setSheetState(() {
+                      highlights = highlights
+                          .where((h) => h.id != highlight.id)
+                          .toList();
+                    });
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Removed on this device — it will sync when you reconnect.',
+                        ),
+                      ),
+                    );
+                  }
+                  return;
+                }
+              }
               if (ctx.mounted) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(
@@ -1077,6 +1173,42 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<LogSyncMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: LogSyncMode.online,
+                        icon: Icon(Icons.cloud_upload_outlined, size: 16),
+                        label: Text('Sync'),
+                      ),
+                      ButtonSegment(
+                        value: LogSyncMode.offline,
+                        icon: Icon(Icons.phone_android_outlined, size: 16),
+                        label: Text('This device'),
+                      ),
+                      ButtonSegment(
+                        value: LogSyncMode.hybrid,
+                        icon: Icon(Icons.cloud_done_outlined, size: 16),
+                        label: Text('Both'),
+                      ),
+                    ],
+                    selected: {highlightMode},
+                    onSelectionChanged: (selection) {
+                      final mode = selection.first;
+                      if (mode == LogSyncMode.hybrid &&
+                          !logSyncPremiumEnabled) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Both (online + device) is a premium option.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      setSheetState(() => highlightMode = mode);
+                    },
+                  ),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 220,
@@ -1115,14 +1247,31 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
                                         highlight.fileUrl.isNotEmpty)
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(6),
-                                        child: Image.network(
-                                          highlight.fileUrl,
-                                          width: 44,
-                                          height: 44,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) =>
-                                              const Icon(Icons.image_outlined),
-                                        ),
+                                        child:
+                                            (highlight.fileUrl.startsWith('/') ||
+                                                highlight.fileUrl.startsWith('file://'))
+                                            ? Image.file(
+                                                File(
+                                                  highlight.fileUrl.startsWith('file://')
+                                                      ? Uri.parse(
+                                                          highlight.fileUrl,
+                                                        ).toFilePath()
+                                                      : highlight.fileUrl,
+                                                ),
+                                                width: 44,
+                                                height: 44,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, _, _) =>
+                                                    const Icon(Icons.image_outlined),
+                                              )
+                                            : Image.network(
+                                                highlight.fileUrl,
+                                                width: 44,
+                                                height: 44,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, _, _) =>
+                                                    const Icon(Icons.image_outlined),
+                                              ),
                                       )
                                     else
                                       Icon(

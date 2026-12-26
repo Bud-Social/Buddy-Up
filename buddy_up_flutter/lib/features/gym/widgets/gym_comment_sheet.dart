@@ -277,18 +277,18 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.08),
+                color: buddyGreenText(context).withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: BuddyColors.green.withValues(alpha: 0.25)),
+                border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.groups_rounded, size: 14, color: BuddyColors.green),
+                  Icon(Icons.groups_rounded, size: 14, color: buddyGreenText(context)),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Commenting as ${widget.gymName} — the comment appears as the gym',
-                      style: const TextStyle(fontSize: 11, color: BuddyColors.green),
+                      style: TextStyle(fontSize: 11, color: buddyGreenText(context)),
                     ),
                   ),
                 ],
@@ -321,7 +321,7 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                         filled: true,
                         fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: const BorderSide(color: BuddyColors.green, width: 1)),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: buddyGreenText(context), width: 1)),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       ),
                       onSubmitted: (_) => _submit(),
@@ -329,9 +329,9 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                   ),
                   const SizedBox(width: 8),
                   _submitting
-                      ? const Padding(padding: EdgeInsets.all(8), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: BuddyColors.green)))
+                      ? Padding(padding: const EdgeInsets.all(8), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: buddyGreenText(context))))
                       : IconButton(
-                          icon: const Icon(Icons.send, color: BuddyColors.green),
+                          icon: Icon(Icons.send, color: buddyGreenText(context)),
                           onPressed: _submit,
                         ),
                 ],
@@ -345,7 +345,7 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
 
   Widget _buildList(List<_CommentRow> comments) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: BuddyColors.green));
+      return Center(child: CircularProgressIndicator(color: buddyGreenText(context)));
     }
     if (_error) {
       return Center(
@@ -455,7 +455,7 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                           filled: true,
                           fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: BuddyColors.green, width: 1)),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: buddyGreenText(context), width: 1)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           isDense: true,
                         ),
@@ -464,7 +464,7 @@ class _GymCommentSheetState extends ConsumerState<GymCommentSheet> {
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.send, size: 18, color: BuddyColors.green),
+                      icon: Icon(Icons.send, size: 18, color: buddyGreenText(context)),
                       onPressed: () => _submit(replyToId: c.id),
                     ),
                   ],

@@ -37,10 +37,8 @@ typedef ChatSocketTokenReader = Future<String?> Function();
 
 /// Opens the socket. Injectable so tests can drive handshake outcomes without
 /// a live server.
-typedef ChatSocketConnector = ChatSocketConnection Function(
-  Uri uri,
-  List<String> protocols,
-);
+typedef ChatSocketConnector =
+    ChatSocketConnection Function(Uri uri, List<String> protocols);
 
 /// The slice of a WebSocket this class actually uses.
 ///
@@ -108,13 +106,19 @@ class ChatSocket {
   final ChatSocketConnector _connector;
   String _token;
   ChatSocketConnection? _channel;
-  final StreamController<ChatEvent> _eventController = StreamController<ChatEvent>.broadcast();
-  final StreamController<ChatSocketStatus> _statusController = StreamController<ChatSocketStatus>.broadcast();
+  final StreamController<ChatEvent> _eventController =
+      StreamController<ChatEvent>.broadcast();
+  final StreamController<ChatSocketStatus> _statusController =
+      StreamController<ChatSocketStatus>.broadcast();
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
   int _authRetries = 0;
   bool _intentionalClose = false;
   bool _disposed = false;
+  bool _connected = false;
+
+  /// True only between a completed handshake and the next terminal event.
+  bool get isConnected => _connected;
 
   Stream<ChatEvent> get events => _eventController.stream;
 
@@ -128,9 +132,9 @@ class ChatSocket {
     required String token,
     ChatSocketTokenReader? tokenReader,
     ChatSocketConnector? connector,
-  })  : _token = token,
-        _tokenReader = tokenReader ?? _readStoredAccessToken,
-        _connector = connector ?? _connectOverTheWire;
+  }) : _token = token,
+       _tokenReader = tokenReader ?? _readStoredAccessToken,
+       _connector = connector ?? _connectOverTheWire;
 
   /// Handshake URL. The token is deliberately *not* here: a query string leaks
   /// into daphne access logs, proxy logs and referrers.
@@ -185,6 +189,7 @@ class ChatSocket {
     channel.ready.then((_) {
       if (_disposed || terminal) return;
       _reconnectAttempts = 0;
+      _connected = true;
       _emitStatus(ChatSocketStatus.connected);
     }, onError: (_) => onTerminal());
 
@@ -207,6 +212,7 @@ class ChatSocket {
   /// A socket ended. The close code decides whether this is worth retrying and
   /// whether it is an auth problem at all.
   void _handleTerminal() {
+    _connected = false;
     if (_disposed || _intentionalClose) return;
     final code = _channel?.closeCode;
     // 4003: not a member / blocked. No token change can fix it, so stay down.
@@ -245,7 +251,12 @@ class ChatSocket {
   void _scheduleReconnect() {
     if (_disposed) return;
     _reconnectTimer?.cancel();
-    final delay = Duration(seconds: (1000 * (1 << _reconnectAttempts.clamp(0, 5)) ~/ 1000).clamp(1, 30));
+    final delay = Duration(
+      seconds: (1000 * (1 << _reconnectAttempts.clamp(0, 5)) ~/ 1000).clamp(
+        1,
+        30,
+      ),
+    );
     _reconnectAttempts++;
     _reconnectTimer = Timer(delay, _doConnect);
   }
@@ -260,7 +271,9 @@ class ChatSocket {
     if (type == null) return null;
     switch (type) {
       case 'message':
-        return ChatEvent.message(data: data['data'] as Map<String, dynamic>? ?? {});
+        return ChatEvent.message(
+          data: data['data'] as Map<String, dynamic>? ?? {},
+        );
       case 'typing_start':
         return ChatEvent.typingStart(
           userId: data['user_id'] as String? ?? '',
@@ -294,9 +307,11 @@ class ChatSocket {
         return ChatEvent.react(
           conversationId: data['conversation_id'] as String? ?? '',
           messageId: data['message_id'] as String? ?? '',
-          reactions: (data['reactions'] as Map<String, dynamic>?)?.map(
-            (k, v) => MapEntry(k, (v as num).toInt()),
-          ) ?? {},
+          reactions:
+              (data['reactions'] as Map<String, dynamic>?)?.map(
+                (k, v) => MapEntry(k, (v as num).toInt()),
+              ) ??
+              {},
         );
       default:
         return null;
@@ -327,11 +342,16 @@ class ChatSocket {
     send({'type': 'react', 'message_id': messageId, 'emoji': emoji});
   }
 
-  void sendCallSignal(String signalType, Map<String, dynamic> data, {String callType = 'audio'}) {
+  void sendCallSignal(
+    String signalType,
+    Map<String, dynamic> data, {
+    String callType = 'audio',
+  }) {
     send({'type': signalType, 'data': data, 'call_type': callType});
   }
 
   void disconnect() {
+    _connected = false;
     _intentionalClose = true;
     _reconnectTimer?.cancel();
     _channel?.close();

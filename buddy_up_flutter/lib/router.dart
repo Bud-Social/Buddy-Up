@@ -24,7 +24,6 @@ import 'features/buddies/buddy_find_profile_screen.dart';
 import 'features/buddies/buddy_messages_screen.dart';
 import 'features/profile/user_profile_screen.dart';
 import 'features/auth/activate_account_screen.dart';
-import 'features/auth/staff_invite_screen.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/feed/screens/feed_screen.dart';
 import 'features/feed/screens/bud_press_feed_screen.dart';
@@ -123,26 +122,6 @@ import 'features/marketplace/screens/manage_stations_screen.dart';
 import 'features/marketplace/screens/station_application_screen.dart';
 import 'features/marketplace/screens/courier_dashboard_screen.dart';
 import 'features/marketplace/screens/event_organiser_screen.dart';
-import 'features/admin/screens/admin_console_screen.dart';
-import 'features/admin/screens/admin_users_screen.dart';
-import 'features/admin/screens/admin_shops_screen.dart';
-import 'features/admin/screens/admin_orders_screen.dart';
-import 'features/admin/screens/admin_gyms_screen.dart';
-import 'features/admin/screens/admin_communities_screen.dart';
-import 'features/admin/screens/admin_stations_screen.dart';
-import 'features/admin/screens/admin_delivery_screen.dart';
-import 'features/admin/screens/admin_wallet_screen.dart';
-import 'features/admin/screens/admin_moderation_screen.dart';
-import 'features/admin/screens/admin_approvals_screen.dart';
-import 'features/admin/screens/admin_audit_screen.dart';
-import 'features/admin/screens/admin_email_screen.dart';
-import 'features/admin/screens/admin_staff_screen.dart';
-import 'features/admin/screens/admin_verification_screen.dart';
-import 'features/admin/screens/admin_analytics_overview_screen.dart';
-import 'features/admin/screens/admin_analytics_trends_screen.dart';
-import 'features/admin/screens/admin_analytics_trending_screen.dart';
-import 'features/admin/screens/admin_analytics_ai_quality_screen.dart';
-import 'features/admin/screens/admin_analytics_predictive_screen.dart';
 import 'features/settings/screens/moderation_screen.dart';
 import 'features/settings/widgets/standing_banner.dart';
 import 'shared/widgets/teen_mode_notice.dart';
@@ -189,9 +168,7 @@ String? redirectFor(String location, AuthState authState) {
 
   if (authState.isLoading) return null;
 
-  final isPublicFlow =
-      location.startsWith('/staff-invite/') ||
-      location.startsWith('/settings/family/accept');
+  final isPublicFlow = location.startsWith('/settings/family/accept');
   if (!isAuthenticated && !publicRoutes.contains(location) && !isPublicFlow) {
     return '/login';
   }
@@ -215,18 +192,14 @@ String? redirectFor(String location, AuthState authState) {
     return '/feed';
   }
 
-  // Admin console gate. `AdminConsoleScreen` refuses to render for a non-staff
-  // user, but that only protects the index: the console is a set of
-  // deep-linkable routes, and a number of the screens behind it never re-check
-  // `isStaff` in build. Deep-linking straight to /admin/wallet therefore
-  // rendered the screen for anyone signed in and relied on the server's 403 to
-  // be the thing that stopped them. Mirrors the web `AdminGuard`, which wraps
-  // every /admin/* route.
+  // Admin console policy: web only, desktop only.
   //
-  // `startsWith('/admin')` would also swallow a future `/administration`, so
-  // the prefix has to end at a segment boundary.
+  // The console lives in the React app now. The Flutter app keeps this
+  // redirect so old deep links (and staff habits) land somewhere useful
+  // instead of a 404. Matching is segment-bounded so `/administration`
+  // would not be swallowed.
   final isAdminPath = location == '/admin' || location.startsWith('/admin/');
-  if (isAdminPath && !(authState.user?.isStaff ?? false)) {
+  if (isAdminPath) {
     return '/feed';
   }
 
@@ -247,8 +220,7 @@ GoRouter buildRouter(WidgetRef ref) {
       final effective = result ?? state.matchedLocation;
       if (result == '/login') {
         navigationHistory.clear();
-      } else if (!publicRoutes.contains(effective) &&
-          !effective.startsWith('/staff-invite/')) {
+      } else if (!publicRoutes.contains(effective)) {
         navigationHistory.record(effective);
       }
       return result;
@@ -287,11 +259,10 @@ GoRouter buildRouter(WidgetRef ref) {
           return TotpChallengeScreen(tempToken: token);
         },
       ),
-      GoRoute(
-        path: '/staff-invite/:token',
-        builder: (_, state) =>
-            StaffInviteScreen(token: state.pathParameters['token'] ?? ''),
-      ),
+      // Staff onboarding is part of the admin console, which is web-only.
+      // Old invite links opened in the app land back on the feed instead of
+      // an error page; the invite itself is accepted on the web.
+      GoRoute(path: '/staff-invite/:token', redirect: (_, _) => '/feed'),
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
       GoRoute(path: '/terms', builder: (_, _) => const TermsOfServiceScreen()),
       GoRoute(path: '/privacy', builder: (_, _) => const PrivacyPolicyScreen()),
@@ -352,20 +323,6 @@ GoRouter buildRouter(WidgetRef ref) {
           GoRoute(
             path: '/marketplace/delivery/register',
             redirect: (_, _) => '/marketplace/delivery-personnel',
-          ),
-          GoRoute(path: '/admin/email', redirect: (_, _) => '/admin/emails'),
-          GoRoute(
-            path: '/admin/staff',
-            redirect: (_, _) => '/admin/staff-roles',
-          ),
-          GoRoute(
-            path: '/admin/appeals',
-            redirect: (_, _) => '/admin/moderation',
-          ),
-          GoRoute(path: '/admin/overview', redirect: (_, _) => '/admin'),
-          GoRoute(
-            path: '/admin/models',
-            redirect: (_, _) => '/admin/analytics',
           ),
           GoRoute(
             path: '/profile/edit',
@@ -1012,97 +969,6 @@ GoRouter buildRouter(WidgetRef ref) {
                 trainerUsername: trainerUsername,
               );
             },
-          ),
-          // Admin console (staff only, gated on user.is_staff like the web AdminGuard).
-          GoRoute(
-            path: '/admin',
-            builder: (_, _) => const AdminConsoleScreen(),
-          ),
-          GoRoute(
-            path: '/admin/users',
-            builder: (_, _) => const AdminUsersScreen(),
-          ),
-          GoRoute(
-            path: '/admin/shops',
-            builder: (_, _) => const AdminShopsScreen(),
-          ),
-          GoRoute(
-            path: '/admin/orders',
-            builder: (_, _) => const AdminOrdersScreen(),
-          ),
-          GoRoute(
-            path: '/admin/gyms',
-            builder: (_, _) => const AdminGymsScreen(),
-          ),
-          GoRoute(
-            path: '/admin/communities',
-            builder: (_, _) => const AdminCommunitiesScreen(),
-          ),
-          GoRoute(
-            path: '/admin/stations',
-            builder: (_, _) => const AdminStationsScreen(),
-          ),
-          GoRoute(
-            path: '/admin/delivery',
-            builder: (_, _) => const AdminDeliveryScreen(),
-          ),
-          GoRoute(
-            path: '/admin/wallet',
-            builder: (_, _) => const AdminWalletScreen(),
-          ),
-          // Governance: the two-person surface. Gated by the `/admin` redirect
-          // above, not by per-screen checks: several of these screens do not test
-          // `isStaff` themselves, so the guard has to live in the router to be
-          // true for a deep link as well as for navigation from the console.
-          GoRoute(
-            path: '/admin/moderation',
-            builder: (_, _) => const AdminModerationScreen(),
-          ),
-          GoRoute(
-            path: '/admin/approvals',
-            builder: (_, _) => const AdminApprovalsScreen(),
-          ),
-          GoRoute(
-            path: '/admin/audit',
-            builder: (_, _) => const AdminAuditScreen(),
-          ),
-          GoRoute(
-            path: '/admin/emails',
-            builder: (_, _) => const AdminEmailScreen(),
-          ),
-          GoRoute(
-            path: '/admin/staff-roles',
-            builder: (_, _) => const AdminStaffScreen(),
-          ),
-          // Verification review. Two-person: `review/` queues a decision and
-          // applies nothing, `decide/` is the only call that writes a status, a
-          // role or a gym verification.
-          GoRoute(
-            path: '/admin/verification',
-            builder: (_, _) => const AdminVerificationScreen(),
-          ),
-          // Platform analytics. Five reports under `/portal/analytics/**`.
-          // Staff-gated by the `/admin` redirect above; the analytics screens do
-          // not each re-check `isStaff`.
-          GoRoute(
-            path: '/admin/analytics',
-            builder: (_, _) => const AdminAnalyticsOverviewScreen(),
-          ),
-          GoRoute(
-            path: '/admin/analytics/trends',
-            builder: (_, _) => const AdminAnalyticsTrendsScreen(),
-          ),
-          GoRoute(
-            path: '/admin/analytics/trending',
-            builder: (_, _) => const AdminAnalyticsTrendingScreen(),
-          ),
-          GoRoute(
-            path: '/admin/analytics/ai-quality',
-            builder: (_, _) => const AdminAnalyticsAiQualityScreen(),
-          ),
-          GoRoute(
-            path: '/admin/analytics/predictive',
-            builder: (_, _) => const AdminAnalyticsPredictiveScreen(),
           ),
           // Applying for an elevated role. Not staff-gated — registration refuses
           // an elevated role now, so this is the only route to trainer or

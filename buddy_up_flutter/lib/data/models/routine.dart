@@ -85,6 +85,7 @@ abstract class RoutineHighlight with _$RoutineHighlight {
     @JsonKey(name: 'thumbnail_url') @Default('') String thumbnailUrl,
     @Default('') String caption,
     @JsonKey(name: 'duration_ms') int? durationMs,
+    @JsonKey(name: 'client_id') @Default('') String clientId,
     @JsonKey(name: 'created_at') String? createdAt,
   }) = _RoutineHighlight;
 

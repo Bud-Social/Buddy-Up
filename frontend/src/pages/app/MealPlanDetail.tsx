@@ -96,7 +96,7 @@ export default function MealPlanDetail() {
               </p>
             </div>
             {plan.is_purchased && (
-              <div className="absolute top-4 right-4 bg-buddy-green text-buddy-black px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 shadow-lg">
+              <div className="absolute top-4 right-4 bg-buddy-green text-[#04241A] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 shadow-lg">
                 <CheckCircle2 size={14} /> Purchased
               </div>
             )}

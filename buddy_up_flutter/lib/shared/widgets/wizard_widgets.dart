@@ -63,7 +63,7 @@ class WizardNavButtons extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: onBack,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: BuddyColors.green),
+                    side: BorderSide(color: buddyGreenText(context)),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),

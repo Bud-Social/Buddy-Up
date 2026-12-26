@@ -145,6 +145,12 @@ class UserCountdown(TimestampedModel):
     # stays in the event stream.
     last_reset_at = models.DateTimeField(null=True, blank=True)
 
+
+    # Client-generated id for offline replay. A queued create is re-sent
+    # after a lost response, so the server must return the same row instead
+    # of writing a duplicate. Blank for clients that do not send one.
+    client_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
+
     class Meta:
         db_table = 'countdowns_user_countdown'
         ordering = ['-created_at']
@@ -157,6 +163,11 @@ class UserCountdown(TimestampedModel):
             models.UniqueConstraint(
                 fields=['user', 'template'], name='countdowns_user_template_unique',
                 condition=models.Q(template__isnull=False),
+            ),
+            models.UniqueConstraint(
+                fields=['user', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='countdowns_user_client_id_unique',
             ),
         ]
 
@@ -479,6 +490,12 @@ class Routine(TimestampedModel):
     # the user building it. The UI badges it and the user can remove it.
     auto_generated = models.BooleanField(default=False)
 
+
+    # Client-generated id for offline replay. A queued create is re-sent
+    # after a lost response, so the server must return the same row instead
+    # of writing a duplicate. Blank for clients that do not send one.
+    client_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
+
     class Meta:
         db_table = 'countdowns_routine'
         ordering = ['sort_order', '-created_at']
@@ -495,6 +512,11 @@ class Routine(TimestampedModel):
                 fields=['user', 'type'],
                 condition=models.Q(is_active=True) & ~models.Q(type='other'),
                 name='unique_active_routine_type',
+            ),
+            models.UniqueConstraint(
+                fields=['user', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='countdowns_routine_client_id_unique',
             ),
         ]
 
@@ -535,12 +557,22 @@ class RoutineCheckIn(TimestampedModel):
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='done')
     source = models.CharField(max_length=15, default='app')
     occurred_at = models.DateTimeField(default=timezone.now)
+    # Offline replay key: a check-in re-sent after a lost response must not
+    # move the streak twice.
+    client_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
 
     class Meta:
         db_table = 'countdowns_routine_checkin'
         ordering = ['-occurred_at']
         indexes = [
             models.Index(fields=['routine', '-occurred_at']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['routine', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='countdowns_routine_checkin_client_id_unique',
+            ),
         ]
 
     def __str__(self):
@@ -590,12 +622,22 @@ class RoutineHighlight(TimestampedModel):
     thumbnail_url = models.URLField(max_length=1000, blank=True)
     caption = models.CharField(max_length=200, blank=True)
     duration_ms = models.PositiveIntegerField(null=True, blank=True)
+    # Offline replay key, mirroring ActivityHighlight/DayHighlightMedia: a
+    # highlight re-uploaded after a lost response must not duplicate.
+    client_id = models.CharField(max_length=120, blank=True, default='')
 
     class Meta:
         db_table = 'countdowns_routine_highlight'
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['routine', 'kind']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['routine', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='countdowns_routine_highlight_client_id_unique',
+            ),
         ]
 
     def __str__(self):
@@ -613,12 +655,20 @@ class DayLog(TimestampedModel):
     date = models.DateField()
     mood = models.CharField(max_length=20, blank=True)
     text = models.TextField(blank=True)
+    client_id = models.CharField(max_length=64, blank=True, default='', db_index=True)
 
     class Meta:
         db_table = 'countdowns_day_log'
         ordering = ['-date', '-created_at']
         indexes = [
             models.Index(fields=['user', '-date']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'client_id'],
+                condition=models.Q(client_id__gt=''),
+                name='countdowns_day_log_client_id_unique',
+            ),
         ]
 
     def __str__(self):

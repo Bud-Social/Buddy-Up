@@ -146,13 +146,13 @@ class _EntryCard extends StatelessWidget {
                 height: 40,
                 width: 40,
                 decoration: BoxDecoration(
-                  color: BuddyColors.green.withValues(alpha: 0.12),
+                  color: buddyGreenText(context).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   isBooking ? Icons.videocam_outlined : LucideIcons.dumbbell,
                   size: 18,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
               ),
               const SizedBox(width: 12),
@@ -224,7 +224,7 @@ class _PlanCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: BuddyColors.green),
+              Icon(icon, size: 18, color: buddyGreenText(context)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

@@ -206,7 +206,7 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
         title: Text(_isEdit ? 'Edit Product' : 'Create Product'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: BuddyColors.green))
+          ? Center(child: CircularProgressIndicator(color: buddyGreenText(context)))
           : SafeArea(
               child: Form(
                 key: _formKey,

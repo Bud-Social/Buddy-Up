@@ -55,7 +55,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                 _ServiceSection(
                   title: 'Meal Plans (${services.mealPlans.length})',
                   icon: Icons.restaurant,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                   onCreate: canMealPlan ? () => context.push('/marketplace/meal-plans/create') : null,
                   children: services.mealPlans.map((p) => _ServiceTile(
                     title: p.title,
@@ -193,7 +193,7 @@ class CreatorServicesScreen extends ConsumerWidget {
                 icon: Icons.restaurant,
                 title: 'Meal Plan',
                 subtitle: 'Nutrition guide with meal templates',
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
                 onTap: () {
                   Navigator.pop(context);
                   context.push('/marketplace/meal-plans/create');
@@ -606,13 +606,13 @@ class _GateHint extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.08),
+        color: buddyGreenText(context).withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.35)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.info_outline, size: 18, color: BuddyColors.green),
+          Icon(Icons.info_outline, size: 18, color: buddyGreenText(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

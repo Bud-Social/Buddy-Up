@@ -7,6 +7,7 @@ import '../../../data/repositories/messaging_repository.dart';
 import '../../../data/models/messaging.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/offline/offline_providers.dart';
 import '../../../core/chat/chat_socket.dart';
 import '../services/user_channel_socket.dart';
 import '../utils/message_identity.dart' show normalizeUserId;
@@ -205,6 +206,15 @@ final conversationsProvider =
 /// still uploading / failed to upload. Kept in `Message.metadata` so no
 /// wire-model change is needed; the server never sends these keys.
 const String kPendingUploadKey = 'pending_upload';
+
+/// True while a bubble's send is queued in the offline outbox (REST replay
+/// pending). Rendered as a clock: the message exists only on this device
+/// until the connection returns.
+const String kQueuedOfflineKey = 'queued_offline';
+
+/// The temp id of our own optimistic bubble, echoed in message metadata so
+/// a refetch can match the server copy to the bubble it replaces.
+const String kClientTempIdKey = 'client_temp_id';
 const String kUploadFailedKey = 'upload_failed';
 const String kLocalPathKey = 'local_path';
 
@@ -379,18 +389,84 @@ class MessagesNotifier extends Notifier<MessagesState> {
       final data = raw['data'];
       final pagination = raw['pagination'] as Map<String, dynamic>?;
       final msgs = _parseMsgList(data);
+      // Keep still-pending optimistic bubbles (queued offline or uploading)
+      // that the server list has not acked yet, ahead of server rows.
+      final ackedTempIds = {
+        for (final m in msgs)
+          if (m.metadata[kClientTempIdKey] is String)
+            m.metadata[kClientTempIdKey] as String,
+      };
+      final pendingTemps = [
+        for (final m in state.messages)
+          if (m.metadata[kPendingUploadKey] == true &&
+              !ackedTempIds.contains(m.metadata[kClientTempIdKey] ?? m.id))
+            m,
+      ];
+      // Device-only chat logs (offline sync mode) ride along as queued
+      // bubbles so reopening the thread still shows them, with preview.
+      final localOnly = await _localChatMessages(ackedTempIds, pendingTemps);
       state = state.copyWith(
-        messages: msgs,
+        messages: [...localOnly, ...pendingTemps, ...msgs],
         isLoading: false,
         beforeCursor: msgs.isNotEmpty ? msgs.last.id : null,
         hasMore: pagination?['next'] != null,
       );
     } catch (e) {
+      final locals = await _localChatMessages(const {}, const []);
       state = state.copyWith(
+        messages: [...locals, ...state.messages],
         isLoading: false,
         error: apiErrorMessage(e, fallback: 'Could not load messages.'),
       );
     }
+  }
+
+  /// Device-only chat messages for this conversation, as queued bubbles.
+  Future<List<Message>> _localChatMessages(
+    Set<String> ackedTempIds,
+    List<Message> pendingTemps,
+  ) async {
+    final ownerId = ref.read(authProvider).user?.id;
+    if (ownerId == null) return const [];
+    final records = await ref
+        .read(localMediaLogStoreProvider)
+        .recordsFor(ownerId, 'chat_message', conversationId);
+    final pendingIds = {for (final m in pendingTemps) m.id};
+    final auth = ref.read(authProvider);
+    return [
+      for (final record in records)
+        if (!ackedTempIds.contains(record.extra['temp_id']) &&
+            !pendingIds.contains(record.extra['temp_id']))
+          Message(
+            id: '${record.extra['temp_id'] ?? 'client:${record.clientId}'}',
+            conversationId: conversationId,
+            senderId: ownerId,
+            messageType: record.kind,
+            body: '${record.extra['body'] ?? ''}',
+            mediaUrl: record.filePath,
+            mediaMime: '${record.extra['mime'] ?? ''}',
+            fileName: record.filename,
+            metadata: {
+              kPendingUploadKey: true,
+              kQueuedOfflineKey: true,
+              kClientTempIdKey: record.extra['temp_id'] ?? record.id,
+              if (record.filePath.isNotEmpty) kLocalPathKey: record.filePath,
+              if (record.extra['duration_ms'] != null)
+                'duration_ms': record.extra['duration_ms'],
+            },
+            senderData: ParticipantData(
+              userId: ownerId,
+              username: auth.profile?.username ?? '',
+              displayName: auth.profile?.displayName ?? 'You',
+              avatarUrl: auth.profile?.avatarUrl ?? '',
+            ),
+            createdAt: record.createdAtMs > 0
+                ? DateTime.fromMillisecondsSinceEpoch(
+                    record.createdAtMs,
+                  ).toIso8601String()
+                : '',
+          ),
+    ];
   }
 
   Future<void> loadMore() async {
@@ -480,6 +556,24 @@ class MessagesNotifier extends Notifier<MessagesState> {
         if (m.id != tempId) return m;
         return m.copyWith(
           metadata: {...m.metadata, kUploadProgressKey: clamped},
+        );
+      }).toList(),
+    );
+  }
+
+  /// Mark an optimistic bubble as queued offline (clock state): its send
+  /// sits in the outbox and replays via REST when connectivity returns.
+  void markQueuedOffline(String tempId) {
+    state = state.copyWith(
+      messages: state.messages.map((m) {
+        if (m.id != tempId) return m;
+        return m.copyWith(
+          metadata: {
+            ...m.metadata,
+            kPendingUploadKey: true,
+            kUploadFailedKey: false,
+            kQueuedOfflineKey: true,
+          },
         );
       }).toList(),
     );
@@ -594,10 +688,7 @@ class ViewOnceOpenedSignalNotifier extends Notifier<Map<String, int>> {
   Map<String, int> build() => const {};
 
   void bump(String conversationId) {
-    state = {
-      ...state,
-      conversationId: (state[conversationId] ?? 0) + 1,
-    };
+    state = {...state, conversationId: (state[conversationId] ?? 0) + 1};
   }
 }
 
@@ -642,6 +733,14 @@ final chatSocketProvider = Provider.family<ChatSocket?, String>((
   final socket = ChatSocket(conversationId: conversationId, token: token);
   ref.onDispose(() => socket.dispose());
   socket.connect();
+  // On (re)connect, refetch: server copies of queued-then-sent messages
+  // land here (the REST replay excludes the sender from its broadcast).
+  final statusSub = socket.status.listen((status) {
+    if (status == ChatSocketStatus.connected) {
+      ref.read(messagesProvider(conversationId).notifier).loadMessages();
+    }
+  });
+  ref.onDispose(() => statusSub.cancel());
   ref.listen(accessTokenProvider, (prev, next) {
     if (next != prev) {
       socket.updateToken(next);

@@ -9,10 +9,13 @@ import { IncomingCallOverlay } from '@/components/chat/IncomingCallOverlay';
 import { AlarmWatcher } from './AlarmWatcher';
 import { UploadPill } from './UploadPill';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useOutboxSync } from '@/hooks/useOutboxSync';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useNotificationStore } from '@/store/notificationStore';
 
 export function AppShell() {
+  // Replays queued routines/countdowns writes whenever the app is open.
+  useOutboxSync();
   const location = useLocation();
   const navigate = useNavigate();
   const unread = useNotificationStore((s) => s.unreadCount);

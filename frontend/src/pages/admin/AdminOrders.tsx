@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ArrowRight, PackageSearch, ShoppingCart, TriangleAlert } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { adminPortalApi, type PortalOrder, type UpdateOrderStatusPayload } from '@/api/adminPortal';
+import { adminPortalApi, type PortalOrder, type PortalOrderCase, type UpdateOrderCasePayload, type UpdateOrderStatusPayload } from '@/api/adminPortal';
 import {
   AdminEmptyState,
   AdminErrorBanner,
@@ -77,12 +77,33 @@ export default function AdminOrders() {
   const [paymentMethod, setPaymentMethod] = useState('all');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [pending, setPending] = useState<{ id: string; status: string } | null>(null);
+  const [details, setDetails] = useState<Record<string, PortalOrder>>({});
   const debouncedQuery = useDebounced(query);
   const action = usePortalAction();
 
+  /** Open a row and refresh it from the single-order endpoint. */
+  const toggleDetails = useCallback(
+    async (order: PortalOrder, key: string) => {
+      if (expanded === key) {
+        setExpanded(null);
+        return;
+      }
+      setExpanded(key);
+      if (!order.id) return;
+      try {
+        const res = await adminPortalApi.getOrder(order.id);
+        if (res?.data) setDetails((current) => ({ ...current, [key]: res.data }));
+      } catch {
+        // The list row already carries everything needed to act; a failed
+        // detail refresh must not close the panel.
+      }
+    },
+    [expanded],
+  );
+
   const filters = useMemo(
     () => ({
-      q: debouncedQuery.trim() || undefined,
+       search: debouncedQuery.trim() || undefined,
       status,
       fulfillment_type: fulfilment,
       payment_status: paymentStatus,
@@ -171,6 +192,7 @@ export default function AdminOrders() {
             const key = order.id || `order-${index}`;
             const isOpen = expanded === key;
             const busy = action.actingId === key;
+            const row = details[key] ?? order;
             // The server decides which transitions are legal — it knows the
             // order's fulfilment type, which a client-side map cannot know.
             const options = order.allowed_next_statuses ?? [];
@@ -193,7 +215,7 @@ export default function AdminOrders() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    <Button variant="ghost" size="sm" onClick={() => setExpanded(isOpen ? null : key)}>Details</Button>
+                    <Button variant="ghost" size="sm" onClick={() => void toggleDetails(order, key)}>Details</Button>
                   </div>
                 </div>
 
@@ -208,9 +230,9 @@ export default function AdminOrders() {
                       <DataRow label="Last updated">{formatDate(order.updated_at)}</DataRow>
                     </div>
 
-                    {Array.isArray(order.items) && order.items.length > 0 && (
+                    {Array.isArray(row.items) && row.items.length > 0 && (
                       <div className="rounded-xl border border-buddy-surface p-3 space-y-1">
-                        {order.items.map((item, i) => (
+                        {row.items.map((item, i) => (
                           <div key={item.item_type || i} className="flex items-center justify-between gap-3 text-xs">
                             <span className="min-w-0 truncate">{text(item.title, 'Item')} × {item.quantity ?? 1}</span>
                             <span className="text-buddy-text-secondary flex-shrink-0">{text(item.creator_name, '—')}</span>
@@ -219,11 +241,11 @@ export default function AdminOrders() {
                       </div>
                     )}
 
-                    {Array.isArray(order.status_history) && order.status_history.length > 0 && (
+                    {Array.isArray(row.status_history) && row.status_history.length > 0 && (
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-buddy-text-secondary mb-1">History</p>
                         <div className="space-y-1">
-                          {order.status_history.map((h, i) => (
+                          {row.status_history.map((h, i) => (
                             <div key={`${h.status}-${i}`} className="flex items-center justify-between gap-3 text-[11px]">
                               <span className="capitalize">{text(h.status).replace(/_/g, ' ')}</span>
                               <span className="text-buddy-text-secondary">{formatDate(h.at)}</span>
@@ -253,6 +275,17 @@ export default function AdminOrders() {
                         </div>
                       )}
                     </div>
+                    <OrderExtras
+                      order={row}
+                      onChanged={() => {
+                        setDetails((current) => {
+                          const next = { ...current };
+                          delete next[key];
+                          return next;
+                        });
+                        reload(true);
+                      }}
+                    />
                   </div>
                 )}
 
@@ -309,6 +342,174 @@ function OrderNoteForm({
         <Button size="sm" isLoading={busy} onClick={() => onSubmit(note.trim())}>Confirm</Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
       </div>
+    </div>
+  );
+}
+const CASE_TYPES = [
+  { value: 'refund', label: 'Refund' },
+  { value: 'return', label: 'Return' },
+  { value: 'dispute', label: 'Dispute' },
+] as const;
+
+const CASE_STATUSES = ['under_review', 'approved', 'rejected', 'resolved'] as const;
+
+/**
+ * Notes and marketplace cases for one order: everything an operator can do to
+ * the record without moving the order's own status. Cases are decision
+ * records only — this form never moves money.
+ */
+function OrderExtras({ order, onChanged }: { order: PortalOrder; onChanged: () => void }) {
+  const action = usePortalAction();
+  const [note, setNote] = useState('');
+  const [caseType, setCaseType] = useState<'refund' | 'return' | 'dispute'>('refund');
+  const [caseReason, setCaseReason] = useState('');
+  const [resolution, setResolution] = useState<Record<string, string>>({});
+  const orderId = order.id;
+  if (!orderId) return null;
+  const cases = order.cases ?? [];
+
+  const addNote = async () => {
+    const trimmed = note.trim();
+    if (!trimmed) return;
+    const ok = await action.run(orderId, () => adminPortalApi.addOrderNote(orderId, trimmed), {
+      success: 'Note added to the order history.',
+      failure: 'Failed to add the note.',
+    });
+    if (ok) {
+      setNote('');
+      onChanged();
+    }
+  };
+
+  const createCase = async () => {
+    const reason = caseReason.trim();
+    if (!reason) return;
+    const ok = await action.run(
+      `${orderId}-new-case`,
+      () => adminPortalApi.createOrderCase(orderId, { case_type: caseType, reason }),
+      { success: 'Case recorded. No money has moved.', failure: 'Failed to open the case.' },
+    );
+    if (ok) {
+      setCaseReason('');
+      onChanged();
+    }
+  };
+
+  const setCaseStatus = async (row: PortalOrderCase, status: UpdateOrderCasePayload['status']) => {
+    const id = row.id;
+    if (!id) return;
+    const note = (resolution[id] ?? '').trim();
+    const ok = await action.run(
+      id,
+      () => adminPortalApi.updateOrderCase(id, { status, resolution: note || undefined }),
+      {
+        success: `Case set to ${status.replace(/_/g, ' ')}.`,
+        failure: 'Failed to update the case.',
+      },
+    );
+    if (ok) onChanged();
+  };
+
+  const inputClass =
+    'bg-buddy-surface-raised border border-buddy-surface rounded-lg px-3 py-1.5 text-xs placeholder:text-buddy-text-secondary focus:outline-none focus:border-buddy-green';
+
+  return (
+    <div className="rounded-xl border border-buddy-surface p-3 space-y-3">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-buddy-text-secondary">
+          Add a note (no status change)
+        </p>
+        <div className="flex flex-wrap gap-2 mt-1.5">
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. called the buyer, awaiting photos"
+            aria-label="Order note"
+            className={`flex-1 min-w-[200px] ${inputClass}`}
+          />
+          <Button size="sm" variant="outline" disabled={!note.trim()} isLoading={action.actingId === orderId} onClick={() => void addNote()}>
+            Add note
+          </Button>
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-buddy-text-secondary">
+          Cases ({cases.length})
+        </p>
+        {cases.length === 0 ? (
+          <p className="text-xs text-buddy-text-secondary mt-1">No refund, return or dispute cases on this order.</p>
+        ) : (
+          <div className="space-y-2 mt-1.5">
+            {cases.map((row, index) => {
+              const id = row.id || `case-${index}`;
+              return (
+                <div key={id} className="rounded-lg bg-buddy-surface-raised/40 p-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-semibold capitalize">{text(row.case_type, 'case').replace(/_/g, ' ')}</span>
+                    <StatusBadge status={row.status} />
+                    <span className="text-buddy-text-secondary">
+                      {shortId(row.id)} · {formatDate(row.created_at)}
+                    </span>
+                  </div>
+                  <p className="text-xs break-words">{text(row.reason)}</p>
+                  {row.resolution && (
+                    <p className="text-[11px] text-buddy-text-secondary break-words">Resolution: {row.resolution}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      value={resolution[id] ?? ''}
+                      onChange={(e) => setResolution((current) => ({ ...current, [id]: e.target.value }))}
+                      placeholder="Resolution note (optional)"
+                      aria-label="Case resolution"
+                      className={`flex-1 min-w-[160px] ${inputClass}`}
+                    />
+                    {CASE_STATUSES.map((status) => (
+                      <Button
+                        key={status}
+                        size="sm"
+                        variant={status === 'rejected' ? 'destructive' : 'outline'}
+                        disabled={action.actingId === id}
+                        onClick={() => void setCaseStatus(row, status)}
+                      >
+                        {status.replace(/_/g, ' ')}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 mt-2">
+          <select
+            value={caseType}
+            onChange={(e) => setCaseType(e.target.value as typeof caseType)}
+            aria-label="Case type"
+            className={inputClass}
+          >
+            {CASE_TYPES.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+          <input
+            value={caseReason}
+            onChange={(e) => setCaseReason(e.target.value)}
+            placeholder="Why is this case being opened?"
+            aria-label="Case reason"
+            className={`flex-1 min-w-[200px] ${inputClass}`}
+          />
+          <Button size="sm" variant="outline" disabled={!caseReason.trim()} onClick={() => void createCase()}>
+            Open case
+          </Button>
+        </div>
+        <p className="text-[10px] text-buddy-text-secondary mt-1.5">
+          Cases are decision records. Settling a refund still goes through the wallet ledger.
+        </p>
+      </div>
+
+      {action.error && <AdminErrorBanner message={action.error} />}
+      {action.notice && <p className="text-xs text-buddy-green">{action.notice}</p>}
     </div>
   );
 }

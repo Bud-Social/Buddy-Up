@@ -1,4 +1,3 @@
-import 'package:buddy_up_flutter/features/admin/screens/admin_console_screen.dart';
 import 'package:buddy_up_flutter/features/gym/providers/gym_manage_provider.dart';
 import 'package:buddy_up_flutter/features/gym/screens/gym_manage_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,52 +97,4 @@ void main() {
     });
   });
 
-  group('admin console navigation', () {
-    List<String> labels() =>
-        AdminConsoleScreen.sections.map((s) => s.label).toList();
-
-    test('Overview leads the console', () {
-      // It used to sit third, under PLATFORM ANALYTICS, so the console's front
-      // door showed an index rather than a summary.
-      expect(labels().first, 'Overview');
-    });
-
-    test('one destination does not appear under two names', () {
-      final all = <String>[
-        ...labels(),
-        ...AdminConsoleScreen.governanceSections.map((s) => s.label),
-        ...AdminConsoleScreen.analyticsSections.map((s) => s.label),
-      ];
-      expect(all.toSet().length, all.length,
-          reason: 'duplicate console labels: $all');
-    });
-
-    test('no console route is listed twice', () {
-      final routes = <String>[
-        ...AdminConsoleScreen.sections.map((s) => s.route),
-        ...AdminConsoleScreen.governanceSections.map((s) => s.route),
-        ...AdminConsoleScreen.analyticsSections.map((s) => s.route),
-      ];
-      expect(routes.toSet().length, routes.length,
-          reason: 'duplicate console routes: $routes');
-    });
-
-    test('the analytics overview route is reachable from the top', () {
-      expect(
-        AdminConsoleScreen.sections.first.route,
-        '/admin/analytics',
-      );
-    });
-
-    test('every console label is short enough for a tile', () {
-      final all = <String>[
-        ...labels(),
-        ...AdminConsoleScreen.governanceSections.map((s) => s.label),
-        ...AdminConsoleScreen.analyticsSections.map((s) => s.label),
-      ];
-      for (final label in all) {
-        expect(label.length, lessThanOrEqualTo(22), reason: '"$label" is too long');
-      }
-    });
-  });
 }

@@ -195,10 +195,10 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'How we work',
                 style: TextStyle(
-                  color: BuddyColors.textPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                 ),
@@ -222,8 +222,8 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                       Expanded(
                         child: Text(
                           value,
-                          style: const TextStyle(
-                            color: BuddyColors.textSecondary,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 13,
                             height: 1.5,
                           ),
@@ -250,8 +250,8 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                       Expanded(
                         child: Text(
                           role.title,
-                          style: const TextStyle(
-                            color: BuddyColors.textPrimary,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -284,16 +284,16 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         LucideIcons.mapPin,
                         size: 12,
-                        color: BuddyColors.textSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         role.location,
-                        style: const TextStyle(
-                          color: BuddyColors.textSecondary,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11.5,
                         ),
                       ),
@@ -302,8 +302,8 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                   const SizedBox(height: 8),
                   Text(
                     role.description,
-                    style: const TextStyle(
-                      color: BuddyColors.textSecondary,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 13,
                       height: 1.5,
                     ),
@@ -327,8 +327,8 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                           Expanded(
                             child: Text(
                               point,
-                              style: const TextStyle(
-                                color: BuddyColors.textSecondary,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 fontSize: 12.5,
                               ),
                             ),
@@ -379,23 +379,23 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Application received',
                               style: TextStyle(
-                                color: BuddyColors.textPrimary,
+                                color: Theme.of(context).colorScheme.onSurface,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            SizedBox(height: 3),
+                            const SizedBox(height: 3),
                             Text(
                               'Thanks for applying — we reply to shortlisted candidates.',
                               style: TextStyle(
-                                color: BuddyColors.textSecondary,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 fontSize: 12.5,
                                 height: 1.5,
                               ),
@@ -412,10 +412,10 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'Apply now',
                           style: TextStyle(
-                            color: BuddyColors.textPrimary,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),

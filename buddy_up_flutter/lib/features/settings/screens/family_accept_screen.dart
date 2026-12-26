@@ -102,10 +102,10 @@ class _FamilyAcceptScreenState extends ConsumerState<FamilyAcceptScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     LucideIcons.usersRound,
                     size: 44,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -157,11 +157,11 @@ class _FamilyAcceptScreenState extends ConsumerState<FamilyAcceptScreen> {
                   border: Border.all(color: BuddyColors.border),
                 ),
                 child: _done
-                    ? const Text(
+                    ? Text(
                         'Invite accepted! Taking you to Family settings…',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                           fontSize: 14,
                         ),
                       )

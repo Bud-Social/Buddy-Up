@@ -336,7 +336,7 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(stat.icon, size: 14, color: BuddyColors.green),
+          Icon(stat.icon, size: 14, color: buddyGreenText(context)),
           const SizedBox(height: 6),
           Text(stat.value,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),

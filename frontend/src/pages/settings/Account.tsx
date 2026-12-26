@@ -89,7 +89,7 @@ export default function Account() {
           <div className="relative inline-block">
             <Avatar src={profile?.avatar_url} alt={profile?.display_name || 'You'} size="xl" showRepRing className="mx-auto mb-3" />
             <button onClick={() => avatarInputRef.current?.click()}
-              className="absolute bottom-2 right-0 p-1.5 rounded-full bg-buddy-green text-buddy-black hover:bg-buddy-green-deep transition-colors z-10"
+              className="absolute bottom-2 right-0 p-1.5 rounded-full bg-buddy-green text-[#04241A] hover:bg-buddy-green-deep transition-colors z-10"
               disabled={uploadingAvatar}>
               {uploadingAvatar ? <Loader size={14} className="animate-spin" /> : <Camera size={14} />}
             </button>

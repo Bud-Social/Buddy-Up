@@ -83,6 +83,8 @@ export interface CountdownSignal {
 }
 
 export interface CreateUserCountdown {
+  /** Offline replay key: the server returns the same row for the same id. */
+  client_id?: string;
   template?: string | null;
   custom_reason?: string;
   countdown_type?: CountdownType;
@@ -114,6 +116,7 @@ export type HighlightKind = 'photo' | 'voice' | 'video';
 
 export interface RoutineHighlight {
   id: string;
+  client_id?: string;
   routine: string;
   kind: HighlightKind;
   file_url: string;

@@ -69,7 +69,7 @@ export default function Marketplace() {
               <ShoppingBag size={14} />
               <span className="hidden sm:inline">Cart</span>
               {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-buddy-green text-buddy-black text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full">
+                <span className="absolute -top-1 -right-1 bg-buddy-green text-[#04241A] text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full">
                   {cartCount}
                 </span>
               )}
@@ -86,7 +86,7 @@ export default function Marketplace() {
           ].map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => setTab(key)}
               className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors flex flex-col items-center justify-center gap-0.5 sm:flex-row sm:gap-1 ${
-                tab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+                tab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}>
               <Icon size={14} className="flex-shrink-0" />
               <span className="truncate max-w-full">{label}</span>
@@ -177,9 +177,9 @@ function MealPlansTab() {
   return (
     <>
       <div className="flex gap-2 overflow-x-auto pb-3 mb-2 scrollbar-hide snap-x snap-mandatory">
-        <button onClick={() => setDietFilter('')} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap capitalize transition-colors snap-start ${!dietFilter ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>All</button>
+        <button onClick={() => setDietFilter('')} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap capitalize transition-colors snap-start ${!dietFilter ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>All</button>
         {diets.map((d) => (
-          <button key={d} onClick={() => setDietFilter(d)} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap capitalize transition-colors snap-start ${dietFilter === d ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{d.replace('_', ' ')}</button>
+          <button key={d} onClick={() => setDietFilter(d)} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap capitalize transition-colors snap-start ${dietFilter === d ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{d.replace('_', ' ')}</button>
         ))}
       </div>
 
@@ -332,9 +332,9 @@ function ProductsTab() {
   return (
     <>
       <div className="flex gap-2 overflow-x-auto pb-3 mb-2 scrollbar-hide snap-x snap-mandatory">
-        <button onClick={() => setCategory('')} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs capitalize transition-colors snap-start ${!category ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>All</button>
+        <button onClick={() => setCategory('')} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs capitalize transition-colors snap-start ${!category ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>All</button>
         {cats.map((c) => (
-          <button key={c} onClick={() => setCategory(c)} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs capitalize transition-colors snap-start ${category === c ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{c}</button>
+          <button key={c} onClick={() => setCategory(c)} className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs capitalize transition-colors snap-start ${category === c ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{c}</button>
         ))}
       </div>
 
@@ -494,7 +494,7 @@ function EventsTab() {
         <button onClick={() => setVerifiedOnly((v) => !v)}
           className={`flex-shrink-0 px-3 py-1 rounded-full text-xs whitespace-nowrap transition-colors snap-start font-medium ${
             verifiedOnly
-              ? 'bg-buddy-green text-buddy-black'
+              ? 'bg-buddy-green text-[#04241A]'
               : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
           }`}
         >
@@ -516,7 +516,7 @@ function EventsTab() {
           onClick={() => setCategoryFilter('all')}
           className={`flex-shrink-0 px-3 py-1 rounded-full text-xs whitespace-nowrap transition-colors snap-start font-medium ${
             categoryFilter === 'all'
-              ? 'bg-buddy-green text-buddy-black'
+              ? 'bg-buddy-green text-[#04241A]'
               : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
           }`}
         >
@@ -528,7 +528,7 @@ function EventsTab() {
             onClick={() => setCategoryFilter(categoryFilter === cat.key ? 'all' : cat.key)}
             className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs whitespace-nowrap transition-colors snap-start font-medium ${
               categoryFilter === cat.key
-                ? 'bg-buddy-green text-buddy-black'
+                ? 'bg-buddy-green text-[#04241A]'
                 : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >

@@ -219,7 +219,7 @@ function ComposePanel({ onSent }: { onSent: () => void }) {
     let cancelled = false;
     setSearching(true);
     adminPortalApi
-      .getUsers({ q })
+      .getUsers({ search: q })
       .then((res) => {
         if (cancelled) return;
         setCandidates((Array.isArray(res?.data) ? res.data : []).slice(0, 6));

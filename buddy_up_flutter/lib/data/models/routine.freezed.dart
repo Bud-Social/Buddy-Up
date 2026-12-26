@@ -690,7 +690,7 @@ as String?,
 /// @nodoc
 mixin _$RoutineHighlight {
 
- String get id; String get routine; String get kind;@JsonKey(name: 'file_url') String get fileUrl;@JsonKey(name: 'thumbnail_url') String get thumbnailUrl; String get caption;@JsonKey(name: 'duration_ms') int? get durationMs;@JsonKey(name: 'created_at') String? get createdAt;
+ String get id; String get routine; String get kind;@JsonKey(name: 'file_url') String get fileUrl;@JsonKey(name: 'thumbnail_url') String get thumbnailUrl; String get caption;@JsonKey(name: 'duration_ms') int? get durationMs;@JsonKey(name: 'client_id') String get clientId;@JsonKey(name: 'created_at') String? get createdAt;
 /// Create a copy of RoutineHighlight
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -703,16 +703,16 @@ $RoutineHighlightCopyWith<RoutineHighlight> get copyWith => _$RoutineHighlightCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RoutineHighlight&&(identical(other.id, id) || other.id == id)&&(identical(other.routine, routine) || other.routine == routine)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.fileUrl, fileUrl) || other.fileUrl == fileUrl)&&(identical(other.thumbnailUrl, thumbnailUrl) || other.thumbnailUrl == thumbnailUrl)&&(identical(other.caption, caption) || other.caption == caption)&&(identical(other.durationMs, durationMs) || other.durationMs == durationMs)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RoutineHighlight&&(identical(other.id, id) || other.id == id)&&(identical(other.routine, routine) || other.routine == routine)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.fileUrl, fileUrl) || other.fileUrl == fileUrl)&&(identical(other.thumbnailUrl, thumbnailUrl) || other.thumbnailUrl == thumbnailUrl)&&(identical(other.caption, caption) || other.caption == caption)&&(identical(other.durationMs, durationMs) || other.durationMs == durationMs)&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,routine,kind,fileUrl,thumbnailUrl,caption,durationMs,createdAt);
+int get hashCode => Object.hash(runtimeType,id,routine,kind,fileUrl,thumbnailUrl,caption,durationMs,clientId,createdAt);
 
 @override
 String toString() {
-  return 'RoutineHighlight(id: $id, routine: $routine, kind: $kind, fileUrl: $fileUrl, thumbnailUrl: $thumbnailUrl, caption: $caption, durationMs: $durationMs, createdAt: $createdAt)';
+  return 'RoutineHighlight(id: $id, routine: $routine, kind: $kind, fileUrl: $fileUrl, thumbnailUrl: $thumbnailUrl, caption: $caption, durationMs: $durationMs, clientId: $clientId, createdAt: $createdAt)';
 }
 
 
@@ -723,7 +723,7 @@ abstract mixin class $RoutineHighlightCopyWith<$Res>  {
   factory $RoutineHighlightCopyWith(RoutineHighlight value, $Res Function(RoutineHighlight) _then) = _$RoutineHighlightCopyWithImpl;
 @useResult
 $Res call({
- String id, String routine, String kind,@JsonKey(name: 'file_url') String fileUrl,@JsonKey(name: 'thumbnail_url') String thumbnailUrl, String caption,@JsonKey(name: 'duration_ms') int? durationMs,@JsonKey(name: 'created_at') String? createdAt
+ String id, String routine, String kind,@JsonKey(name: 'file_url') String fileUrl,@JsonKey(name: 'thumbnail_url') String thumbnailUrl, String caption,@JsonKey(name: 'duration_ms') int? durationMs,@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'created_at') String? createdAt
 });
 
 
@@ -740,7 +740,7 @@ class _$RoutineHighlightCopyWithImpl<$Res>
 
 /// Create a copy of RoutineHighlight
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? routine = null,Object? kind = null,Object? fileUrl = null,Object? thumbnailUrl = null,Object? caption = null,Object? durationMs = freezed,Object? createdAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? routine = null,Object? kind = null,Object? fileUrl = null,Object? thumbnailUrl = null,Object? caption = null,Object? durationMs = freezed,Object? clientId = null,Object? createdAt = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,routine: null == routine ? _self.routine : routine // ignore: cast_nullable_to_non_nullable
@@ -749,7 +749,8 @@ as String,fileUrl: null == fileUrl ? _self.fileUrl : fileUrl // ignore: cast_nul
 as String,thumbnailUrl: null == thumbnailUrl ? _self.thumbnailUrl : thumbnailUrl // ignore: cast_nullable_to_non_nullable
 as String,caption: null == caption ? _self.caption : caption // ignore: cast_nullable_to_non_nullable
 as String,durationMs: freezed == durationMs ? _self.durationMs : durationMs // ignore: cast_nullable_to_non_nullable
-as int?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as int?,clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
+as String,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -835,10 +836,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String routine,  String kind, @JsonKey(name: 'file_url')  String fileUrl, @JsonKey(name: 'thumbnail_url')  String thumbnailUrl,  String caption, @JsonKey(name: 'duration_ms')  int? durationMs, @JsonKey(name: 'created_at')  String? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String routine,  String kind, @JsonKey(name: 'file_url')  String fileUrl, @JsonKey(name: 'thumbnail_url')  String thumbnailUrl,  String caption, @JsonKey(name: 'duration_ms')  int? durationMs, @JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'created_at')  String? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RoutineHighlight() when $default != null:
-return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailUrl,_that.caption,_that.durationMs,_that.createdAt);case _:
+return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailUrl,_that.caption,_that.durationMs,_that.clientId,_that.createdAt);case _:
   return orElse();
 
 }
@@ -856,10 +857,10 @@ return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailU
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String routine,  String kind, @JsonKey(name: 'file_url')  String fileUrl, @JsonKey(name: 'thumbnail_url')  String thumbnailUrl,  String caption, @JsonKey(name: 'duration_ms')  int? durationMs, @JsonKey(name: 'created_at')  String? createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String routine,  String kind, @JsonKey(name: 'file_url')  String fileUrl, @JsonKey(name: 'thumbnail_url')  String thumbnailUrl,  String caption, @JsonKey(name: 'duration_ms')  int? durationMs, @JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'created_at')  String? createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _RoutineHighlight():
-return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailUrl,_that.caption,_that.durationMs,_that.createdAt);case _:
+return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailUrl,_that.caption,_that.durationMs,_that.clientId,_that.createdAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -876,10 +877,10 @@ return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailU
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String routine,  String kind, @JsonKey(name: 'file_url')  String fileUrl, @JsonKey(name: 'thumbnail_url')  String thumbnailUrl,  String caption, @JsonKey(name: 'duration_ms')  int? durationMs, @JsonKey(name: 'created_at')  String? createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String routine,  String kind, @JsonKey(name: 'file_url')  String fileUrl, @JsonKey(name: 'thumbnail_url')  String thumbnailUrl,  String caption, @JsonKey(name: 'duration_ms')  int? durationMs, @JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'created_at')  String? createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _RoutineHighlight() when $default != null:
-return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailUrl,_that.caption,_that.durationMs,_that.createdAt);case _:
+return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailUrl,_that.caption,_that.durationMs,_that.clientId,_that.createdAt);case _:
   return null;
 
 }
@@ -891,7 +892,7 @@ return $default(_that.id,_that.routine,_that.kind,_that.fileUrl,_that.thumbnailU
 @JsonSerializable()
 
 class _RoutineHighlight implements RoutineHighlight {
-  const _RoutineHighlight({required this.id, this.routine = '', this.kind = 'photo', @JsonKey(name: 'file_url') this.fileUrl = '', @JsonKey(name: 'thumbnail_url') this.thumbnailUrl = '', this.caption = '', @JsonKey(name: 'duration_ms') this.durationMs, @JsonKey(name: 'created_at') this.createdAt});
+  const _RoutineHighlight({required this.id, this.routine = '', this.kind = 'photo', @JsonKey(name: 'file_url') this.fileUrl = '', @JsonKey(name: 'thumbnail_url') this.thumbnailUrl = '', this.caption = '', @JsonKey(name: 'duration_ms') this.durationMs, @JsonKey(name: 'client_id') this.clientId = '', @JsonKey(name: 'created_at') this.createdAt});
   factory _RoutineHighlight.fromJson(Map<String, dynamic> json) => _$RoutineHighlightFromJson(json);
 
 @override final  String id;
@@ -901,6 +902,7 @@ class _RoutineHighlight implements RoutineHighlight {
 @override@JsonKey(name: 'thumbnail_url') final  String thumbnailUrl;
 @override@JsonKey() final  String caption;
 @override@JsonKey(name: 'duration_ms') final  int? durationMs;
+@override@JsonKey(name: 'client_id') final  String clientId;
 @override@JsonKey(name: 'created_at') final  String? createdAt;
 
 /// Create a copy of RoutineHighlight
@@ -916,16 +918,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RoutineHighlight&&(identical(other.id, id) || other.id == id)&&(identical(other.routine, routine) || other.routine == routine)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.fileUrl, fileUrl) || other.fileUrl == fileUrl)&&(identical(other.thumbnailUrl, thumbnailUrl) || other.thumbnailUrl == thumbnailUrl)&&(identical(other.caption, caption) || other.caption == caption)&&(identical(other.durationMs, durationMs) || other.durationMs == durationMs)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RoutineHighlight&&(identical(other.id, id) || other.id == id)&&(identical(other.routine, routine) || other.routine == routine)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.fileUrl, fileUrl) || other.fileUrl == fileUrl)&&(identical(other.thumbnailUrl, thumbnailUrl) || other.thumbnailUrl == thumbnailUrl)&&(identical(other.caption, caption) || other.caption == caption)&&(identical(other.durationMs, durationMs) || other.durationMs == durationMs)&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,routine,kind,fileUrl,thumbnailUrl,caption,durationMs,createdAt);
+int get hashCode => Object.hash(runtimeType,id,routine,kind,fileUrl,thumbnailUrl,caption,durationMs,clientId,createdAt);
 
 @override
 String toString() {
-  return 'RoutineHighlight(id: $id, routine: $routine, kind: $kind, fileUrl: $fileUrl, thumbnailUrl: $thumbnailUrl, caption: $caption, durationMs: $durationMs, createdAt: $createdAt)';
+  return 'RoutineHighlight(id: $id, routine: $routine, kind: $kind, fileUrl: $fileUrl, thumbnailUrl: $thumbnailUrl, caption: $caption, durationMs: $durationMs, clientId: $clientId, createdAt: $createdAt)';
 }
 
 
@@ -936,7 +938,7 @@ abstract mixin class _$RoutineHighlightCopyWith<$Res> implements $RoutineHighlig
   factory _$RoutineHighlightCopyWith(_RoutineHighlight value, $Res Function(_RoutineHighlight) _then) = __$RoutineHighlightCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String routine, String kind,@JsonKey(name: 'file_url') String fileUrl,@JsonKey(name: 'thumbnail_url') String thumbnailUrl, String caption,@JsonKey(name: 'duration_ms') int? durationMs,@JsonKey(name: 'created_at') String? createdAt
+ String id, String routine, String kind,@JsonKey(name: 'file_url') String fileUrl,@JsonKey(name: 'thumbnail_url') String thumbnailUrl, String caption,@JsonKey(name: 'duration_ms') int? durationMs,@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'created_at') String? createdAt
 });
 
 
@@ -953,7 +955,7 @@ class __$RoutineHighlightCopyWithImpl<$Res>
 
 /// Create a copy of RoutineHighlight
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? routine = null,Object? kind = null,Object? fileUrl = null,Object? thumbnailUrl = null,Object? caption = null,Object? durationMs = freezed,Object? createdAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? routine = null,Object? kind = null,Object? fileUrl = null,Object? thumbnailUrl = null,Object? caption = null,Object? durationMs = freezed,Object? clientId = null,Object? createdAt = freezed,}) {
   return _then(_RoutineHighlight(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,routine: null == routine ? _self.routine : routine // ignore: cast_nullable_to_non_nullable
@@ -962,7 +964,8 @@ as String,fileUrl: null == fileUrl ? _self.fileUrl : fileUrl // ignore: cast_nul
 as String,thumbnailUrl: null == thumbnailUrl ? _self.thumbnailUrl : thumbnailUrl // ignore: cast_nullable_to_non_nullable
 as String,caption: null == caption ? _self.caption : caption // ignore: cast_nullable_to_non_nullable
 as String,durationMs: freezed == durationMs ? _self.durationMs : durationMs // ignore: cast_nullable_to_non_nullable
-as int?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as int?,clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
+as String,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }

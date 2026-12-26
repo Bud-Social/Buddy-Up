@@ -41,12 +41,12 @@ class SchedulePostCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: BuddyColors.green.withValues(alpha: 0.15),
+                  color: buddyGreenText(context).withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   post.activityType.replaceAll('_', ' '),
-                  style: const TextStyle(color: BuddyColors.green, fontSize: 11, fontWeight: FontWeight.w500),
+                  style: TextStyle(color: buddyGreenText(context), fontSize: 11, fontWeight: FontWeight.w500),
                 ),
               ),
             ],

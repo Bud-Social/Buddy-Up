@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Receipt, RefreshCw, Scale } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { adminPortalApi, type PortalReconciliationReport, type PortalTransaction } from '@/api/adminPortal';
+import { adminPortalApi, adminPortalErrorMessage, type PortalReconciliationReport, type PortalTransaction } from '@/api/adminPortal';
 import {
   AdminEmptyState,
   AdminErrorBanner,
@@ -48,7 +48,7 @@ export default function AdminWallet() {
   const debouncedQuery = useDebounced(query);
 
   const filters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, status, direction }),
+    () => ({  search: debouncedQuery.trim() || undefined, status, direction }),
     [debouncedQuery, status, direction],
   );
 
@@ -108,37 +108,9 @@ export default function AdminWallet() {
             <AdminEmptyState icon={<Receipt size={32} />} title={count === 0 ? 'No transactions match the current filters.' : 'No transactions on this page.'} />
           ) : (
             <div className="space-y-2">
-              {items.map((tx, index) => {
-                const isCredit = tx.direction === 'credit';
-                return (
-                  <Card key={tx.id || `tx-${index}`} className="p-4">
-                    <div className="flex flex-wrap items-start gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${isCredit ? 'bg-buddy-green/15 text-buddy-green' : 'bg-buddy-orange/15 text-buddy-orange'}`}>
-                            {isCredit ? <ArrowDownLeft size={10} /> : <ArrowUpRight size={10} />}
-                            {text(tx.direction).replace(/^./, (c) => c.toUpperCase())}
-                          </span>
-                          <span className="text-sm font-semibold truncate">{text(tx.description, text(tx.transaction_type, 'Transaction'))}</span>
-                          <StatusBadge status={tx.status} />
-                        </div>
-                        <p className="text-xs text-buddy-text-secondary mt-1">
-                          {text(tx.transaction_type)} · {text(tx.artifact_type)} · {text(tx.counterparty_name)}
-                        </p>
-                        <p className="text-[11px] text-buddy-text-secondary mt-0.5">
-                          {shortId(tx.id)} · ref {text(tx.reference_id)} · {formatDate(tx.created_at)}
-                        </p>
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="font-display font-extrabold text-lg leading-tight">
-                          {isCredit ? '+' : '−'}{text(tx.quantity)}
-                        </p>
-                        <p className="text-[11px] text-buddy-text-secondary">{formatMoney(tx.fiat_amount, text(tx.fiat_currency, 'USD'))}</p>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
+              {items.map((tx, index) => (
+                <TransactionRow key={tx.id || `tx-${index}`} tx={tx} />
+              ))}
             </div>
           )}
           <AdminPagination page={page} pageCount={pageCount} count={count} onPage={goToPage} busy={loading} />
@@ -178,7 +150,7 @@ function useReconciliation(enabled: boolean) {
       .catch((e) => {
         if (cancelled) return;
         setReport(null);
-        setError(e instanceof Error ? e.message : 'Failed to load the reconciliation report.');
+        setError(adminPortalErrorMessage(e, 'Failed to load the reconciliation report.'));
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -285,5 +257,95 @@ function ReconciliationPanel({
         </Card>
       )}
     </div>
+  );
+}
+/**
+ * One ledger row, expandable into the single-transaction endpoint.
+ *
+ * The list serializer carries the figures a row needs; the detail is fetched
+ * lazily because it is the only place the full ledger metadata lives.
+ */
+function TransactionRow({ tx }: { tx: PortalTransaction }) {
+  const [open, setOpen] = useState(false);
+  const [detail, setDetail] = useState<PortalTransaction | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const toggle = async () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (!tx.id || detail) return;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await adminPortalApi.getTransaction(tx.id);
+      setDetail(res?.data ?? null);
+    } catch (e) {
+      setError(adminPortalErrorMessage(e, 'Failed to load the transaction.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const row = detail ?? tx;
+  const isCredit = row.direction === 'credit';
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${isCredit ? 'bg-buddy-green/15 text-buddy-green' : 'bg-buddy-orange/15 text-buddy-orange'}`}>
+              {isCredit ? <ArrowDownLeft size={10} /> : <ArrowUpRight size={10} />}
+              {text(row.direction).replace(/^./, (c) => c.toUpperCase())}
+            </span>
+            <span className="text-sm font-semibold truncate">{text(row.description, text(row.transaction_type, 'Transaction'))}</span>
+            <StatusBadge status={row.status} />
+          </div>
+          <p className="text-xs text-buddy-text-secondary mt-1">
+            {text(row.transaction_type)} · {text(row.artifact_type)} · {text(row.counterparty_name)}
+          </p>
+          <p className="text-[11px] text-buddy-text-secondary mt-0.5">
+            {shortId(row.id)} · ref {text(row.reference_id)} · {formatDate(row.created_at)}
+          </p>
+        </div>
+        <div className="text-right flex-shrink-0">
+          <p className="font-display font-extrabold text-lg leading-tight">
+            {isCredit ? '+' : '−'}{text(row.quantity)}
+          </p>
+          <p className="text-[11px] text-buddy-text-secondary">{formatMoney(row.fiat_amount, text(row.fiat_currency, 'USD'))}</p>
+          <Button variant="ghost" size="sm" className="mt-1" onClick={() => void toggle()}>
+            {open ? 'Hide' : 'Details'}
+          </Button>
+        </div>
+      </div>
+      {open && (
+        <div className="mt-3 pt-3 border-t border-buddy-surface">
+          {loading && <p className="text-xs text-buddy-text-secondary">Loading the transaction…</p>}
+          {error && <AdminErrorBanner message={error} />}
+          {!loading && !error && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+              <DataRow label="Transaction ID">{text(row.id)}</DataRow>
+              <DataRow label="Reference">{text(row.reference_id)}</DataRow>
+              <DataRow label="Type">{text(row.transaction_type)}</DataRow>
+              <DataRow label="Artifact">{text(row.artifact_type)}</DataRow>
+              <DataRow label="Quantity">{text(row.quantity)}</DataRow>
+              <DataRow label="Direction">{text(row.direction)}</DataRow>
+              <DataRow label="Status">{text(row.status)}</DataRow>
+              <DataRow label="Counterparty">{text(row.counterparty_name)}</DataRow>
+              <DataRow label="Fiat amount">{formatMoney(row.fiat_amount, text(row.fiat_currency, 'USD'))}</DataRow>
+              <DataRow label="Created">{formatDate(row.created_at)}</DataRow>
+              {row.description && (
+                <div className="sm:col-span-2">
+                  <DataRow label="Description">{row.description}</DataRow>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }

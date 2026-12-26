@@ -35,10 +35,10 @@ class RoleDashboardShell extends StatelessWidget {
             if (subtitle != null)
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w400,
-                  color: BuddyColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
           ],
@@ -67,11 +67,11 @@ class RoleSectionTitle extends StatelessWidget {
           Expanded(
             child: Text(
               label.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
-                color: BuddyColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -140,16 +140,16 @@ class RoleStat extends StatelessWidget {
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: valueColor ?? BuddyColors.textPrimary,
+            color: valueColor ?? Theme.of(context).colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
           maxLines: 2,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
-            color: BuddyColors.textSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -285,7 +285,7 @@ class RoleFilterChips<T> extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   color: isSelected
                       ? BuddyColors.black
-                      : BuddyColors.textSecondary,
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),

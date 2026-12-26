@@ -63,14 +63,14 @@ class _MyGymsScreenState extends ConsumerState<MyGymsScreen> {
         title: 'My Gyms',
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_circle_outline, color: BuddyColors.green),
+            icon: Icon(Icons.add_circle_outline, color: buddyGreenText(context)),
             tooltip: 'Create a gym',
             onPressed: () => context.push('/gyms/create'),
           ),
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: BuddyColors.green))
+          ? Center(child: CircularProgressIndicator(color: buddyGreenText(context)))
           : _error != null
               ? Center(
                   child: Column(
@@ -126,8 +126,8 @@ class _MyGymsScreenState extends ConsumerState<MyGymsScreen> {
                                       child: gym.logoUrl.isNotEmpty
                                           ? Image.network(gym.logoUrl, fit: BoxFit.cover)
                                           : Container(
-                                              color: BuddyColors.green.withValues(alpha: 0.15),
-                                              child: const Icon(LucideIcons.dumbbell, color: BuddyColors.green),
+                                              color: buddyGreenText(context).withValues(alpha: 0.15),
+                                              child: Icon(LucideIcons.dumbbell, color: buddyGreenText(context)),
                                             ),
                                     ),
                                   ),

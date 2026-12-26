@@ -341,23 +341,23 @@ class _CreatorRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: BuddyColors.green.withValues(alpha: 0.15),
+              color: buddyGreenText(context).withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   LucideIcons.badgeCheck,
                   size: 12,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
-                SizedBox(width: 4),
+                const SizedBox(width: 4),
                 Text(
                   'Verified',
                   style: TextStyle(
                     fontSize: 10,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                     fontWeight: FontWeight.bold,
                   ),
                 ),

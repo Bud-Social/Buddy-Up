@@ -131,7 +131,7 @@ export default function Lives() {
         {tabs.map(({ key, label, icon: Icon }) => (
           <button key={key} onClick={() => setTab(key)}
             className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-              tab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+              tab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >
             <Icon size={14} /> {label}
@@ -147,7 +147,7 @@ export default function Lives() {
           ] as const).map(({ value, label }) => (
             <button key={value} onClick={() => setReplayScope(value)}
               className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                replayScope === value ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+                replayScope === value ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}
             >{label}</button>
           ))}
@@ -157,13 +157,13 @@ export default function Lives() {
       <div className="flex flex-wrap justify-center gap-2 mb-4">
         <NavLink to="/lives" end
           className={({ isActive }) => `inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium capitalize whitespace-nowrap transition-colors ${
-            isActive ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+            isActive ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
           }`}
         >All</NavLink>
         {CATEGORIES.map((c) => (
           <NavLink key={c} to={`/lives/${c}`} end
             className={({ isActive }) => `inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium capitalize whitespace-nowrap transition-colors ${
-              isActive ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+              isActive ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >{c.replace('_', ' ')}</NavLink>
         ))}
@@ -511,7 +511,7 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
             {categories.map((c) => (
               <button key={c} onClick={() => setCategory(c)}
                 className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${
-                  category === c ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+                  category === c ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                 }`}
               >{c.replace('_', ' ')}</button>
             ))}
@@ -561,7 +561,7 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
             {equipOptions.map((item) => (
               <button key={item} onClick={() => toggleEquipment(item)}
                 className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${
-                  equipment.includes(item) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+                  equipment.includes(item) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                 }`}
               >{item}</button>
             ))}
@@ -725,7 +725,7 @@ function RandomDropSheet({ onClose }: { onClose: () => void }) {
                 {activities.map((a) => (
                   <button key={a} onClick={() => setActivityType(a)}
                     className={`px-4 py-2 rounded-full text-sm capitalize transition-colors ${
-                      activityType === a ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+                      activityType === a ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                     }`}
                   >{a}</button>
                 ))}

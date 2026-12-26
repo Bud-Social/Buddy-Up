@@ -292,13 +292,13 @@ class _MealPlanDetailScreenState extends ConsumerState<MealPlanDetailScreen> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: BuddyColors.green.withValues(alpha: 0.2),
+                        color: buddyGreenText(context).withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Purchased',
                         style: TextStyle(
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                           fontSize: 12,
                         ),
                       ),

@@ -693,7 +693,7 @@ export function EditStage({
                 />
                 <button
                   onClick={() => setEditingOverlayId(editingOverlayId === ov.id ? null : ov.id)}
-                  className={`p-1.5 rounded-lg ${editingOverlayId === ov.id ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-green'}`}
+                  className={`p-1.5 rounded-lg ${editingOverlayId === ov.id ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-green'}`}
                   aria-label="Overlay options"
                 >
                   <SlidersHorizontal size={13} />
@@ -946,7 +946,7 @@ export function EditStage({
               key={s}
               onClick={() => onMetaChange({ speed: s })}
               className={`px-3.5 py-2 rounded-full text-sm font-medium transition-colors ${
-                speed === s ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'
+                speed === s ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}
             >
               {s === 1 ? '1×' : `${s}×`}
@@ -1040,7 +1040,7 @@ export function EditStage({
                   <button
                     onClick={() => updateAudioTrack(t.id, { ducking: !t.ducking })}
                     className={`ml-auto px-2 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                      t.ducking ? 'bg-buddy-green text-buddy-black font-semibold' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+                      t.ducking ? 'bg-buddy-green text-[#04241A] font-semibold' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                     }`}
                     aria-pressed={!!t.ducking}
                     title="Dip other audio while this track plays"
@@ -1102,7 +1102,7 @@ export function EditStage({
             <button
               onClick={handleAutoClick}
               disabled={!onAutoCaptions && !sourceFile}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-buddy-green text-buddy-black text-sm font-bold hover:bg-buddy-green/90 disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-buddy-green text-[#04241A] text-sm font-bold hover:bg-buddy-green/90 disabled:opacity-50"
             >
               <Captions size={15} />
               {autoFailed ? 'Retry auto-captions' : (captionSegments?.length ? 'Regenerate auto-captions' : 'Auto-captions for this clip')}
@@ -1269,7 +1269,7 @@ function ChipPill({ children, active, onClick, style: styleProp }: {
       onClick={onClick}
       style={styleProp}
       className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-        active ? 'bg-buddy-green text-buddy-black font-semibold' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+        active ? 'bg-buddy-green text-[#04241A] font-semibold' : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
       }`}
     >
       {children}

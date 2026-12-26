@@ -519,7 +519,7 @@ export function BusinessSetupTab({ slug, canManage, members, onDeleted }: Busine
               onClick={() => setMediaKind(kind)}
               className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${
                 mediaKind === kind
-                  ? 'bg-buddy-green text-buddy-black font-medium'
+                  ? 'bg-buddy-green text-[#04241A] font-medium'
                   : 'border border-buddy-surface text-buddy-text-secondary'
               }`}
             >

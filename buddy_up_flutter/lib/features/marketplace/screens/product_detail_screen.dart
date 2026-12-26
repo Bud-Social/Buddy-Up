@@ -82,8 +82,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
             const SizedBox(height: 8),
             Text(
               product.priceDisplay,
-              style: const TextStyle(
-                color: BuddyColors.green,
+              style: TextStyle(
+                color: buddyGreenText(context),
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),

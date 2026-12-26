@@ -38,7 +38,7 @@ export function BottomNav() {
               {center ? (
                 <div
                   className={`flex items-center justify-center w-12 h-12 rounded-full transition-colors ${
-                    active ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-green/80 text-buddy-black'
+                    active ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-green/80 text-[#04241A]'
                   } shadow-lg shadow-buddy-green/25`}
                 >
                   <Icon size={22} strokeWidth={2.5} />

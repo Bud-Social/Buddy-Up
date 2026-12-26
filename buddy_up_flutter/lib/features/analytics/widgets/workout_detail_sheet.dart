@@ -7,6 +7,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/auth/auth_provider.dart';
+import '../../../../core/offline/log_sync.dart';
+import '../../../../core/offline/offline_providers.dart';
+import '../../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../data/repositories/analytics_repository.dart';
@@ -120,18 +123,61 @@ class _WorkoutDetailSheetState extends ConsumerState<WorkoutDetailSheet> {
           .read(analyticsRepositoryProvider)
           .getWorkoutHighlights(_workoutId);
       if (!mounted) return;
+      final locals = await _localHighlights();
+      if (!mounted) return;
       setState(() {
-        _highlights = parseActivityHighlights(raw);
+        _highlights = _mergeLocal(parseActivityHighlights(raw), locals);
         _loading = false;
         _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+      final locals = await _localHighlights();
+      if (!mounted) return;
       setState(() {
+        _highlights = locals;
         _loading = false;
-        _error = 'Could not load highlights.';
+        _error = locals.isEmpty ? 'Could not load highlights.' : null;
       });
     }
+  }
+
+  Future<List<ActivityHighlight>> _localHighlights() async {
+    final ownerId = ref.read(authProvider).user?.id;
+    if (ownerId == null) return const [];
+    final idMap = await ref.read(outboxStoreProvider).idMap();
+    final records = await ref
+        .read(localMediaLogStoreProvider)
+        .recordsFor(ownerId, 'workout_highlight', _workoutId, idMap: idMap);
+    return [
+      for (final record in records)
+        ActivityHighlight(
+          id: record.serverId.isNotEmpty
+              ? record.serverId
+              : 'client:${record.clientId}',
+          kind: record.kind,
+          fileUrl: record.filePath,
+          caption: record.caption,
+          durationMs: record.durationMs,
+          capturedAt: record.capturedAtIso,
+          clientId: record.clientId,
+        ),
+    ];
+  }
+
+  List<ActivityHighlight> _mergeLocal(
+    List<ActivityHighlight> server,
+    List<ActivityHighlight> locals,
+  ) {
+    final serverClientIds = {
+      for (final h in server)
+        if (h.clientId.isNotEmpty) h.clientId,
+    };
+    return [
+      for (final h in locals)
+        if (!serverClientIds.contains(h.clientId)) h,
+      ...server,
+    ];
   }
 
   Future<void> _addHighlight() async {
@@ -139,8 +185,46 @@ class _WorkoutDetailSheetState extends ConsumerState<WorkoutDetailSheet> {
     final captured = await showActivityCaptureSheet(context);
     if (captured == null || !mounted) return;
     setState(() => _busy = true);
+    final uploadClientId = const Uuid().v4();
+    final ownerId = ref.read(authProvider).user?.id;
+    if (captured.syncMode == LogSyncMode.offline && ownerId != null) {
+      final record = await ref
+          .read(mediaOutboxQueuerProvider)
+          .saveLocalOnly(
+            ownerId: ownerId,
+            targetType: 'workout_highlight',
+            targetId: _workoutId,
+            kind: captured.kind,
+            filePath: captured.filePath,
+            clientId: uploadClientId,
+            durationMs: captured.durationMs,
+            capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+          );
+      if (!mounted) return;
+      if (record != null) {
+        setState(() {
+          _highlights = [
+            ActivityHighlight(
+              id: 'client:$uploadClientId',
+              kind: captured.kind,
+              fileUrl: record.filePath,
+              durationMs: captured.durationMs,
+              clientId: uploadClientId,
+            ),
+            ..._highlights,
+          ];
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved on this device only — it never uploads.'),
+          ),
+        );
+      }
+      setState(() => _busy = false);
+      return;
+    }
     try {
-      await ref
+      final raw = await ref
           .read(analyticsRepositoryProvider)
           .uploadWorkoutHighlight(
             _workoutId,
@@ -148,11 +232,74 @@ class _WorkoutDetailSheetState extends ConsumerState<WorkoutDetailSheet> {
             captured.kind,
             durationMs: captured.durationMs,
             capturedAt: DateTime.now().toUtc().toIso8601String(),
-            clientId: const Uuid().v4(),
+            clientId: uploadClientId,
           );
+      if (captured.syncMode == LogSyncMode.hybrid && ownerId != null) {
+        final record = await ref
+            .read(mediaOutboxQueuerProvider)
+            .saveLocalOnly(
+              ownerId: ownerId,
+              targetType: 'workout_highlight',
+              targetId: _workoutId,
+              kind: captured.kind,
+              filePath: captured.filePath,
+              clientId: uploadClientId,
+              durationMs: captured.durationMs,
+              capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+              mode: LogSyncMode.hybrid,
+            );
+        final data = raw is Map ? raw['data'] : null;
+        if (record != null && data is Map && data['id'] != null) {
+          await ref
+              .read(localMediaLogStoreProvider)
+              .markSynced(uploadClientId, '${data['id']}');
+        }
+      }
       await _load();
     } catch (e) {
-      if (mounted) {
+      if (mounted && isRetryableOutboxError(e)) {
+        final queued = await ref
+            .read(mediaOutboxQueuerProvider)
+            .queue(
+              ownerId: ref.read(authProvider).user?.id,
+              kind: 'workout.highlight',
+              path: '/analytics/workouts/$_workoutId/highlights/',
+              filePath: captured.filePath,
+              fields: {
+                'kind': captured.kind,
+                'duration_ms': captured.durationMs?.toString(),
+                'captured_at': DateTime.now().toUtc().toIso8601String(),
+                'client_id': uploadClientId,
+              },
+              clientId: uploadClientId,
+              mode: captured.syncMode,
+              targetType: 'workout_highlight',
+              targetId: _workoutId,
+              durationMs: captured.durationMs,
+              capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+            );
+        if (mounted && queued) {
+          setState(() {
+            _highlights = [
+              ActivityHighlight(
+                id: 'client:$uploadClientId',
+                kind: captured.kind,
+                fileUrl: captured.filePath,
+                durationMs: captured.durationMs,
+                clientId: uploadClientId,
+              ),
+              ..._highlights,
+            ];
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Saved offline — it will upload when you reconnect.',
+              ),
+            ),
+          );
+        }
+      } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not save that highlight.')),
         );
@@ -174,7 +321,35 @@ class _WorkoutDetailSheetState extends ConsumerState<WorkoutDetailSheet> {
         _highlights = _highlights.where((h) => h.id != highlight.id).toList();
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && isRetryableOutboxError(e)) {
+        final ownerId = ref.read(authProvider).user?.id;
+        if (ownerId != null) {
+          await ref
+              .read(outboxStoreProvider)
+              .add(
+                ownerId: ownerId,
+                kind: 'workout.highlight_delete',
+                method: 'DELETE',
+                path:
+                    '/analytics/workouts/$_workoutId/highlights/${highlight.id}/',
+                dedupeKey: 'highlight.delete:${highlight.id}',
+              );
+          await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+          if (!mounted) return;
+          setState(() {
+            _highlights = _highlights
+                .where((h) => h.id != highlight.id)
+                .toList();
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Removed on this device — it will sync when you reconnect.',
+              ),
+            ),
+          );
+        }
+      } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not remove that highlight.')),
         );
@@ -308,7 +483,7 @@ class _WorkoutDetailSheetState extends ConsumerState<WorkoutDetailSheet> {
           children: [
             Row(
               children: [
-                const Icon(LucideIcons.dumbbell, color: BuddyColors.green),
+                Icon(LucideIcons.dumbbell, color: buddyGreenText(context)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -524,13 +699,28 @@ class _WorkoutHighlightTile extends StatelessWidget {
                     ? const Center(
                         child: Icon(Icons.image_not_supported_outlined),
                       )
-                    : Image.network(
-                        highlight.displayUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(Icons.broken_image_outlined),
-                        ),
-                      ),
+                    : (highlight.displayUrl.startsWith('/') ||
+                              highlight.displayUrl.startsWith('file://'))
+                        ? Image.file(
+                            File(
+                              highlight.displayUrl.startsWith('file://')
+                                  ? Uri.parse(
+                                      highlight.displayUrl,
+                                    ).toFilePath()
+                                  : highlight.displayUrl,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
+                          )
+                        : Image.network(
+                            highlight.displayUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
             },
           ),
         ),

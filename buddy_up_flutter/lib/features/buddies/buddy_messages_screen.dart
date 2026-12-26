@@ -49,7 +49,7 @@ class _BuddyMessagesScreenState extends ConsumerState<BuddyMessagesScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Row(
               children: [
-                const Icon(Icons.person_search, size: 15, color: BuddyColors.green),
+                Icon(Icons.person_search, size: 15, color: buddyGreenText(context)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -64,7 +64,7 @@ class _BuddyMessagesScreenState extends ConsumerState<BuddyMessagesScreen> {
           ),
           Expanded(
             child: state.isLoading && conversations.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: BuddyColors.green))
+                ? Center(child: CircularProgressIndicator(color: buddyGreenText(context)))
                 : state.error != null
                     ? ErrorView(
                         message: state.error!,
@@ -132,9 +132,9 @@ class _PromotionStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = conversation.promotionStatus;
     if (status == 'accepted') {
-      return const _Strip(
+      return _Strip(
         icon: Icons.check_circle_outline,
-        color: BuddyColors.green,
+        color: buddyGreenText(context),
         label: 'Now buddies',
       );
     }

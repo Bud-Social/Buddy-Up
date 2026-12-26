@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Bike, Building2, CreditCard, Dumbbell, KeyRound, LayoutDashboard, RadioTower,
+  Bike, Building2, CalendarDays, CreditCard, Dumbbell, KeyRound, LayoutDashboard, RadioTower,
   ShieldCheck, ShoppingCart, TrendingUp, Users, UsersRound, ChevronRight,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
@@ -10,14 +10,14 @@ import { adminPortalApi, adminPortalErrorMessage, portalListItems } from '@/api/
 import { verificationApi } from '@/api/verification';
 import type { ApiResponse } from '@/types';
 import { AdminErrorBanner } from './shared';
+import { useAdminCapabilities } from '@/hooks/useAdminCapabilities';
 
 /**
  * Admin console home.
  *
- * Deliberately additive: `/admin` still renders the pre-existing ML dashboard,
- * so every existing bookmark keeps working. This page is the landing surface
- * that orients a staff member — one card per domain, each linking straight to
- * its page, with live counts pulled from the portal API.
+ * The console's front door: one card per domain, each linking straight to
+ * its page, with live counts pulled from the portal API. The ML dashboard
+ * lives at /admin/models.
  *
  * Every probe is independent (`Promise.allSettled`): one failing endpoint
  * degrades a single card instead of blanking the whole console.
@@ -29,27 +29,43 @@ interface Probe {
   to: string;
   icon: typeof Users;
   load: () => Promise<ApiResponse<unknown[]>>;
+  /** Scope the backend requires; the card is hidden when the role lacks it. */
+  scope?: string;
 }
 
 const PROBES: Probe[] = [
-  { key: 'users', label: 'Users', to: '/admin/users', icon: Users, load: () => adminPortalApi.getUsers({ page_size: 1 }) },
-  { key: 'shops', label: 'Shops', to: '/admin/shops', icon: Building2, load: () => adminPortalApi.getShops({ page_size: 1 }) },
-  { key: 'products', label: 'Products', to: '/admin/shops', icon: TrendingUp, load: () => adminPortalApi.getProducts({ page_size: 1 }) },
-  { key: 'orders', label: 'Orders', to: '/admin/orders', icon: ShoppingCart, load: () => adminPortalApi.getOrders({ page_size: 1 }) },
-  { key: 'gyms', label: 'Gyms', to: '/admin/gyms', icon: Dumbbell, load: () => adminPortalApi.getGyms({ page_size: 1 }) },
-  { key: 'communities', label: 'Communities', to: '/admin/communities', icon: UsersRound, load: () => adminPortalApi.getCommunities({ page_size: 1 }) },
-  { key: 'stations', label: 'Stations', to: '/admin/stations', icon: RadioTower, load: () => adminPortalApi.getStations({ page_size: 1 }) },
-  { key: 'delivery', label: 'Delivery', to: '/admin/delivery', icon: Bike, load: () => adminPortalApi.getDeliveryPersonnel({ page_size: 1 }) },
-  { key: 'wallet', label: 'Transactions', to: '/admin/wallet', icon: CreditCard, load: () => adminPortalApi.getTransactions({ page_size: 1 }) },
-  { key: 'staff', label: 'Staff roles', to: '/admin/staff-roles', icon: KeyRound, load: () => adminPortalApi.getStaffRoles({ page_size: 1 }) },
+  { key: 'users', label: 'Users', to: '/admin/users', icon: Users, scope: 'users.read', load: () => adminPortalApi.getUsers({ limit: 1 }) },
+  { key: 'shops', label: 'Shops', to: '/admin/shops', icon: Building2, scope: 'shops.read', load: () => adminPortalApi.getShops({ limit: 1 }) },
+  { key: 'products', label: 'Products', to: '/admin/shops', icon: TrendingUp, scope: 'shops.read', load: () => adminPortalApi.getProducts({ limit: 1 }) },
+  { key: 'orders', label: 'Orders', to: '/admin/orders', icon: ShoppingCart, scope: 'orders.read', load: () => adminPortalApi.getOrders({ limit: 1 }) },
+  { key: 'gyms', label: 'Gyms', to: '/admin/gyms', icon: Dumbbell, scope: 'gyms.read', load: () => adminPortalApi.getGyms({ limit: 1 }) },
+  { key: 'communities', label: 'Communities', to: '/admin/communities', icon: UsersRound, scope: 'communities.read', load: () => adminPortalApi.getCommunities({ limit: 1 }) },
+  { key: 'stations', label: 'Stations', to: '/admin/stations', icon: RadioTower, scope: 'logistics.read', load: () => adminPortalApi.getStations({ limit: 1 }) },
+  { key: 'delivery', label: 'Delivery', to: '/admin/delivery', icon: Bike, scope: 'logistics.read', load: () => adminPortalApi.getDeliveryPersonnel({ limit: 1 }) },
+  { key: 'wallet', label: 'Transactions', to: '/admin/wallet', icon: CreditCard, scope: 'wallet.read', load: () => adminPortalApi.getTransactions({ limit: 1 }) },
+  { key: 'staff', label: 'Staff roles', to: '/admin/staff', icon: KeyRound, scope: 'users', load: () => adminPortalApi.getStaffRoles({ limit: 1 }) },
 ];
 
 const QUEUES = [
-  { key: 'certifications', to: '/admin/shops', label: 'Shop certifications', icon: ShieldCheck, load: () => adminPortalApi.getShopCertifications({ status: 'pending', page_size: 1 }) },
-  { key: 'stations', to: '/admin/stations', label: 'Station applications', icon: RadioTower, load: () => adminPortalApi.getStationApplications({ status: 'pending', page_size: 1 }) },
-  { key: 'delivery-applications', to: '/admin/delivery', label: 'Delivery applications', icon: Bike, load: () => adminPortalApi.getDeliveryApplications({ status: 'pending', page_size: 1 }) },
-  { key: 'moderation', to: '/admin/moderation', label: 'Content moderation', icon: ShieldCheck, load: () => adminPortalApi.getModerationReports({ status: 'pending', page_size: 1 }) },
-  { key: 'verification', to: '/admin/verification', label: 'Verification reviews', icon: ShieldCheck, load: () => verificationApi.listSubmissions() },
+  { key: 'certifications', to: '/admin/shops', label: 'Shop certifications', icon: ShieldCheck, scope: 'shops.certifications.read', load: () => adminPortalApi.getShopCertifications({ status: 'pending', limit: 1 }) },
+  { key: 'stations', to: '/admin/stations', label: 'Station applications', icon: RadioTower, scope: 'logistics.applications.read', load: () => adminPortalApi.getStationApplications({ status: 'pending', limit: 1 }) },
+  { key: 'delivery-applications', to: '/admin/delivery', label: 'Delivery applications', icon: Bike, scope: 'logistics.applications.read', load: () => adminPortalApi.getDeliveryApplications({ status: 'pending', limit: 1 }) },
+  { key: 'organiser-applications', to: '/admin/event-organisers', label: 'Organiser applications', icon: CalendarDays, scope: 'events.applications.read', load: () => adminPortalApi.getEventOrganiserApplications({ status: 'pending', limit: 1 }) },
+  { key: 'guardian-verifications', to: '/admin/guardians', label: 'Guardian verifications', icon: ShieldCheck, scope: 'guardians.verifications.read', load: () => adminPortalApi.getGuardianVerifications({ status: 'pending', limit: 1 }) },
+  { key: 'moderation', to: '/admin/moderation', label: 'Content moderation', icon: ShieldCheck, load: () => adminPortalApi.getModerationReports({ status: 'pending', limit: 1 }) },
+  {
+    key: 'verification',
+    to: '/admin/verification',
+    label: 'Verification reviews',
+    icon: ShieldCheck,
+    // The list endpoint returns every status; a queue card must count only
+    // the ones still waiting on staff.
+    load: () => verificationApi.listSubmissions().then((res) => ({
+      ...res,
+      data: (res.data ?? []).filter((row) => row.status === 'pending'),
+      pagination: { ...res.pagination, count: (res.data ?? []).filter((row) => row.status === 'pending').length },
+    })),
+  },
 ];
 
 type ProbeState = { count: number | null; error: string };
@@ -60,6 +76,16 @@ export default function AdminHome() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [nonce, setNonce] = useState(0);
+  const { capabilities } = useAdminCapabilities();
+  const scopes = capabilities?.scopes ?? null;
+  const visibleProbes = useMemo(
+    () => PROBES.filter((probe) => !probe.scope || scopes === null || scopes.includes(probe.scope)),
+    [scopes],
+  );
+  const visibleQueues = useMemo(
+    () => QUEUES.filter((queue) => !queue.scope || scopes === null || scopes.includes(queue.scope)),
+    [scopes],
+  );
 
   const reload = useCallback(() => {
     setLoading(true);
@@ -70,12 +96,12 @@ export default function AdminHome() {
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
-      const results = await Promise.allSettled(PROBES.map((p) => p.load()));
+      const results = await Promise.allSettled(visibleProbes.map((p) => p.load()));
       if (cancelled) return;
       const next: Record<string, ProbeState> = {};
       let anySuccess = false;
       results.forEach((result, i) => {
-        const probe = PROBES[i];
+        const probe = visibleProbes[i];
         if (result.status === 'fulfilled') {
           anySuccess = true;
           const items = portalListItems(result.value?.data);
@@ -94,11 +120,11 @@ export default function AdminHome() {
     };
     void run();
     return () => { cancelled = true; };
-  }, [nonce]);
+  }, [nonce, visibleProbes]);
 
   useEffect(() => {
     let cancelled = false;
-    const probes = QUEUES.filter((queue) => queue.load);
+    const probes = visibleQueues.filter((queue) => queue.load);
     Promise.allSettled(probes.map((queue) => queue.load!())).then((results) => {
       if (cancelled) return;
       const next: Record<string, ProbeState> = {};
@@ -118,7 +144,7 @@ export default function AdminHome() {
       setQueueStates(next);
     });
     return () => { cancelled = true; };
-  }, [nonce]);
+  }, [nonce, visibleQueues]);
 
   return (
     <div className="space-y-6 pb-8">
@@ -137,7 +163,7 @@ export default function AdminHome() {
       {error && <AdminErrorBanner message={error} onRetry={reload} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {PROBES.map(({ key, label, to, icon: Icon }) => {
+        {visibleProbes.map(({ key, label, to, icon: Icon }) => {
           const state = states[key];
           return (
             <Link
@@ -173,7 +199,7 @@ export default function AdminHome() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-buddy-text-secondary mb-2">Review queues</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {QUEUES.map(({ key, to, label, icon: Icon }) => (
+          {visibleQueues.map(({ key, to, label, icon: Icon }) => (
             <Link key={to + label} to={to} className="group" aria-label={`Open ${label}`}>
               <Card className="p-3 flex items-center gap-2 transition-colors group-hover:bg-buddy-surface-raised">
                 <Icon size={15} className="text-buddy-green shrink-0" />
@@ -193,8 +219,8 @@ export default function AdminHome() {
       </div>
 
       <p className="text-[11px] text-buddy-text-secondary text-center">
-        The ML dashboard (model registry, training runs, system health) remains at{' '}
-        <Link to="/admin" className="text-buddy-green hover:underline">/admin</Link>.
+        The ML dashboard (model registry, training runs, system health) is at{' '}
+        <Link to="/admin/models" className="text-buddy-green hover:underline">/admin/models</Link>.
       </p>
     </div>
   );

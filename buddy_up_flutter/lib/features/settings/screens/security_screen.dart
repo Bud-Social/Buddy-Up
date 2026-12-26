@@ -165,10 +165,10 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.smartphone,
                         size: 20,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
                       const SizedBox(width: 10),
                       const Expanded(
@@ -181,10 +181,10 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
                         ),
                       ),
                       if (totpEnabled)
-                        const Icon(
+                        Icon(
                           Icons.check_circle,
                           size: 20,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                     ],
                   ),
@@ -233,10 +233,10 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
                   children: [
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      secondary: const Icon(
+                      secondary: Icon(
                         Icons.fingerprint,
                         size: 22,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
                       title: const Text(
                         'App Lock',

@@ -403,7 +403,7 @@ export default function CreateGymPage() {
                   <button key={c.id} onClick={() => toggleCategory(c.id)}
                     className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${
                       selectedCategoryIds.includes(c.id)
-                        ? 'bg-buddy-green text-buddy-black font-medium'
+                        ? 'bg-buddy-green text-[#04241A] font-medium'
                         : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                     }`}
                   >{c.display_name}</button>
@@ -468,7 +468,7 @@ export default function CreateGymPage() {
                 {['free', 'paid'].map((s) => (
                   <button key={s} onClick={() => setSubscriptionType(s)}
                     className={`px-4 py-2 rounded-full text-sm capitalize transition-colors ${
-                      subscriptionType === s ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+                      subscriptionType === s ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
                     }`}
                   >{s === 'paid' ? 'Paid (Membership)' : 'Free'}</button>
                 ))}

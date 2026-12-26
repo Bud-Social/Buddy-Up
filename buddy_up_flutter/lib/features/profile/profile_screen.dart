@@ -619,21 +619,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ],
         ),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.5)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.verified, size: 16, color: BuddyColors.green),
+              Icon(Icons.verified, size: 16, color: buddyGreenText(context)),
               const SizedBox(width: 6),
               Text(
                 'Verified $roleLabel',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
               ),
               const Spacer(),
@@ -795,7 +795,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               await launchUrl(uri, mode: LaunchMode.externalApplication);
             }
           },
-          color: BuddyColors.green,
+          color: buddyGreenText(context),
         ),
       );
     }
@@ -870,8 +870,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     }
 
     if (loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      return Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       );
     }
     // Load failures surface with a retry — never swallowed into "empty".
@@ -1324,7 +1324,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             ),
             child: Row(
               children: [
-                const Icon(LucideIcons.radio, color: BuddyColors.green),
+                Icon(LucideIcons.radio, color: buddyGreenText(context)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -1416,9 +1416,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ? CachedNetworkImageProvider(gym.logoUrl)
                       : null,
                   child: gym.logoUrl.isEmpty
-                      ? const Icon(
+                      ? Icon(
                           LucideIcons.dumbbell,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         )
                       : null,
                 ),
@@ -1674,10 +1674,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: BuddyColors.green.withValues(alpha: 0.15),
+            color: buddyGreenText(context).withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, color: BuddyColors.green, size: 20),
+          child: Icon(icon, color: buddyGreenText(context), size: 20),
         ),
         title: Text(
           label,

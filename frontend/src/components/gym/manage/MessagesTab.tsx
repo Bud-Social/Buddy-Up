@@ -284,7 +284,7 @@ export function MessagesTab({ slug }: MessagesTabProps) {
             <button onClick={openTeamChat} disabled={teamBusy} className="px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-buddy-blue/10 text-buddy-blue hover:bg-buddy-blue/20 disabled:opacity-60 flex items-center gap-1">
               {teamBusy ? <Loader2 size={11} className="animate-spin" /> : <Megaphone size={11} />} Team chat
             </button>
-            <button onClick={openMemberPicker} className="px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-buddy-green text-buddy-black flex items-center gap-1"><MessageSquarePlus size={11} /> New chat</button>
+            <button onClick={openMemberPicker} className="px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-buddy-green text-[#04241A] flex items-center gap-1"><MessageSquarePlus size={11} /> New chat</button>
           </div>
         </div>
         {inboxLoading ? (
@@ -307,7 +307,7 @@ export function MessagesTab({ slug }: MessagesTabProps) {
                     <div className="flex items-center gap-2">
                       <p className="text-[11px] font-semibold truncate flex-1">{name}</p>
                       <span className={`text-[9px] uppercase font-semibold rounded-full px-1.5 py-0.5 whitespace-nowrap ${audience.cls}`}>{audience.label}</span>
-                      {conv.unread_count > 0 && <span className="text-[9px] font-bold rounded-full bg-buddy-green text-buddy-black px-1.5 py-0.5 tabular-nums">{conv.unread_count}</span>}
+                      {conv.unread_count > 0 && <span className="text-[9px] font-bold rounded-full bg-buddy-green text-[#04241A] px-1.5 py-0.5 tabular-nums">{conv.unread_count}</span>}
                     </div>
                     <p className="text-[9px] text-buddy-text-secondary truncate mt-0.5">{conv.is_group ? `Team of ${conv.member_count}` : (conv.last_message || 'Say hello')}{conv.last_message_at ? ` · ${timeAgo(conv.last_message_at)}` : ''}</p>
                   </div>
@@ -330,7 +330,7 @@ export function MessagesTab({ slug }: MessagesTabProps) {
                 key={key}
                 onClick={() => setFilter(key)}
                 aria-pressed={filter === key}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${filter === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${filter === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
               >
                 {label}
               </button>
@@ -435,7 +435,7 @@ export function MessagesTab({ slug }: MessagesTabProps) {
                   <button
                     onClick={() => startMemberChat(m)}
                     disabled={memberBusyId === m.member_id}
-                    className="px-3 py-1.5 rounded-lg text-[10px] font-semibold bg-buddy-green text-buddy-black disabled:opacity-60 flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-lg text-[10px] font-semibold bg-buddy-green text-[#04241A] disabled:opacity-60 flex items-center gap-1"
                   >
                     {memberBusyId === m.member_id ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />} Chat
                   </button>

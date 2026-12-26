@@ -271,6 +271,7 @@ export function ReasonPrompt({
   busy,
   submitLabel,
   requireNote,
+  reasonLabel,
   onSubmit,
   onCancel,
 }: {
@@ -280,6 +281,8 @@ export function ReasonPrompt({
   busy?: boolean;
   submitLabel: string;
   requireNote?: boolean;
+  /** Overrides the default "(sent to the applicant)" / "(internal note)" hint. */
+  reasonLabel?: string;
   onSubmit: (reason: string) => void;
   onCancel: () => void;
 }) {
@@ -289,7 +292,7 @@ export function ReasonPrompt({
   return (
     <div className="mt-3 pt-3 border-t border-buddy-surface">
       <label className="block text-xs text-buddy-text-secondary mb-1.5">
-        Reason {action === 'rejected' ? '(sent to the applicant)' : '(internal note)'}
+        {reasonLabel ?? `Reason ${action === 'rejected' ? '(sent to the applicant)' : '(internal note)'}`}
         {noteRequired && <span className="text-buddy-red"> *</span>}
       </label>
       <textarea

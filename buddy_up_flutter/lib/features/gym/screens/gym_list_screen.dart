@@ -107,7 +107,7 @@ class _GymListScreenState extends ConsumerState<GymListScreen> {
         children: [
           Expanded(
             child: RefreshIndicator(
-              color: BuddyColors.green,
+              color: buddyGreenText(context),
               onRefresh: () => notifier.loadGyms(),
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -611,14 +611,14 @@ class _NearbyNotice extends ConsumerWidget {
       margin: const EdgeInsets.only(top: 4),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.1),
+        color: buddyGreenText(context).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.25)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(LucideIcons.mapPin, size: 15, color: BuddyColors.green),
+          Icon(LucideIcons.mapPin, size: 15, color: buddyGreenText(context)),
           const SizedBox(width: 8),
           Expanded(
             child: Column(

@@ -2296,3 +2296,37 @@ class StaffInvitationTests(TestCase):
         response = self._invite(email='newhire@example.com', requires_second=False)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('already has a staff account', str(response.data).lower())
+
+
+class MyCapabilitiesTests(GovernanceTestBase):
+    """The console reads its own scopes to hide areas the role cannot open."""
+
+    def test_scoped_staff_reports_their_role_and_scopes(self):
+        self.client.force_authenticate(self.requester)
+        res = self.client.get(f'{PREFIX}/capabilities/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.data['data']
+        self.assertTrue(data['is_staff'])
+        self.assertFalse(data['is_superuser'])
+        self.assertEqual(data['role'], 'support')
+        self.assertIn('users.write', data['scopes'])
+        self.assertFalse(data['is_unscoped_backfill'])
+
+    def test_unprovisioned_staff_is_reported_as_backfill(self):
+        self.client.force_authenticate(self.operator)
+        res = self.client.get(f'{PREFIX}/capabilities/')
+        data = res.data['data']
+        self.assertTrue(data['is_unscoped_backfill'])
+        self.assertEqual(set(data['scopes']), set(ALL_SCOPES))
+
+    def test_superuser_holds_every_scope(self):
+        self.client.force_authenticate(self.superuser)
+        res = self.client.get(f'{PREFIX}/capabilities/')
+        data = res.data['data']
+        self.assertTrue(data['is_superuser'])
+        self.assertEqual(set(data['scopes']), set(ALL_SCOPES))
+
+    def test_non_staff_is_refused(self):
+        self.client.force_authenticate(self.member)
+        res = self.client.get(f'{PREFIX}/capabilities/')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)

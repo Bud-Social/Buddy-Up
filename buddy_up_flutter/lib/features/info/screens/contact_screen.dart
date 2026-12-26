@@ -145,20 +145,20 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                   color: BuddyColors.green,
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Message received',
                   style: TextStyle(
-                    color: BuddyColors.textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'We reply within two business days. For urgent safety issues email report@buddyup.co.ke.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: BuddyColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 13,
                     height: 1.5,
                   ),
@@ -184,10 +184,10 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'Send us a message',
                     style: TextStyle(
-                      color: BuddyColors.textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
@@ -260,14 +260,14 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(LucideIcons.mail, size: 18, color: BuddyColors.green),
-                  SizedBox(width: 8),
+                  const Icon(LucideIcons.mail, size: 18, color: BuddyColors.green),
+                  const SizedBox(width: 8),
                   Text(
                     'Prefer email?',
                     style: TextStyle(
-                      color: BuddyColors.textPrimary,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -280,10 +280,10 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                 icon: LucideIcons.arrowRight,
                 onTap: () => _mail('support@buddyupfit.com'),
               ),
-              const Text(
+              Text(
                 'For safety issues use the in-app Report button or report@buddyup.co.ke.',
                 style: TextStyle(
-                  color: BuddyColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 11.5,
                   height: 1.5,
                 ),
@@ -300,8 +300,8 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                 children: [
                   Text(
                     item.$1,
-                    style: const TextStyle(
-                      color: BuddyColors.textPrimary,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -309,8 +309,8 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                   const SizedBox(height: 4),
                   Text(
                     item.$2,
-                    style: const TextStyle(
-                      color: BuddyColors.textSecondary,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 12.5,
                       height: 1.5,
                     ),

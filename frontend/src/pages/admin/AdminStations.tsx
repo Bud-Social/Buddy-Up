@@ -32,7 +32,6 @@ const STATUS_OPTIONS = [
   { value: 'all', label: 'Any status' },
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
-  { value: 'maintenance', label: 'Maintenance' },
 ];
 
 const APP_STATUS_OPTIONS = [
@@ -57,11 +56,11 @@ export default function AdminStations() {
   const action = usePortalAction();
 
   const stationFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, status }),
+    () => ({ search: debouncedQuery.trim() || undefined, is_active: status === 'all' ? undefined : status === 'active' }),
     [debouncedQuery, status],
   );
   const appFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, status: appStatus }),
+    () => ({  search: debouncedQuery.trim() || undefined, status: appStatus }),
     [debouncedQuery, appStatus],
   );
 
@@ -94,7 +93,7 @@ export default function AdminStations() {
       if (!id) return;
       const ok = await action.run(
         id,
-        () => adminPortalApi.updateStationApplication(id, { status: decision, reason }),
+        () => adminPortalApi.updateStationApplication(id, { status: decision, reviewer_notes: reason, rejection_reason: decision === 'rejected' ? reason : undefined }),
         { success: `Station application ${decision}.`, failure: 'Failed to review station application.' },
       );
       setReview(null);

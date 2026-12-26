@@ -155,7 +155,7 @@ class _AlarmRingHostState extends ConsumerState<AlarmRingHost> {
                   color: BuddyColors.surfaceRaised,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: BuddyColors.green.withValues(alpha: 0.6),
+                    color: buddyGreenText(context).withValues(alpha: 0.6),
                   ),
                   boxShadow: const [
                     BoxShadow(color: Colors.black54, blurRadius: 18),
@@ -167,7 +167,7 @@ class _AlarmRingHostState extends ConsumerState<AlarmRingHost> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.alarm, color: BuddyColors.green),
+                        Icon(Icons.alarm, color: buddyGreenText(context)),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(

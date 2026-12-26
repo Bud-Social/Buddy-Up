@@ -36,7 +36,7 @@ class ProgrammeWeeksScreen extends ConsumerWidget {
                           CircularProgressIndicator(
                             value: weeks.isEmpty ? 0 : completed / weeks.length,
                             strokeWidth: 6,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                             backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                           ),
                           Center(child: Text('$completed/${weeks.length}', style: const TextStyle(fontWeight: FontWeight.bold))),
@@ -130,7 +130,7 @@ class MyEnrollmentsScreen extends ConsumerWidget {
                               child: LinearProgressIndicator(
                                 value: progress,
                                 minHeight: 8,
-                                color: BuddyColors.green,
+                                color: buddyGreenText(context),
                                 backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                               ),
                             ),

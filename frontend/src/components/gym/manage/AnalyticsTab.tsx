@@ -163,7 +163,7 @@ export function AnalyticsTab({ slug, gymName }: AnalyticsTabProps) {
             key={key}
             onClick={() => setSegment(key)}
             aria-pressed={segment === key}
-            className={`px-3 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${segment === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+            className={`px-3 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${segment === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
           >
             {label}
           </button>

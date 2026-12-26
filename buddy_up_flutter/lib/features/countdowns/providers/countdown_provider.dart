@@ -1,9 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_error.dart';
 import '../../../core/api/envelope.dart';
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/cache/cache_provider.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/local_notes.dart';
+import '../../../core/offline/offline_sync.dart';
 import '../models/countdown_models.dart';
 import '../repositories/countdown_repository.dart';
 
@@ -55,11 +61,16 @@ class CountdownsState {
   final bool isLoading;
   final String? error;
 
+  /// True when the lists came from the on-device snapshot because the
+  /// network fetch failed (offline cold start).
+  final bool fromCache;
+
   const CountdownsState({
     this.templates = const [],
     this.countdowns = const [],
     this.isLoading = false,
     this.error,
+    this.fromCache = false,
   });
 
   CountdownsState copyWith({
@@ -67,6 +78,7 @@ class CountdownsState {
     List<UserCountdown>? countdowns,
     bool? isLoading,
     String? error,
+    bool? fromCache,
     bool clearError = false,
   }) {
     return CountdownsState(
@@ -74,15 +86,106 @@ class CountdownsState {
       countdowns: countdowns ?? this.countdowns,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      fromCache: fromCache ?? this.fromCache,
     );
   }
 }
 
 class CountdownsNotifier extends Notifier<CountdownsState> {
+  static const _uuid = Uuid();
+
   @override
   CountdownsState build() => const CountdownsState();
 
   CountdownRepository get _repository => ref.read(countdownRepositoryProvider);
+
+  String? get _ownerId => ref.read(authProvider).user?.id;
+
+  String get _cacheKey => 'countdowns_${_ownerId ?? 'anon'}';
+
+  /// A locally-created row that has not reached the server yet.
+  static bool isPendingId(String id) => id.startsWith('client:');
+
+  UserCountdown? _find(String id) {
+    for (final row in state.countdowns) {
+      if (row.id == id) return row;
+    }
+    return null;
+  }
+
+  /// Persist the list so an offline cold start still shows the workspace.
+  Future<void> _saveSnapshot() async {
+    try {
+      final cache = await ref.read(cacheServiceProvider.future);
+      await cache.set(_cacheKey, {
+        'templates': [for (final t in state.templates) t.toJson()],
+        'countdowns': [for (final c in state.countdowns) c.toJson()],
+      });
+    } catch (_) {
+      // Caching is an optimisation; a failure must not break the feature.
+    }
+  }
+
+  /// Load the last snapshot after a failed fetch. Returns false when none.
+  Future<bool> _restoreSnapshot() async {
+    try {
+      final cache = await ref.read(cacheServiceProvider.future);
+      final hit = await cache.get<Map<String, dynamic>>(_cacheKey);
+      if (hit == null) return false;
+      final templates = [
+        for (final row in (hit['templates'] as List? ?? const []))
+          if (row is Map)
+            CountdownTemplate.fromJson(Map<String, dynamic>.from(row)),
+      ];
+      final countdowns = [
+        for (final row in (hit['countdowns'] as List? ?? const []))
+          if (row is Map)
+            UserCountdown.fromJson(Map<String, dynamic>.from(row)),
+      ];
+      state = CountdownsState(
+        templates: templates,
+        countdowns: countdowns,
+        fromCache: true,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _queue({
+    required String kind,
+    required String method,
+    required String path,
+    Map<String, dynamic> body = const {},
+    String? clientId,
+    String? tempId,
+    String dedupeKey = '',
+  }) async {
+    final owner = _ownerId;
+    if (owner == null) return;
+    final store = ref.read(outboxStoreProvider);
+    await store.add(
+      ownerId: owner,
+      kind: kind,
+      method: method,
+      path: path,
+      body: body,
+      clientId: clientId,
+      tempId: tempId,
+      dedupeKey: dedupeKey,
+    );
+    await ref.read(offlineSyncServiceProvider).refreshCount(owner);
+  }
+
+  /// One queued check-in per countdown per unit (day or hour).
+  String _checkinDedupeKey(UserCountdown row) {
+    final now = DateTime.now();
+    final bucket = row.unit == 'hours'
+        ? '${now.year}-${now.month}-${now.day}-${now.hour}'
+        : '${now.year}-${now.month}-${now.day}';
+    return 'countdown.checkin:${row.id}:$bucket';
+  }
 
   /// Test hook for [parseUserCountdown] (envelope unwrap + id fallback).
   @visibleForTesting
@@ -129,6 +232,10 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   }
 
   /// Fetch templates and the user's countdowns.
+  ///
+  /// Replays the outbox first (so server rows include offline writes), caches
+  /// the result for offline cold starts, and falls back to that snapshot when
+  /// the network fails.
   Future<void> load({bool? isActive}) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -147,7 +254,9 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
         countdowns: countdowns,
         isLoading: false,
       );
+      await _saveSnapshot();
     } catch (e) {
+      if (await _restoreSnapshot()) return;
       state = CountdownsState(
         templates: state.templates,
         countdowns: state.countdowns,
@@ -172,34 +281,63 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
     String? targetMode,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
+    final clientId = _uuid.v4();
+    final payload = CreateUserCountdown(
+      templateId: templateId.isNotEmpty ? templateId : null,
+      customReason: customReason,
+      countdownType: countdownType,
+      unit: unit,
+      targetCount: targetCount,
+      targetDate: targetDate,
+      targetMode: targetMode,
+      direction: direction,
+      startDate: startDate,
+      // Manual countdowns must not carry a signal (backend 400s);
+      // toRequestJson already omits null/empty, this keeps intent clear.
+      autoAdvanceSignal: countdownType == 'automatic'
+          ? autoAdvanceSignal
+          : null,
+      visibility: visibility,
+    ).toRequestJson()..['client_id'] = clientId;
     try {
-      final raw = await _repository.createCountdown(
-        CreateUserCountdown(
-          templateId: templateId.isNotEmpty ? templateId : null,
-          customReason: customReason,
-          countdownType: countdownType,
-          unit: unit,
-          targetCount: targetCount,
-          targetDate: targetDate,
-          targetMode: targetMode,
-          direction: direction,
-          startDate: startDate,
-          // Manual countdowns must not carry a signal (backend 400s);
-          // toRequestJson already omits null/empty, this keeps intent clear.
-          autoAdvanceSignal: countdownType == 'automatic'
-              ? autoAdvanceSignal
-              : null,
-          visibility: visibility,
-        ).toRequestJson(),
-      );
+      final raw = await _repository.createCountdown(payload);
       final created = parseUserCountdown(raw);
       state = state.copyWith(
         countdowns: [created, ...state.countdowns],
         isLoading: false,
         clearError: true,
       );
+      await _saveSnapshot();
       return created;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        final tempId = 'client:$clientId';
+        await _queue(
+          kind: 'countdown.create',
+          method: 'POST',
+          path: '/countdowns/',
+          body: payload,
+          clientId: clientId,
+          tempId: tempId,
+        );
+        final optimistic = UserCountdown.fromJson({
+          ...payload,
+          'id': tempId,
+          'display_reason': customReason ?? 'Countdown',
+          'display_icon': '📅',
+          'created_at': DateTime.now().toIso8601String(),
+          'is_owner': true,
+          'start_date':
+              startDate ?? DateTime.now().toIso8601String().substring(0, 10),
+        });
+        state = state.copyWith(
+          countdowns: [optimistic, ...state.countdowns],
+          isLoading: false,
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        await _saveSnapshot();
+        return optimistic;
+      }
       state = state.copyWith(
         isLoading: false,
         error: apiErrorMessage(e, fallback: 'Could not create that countdown.'),
@@ -214,6 +352,13 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   /// `note` on check-in (see [addNote] for the event-stream note), and the
   /// countdowns screen's existing call shape must not change.
   Future<bool> checkIn(String id) async {
+    final target = _find(id);
+    if (target != null && isPendingId(id)) {
+      state = state.copyWith(
+        error: 'This countdown is still syncing — check in once it is saved.',
+      );
+      return false;
+    }
     try {
       final raw = await _repository.checkIn(id);
       final updated = parseUserCountdown(raw, fallbackId: id);
@@ -224,8 +369,31 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
         ],
         clearError: true,
       );
+      await _saveSnapshot();
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && target != null && _ownerId != null) {
+        await _queue(
+          kind: 'countdown.checkin',
+          method: 'POST',
+          path: '/countdowns/$id/checkin/',
+          dedupeKey: _checkinDedupeKey(target),
+        );
+        final updated = target.copyWith(
+          currentCount: target.currentCount + 1,
+          checkinCount: target.checkinCount + 1,
+          lastCheckinAt: DateTime.now().toIso8601String(),
+        );
+        state = state.copyWith(
+          countdowns: [
+            for (final c in state.countdowns)
+              if (c.id == id) updated else c,
+          ],
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        await _saveSnapshot();
+        return true;
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Check-in failed.'),
       );
@@ -235,6 +403,13 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
 
   /// Reset a countdown to zero.
   Future<bool> reset(String id) async {
+    final target = _find(id);
+    if (target != null && isPendingId(id)) {
+      state = state.copyWith(
+        error: 'This countdown is still syncing — reset it once it is saved.',
+      );
+      return false;
+    }
     try {
       final raw = await _repository.reset(id);
       final updated = parseUserCountdown(raw, fallbackId: id);
@@ -245,8 +420,27 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
         ],
         clearError: true,
       );
+      await _saveSnapshot();
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && target != null && _ownerId != null) {
+        await _queue(
+          kind: 'countdown.reset',
+          method: 'POST',
+          path: '/countdowns/$id/reset/',
+          dedupeKey: 'countdown.reset:$id',
+        );
+        final updated = target.copyWith(currentCount: 0, lastCheckinAt: null);
+        state = state.copyWith(
+          countdowns: [
+            for (final c in state.countdowns)
+              if (c.id == id) updated else c,
+          ],
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        await _saveSnapshot();
+        return true;
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not reset that countdown.'),
       );
@@ -257,8 +451,9 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   /// Update a countdown (reason, target, etc.).
   Future<bool> update(String id, UpdateUserCountdown data) async {
     state = state.copyWith(isLoading: true, clearError: true);
+    final payload = data.toRequestJson();
     try {
-      final raw = await _repository.updateCountdown(id, data.toRequestJson());
+      final raw = await _repository.updateCountdown(id, payload);
       final updated = parseUserCountdown(raw, fallbackId: id);
       state = state.copyWith(
         countdowns: [
@@ -268,8 +463,40 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
         isLoading: false,
         clearError: true,
       );
+      await _saveSnapshot();
       return true;
     } catch (e) {
+      final target = _find(id);
+      if (isRetryableOutboxError(e) && target != null && _ownerId != null) {
+        await _queue(
+          kind: 'countdown.update',
+          method: 'PATCH',
+          path: '/countdowns/$id/',
+          body: payload,
+          tempId: isPendingId(id) ? id : null,
+          dedupeKey: 'countdown.update:$id',
+        );
+        final updated = target.copyWith(
+          customReason:
+              payload['custom_reason'] as String? ?? target.customReason,
+          targetCount:
+              (payload['target_count'] as num?)?.toInt() ?? target.targetCount,
+          unit: payload['unit'] as String? ?? target.unit,
+          isActive: payload['is_active'] as bool? ?? target.isActive,
+          visibility: payload['visibility'] as String? ?? target.visibility,
+          targetDate: payload['target_date'] as String? ?? target.targetDate,
+        );
+        state = state.copyWith(
+          countdowns: [
+            for (final c in state.countdowns)
+              if (c.id == id) updated else c,
+          ],
+          isLoading: false,
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        await _saveSnapshot();
+        return true;
+      }
       state = state.copyWith(
         isLoading: false,
         error: apiErrorMessage(e, fallback: 'Could not save that countdown.'),
@@ -281,6 +508,7 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   /// Delete a countdown.
   Future<bool> delete(String id) async {
     state = state.copyWith(isLoading: true, clearError: true);
+    final target = _find(id);
     try {
       await _repository.deleteCountdown(id);
       state = state.copyWith(
@@ -288,8 +516,25 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
         isLoading: false,
         clearError: true,
       );
+      await _saveSnapshot();
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && target != null && _ownerId != null) {
+        await _queue(
+          kind: 'countdown.delete',
+          method: 'DELETE',
+          path: '/countdowns/$id/',
+          tempId: isPendingId(id) ? id : null,
+          dedupeKey: 'countdown.delete:$id',
+        );
+        state = state.copyWith(
+          countdowns: state.countdowns.where((c) => c.id != id).toList(),
+          isLoading: false,
+          error: 'Deleted on this device — it will sync when you reconnect.',
+        );
+        await _saveSnapshot();
+        return true;
+      }
       state = state.copyWith(
         isLoading: false,
         error: apiErrorMessage(e, fallback: 'Could not delete that countdown.'),
@@ -409,6 +654,19 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
   Future<bool> addNote(String id, String note) async {
     final trimmed = note.trim();
     if (trimmed.isEmpty) return false;
+    // Privacy choice: keep the note on this device only.
+    if (await keepNotesLocalEnabled() && _ownerId != null) {
+      await ref
+          .read(localNotesStoreProvider)
+          .addNote(
+            ownerId: _ownerId!,
+            targetType: 'countdown',
+            targetId: id,
+            text: trimmed,
+          );
+      state = state.copyWith(clearError: true);
+      return true;
+    }
     try {
       await ref
           .read(countdownApiClientProvider)
@@ -417,6 +675,20 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
       state = state.copyWith(clearError: true);
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        final clientId = _uuid.v4();
+        await _queue(
+          kind: 'countdown.note',
+          method: 'POST',
+          path: '/countdowns/$id/events/',
+          body: {'note': trimmed},
+          dedupeKey: 'countdown.note:$clientId',
+        );
+        state = state.copyWith(
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        return true;
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not add that note.'),
       );

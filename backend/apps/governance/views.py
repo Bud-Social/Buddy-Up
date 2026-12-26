@@ -48,6 +48,7 @@ from .audit import GovernanceAuditMixin
 from .emails import resolve_template, send_templated_email
 from .models import AccountActionRequest, AdminActionLog, EmailLog, StaffInvitation, StaffRole
 from .permissions import ScopedPlatformAdmin
+from apps.admin_portal.permissions import IsPlatformAdmin
 from .serializers import (
     AccountActionRequestCreateSerializer,
     AccountActionRequestSerializer,
@@ -63,7 +64,7 @@ from .serializers import (
     StaffRoleWriteSerializer,
 )
 from .serializers import display_name_of
-from .services import has_scope, record_admin_action
+from .services import effective_scopes, has_scope, is_unscoped_backfill, record_admin_action
 
 
 # A dotted verb: lowercase alphanumerics, dot-separated. The shape every app
@@ -1605,4 +1606,27 @@ class StaffInvitationAcceptView(views.APIView):
             'message': 'You are now staff. The admin console is available to you.',
             'errors': None,
             'pagination': None,
+        })
+
+
+class MyCapabilitiesView(GovernanceView):
+    """What this staff session may do, so the console can hide dead links.
+
+    Read-only and available to any staff member: it reports only the caller's
+    own role and scopes, never anyone else's. The web console uses it to render
+    the navigation it can actually open instead of showing every area and then
+    answering each click with a 403.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+
+    def get(self, request):
+        row = StaffRole.objects.filter(user=request.user, revoked_at__isnull=True).first()
+        return self.ok({
+            'is_staff': True,
+            'is_superuser': bool(request.user.is_superuser),
+            'role': row.role if row else '',
+            'role_display': row.get_role_display() if row else '',
+            'scopes': sorted(effective_scopes(request.user)),
+            'is_unscoped_backfill': is_unscoped_backfill(request.user),
         })

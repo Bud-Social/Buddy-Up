@@ -36,7 +36,7 @@ class BuddyButton extends StatelessWidget {
       case BuddyButtonVariant.primary:
         return _buildElevated(isDisabled, width);
       case BuddyButtonVariant.secondary:
-        return _buildSecondary(isDisabled, width);
+        return _buildSecondary(context, isDisabled, width);
       case BuddyButtonVariant.outline:
         return _buildOutlined(isDisabled, width);
       case BuddyButtonVariant.ghost:
@@ -56,24 +56,33 @@ class BuddyButton extends StatelessWidget {
           backgroundColor: color ?? BuddyColors.green,
           foregroundColor: BuddyColors.black,
           disabledBackgroundColor: BuddyColors.green.withValues(alpha: 0.4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         child: _content,
       ),
     );
   }
 
-  Widget _buildSecondary(bool isDisabled, double? width) {
+  Widget _buildSecondary(BuildContext context, bool isDisabled, double? width) {
+    final cs = Theme.of(context).colorScheme;
     return SizedBox(
       width: width,
       height: _height,
       child: ElevatedButton(
         onPressed: isDisabled ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: BuddyColors.surfaceRaised,
-          foregroundColor: BuddyColors.textPrimary,
-          disabledBackgroundColor: BuddyColors.surfaceRaised.withValues(alpha: 0.5),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          // Theme surface, not the const dark token: in the light theme the
+          // old hardcoded fill rendered as a dark slab with white text.
+          backgroundColor: cs.surfaceContainerHighest,
+          foregroundColor: cs.onSurface,
+          disabledBackgroundColor: cs.surfaceContainerHighest.withValues(
+            alpha: 0.5,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         child: _content,
       ),
@@ -89,7 +98,9 @@ class BuddyButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           foregroundColor: color ?? BuddyColors.green,
           side: BorderSide(color: color ?? BuddyColors.green),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         child: _content,
       ),
@@ -104,7 +115,9 @@ class BuddyButton extends StatelessWidget {
         onPressed: isDisabled ? null : onPressed,
         style: TextButton.styleFrom(
           foregroundColor: color ?? BuddyColors.green,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         child: _content,
       ),
@@ -121,7 +134,9 @@ class BuddyButton extends StatelessWidget {
           backgroundColor: BuddyColors.red,
           foregroundColor: BuddyColors.textPrimary,
           disabledBackgroundColor: BuddyColors.red.withValues(alpha: 0.4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         child: _content,
       ),

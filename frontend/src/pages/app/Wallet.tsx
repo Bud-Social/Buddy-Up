@@ -47,7 +47,7 @@ export default function Wallet() {
         {tabs.map(({ key, label, icon: Icon }) => (
           <button key={key} onClick={() => setActiveTab(key)}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
-              activeTab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary border border-buddy-surface hover:text-buddy-text-primary'
+              activeTab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary border border-buddy-surface hover:text-buddy-text-primary'
             }`}
           ><Icon size={14} /> {label}</button>
         ))}
@@ -564,7 +564,7 @@ function SendTab({ refetch }: { refetch: () => void }) {
         ].map(({ value, label }) => (
           <button key={value} onClick={() => setMode(value)}
             className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${
-              mode === value ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+              mode === value ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}>{label}</button>
         ))}
       </div>
@@ -699,7 +699,7 @@ function HistoryTab() {
           {types.map((t) => (
             <button key={t} onClick={() => setFilter(t)}
               className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap capitalize transition-colors flex-shrink-0 ${
-                filter === t ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+                filter === t ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}>{t.replace(/_/g, ' ') || 'All'}</button>
           ))}
         </div>

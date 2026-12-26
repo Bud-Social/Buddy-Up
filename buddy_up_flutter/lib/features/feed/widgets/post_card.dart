@@ -499,6 +499,14 @@ class _PostCardState extends ConsumerState<PostCard> {
             ),
           ),
         ),
+        if (_post.id.startsWith('client:')) ...[
+          Icon(
+            Icons.schedule,
+            size: 13,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 3),
+        ],
         Text(
           _formatTime(_displayCreatedAt),
           style: TextStyle(
@@ -742,9 +750,9 @@ class _PostCardState extends ConsumerState<PostCard> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 LucideIcons.dumbbell,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
                 size: 18,
               ),
               const SizedBox(width: 6),
@@ -830,11 +838,11 @@ class _PostCardState extends ConsumerState<PostCard> {
   Widget _buildGymTag() {
     return Row(
       children: [
-        const Icon(LucideIcons.dumbbell, size: 14, color: BuddyColors.green),
+        Icon(LucideIcons.dumbbell, size: 14, color: buddyGreenText(context)),
         const SizedBox(width: 4),
         Text(
           _displayGymTagName!,
-          style: const TextStyle(color: BuddyColors.green, fontSize: 12),
+          style: TextStyle(color: buddyGreenText(context), fontSize: 12),
         ),
       ],
     );
@@ -1211,8 +1219,8 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                     color: Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),
-                focusedBorder: const OutlineInputBorder(
-                  borderSide: BorderSide(color: BuddyColors.green),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: buddyGreenText(context)),
                 ),
               ),
             ),

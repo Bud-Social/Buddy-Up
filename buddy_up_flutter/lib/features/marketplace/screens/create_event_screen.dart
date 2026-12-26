@@ -488,8 +488,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               label: const Text('Add Ticket Tier'),
               onPressed: () => _showAddTierDialog(),
               style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: BuddyColors.green),
-                foregroundColor: BuddyColors.green,
+                side: BorderSide(color: buddyGreenText(context)),
+                foregroundColor: buddyGreenText(context),
               ),
             ),
           ],

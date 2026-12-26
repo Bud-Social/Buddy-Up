@@ -411,7 +411,7 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
               onPressed: () => setState(() => _durationWeeks = (_durationWeeks - 1).clamp(1, 52))),
           Text('$_durationWeeks', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: BuddyColors.green),
+              icon: Icon(Icons.add_circle_outline, color: buddyGreenText(context)),
               onPressed: () => setState(() => _durationWeeks = (_durationWeeks + 1).clamp(1, 52))),
         ]),
         const SizedBox(height: 14),
@@ -461,8 +461,8 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
           );
         }),
         TextButton.icon(
-          icon: const Icon(Icons.add, color: BuddyColors.green),
-          label: const Text('Add Meal Block', style: TextStyle(color: BuddyColors.green)),
+          icon: Icon(Icons.add, color: buddyGreenText(context)),
+          label: Text('Add Meal Block', style: TextStyle(color: buddyGreenText(context))),
           onPressed: _addMealBlock,
         ),
       ]),
@@ -522,8 +522,8 @@ class _CreateMealPlanScreenState extends ConsumerState<CreateMealPlanScreen> {
               ]),
             )),
         TextButton.icon(
-          icon: const Icon(Icons.add, color: BuddyColors.green),
-          label: const Text('Add Tier', style: TextStyle(color: BuddyColors.green)),
+          icon: Icon(Icons.add, color: buddyGreenText(context)),
+          label: Text('Add Tier', style: TextStyle(color: buddyGreenText(context))),
           onPressed: _showAddPriceTierDialog,
         ),
       ]),
@@ -692,7 +692,7 @@ class _MealBlockEditor extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.restaurant, size: 16, color: BuddyColors.green),
+            Icon(Icons.restaurant, size: 16, color: buddyGreenText(context)),
             const SizedBox(width: 6),
             const Text('Meal Block',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),

@@ -598,7 +598,7 @@ export default function CreateMealPlan() {
 
               <div className="flex gap-3 pt-4 border-t border-buddy-surface-raised">
                 <Button variant="ghost" className="flex-1 h-12" onClick={() => setStep(3)}>Back</Button>
-                <Button className="flex-1 h-12 bg-buddy-green text-buddy-black font-bold" onClick={handleSubmit} isLoading={submitting} disabled={!disclaimerAccepted}>
+                <Button className="flex-1 h-12 bg-buddy-green text-[#04241A] font-bold" onClick={handleSubmit} isLoading={submitting} disabled={!disclaimerAccepted}>
                   {isEditing ? 'Save Changes' : 'Publish Plan'}
                 </Button>
               </div>

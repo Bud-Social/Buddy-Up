@@ -232,7 +232,7 @@ class GymManageSessionsTab extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const _SectionLabel('Door check-ins · last 30 days'),
-                      _BucketBars(series: data.checkInsDaily, color: BuddyColors.green),
+                      _BucketBars(series: data.checkInsDaily, color: buddyGreenText(context)),
                     ],
                   ),
                 ),
@@ -554,7 +554,7 @@ class _GymInboxTile extends StatelessWidget {
                             margin: const EdgeInsets.only(left: 6),
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                             decoration: BoxDecoration(
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
@@ -733,7 +733,7 @@ class _GymThreadViewState extends ConsumerState<_GymThreadView> {
                     Text(conv.label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                     Text(
                       conv.isTeam ? 'Team chat — gym staff only' : 'Gym conversation — stays with the gym, never your DMs',
-                      style: const TextStyle(fontSize: 9, color: BuddyColors.green),
+                      style: TextStyle(fontSize: 9, color: buddyGreenText(context)),
                     ),
                   ],
                 ),
@@ -1386,7 +1386,7 @@ class _LinkedCommunityCard extends StatelessWidget {
                         if (community.status == 'pending')
                           const _Badge(label: 'PENDING', color: BuddyColors.gold),
                         if (community.isGymFormed)
-                          const _Badge(label: 'GYM-FORMED', color: BuddyColors.green),
+                          _Badge(label: 'GYM-FORMED', color: buddyGreenText(context)),
                         if (community.isPrimary && community.status == 'active')
                           const _Badge(label: 'PRIMARY', color: BuddyColors.gold),
                         _Badge(
@@ -1446,9 +1446,9 @@ class _LinkedCommunityCard extends StatelessWidget {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 suffixIcon: IconButton(
                   icon: sending
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16, height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: BuddyColors.green))
+                          child: CircularProgressIndicator(strokeWidth: 2, color: buddyGreenText(context)))
                       : const Icon(Icons.send_rounded, size: 18),
                   onPressed: sending ? null : onSubmitPost,
                 ),
@@ -1862,7 +1862,7 @@ class _GymAnalyticsTabState extends ConsumerState<GymAnalyticsTab> {
                         title: 'Join-request conversion',
                         percent: k.joinConversion30d,
                         caption: '${k.joinRequestsApproved30d} of ${k.joinRequests30d} requests approved',
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       )),
                       const SizedBox(width: 8),
                       Expanded(child: _ConversionCard(
@@ -1932,7 +1932,7 @@ class _GymAnalyticsTabState extends ConsumerState<GymAnalyticsTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const _SectionLabel('Messages per day · last 30 days'),
-                        _BucketBars(series: data.messages, color: BuddyColors.green),
+                        _BucketBars(series: data.messages, color: buddyGreenText(context)),
                       ],
                     ),
                   ),
@@ -1969,7 +1969,7 @@ class _GymAnalyticsTabState extends ConsumerState<GymAnalyticsTab> {
                     _ShopCategoryTile(icon: Icons.shopping_bag_outlined, label: 'Products sold',
                         now: k.productsSold30d, total: k.productsSold, color: const Color(0xFFFF6B35)),
                     _ShopCategoryTile(icon: Icons.school_outlined, label: 'Programmes sold',
-                        now: k.programmesSold30d, total: k.programmesSold, color: BuddyColors.green),
+                        now: k.programmesSold30d, total: k.programmesSold, color: buddyGreenText(context)),
                     _ShopCategoryTile(icon: Icons.restaurant_menu, label: 'Meal plans sold',
                         now: k.mealPlansSold30d, total: k.mealPlansSold, color: BuddyColors.gold),
                   ]),

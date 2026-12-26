@@ -28,8 +28,8 @@ class LegalPage extends StatelessWidget {
           children: [
             Text(
               'Last updated $updatedAt',
-              style: const TextStyle(
-                color: BuddyColors.textSecondary,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 12,
               ),
             ),
@@ -58,8 +58,8 @@ class LegalSection extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
-            color: BuddyColors.textPrimary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontWeight: FontWeight.w600,
             fontSize: 16,
           ),
@@ -96,8 +96,8 @@ class LegalSubheading extends StatelessWidget {
       padding: const EdgeInsets.only(top: 14, bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(
-          color: BuddyColors.textPrimary,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface,
           fontSize: 14.5,
           fontWeight: FontWeight.w700,
         ),
@@ -117,8 +117,8 @@ class LegalBullet extends StatelessWidget {
     final bullet = Container(
       width: 6,
       height: 6,
-      decoration: const BoxDecoration(
-        color: BuddyColors.green,
+      decoration: BoxDecoration(
+        color: buddyGreenText(context),
         shape: BoxShape.circle,
       ),
     );
@@ -134,8 +134,8 @@ class LegalBullet extends StatelessWidget {
                   ? bullet
                   : Text(
                       '$number.',
-                      style: const TextStyle(
-                        color: BuddyColors.green,
+                      style: TextStyle(
+                        color: buddyGreenText(context),
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
@@ -146,8 +146,8 @@ class LegalBullet extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
-                color: BuddyColors.textSecondary,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
                 height: 1.55,
               ),

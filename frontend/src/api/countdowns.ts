@@ -112,11 +112,12 @@ export const countdownsApi = {
       .get<ApiResponse<RoutineHighlight[]>>(`/countdowns/routines/${id}/highlights/`, { params: kind ? { kind } : undefined })
       .then((r) => r.data.data),
 
-  uploadRoutineHighlight: (id: string, kind: HighlightKind, file: File, caption?: string) => {
+  uploadRoutineHighlight: (id: string, kind: HighlightKind, file: File, caption?: string, clientId?: string) => {
     const form = new FormData();
     form.append('kind', kind);
     form.append('file', file);
     if (caption) form.append('caption', caption);
+    if (clientId) form.append('client_id', clientId);
     return apiClient
       .post<ApiResponse<RoutineHighlight>>(`/countdowns/routines/${id}/highlights/`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },

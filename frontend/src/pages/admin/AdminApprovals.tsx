@@ -364,13 +364,25 @@ function RequestForm({ onRaised }: { onRaised: () => void }) {
   const standing = isStandingAction(action_);
   const roleGrant = action_ === 'staff_role_grant';
 
+  // A malformed JSON payload used to be silently sent as {}: the approver saw
+  // an empty request and the requester thought their context had been sent.
+  const freeformError = useMemo(() => {
+    if (standing || roleGrant || !freeform.trim()) return '';
+    try {
+      const parsed: unknown = JSON.parse(freeform);
+      return parsed && typeof parsed === 'object' ? '' : 'Payload must be a JSON object.';
+    } catch {
+      return 'Payload is not valid JSON.';
+    }
+  }, [standing, roleGrant, freeform]);
+
   const canSubmit = useMemo(() => {
     if (!targetUser.trim()) return false;
     if (standing && !reason.trim()) return false;
     if (action_ === 'suspension' && !durationDays.trim()) return false;
-    if (!standing && !roleGrant) return false; // free-form payload has no server-side rule to pre-check
+    if (!standing && !roleGrant) return freeformError === '';
     return true;
-  }, [targetUser, reason, durationDays, standing, roleGrant, action_]);
+  }, [targetUser, reason, durationDays, standing, roleGrant, freeformError]);
 
   const buildPayload = useCallback((): Record<string, unknown> => {
     if (standing) {
@@ -406,6 +418,7 @@ function RequestForm({ onRaised }: { onRaised: () => void }) {
         action: action_,
         target_user: targetUser.trim(),
         payload: buildPayload(),
+        notes: notes.trim() || undefined,
       });
       setNotice(
         res?.message ||
@@ -547,6 +560,7 @@ function RequestForm({ onRaised }: { onRaised: () => void }) {
             aria-label="Request payload JSON"
             className="w-full bg-buddy-surface-raised border border-buddy-surface rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:border-buddy-green"
           />
+          {freeformError && <span className="mt-1 block text-[11px] text-buddy-red">{freeformError}</span>}
         </label>
       )}
 

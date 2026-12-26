@@ -103,7 +103,7 @@ export function CaptionsPanel({
           ) : (
             <button
               onClick={onGenerateAuto}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-buddy-green text-buddy-black text-sm font-bold hover:bg-buddy-green/90 transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-buddy-green text-[#04241A] text-sm font-bold hover:bg-buddy-green/90 transition-colors"
             >
               {autoStatus === 'error' ? <RotateCcw size={15} /> : <Captions size={15} />}
               {autoStatus === 'error'
@@ -169,7 +169,7 @@ export function CaptionsPanel({
               })}
               className={`px-3 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
                 (currentStyle.preset ?? 'classic') === preset.id
-                  ? 'bg-buddy-green text-buddy-black font-semibold'
+                  ? 'bg-buddy-green text-[#04241A] font-semibold'
                   : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}
             >
@@ -201,7 +201,7 @@ export function CaptionsPanel({
               onClick={() => patchStyle({ placement: p.id === 'bottom' ? undefined : p.id })}
               className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors ${
                 (currentStyle.placement ?? 'bottom') === p.id
-                  ? 'bg-buddy-green text-buddy-black font-semibold'
+                  ? 'bg-buddy-green text-[#04241A] font-semibold'
                   : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}
             >

@@ -98,7 +98,7 @@ describe('AdminShops certification review queue', () => {
     fireEvent.change(screen.getByLabelText('Internal note'), { target: { value: 'registration matches' } });
     fireEvent.click(confirm);
     await waitFor(() =>
-      expect(reviewCert).toHaveBeenCalledWith('cert-1', { status: 'approved', reason: 'registration matches' }),
+      expect(reviewCert).toHaveBeenCalledWith('cert-1', { status: 'approved', reviewer_notes: 'registration matches', rejection_reason: undefined }),
     );
   });
 
@@ -110,7 +110,7 @@ describe('AdminShops certification review queue', () => {
     fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'illegible document' } });
     fireEvent.click(confirm);
     await waitFor(() =>
-      expect(reviewCert).toHaveBeenCalledWith('cert-1', { status: 'rejected', reason: 'illegible document' }),
+      expect(reviewCert).toHaveBeenCalledWith('cert-1', { status: 'rejected', reviewer_notes: 'illegible document', rejection_reason: 'illegible document' }),
     );
   });
 
@@ -180,7 +180,7 @@ describe('AdminShops error handling', () => {
     getProducts.mockRejectedValue(new Error('x'));
     getCerts.mockRejectedValue(new Error('x'));
     renderPage();
-    await waitFor(() => expect(screen.getByText(/Staff access is required for the admin console/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/You do not have permission to perform this action/)).toBeInTheDocument());
   });
 
   it('renders an order-free empty state for products', async () => {

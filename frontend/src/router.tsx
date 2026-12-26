@@ -5,6 +5,8 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ScrollToHash } from '@/components/ScrollToHash';
 import { useAuthStore } from '@/store/authStore';
+import { useAdminDeviceAllowed } from '@/hooks/useAdminDeviceAllowed';
+import AdminDesktopOnly from '@/pages/admin/AdminDesktopOnly';
 
 const PUBLIC_ROUTES = [
   '/', '/login', '/signup', '/verify-registration-otp', '/activate', '/verify-age',
@@ -43,7 +45,11 @@ function AuthGuard() {
 
 function AdminGuard() {
   const isStaff = useAuthStore((s) => s.user?.is_staff);
+  // Staff-only is the permission gate; desktop-only is the device policy.
+  // Tablets and phones get the notice instead of the console.
+  const deviceAllowed = useAdminDeviceAllowed();
   if (!isStaff) return <Navigate to="/feed" replace />;
+  if (!deviceAllowed) return <AdminDesktopOnly />;
   return <Outlet />;
 }
 
@@ -132,11 +138,14 @@ const NewActivity = lazy(() => import('@/pages/app/NewActivity'));
 const AdminDashboard = lazy(() => import('@/pages/app/AdminDashboard'));
 const ModerationQueue = lazy(() => import('@/pages/app/ModerationQueue'));
 const AdminVerification = lazy(() => import('@/pages/app/AdminVerification'));
+const AdminEventOrganisers = lazy(() => import('@/pages/admin/AdminEventOrganisers'));
+const AdminGuardians = lazy(() => import('@/pages/admin/AdminGuardians'));
 const AdminHome = lazy(() => import('@/pages/admin/AdminHome'));
 const AdminAnalytics = lazy(() => import('@/pages/admin/AdminAnalytics'));
 const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
 const AdminShops = lazy(() => import('@/pages/admin/AdminShops'));
 const AdminOrders = lazy(() => import('@/pages/admin/AdminOrders'));
+const AdminOrderCases = lazy(() => import('@/pages/admin/AdminOrderCases'));
 const AdminGyms = lazy(() => import('@/pages/admin/AdminGyms'));
 const AdminCommunities = lazy(() => import('@/pages/admin/AdminCommunities'));
 const AdminStations = lazy(() => import('@/pages/admin/AdminStations'));
@@ -333,18 +342,21 @@ export const router = createBrowserRouter([
               { path: '/admin/users', element: <SWrapper><AdminUsers /></SWrapper> },
               { path: '/admin/shops', element: <SWrapper><AdminShops /></SWrapper> },
               { path: '/admin/orders', element: <SWrapper><AdminOrders /></SWrapper> },
+              { path: '/admin/order-cases', element: <SWrapper><AdminOrderCases /></SWrapper> },
               { path: '/admin/gyms', element: <SWrapper><AdminGyms /></SWrapper> },
               { path: '/admin/communities', element: <SWrapper><AdminCommunities /></SWrapper> },
               { path: '/admin/stations', element: <SWrapper><AdminStations /></SWrapper> },
               { path: '/admin/delivery', element: <SWrapper><AdminDelivery /></SWrapper> },
               { path: '/admin/wallet', element: <SWrapper><AdminWallet /></SWrapper> },
               { path: '/admin/moderation', element: <SWrapper><AdminModeration /></SWrapper> },
-              { path: '/admin/appeals', element: <SWrapper><ModerationQueue /></SWrapper> },
+              { path: '/admin/appeals', element: <SWrapper><ModerationQueue initialTab="appeals" /></SWrapper> },
               { path: '/admin/approvals', element: <SWrapper><AdminApprovals /></SWrapper> },
               { path: '/admin/audit', element: <SWrapper><AdminAudit /></SWrapper> },
               { path: '/admin/email', element: <SWrapper><AdminEmail /></SWrapper> },
               { path: '/admin/staff', element: <SWrapper><AdminStaff /></SWrapper> },
               { path: '/admin/verification', element: <SWrapper><AdminVerification /></SWrapper> },
+              { path: '/admin/event-organisers', element: <SWrapper><AdminEventOrganisers /></SWrapper> },
+              { path: '/admin/guardians', element: <SWrapper><AdminGuardians /></SWrapper> },
             ],
           },
         ],

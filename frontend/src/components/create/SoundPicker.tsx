@@ -170,7 +170,7 @@ export function SoundPicker({ open, selected, videoHasAudio, onSelect, onVolumeC
                   key={o}
                   onClick={() => setOrdering(o)}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-colors ${
-                    ordering === o ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'
+                    ordering === o ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'
                   }`}
                 >
                   {o}

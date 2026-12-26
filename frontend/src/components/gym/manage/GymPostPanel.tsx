@@ -147,7 +147,7 @@ export function GymPostPanel({ slug, gymName, gymId, canManage, mode, memberCoun
           posts.map((post) => (
             <div key={post.id} className="relative">
               {post.is_pinned && (
-                <span className="absolute -top-2 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-buddy-green px-2 py-0.5 text-[9px] font-bold text-buddy-black">
+                <span className="absolute -top-2 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-buddy-green px-2 py-0.5 text-[9px] font-bold text-[#04241A]">
                   <Pin size={9} /> PINNED
                 </span>
               )}

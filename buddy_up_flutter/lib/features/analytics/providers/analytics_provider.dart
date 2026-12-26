@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/cache/cache_provider.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
+import '../../../core/offline/local_notes.dart';
 import '../../../data/models/analytics.dart';
 import '../../../data/repositories/analytics_repository.dart';
 import '../services/activity_queue_service.dart';
@@ -15,7 +18,10 @@ final analyticsRepositoryProvider = Provider<AnalyticsRepository>((ref) {
 });
 
 final activityQueueServiceProvider = Provider<ActivityQueueService>((ref) {
-  return ActivityQueueService(ref.watch(analyticsRepositoryProvider));
+  return ActivityQueueService(
+    ref.watch(analyticsRepositoryProvider),
+    idStore: ref.watch(outboxStoreProvider),
+  );
 });
 
 final analyticsPeriodProvider =
@@ -224,10 +230,38 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
   }
 
   Future<Map<String, dynamic>?> logWorkout(Map<String, dynamic> data) async {
+    final ownerId = ref.read(authProvider).user?.id;
+    final payload = <String, dynamic>{
+      ...data,
+      'source_event_id':
+          data['source_event_id'] ?? ActivityQueueService.newClientId(),
+    };
     try {
-      final raw = await _repository.createWorkout(data);
+      final raw = await _repository.createWorkout(payload);
       return raw['data'] as Map<String, dynamic>?;
     } catch (e) {
+      // Offline: queue the workout itself (the backend dedupes on
+      // source_event_id) so the session finish does not lose the log.
+      if (ownerId != null && isRetryableOutboxError(e)) {
+        final clientId = '${payload['source_event_id']}';
+        await ref
+            .read(outboxStoreProvider)
+            .add(
+              ownerId: ownerId,
+              kind: 'workout.create',
+              method: 'POST',
+              path: '/analytics/workouts/',
+              body: payload,
+              clientId: clientId,
+              tempId: 'client:$clientId',
+              dedupeKey: 'workout.create:$clientId',
+            );
+        await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+        state = state.copyWith(
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        return {'queued': true, 'client_id': clientId};
+      }
       state = state.copyWith(error: e.toString());
       return null;
     }
@@ -238,6 +272,27 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
       final raw = await _repository.createBodyMetric(data);
       return raw['data'] as Map<String, dynamic>?;
     } catch (e) {
+      final ownerId = ref.read(authProvider).user?.id;
+      if (ownerId != null && isRetryableOutboxError(e)) {
+        // The endpoint is multipart-only; _multipart keeps the replay
+        // in that encoding even when no photo rides along.
+        await ref
+            .read(outboxStoreProvider)
+            .add(
+              ownerId: ownerId,
+              kind: 'body_metric.create',
+              method: 'POST',
+              path: '/analytics/body/',
+              body: {...data, '_multipart': true},
+              dedupeKey:
+                  'body_metric.create:${ActivityQueueService.newClientId()}',
+            );
+        await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+        state = state.copyWith(
+          error: 'Saved offline — it will sync when you reconnect.',
+        );
+        return {'queued': true};
+      }
       state = state.copyWith(error: e.toString());
       return null;
     }
@@ -263,6 +318,22 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
       'source_event_id':
           data['source_event_id'] ?? ActivityQueueService.newClientId(),
     };
+    // Privacy choice: an activity note stays on this device.
+    final rawNote = payload['notes'];
+    if (rawNote is String &&
+        rawNote.trim().isNotEmpty &&
+        ownerId != null &&
+        await keepNotesLocalEnabled()) {
+      payload.remove('notes');
+      await ref
+          .read(localNotesStoreProvider)
+          .addNote(
+            ownerId: ownerId,
+            targetType: 'activity',
+            targetId: '${payload['source_event_id']}',
+            text: rawNote.trim(),
+          );
+    }
     try {
       final raw = await _repository.createActivity(payload);
       if (ownerId != null) {

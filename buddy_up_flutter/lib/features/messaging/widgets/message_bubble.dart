@@ -9,7 +9,12 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/contrast_helper.dart';
 import '../providers/messaging_provider.dart'
-    show kPendingUploadKey, kUploadFailedKey, kLocalPathKey, kUploadProgressKey;
+    show
+        kPendingUploadKey,
+        kUploadFailedKey,
+        kLocalPathKey,
+        kUploadProgressKey,
+        kQueuedOfflineKey;
 import 'message_reaction_bar.dart';
 
 /// Colours resolved once per bubble from its *effective* fill (custom
@@ -78,10 +83,12 @@ class _BubblePalette {
           )
         : null;
     final text = contrastingColor(fill, cs.onSurface);
+    // 4.5, not 3.0: this colours the timestamp and other small text, which
+    // was unreadable on the bright own-bubble green in the dark theme.
     final secondary = contrastingColor(
       fill,
       cs.onSurfaceVariant,
-      minRatio: 3.0,
+      minRatio: 4.5,
     );
     final accent = contrastingColor(fill, BuddyColors.green, minRatio: 3.0);
     final danger = contrastingColor(fill, cs.error, minRatio: 3.0);
@@ -266,6 +273,15 @@ class MessageBubble extends StatelessWidget {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (message.metadata[kQueuedOfflineKey] ==
+                                  true) ...[
+                                Icon(
+                                  Icons.schedule,
+                                  size: 12,
+                                  color: palette.secondary,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
                               Text(
                                 _formatTime(message.createdAt),
                                 style: TextStyle(

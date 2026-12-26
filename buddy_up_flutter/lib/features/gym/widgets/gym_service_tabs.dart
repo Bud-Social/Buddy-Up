@@ -86,7 +86,7 @@ class GymSessionsTab extends ConsumerWidget {
                       ),
                       trailing: Text(
                         s.status,
-                        style: const TextStyle(color: BuddyColors.green, fontSize: 12, fontWeight: FontWeight.w600),
+                        style: TextStyle(color: buddyGreenText(context), fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
                 ],
@@ -282,9 +282,9 @@ class _GymCoachesTabState extends ConsumerState<GymCoachesTab> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (t.endorsedGymNames.contains(widget.gym.name))
-                                const Padding(
-                                  padding: EdgeInsets.only(right: 6),
-                                  child: Icon(Icons.verified, size: 16, color: BuddyColors.green),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Icon(Icons.verified, size: 16, color: buddyGreenText(context)),
                                 ),
                               if (const {'owner', 'co_owner'}
                                   .contains(widget.gym.membershipRole))
@@ -522,7 +522,7 @@ class _State extends ConsumerState<_TrainerMonthCalendar> {
           border: date.day == today.day &&
                   date.month == today.month &&
                   date.year == today.year
-              ? Border.all(color: BuddyColors.green)
+              ? Border.all(color: buddyGreenText(context))
               : null,
         ),
         child: Column(
@@ -542,8 +542,8 @@ class _State extends ConsumerState<_TrainerMonthCalendar> {
               Container(
                 width: 5,
                 height: 5,
-                decoration: const BoxDecoration(
-                  color: BuddyColors.green,
+                decoration: BoxDecoration(
+                  color: buddyGreenText(context),
                   shape: BoxShape.circle,
                 ),
               ),
@@ -844,7 +844,7 @@ class GymShopTab extends ConsumerWidget {
                               ),
                               Text(
                                 p.priceLabel,
-                                style: const TextStyle(color: BuddyColors.green, fontSize: 12, fontWeight: FontWeight.w700),
+                                style: TextStyle(color: buddyGreenText(context), fontSize: 12, fontWeight: FontWeight.w700),
                               ),
                             ],
                           ),

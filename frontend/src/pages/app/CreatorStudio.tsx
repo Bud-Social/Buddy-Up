@@ -15,7 +15,7 @@ type Tab = 'analytics' | 'orders' | 'services' | 'payouts' | 'shop' | 'discounts
 
 const TAB_STYLES: Record<Tab, { active: string; dot: string; label: string }> = {
   analytics: { active: 'bg-buddy-electric text-buddy-black shadow-lg', dot: 'bg-buddy-electric', label: 'Analytics' },
-  orders: { active: 'bg-buddy-green text-buddy-black shadow-lg', dot: 'bg-buddy-green', label: 'Orders' },
+  orders: { active: 'bg-buddy-green text-[#04241A] shadow-lg', dot: 'bg-buddy-green', label: 'Orders' },
   services: { active: 'bg-buddy-gold text-buddy-black shadow-lg', dot: 'bg-buddy-gold', label: 'Services' },
   payouts: { active: 'bg-purple-500 text-white shadow-lg', dot: 'bg-purple-500', label: 'Payouts' },
   shop: { active: 'bg-blue-500 text-white shadow-lg', dot: 'bg-blue-500', label: 'My Shops' },
@@ -656,7 +656,7 @@ export default function CreatorStudio() {
                   <button
                     key={st}
                     onClick={() => setOrderStatusFilter(st)}
-                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${orderStatusFilter === st ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface hover:bg-buddy-surface-raised text-buddy-text-secondary'}`}
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors ${orderStatusFilter === st ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface hover:bg-buddy-surface-raised text-buddy-text-secondary'}`}
                   >
                     {st === '' ? 'All' : st.replace('_', ' ').toUpperCase()}
                   </button>
@@ -683,7 +683,7 @@ export default function CreatorStudio() {
                     key={st}
                     onClick={() => handleBulkStatus(st)}
                     disabled={bulkUpdating}
-                    className="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-buddy-green text-buddy-black hover:bg-buddy-green-deep disabled:opacity-40"
+                    className="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-buddy-green text-[#04241A] hover:bg-buddy-green-deep disabled:opacity-40"
                   >
                     Mark {st.replace('_', ' ')}
                   </button>
@@ -1027,7 +1027,7 @@ export default function CreatorStudio() {
                 size="sm"
                 disabled={!updatingOrderStatus}
                 onClick={() => updatingOrderStatus && handleUpdateOrderStatus(selectedOrder.id, updatingOrderStatus)}
-                className="bg-buddy-green text-buddy-black font-bold"
+                className="bg-buddy-green text-[#04241A] font-bold"
               >
                 Confirm Update
               </Button>

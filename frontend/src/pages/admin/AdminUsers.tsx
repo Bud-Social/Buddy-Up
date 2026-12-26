@@ -21,11 +21,16 @@ import {
 import { formatDate, shortId, text } from './format';
 import { useDebounced, usePortalAction, usePortalList } from './usePortalList';
 
+// Mirrors Profile.ROLE_CHOICES / Profile.VERIFICATION_CHOICES in the backend.
+// Hard-coded because no endpoint exposes the choice lists; keep them in step.
 const ROLE_OPTIONS = [
   { value: 'all', label: 'All roles' },
   { value: 'user', label: 'User' },
   { value: 'trainer', label: 'Trainer' },
+  { value: 'coach', label: 'Coach' },
   { value: 'practitioner', label: 'Practitioner' },
+  { value: 'therapist', label: 'Therapist' },
+  { value: 'distributor', label: 'Distributor' },
 ];
 
 const VERIFICATION_OPTIONS = [
@@ -34,7 +39,15 @@ const VERIFICATION_OPTIONS = [
   { value: 'email', label: 'Email' },
   { value: 'id', label: 'ID' },
   { value: 'trainer', label: 'Trainer' },
+  { value: 'coach', label: 'Coach' },
   { value: 'practitioner', label: 'Practitioner' },
+  { value: 'therapist', label: 'Therapist' },
+  { value: 'distributor', label: 'Distributor' },
+  { value: 'shop', label: 'Shop' },
+  { value: 'gym', label: 'Gym' },
+  { value: 'gym_owner', label: 'Gym owner' },
+  { value: 'shop_owner', label: 'Shop owner' },
+  { value: 'delivery_partner', label: 'Delivery partner' },
 ];
 
 const ACTIVE_OPTIONS = [
@@ -64,7 +77,7 @@ export default function AdminUsers() {
 
   const filters = useMemo(
     () => ({
-      q: debouncedQuery.trim() || undefined,
+       search: debouncedQuery.trim() || undefined,
       role,
       is_active: boolOrUndef(active),
       verification_status: verification,
@@ -212,23 +225,41 @@ export default function AdminUsers() {
                 </div>
 
                 {isOpen && (
-                  <div className="mt-3 pt-3 border-t border-buddy-surface grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-                    <DataRow label="User ID">{text(user.id)}</DataRow>
-                    <DataRow label="Display name">{text(user.display_name)}</DataRow>
-                    <DataRow label="Phone">{text(user.phone)}</DataRow>
-                    <DataRow label="Staff">{user.is_staff ? 'Yes' : 'No'}</DataRow>
-                    <DataRow label="Superuser">{user.is_superuser ? 'Yes' : 'No'}</DataRow>
-                    <DataRow label="Adult account">{user.is_adult === undefined ? '—' : user.is_adult ? 'Yes' : 'No'}</DataRow>
-                    <DataRow label="Onboarding">{user.onboarding_completed === undefined ? '—' : user.onboarding_completed ? 'Complete' : 'Incomplete'}</DataRow>
-                    <DataRow label="Search profile">{user.has_search_profile === undefined ? '—' : user.has_search_profile ? 'Present' : 'Absent'}</DataRow>
-                    <DataRow label="Posts">{typeof user.post_count === 'number' ? user.post_count : '—'}</DataRow>
-                    <DataRow label="Suspended at">{formatDate(user.suspended_at)}</DataRow>
-                  </div>
+                  <>
+                    <div className="mt-3 pt-3 border-t border-buddy-surface grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+                      <DataRow label="User ID">{text(user.id)}</DataRow>
+                      <DataRow label="Display name">{text(user.display_name)}</DataRow>
+                      <DataRow label="Phone">{text(user.phone)}</DataRow>
+                      <DataRow label="Staff">{user.is_staff ? 'Yes' : 'No'}</DataRow>
+                      <DataRow label="Superuser">{user.is_superuser ? 'Yes' : 'No'}</DataRow>
+                      <DataRow label="Adult account">{user.is_adult === undefined ? '—' : user.is_adult ? 'Yes' : 'No'}</DataRow>
+                      <DataRow label="Onboarding">{user.onboarding_completed === undefined ? '—' : user.onboarding_completed ? 'Complete' : 'Incomplete'}</DataRow>
+                      <DataRow label="Search profile">{user.has_search_profile === undefined ? '—' : user.has_search_profile ? 'Present' : 'Absent'}</DataRow>
+                      <DataRow label="Posts">{typeof user.post_count === 'number' ? user.post_count : '—'}</DataRow>
+                      <DataRow label="Suspended at">{formatDate(user.suspended_at)}</DataRow>
+                    </div>
+                    <UserEditPanel
+                      user={user}
+                      busy={busy}
+                      onSave={async (payload) => {
+                        const idToSave = user.id;
+                        if (!idToSave) return;
+                        const ok = await action.run(
+                          idToSave,
+                          () => adminPortalApi.updateUser(idToSave, payload),
+                          { success: 'Account fields updated.', failure: 'Failed to update the account.' },
+                        );
+                        if (ok) reload(true);
+                      }}
+                    />
+                  </>
                 )}
 
                 <ReasonPrompt
                   open={pending?.id === id}
                   action="rejected"
+                  reasonLabel="Reason (shown to the user)"
+                  requireNote
                   submitLabel="Suspend account"
                   placeholder="Why is this account being suspended? The user sees this reason."
                   busy={busy}
@@ -242,6 +273,71 @@ export default function AdminUsers() {
       )}
 
       <AdminPagination page={page} pageCount={pageCount} count={count} onPage={goToPage} busy={loading} />
+    </div>
+  );
+}
+/**
+ * The three fields staff own on an account (role, verification, active flag).
+ *
+ * Privilege fields are absent on purpose: the backend rejects them with a 400
+ * and they are granted through governance, not from a support row.
+ */
+function UserEditPanel({
+  user,
+  busy,
+  onSave,
+}: {
+  user: PortalUser;
+  busy: boolean;
+  onSave: (payload: { role: string; verification_status: string; is_active: boolean }) => Promise<void>;
+}) {
+  const [role, setRole] = useState(user.role ?? 'user');
+  const [verification, setVerification] = useState(user.verification_status ?? 'none');
+  const [active, setActive] = useState(user.is_active !== false);
+  const selectClass =
+    'bg-buddy-surface-raised border border-buddy-surface rounded-lg px-2 py-1.5 text-xs text-buddy-text-primary focus:outline-none focus:border-buddy-green';
+
+  return (
+    <div className="mt-3 rounded-xl border border-buddy-surface p-3 space-y-2">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-buddy-text-secondary">
+        Edit account fields
+      </p>
+      <p className="text-[11px] text-buddy-text-secondary">
+        Staff and superuser rights are not editable here by design.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-[11px] text-buddy-text-secondary space-y-1">
+          <span className="block">Role</span>
+          <select value={role} onChange={(e) => setRole(e.target.value)} className={selectClass}>
+            {ROLE_OPTIONS.filter((o) => o.value !== 'all').map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[11px] text-buddy-text-secondary space-y-1">
+          <span className="block">Verification</span>
+          <select value={verification} onChange={(e) => setVerification(e.target.value)} className={selectClass}>
+            {VERIFICATION_OPTIONS.filter((o) => o.value !== 'all').map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[11px] text-buddy-text-secondary space-y-1">
+          <span className="block">Account</span>
+          <select value={active ? 'true' : 'false'} onChange={(e) => setActive(e.target.value === 'true')} className={selectClass}>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void onSave({ role, verification_status: verification, is_active: active })}
+        >
+          Save account fields
+        </Button>
+      </div>
     </div>
   );
 }

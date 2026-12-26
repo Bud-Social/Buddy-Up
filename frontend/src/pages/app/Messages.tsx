@@ -24,6 +24,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { useToast } from '@/components/ui/Toast';
 import { apiClient } from '@/api/client';
 import { messagingApi, isServerConfirmedVideoSwitch, threadRootId } from '@/api/messaging';
+import { OUTBOX_SYNCED, enqueueOp, storeMedia } from '@/lib/offlineOutbox';
+import { resolveLogSyncMode, saveLocalMediaLog } from '@/lib/offlineNotes';
 import { profilesApi } from '@/api/profiles';
 import { moderationApi } from '@/api/moderation';
 import { StoryCreateSheet } from '@/components/features/messaging/StoryCreateSheet';
@@ -88,8 +90,8 @@ function LocationCard({ lat, lng, label, isMine }: { lat: number; lng: number; l
           <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/60 to-transparent" />
           <div className="absolute bottom-1.5 right-2 text-[9px] text-white/90 font-medium">Tap to open map</div>
         </div>
-        <div className={`flex items-center gap-2 px-3 py-2 ${isMine ? 'bg-buddy-black/5 text-buddy-black' : 'bg-buddy-surface-raised text-buddy-text-primary'}`}>
-          <MapPin size={14} className={isMine ? 'text-buddy-black/70' : 'text-buddy-green'} />
+        <div className={`flex items-center gap-2 px-3 py-2 ${isMine ? 'bg-black/5 text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-text-primary'}`}>
+          <MapPin size={14} className={isMine ? 'text-[#04241A]/70' : 'text-buddy-green'} />
           <span className="text-xs truncate">{label}</span>
         </div>
       </button>
@@ -138,8 +140,8 @@ function PollCard({ msg, isMine }: { msg: MsgType; isMine: boolean }) {
   return (
     <div className="p-3 w-64">
       <div className="flex items-center gap-1.5 mb-2">
-        <BarChart2 size={13} className={isMine ? 'text-buddy-black/60' : 'text-buddy-text-secondary'} />
-        <span className={`text-[10px] font-bold tracking-wider ${isMine ? 'text-buddy-black/60' : 'text-buddy-text-secondary'}`}>POLL</span>
+        <BarChart2 size={13} className={isMine ? 'text-[#04241A]/60' : 'text-buddy-text-secondary'} />
+        <span className={`text-[10px] font-bold tracking-wider ${isMine ? 'text-[#04241A]/60' : 'text-buddy-text-secondary'}`}>POLL</span>
       </div>
       <p className="font-semibold text-sm mb-3 leading-snug">{pollData.question}</p>
       
@@ -163,9 +165,9 @@ function PollCard({ msg, isMine }: { msg: MsgType; isMine: boolean }) {
             }}
             className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold border-2 transition-all mb-2 relative overflow-hidden flex justify-between items-center ${
               hasVotedThis 
-                ? isMine ? 'bg-buddy-black text-buddy-text-primary border-buddy-black' : 'bg-buddy-green text-buddy-black border-buddy-green shadow-sm'
+                ? isMine ? 'bg-[#04241A] text-white border-[#04241A]' : 'bg-buddy-green text-[#04241A] border-buddy-green shadow-sm'
                 : isMine 
-                  ? 'bg-buddy-black/5 border-buddy-black/10 hover:border-buddy-black/20 text-buddy-black' 
+                  ? 'bg-black/5 border-black/10 hover:border-black/20 text-[#04241A]' 
                   : 'bg-buddy-surface border-buddy-surface-raised hover:border-buddy-text-secondary/20 text-buddy-text-primary'
             }`}
           >
@@ -173,7 +175,7 @@ function PollCard({ msg, isMine }: { msg: MsgType; isMine: boolean }) {
             {totalVotes > 0 && (
               <div
                 className={`absolute inset-y-0 left-0 transition-all duration-700 ease-out ${
-                  hasVotedThis ? (isMine ? 'bg-buddy-text-primary/20' : 'bg-buddy-black/10') : isMine ? 'bg-buddy-black/10' : 'bg-buddy-green/20'
+                  hasVotedThis ? (isMine ? 'bg-black/15' : 'bg-buddy-black/10') : isMine ? 'bg-buddy-black/10' : 'bg-buddy-green/20'
                 }`}
                 style={{ width: `${pct}%` }}
               />
@@ -901,9 +903,11 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     const onVisible = () => { if (document.visibilityState === 'visible') refetchOnReturn(); };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', refetchOnReturn);
+    window.addEventListener(OUTBOX_SYNCED, refetchOnReturn);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', refetchOnReturn);
+      window.removeEventListener(OUTBOX_SYNCED, refetchOnReturn);
     };
   }, []);
 
@@ -980,6 +984,10 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     file_name?: string;
     metadata?: Record<string, unknown>;
     view_once?: boolean;
+    /** Keep on this device only (log sync mode override from the caller). */
+    localOnly?: boolean;
+    /** Local file backing an opts-provided media_url (voice notes). */
+    localFile?: File;
   }) => {
     if (!activeConvoRef.current) return;
 
@@ -988,9 +996,20 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     let mediaUrl = opts?.media_url ?? '';
     let mediaMime = opts?.media_mime ?? '';
     let fileName = opts?.file_name ?? '';
+    const syncMode = resolveLogSyncMode(opts?.localOnly ? 'offline' : null);
 
     const currentFile = mediaFile;
+    let queuedUploadTempId: string | null = null;
     if (currentFile && !mediaUrl) {
+      if (syncMode === 'offline') {
+        // Device-only: skip the upload entirely; the bubble previews the
+        // local object URL and the direct-queue branch below records it.
+        queuedUploadTempId = `temp_${Date.now()}`;
+        mediaUrl = URL.createObjectURL(currentFile);
+        mediaMime = currentFile.type;
+        fileName = currentFile.name;
+        clearMediaFile();
+      } else {
         setIsUploading(true); setUploadProgress(10);
         setUploadError(null);
       try {
@@ -1001,16 +1020,66 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
         mediaMime = up.data.mime;
         fileName = up.data.file_name;
         setUploadProgress(100);
+        if (syncMode === 'hybrid' && profile?.user_id) {
+          try {
+            const mediaId = await storeMedia(currentFile);
+            saveLocalMediaLog({
+              targetType: 'chat_message',
+              targetId: activeConvoRef.current.id,
+              kind: msgType,
+              mediaId,
+              filename: fileName,
+              clientId: queuedUploadTempId ?? `temp_${Date.now()}`,
+              mode: 'hybrid',
+              mime: mediaMime,
+              body: text,
+              tempId: queuedUploadTempId ?? undefined,
+            });
+          } catch { /* retention is best-effort */ }
+        }
       } catch (err: any) {
-        const msg = err?.response?.data?.message || err?.message || 'Upload failed';
-        console.error('[Messages] Upload failed', msg, err);
-        setUploadError(msg);
-        setIsUploading(false); setUploadProgress(0);
-        clearMediaFile();
-        return;
+        // Offline: park the file + upload in the outbox and continue with a
+        // placeholder URL; the optimistic bubble below gets a clock and the
+        // chained send resolves the real URL when the upload replays.
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        const unreachable =
+          !(err as { response?: unknown })?.response ||
+          (status !== undefined && (status >= 500 || status === 408 || status === 429));
+        const ownerId = profile?.user_id;
+        if (unreachable && ownerId) {
+          try {
+            queuedUploadTempId = `temp_${Date.now()}`;
+            const placeholder = `client:upload-${queuedUploadTempId}`;
+            const mediaId = await storeMedia(currentFile);
+            await enqueueOp({
+              ownerId,
+              kind: 'message.media_upload',
+              method: 'POST',
+              path: '/messaging/upload/',
+              body: { _file_field: 'file' },
+              tempId: placeholder,
+              mediaId,
+              dedupeKey: `message.media_upload:${queuedUploadTempId}`,
+            });
+            mediaUrl = placeholder;
+            mediaMime = currentFile.type;
+            fileName = currentFile.name;
+          } catch {
+            queuedUploadTempId = null;
+          }
+        }
+        if (!queuedUploadTempId) {
+          const msg = err?.response?.data?.message || err?.message || 'Upload failed';
+          console.error('[Messages] Upload failed', msg, err);
+          setUploadError(msg);
+          setIsUploading(false); setUploadProgress(0);
+          clearMediaFile();
+          return;
+        }
       } finally {
         setIsUploading(false); setUploadProgress(0);
         clearMediaFile();
+      }
       }
     }
 
@@ -1037,7 +1106,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       : replyTo;
 
     // Optimistic message
-    const tempId = `temp_${Date.now()}`;
+    const tempId = queuedUploadTempId ?? `temp_${Date.now()}`;
     const optimisticMsg: MsgType = {
       id: tempId,
       conversation_id: activeConvoRef.current.id,
@@ -1085,11 +1154,60 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       media_mime: mediaMime,
       file_name: fileName,
       reply_to_id: rootReplyId || undefined,
-      metadata: opts?.metadata ?? {},
+      metadata: { ...(opts?.metadata ?? {}), client_temp_id: tempId },
       view_once: onceFlag || undefined,
     };
 
     if (onceFlag) setViewOnce(false);
+
+    if (syncMode === 'offline') {
+      const ownerId2 = profile?.user_id;
+      if (ownerId2) {
+        const blobFile = currentFile ?? opts?.localFile;
+        let mediaId = '';
+        if (blobFile) {
+          try {
+            mediaId = await storeMedia(blobFile);
+          } catch { /* blob store unavailable: text still kept locally */ }
+        }
+        saveLocalMediaLog({
+          targetType: 'chat_message',
+          targetId: convoId,
+          kind: finalType,
+          mediaId,
+          filename: fileName,
+          clientId: tempId,
+          mode: 'offline',
+          mime: mediaMime,
+          body: text,
+          durationMs: (opts?.metadata?.duration_ms as number | undefined),
+          tempId,
+          metadata: opts?.metadata,
+        });
+        setMessages((prev) => prev.map((m) =>
+          m.id === tempId ? { ...m, metadata: { ...m.metadata, queued_offline: true } } : m,
+        ));
+        return;
+      }
+    }
+
+    if (mediaUrl.startsWith('client:upload-')) {
+      const ownerId2 = profile?.user_id;
+      if (ownerId2) {
+        await enqueueOp({
+          ownerId: ownerId2,
+          kind: 'message.send',
+          method: 'POST',
+          path: `/messaging/conversations/${convoId}/messages/`,
+          body: outgoing,
+          dedupeKey: `message.send:${tempId}`,
+        });
+        setMessages((prev) => prev.map((m) =>
+          m.id === tempId ? { ...m, metadata: { ...m.metadata, queued_offline: true } } : m,
+        ));
+        return;
+      }
+    }
 
     if (sendMessage(outgoing)) return; // socket carried it; the echo reconciles
 
@@ -1106,6 +1224,35 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       else setMessages((prev) => prev.filter((m) => m.id !== tempId));
     } catch (err: any) {
       if (activeConvoRef.current?.id !== convoId) return;
+      // Offline: park the send in the outbox and keep the bubble with a
+      // clock until it syncs. The thread refetches when the outbox drains.
+      const ownerId = profile?.user_id;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const unreachable =
+        !(err as { response?: unknown })?.response ||
+        (status !== undefined && (status >= 500 || status === 408 || status === 429));
+      let queued = false;
+      if (ownerId && unreachable && finalType === 'text' && !mediaUrl) {
+        try {
+          await enqueueOp({
+            ownerId,
+            kind: 'message.send',
+            method: 'POST',
+            path: `/messaging/conversations/${convoId}/messages/`,
+            body: outgoing,
+            dedupeKey: `message.send:${tempId}`,
+          });
+          queued = true;
+        } catch {
+          queued = false;
+        }
+      }
+      if (queued) {
+        setMessages((prev) => prev.map((m) =>
+          m.id === tempId ? { ...m, metadata: { ...m.metadata, queued_offline: true } } : m,
+        ));
+        return;
+      }
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       console.error('[Messages] REST send failed', err);
       toast('error', err?.response?.data?.message || err?.message || 'Message not sent.');
@@ -1131,9 +1278,60 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
         view_once: once,
       });
       setViewOnce(false);
-    } catch { /* silent */ }
+    } catch (err: any) {
+      const offlineOwner = profile?.user_id;
+      if (resolveLogSyncMode(null) === 'offline' && offlineOwner) {
+        try {
+          const file = new File([blob], `voice_${Date.now()}.webm`, { type: blob.type });
+          await sendTextOrMedia({
+            body: '',
+            message_type: 'voice',
+            media_url: URL.createObjectURL(file),
+            media_mime: blob.type || 'audio/webm',
+            file_name: file.name,
+            metadata: { duration_ms: duration },
+            view_once: once,
+            localOnly: true,
+            localFile: file,
+          });
+        } catch { /* storage refused: drop silently like before */ }
+      } else {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const unreachable =
+        !(err as { response?: unknown })?.response ||
+        (status !== undefined && (status >= 500 || status === 408 || status === 429));
+      const ownerId = profile?.user_id;
+      if (unreachable && ownerId) {
+        try {
+          const file = new File([blob], `voice_${Date.now()}.webm`, { type: blob.type });
+          const tempId = `temp_${Date.now()}`;
+          const placeholder = `client:upload-${tempId}`;
+          const mediaId = await storeMedia(file);
+          await enqueueOp({
+            ownerId,
+            kind: 'message.media_upload',
+            method: 'POST',
+            path: '/messaging/upload/',
+            body: { _file_field: 'file' },
+            tempId: placeholder,
+            mediaId,
+            dedupeKey: `message.media_upload:${tempId}`,
+          });
+          await sendTextOrMedia({
+            body: '',
+            message_type: 'voice',
+            media_url: placeholder,
+            media_mime: blob.type || 'audio/webm',
+            file_name: file.name,
+            metadata: { duration_ms: duration },
+            view_once: once,
+          });
+        } catch { /* storage refused: drop silently like before */ }
+      }
+      }
+    }
     finally { setIsUploading(false); }
-  }, [sendTextOrMedia]);
+  }, [sendTextOrMedia, profile]);
 
   const handleLocationShare = useCallback((loc: { lat: number; lng: number; label: string; mapUrl: string }) => {
     sendTextOrMedia({ body: loc.label, message_type: 'location', media_url: loc.mapUrl, metadata: { lat: loc.lat, lng: loc.lng, label: loc.label } });
@@ -1385,7 +1583,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
             <p className="text-xs text-buddy-text-secondary">Start a new call with {callAgainFor.name} from here.</p>
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => { startCall('audio'); setCallAgainFor(null); }}
-                className="flex flex-col items-center gap-1.5 rounded-2xl bg-buddy-green text-buddy-black py-4 hover:bg-buddy-green-deep transition-colors">
+                className="flex flex-col items-center gap-1.5 rounded-2xl bg-buddy-green text-[#04241A] py-4 hover:bg-buddy-green-deep transition-colors">
                 <Phone size={20} />
                 <span className="text-xs font-bold">Voice call</span>
               </button>
@@ -1441,7 +1639,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 onClick={() => { setListTab(key); setArchivedOnly(key === 'archived'); }}
                 aria-pressed={listTab === key}
                 className={`text-[11px] font-semibold rounded-full py-1.5 transition-colors ${
-                  listTab === key ? 'bg-buddy-green text-buddy-black shadow-sm' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+                  listTab === key ? 'bg-buddy-green text-[#04241A] shadow-sm' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
                 }`}
               >
                 {label}
@@ -1545,7 +1743,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                   }
                                 } catch { /* conversation closed to us */ }
                               }}
-                              className="flex items-center gap-1 text-[10px] font-bold text-buddy-black bg-buddy-green rounded-full px-2 py-0.5"
+                              className="flex items-center gap-1 text-[10px] font-bold text-[#04241A] bg-buddy-green rounded-full px-2 py-0.5"
                               title="Rejoin the live call"
                             >
                               <Phone size={10} /> Rejoin
@@ -1624,7 +1822,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                       </span>
                     </span>
                     {convo.unread_count > 0 && (
-                      <span className="w-5 h-5 bg-buddy-green text-buddy-black text-[10px] font-extrabold rounded-full flex items-center justify-center shrink-0">{convo.unread_count > 9 ? '9+' : convo.unread_count}</span>
+                      <span className="w-5 h-5 bg-buddy-green text-[#04241A] text-[10px] font-extrabold rounded-full flex items-center justify-center shrink-0">{convo.unread_count > 9 ? '9+' : convo.unread_count}</span>
                     )}
                   </button>
                 );
@@ -1666,7 +1864,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                       <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-buddy-green rounded-full border-2 border-buddy-black" />
                     )}
                     {convo.unread_count > 0 && (
-                      <span className="absolute -top-1 -right-1 w-5 h-5 bg-buddy-green text-buddy-black text-[10px] font-extrabold rounded-full flex items-center justify-center border-2 border-buddy-black">
+                      <span className="absolute -top-1 -right-1 w-5 h-5 bg-buddy-green text-[#04241A] text-[10px] font-extrabold rounded-full flex items-center justify-center border-2 border-buddy-black">
                         {convo.unread_count > 9 ? '9+' : convo.unread_count}
                       </span>
                     )}
@@ -1779,7 +1977,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                   <button
                     onClick={() => void promoteConversation()}
                     disabled={promoteBusy}
-                    className="self-center inline-flex items-center gap-1.5 rounded-full bg-buddy-green px-3 py-1.5 text-[11px] font-bold text-buddy-black transition-colors hover:bg-buddy-green-deep disabled:opacity-50"
+                    className="self-center inline-flex items-center gap-1.5 rounded-full bg-buddy-green px-3 py-1.5 text-[11px] font-bold text-[#04241A] transition-colors hover:bg-buddy-green-deep disabled:opacity-50"
                   >
                     {promoteBusy ? 'Sending…' : 'Promote to main chat'}
                   </button>
@@ -1797,7 +1995,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                   <button
                     onClick={() => setShowAcceptConfirm(true)}
                     disabled={respondBusy}
-                    className="self-center rounded-full bg-buddy-green px-3 py-1.5 text-[11px] font-bold text-buddy-black transition-colors hover:bg-buddy-green-deep disabled:opacity-50"
+                    className="self-center rounded-full bg-buddy-green px-3 py-1.5 text-[11px] font-bold text-[#04241A] transition-colors hover:bg-buddy-green-deep disabled:opacity-50"
                   >
                     {respondBusy ? 'Working…' : 'Accept'}
                   </button>
@@ -1902,7 +2100,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
               {joinableSession && callState === 'idle' && (
                 <button
                   onClick={() => startCall(joinableSession.call_type)}
-                  className="flex items-center gap-1.5 rounded-full bg-buddy-green px-3 py-1.5 text-[11px] font-bold text-buddy-black hover:bg-buddy-green-deep transition-colors"
+                  className="flex items-center gap-1.5 rounded-full bg-buddy-green px-3 py-1.5 text-[11px] font-bold text-[#04241A] hover:bg-buddy-green-deep transition-colors"
                   title="A call is live in this conversation"
                 >
                   <Phone size={12} /> Join call
@@ -1937,7 +2135,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 }}
                 className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
                   attachmentFilter === chip.value
-                    ? 'bg-buddy-green text-buddy-black'
+                    ? 'bg-buddy-green text-[#04241A]'
                     : 'bg-buddy-surface text-buddy-text-secondary hover:bg-buddy-surface-raised'
                 }`}
               >
@@ -2064,7 +2262,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
                         <div className={`rounded-[18px] overflow-hidden text-sm ${
                           isMine
-                            ? `${effectiveSenderColor ? 'text-buddy-black' : 'bg-gradient-to-br from-buddy-green to-buddy-green-deep text-buddy-white'} rounded-br-[5px]`
+                            ? `${effectiveSenderColor ? 'text-[#04241A]' : 'bg-gradient-to-br from-buddy-green to-buddy-green-deep text-[#04241A]'} rounded-br-[5px]`
                             : `${effectiveReceiverColor ? 'text-buddy-text-primary' : 'bg-buddy-surface-raised text-buddy-text-primary'} rounded-bl-[5px]`
                         }`} style={{
                           backgroundColor: isMine
@@ -2111,7 +2309,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           {isEvent && !isLocation && !!msg.metadata?.event && (
                             <div className="p-3 w-64">
                               <div className="flex items-center gap-1.5 mb-2">
-                                <Calendar size={13} className={isMine ? 'text-buddy-black/60' : 'text-buddy-text-secondary'} />
+                                <Calendar size={13} className={isMine ? 'text-[#04241A]/60' : 'text-buddy-text-secondary'} />
                                 <span className={`text-[10px] font-semibold ${isMine ? 'text-buddy-black/60' : 'text-buddy-text-secondary'}`}>EVENT</span>
                               </div>
                               {(() => {
@@ -2140,7 +2338,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                       target="_blank"
                                       rel="noreferrer"
                                       className={`inline-flex items-center gap-1 text-[11px] font-medium mt-1 ${
-                                        isMine ? 'text-buddy-black/70' : 'text-buddy-green'
+                                        isMine ? 'text-[#04241A]/70' : 'text-buddy-green'
                                       } hover:underline`}
                                       onClick={(e) => e.stopPropagation()}
                                     >
@@ -2171,7 +2369,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                   <span className="block text-xs font-semibold text-buddy-text-primary">View once</span>
                                   <span className="block text-[10px] text-buddy-text-secondary">Tap to view</span>
                                 </span>
-                                <span className="text-[9px] font-bold bg-buddy-green text-buddy-black rounded-full w-5 h-5 flex items-center justify-center shrink-0">1×</span>
+                                <span className="text-[9px] font-bold bg-buddy-green text-[#04241A] rounded-full w-5 h-5 flex items-center justify-center shrink-0">1×</span>
                               </button>
                             ) : msg.media_url && (
                             <div className="max-w-full">
@@ -2262,7 +2460,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-3 px-3 py-3 w-64">
-                                  <div className={`p-2.5 rounded-xl shrink-0 flex items-center justify-center ${isMine ? 'bg-buddy-black/10 text-buddy-black' : 'bg-buddy-surface-raised text-buddy-green'}`}>
+                                  <div className={`p-2.5 rounded-xl shrink-0 flex items-center justify-center ${isMine ? 'bg-buddy-black/10 text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-green'}`}>
                                     <FileText size={20} strokeWidth={2.5} />
                                   </div>
                                   <div className="flex-1 min-w-0 flex flex-col justify-center">
@@ -2338,15 +2536,17 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           })()}
 
                           {/* Timestamp + read receipt */}
-                          <div className={`flex items-center justify-end gap-1 px-2.5 pb-1.5 -mt-1 ${isMine ? (effectiveSenderColor ? 'text-buddy-black/50' : 'text-buddy-white/70') : 'text-buddy-text-secondary/70'}`}>
+                          <div className={`flex items-center justify-end gap-1 px-2.5 pb-1.5 -mt-1 ${isMine ? (effectiveSenderColor ? 'text-buddy-black/50' : 'text-[#04241A]/70') : 'text-buddy-text-secondary/70'}`}>
                             <span className="text-[9px]">
                               {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                             {isMine && (
                               isTemp
-                                ? <Check size={10} className="opacity-50" />
+                                ? (msg.metadata as { queued_offline?: boolean } | undefined)?.queued_offline
+                                  ? <Clock size={10} className="opacity-70" aria-label="Waiting to send" />
+                                  : <Check size={10} className="opacity-50" />
                                 : msg.is_read
-                                  ? <CheckCheck size={10} className={effectiveSenderColor ? 'text-buddy-green' : 'text-buddy-white'} />
+                                  ? <CheckCheck size={10} className={effectiveSenderColor ? 'text-buddy-green' : 'text-[#04241A]'} />
                                   : <Check size={10} />
                             )}
                           </div>
@@ -2498,7 +2698,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                     onClick={() => setViewOnce((v) => !v)}
                     title={viewOnce ? 'View once — tap to turn off' : 'Send as view once'}
                     aria-pressed={viewOnce}
-                    className={`shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${viewOnce ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-black text-buddy-text-secondary border border-buddy-surface-raised'}`}
+                    className={`shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${viewOnce ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-black text-buddy-text-secondary border border-buddy-surface-raised'}`}
                   >
                     <Eye size={12} /> 1×
                   </button>
@@ -2611,7 +2811,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 <button
                   onClick={() => sendTextOrMedia()}
                   disabled={(!body.trim() && !mediaFile) || isUploading}
-                  className="p-2.5 rounded-full bg-buddy-green text-buddy-black disabled:opacity-40 hover:bg-buddy-green-deep transition-all hover:scale-105 shrink-0"
+                  className="p-2.5 rounded-full bg-buddy-green text-[#04241A] disabled:opacity-40 hover:bg-buddy-green-deep transition-all hover:scale-105 shrink-0"
                 >
                   {isUploading
                     ? <div className="w-5 h-5 border-2 border-buddy-black border-t-transparent rounded-full animate-spin" />
@@ -2655,7 +2855,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 <p className="text-[10px] text-buddy-text-secondary mt-1">Note: You must be buddies or interacting with a professional to message them.</p>
               </div>
               <button
-                className="w-full py-2.5 rounded-xl bg-buddy-green text-buddy-black font-bold text-sm hover:scale-[1.02] transition-transform"
+                className="w-full py-2.5 rounded-xl bg-buddy-green text-[#04241A] font-bold text-sm hover:scale-[1.02] transition-transform"
                 onClick={async () => {
                   try {
                     const ids = newGroupUsers.split(',').map((s) => s.trim()).filter(Boolean);
@@ -2700,7 +2900,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
               <button
                 onClick={() => void respondToPromotion(true)}
                 disabled={respondBusy}
-                className="flex-1 py-2.5 rounded-xl bg-buddy-green text-buddy-black font-bold text-sm transition-colors hover:bg-buddy-green-deep disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-xl bg-buddy-green text-[#04241A] font-bold text-sm transition-colors hover:bg-buddy-green-deep disabled:opacity-50"
               >
                 Accept request
               </button>

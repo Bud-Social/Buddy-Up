@@ -90,11 +90,11 @@ class HelpCentreScreen extends StatelessWidget {
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   iconColor: BuddyColors.green,
-                  collapsedIconColor: BuddyColors.textSecondary,
+                  collapsedIconColor: Theme.of(context).colorScheme.onSurfaceVariant,
                   title: Text(
                     item.$1,
-                    style: const TextStyle(
-                      color: BuddyColors.textPrimary,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       height: 1.4,
@@ -105,8 +105,8 @@ class HelpCentreScreen extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         item.$2,
-                        style: const TextStyle(
-                          color: BuddyColors.textSecondary,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 13,
                           height: 1.55,
                         ),
@@ -123,10 +123,10 @@ class HelpCentreScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'You can report content in three ways:',
                 style: TextStyle(
-                  color: BuddyColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 13,
                 ),
               ),
@@ -139,10 +139,10 @@ class HelpCentreScreen extends StatelessWidget {
               ),
               const InfoBullet('For data matters: privacy@buddyup.com'),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Emergency or imminent-harm situations are escalated immediately. You can report anonymously and our team will keep your identity private where possible.',
                 style: TextStyle(
-                  color: BuddyColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 12,
                   height: 1.55,
                 ),

@@ -254,13 +254,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: BuddyColors.green.withValues(alpha: 0.15),
+                    color: buddyGreenText(context).withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     LucideIcons.penLine,
                     size: 16,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -299,7 +299,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     if (state.posts.isEmpty) {
       return RefreshIndicator(
-        color: BuddyColors.green,
+        color: buddyGreenText(context),
         onRefresh: () => notifier.refresh(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -342,7 +342,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
 
     return RefreshIndicator(
-      color: BuddyColors.green,
+      color: buddyGreenText(context),
       onRefresh: () => notifier.refresh(),
       child: Column(
         children: [
@@ -358,15 +358,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                 ),
                 onPressed: _showPendingNewPosts,
-                icon: const Icon(
+                icon: Icon(
                   LucideIcons.arrowUp,
                   size: 14,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
                 label: Text(
                   '${_pendingNewPosts.length} new post${_pendingNewPosts.length == 1 ? '' : 's'}',
-                  style: const TextStyle(
-                    color: BuddyColors.green,
+                  style: TextStyle(
+                    color: buddyGreenText(context),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -400,10 +400,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                     child: Column(
                       children: [
-                        const Icon(
+                        Icon(
                           LucideIcons.checkCircle,
                           size: 26,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -418,15 +418,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         const SizedBox(height: 10),
                         TextButton.icon(
                           onPressed: () => notifier.refresh(),
-                          icon: const Icon(
+                          icon: Icon(
                             LucideIcons.arrowUp,
                             size: 15,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
-                          label: const Text(
+                          label: Text(
                             'Load latest posts',
                             style: TextStyle(
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                               fontWeight: FontWeight.bold,
                             ),
                           ),

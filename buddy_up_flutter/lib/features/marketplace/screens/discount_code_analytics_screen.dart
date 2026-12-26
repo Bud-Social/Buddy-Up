@@ -85,7 +85,7 @@ class _Report extends StatelessWidget {
   Widget build(BuildContext context) {
     final code = analytics.code;
     return RefreshIndicator(
-      color: BuddyColors.green,
+      color: buddyGreenText(context),
       onRefresh: onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -116,7 +116,7 @@ class _Report extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             children: [
               _Metric('Total uses', '${analytics.totalUses}', '${analytics.successfulUses} successful'),
-              _Metric('Savings (USD)', '\$${analytics.totalSavingsUsd.toStringAsFixed(2)}', '\$${analytics.avgSavingsPerUser.toStringAsFixed(2)} / user', color: BuddyColors.green),
+              _Metric('Savings (USD)', '\$${analytics.totalSavingsUsd.toStringAsFixed(2)}', '\$${analytics.avgSavingsPerUser.toStringAsFixed(2)} / user', color: buddyGreenText(context)),
               _Metric('Unique users', '${analytics.uniqueUsers}', '${analytics.returningUsers} returning'),
               _Metric('Retention rate', '${analytics.retentionRate.toStringAsFixed(1)}%', 'users who used it 2+ times', color: BuddyColors.gold),
             ],

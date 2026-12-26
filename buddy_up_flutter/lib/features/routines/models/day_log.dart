@@ -31,6 +31,17 @@ class DayMedia {
     this.clientId,
   });
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    'file_url': fileUrl,
+    'thumbnail_url': thumbnailUrl,
+    'caption': caption,
+    'duration_ms': durationMs,
+    'captured_at': capturedAt,
+    'client_id': clientId,
+  };
+
   factory DayMedia.fromJson(Map<String, dynamic> json) => DayMedia(
     id: '${json['id'] ?? ''}',
     kind: '${json['kind'] ?? 'photo'}',
@@ -52,6 +63,9 @@ class DayLogEntry {
   final String? createdAt;
   final String? updatedAt;
 
+  /// Client idempotency key (offline/hybrid local copies dedupe on it).
+  final String clientId;
+
   const DayLogEntry({
     required this.id,
     required this.date,
@@ -60,7 +74,19 @@ class DayLogEntry {
     this.media = const [],
     this.createdAt,
     this.updatedAt,
+    this.clientId = '',
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'date': date,
+    'mood': mood,
+    'text': text,
+    'media': [for (final m in media) m.toJson()],
+    'created_at': createdAt,
+    'updated_at': updatedAt,
+    'client_id': clientId,
+  };
 
   factory DayLogEntry.fromJson(Map<String, dynamic> json) => DayLogEntry(
     id: '${json['id'] ?? ''}',
@@ -75,6 +101,7 @@ class DayLogEntry {
         : const <DayMedia>[]),
     createdAt: json['created_at']?.toString(),
     updatedAt: json['updated_at']?.toString(),
+    clientId: json['client_id']?.toString() ?? '',
   );
 
   DayLogEntry copyWith({

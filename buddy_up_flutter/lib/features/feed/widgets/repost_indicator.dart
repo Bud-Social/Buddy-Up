@@ -127,10 +127,10 @@ class _RepostIndicatorState extends State<RepostIndicator>
               padding: const EdgeInsets.only(right: 8),
               child: ScaleTransition(
                 scale: _pulseAnimation,
-                child: const Icon(
+                child: Icon(
                   LucideIcons.repeat2,
                   size: 14,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
               ),
             ),
@@ -156,8 +156,8 @@ class _RepostIndicatorState extends State<RepostIndicator>
                                 key: const ValueKey('repost-label'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: BuddyColors.green,
+                                style: TextStyle(
+                                  color: buddyGreenText(context),
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -243,7 +243,7 @@ class _RepostIndicatorState extends State<RepostIndicator>
                   color: BuddyColors.surfaceRaised,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: BuddyColors.green.withValues(alpha: 0.3),
+                    color: buddyGreenText(context).withValues(alpha: 0.3),
                   ),
                 ),
                 alignment: Alignment.center,
@@ -276,7 +276,7 @@ class _RepostIndicatorState extends State<RepostIndicator>
                         context,
                       ).colorScheme.surfaceContainerHighest,
                       shape: BoxShape.circle,
-                      border: Border.all(color: BuddyColors.green, width: 1.5),
+                      border: Border.all(color: buddyGreenText(context), width: 1.5),
                     ),
                     child: gymActor != null
                         ? Container(
@@ -284,7 +284,7 @@ class _RepostIndicatorState extends State<RepostIndicator>
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: BuddyColors.green,
+                                color: buddyGreenText(context),
                                 width: 1.5,
                               ),
                             ),
@@ -304,10 +304,10 @@ class _RepostIndicatorState extends State<RepostIndicator>
                                     width: 24,
                                     height: 24,
                                     alignment: Alignment.center,
-                                    child: const Icon(
+                                    child: Icon(
                                       LucideIcons.dumbbell,
                                       size: 13,
-                                      color: BuddyColors.green,
+                                      color: buddyGreenText(context),
                                     ),
                                   ),
                           )

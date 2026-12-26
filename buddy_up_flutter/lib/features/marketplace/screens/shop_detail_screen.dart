@@ -107,9 +107,9 @@ class ShopDetailScreen extends ConsumerWidget {
                                     ),
                                     if (shop.isCertified) ...[
                                       const SizedBox(width: 6),
-                                      const Icon(
+                                      Icon(
                                         LucideIcons.badgeCheck,
-                                        color: BuddyColors.green,
+                                        color: buddyGreenText(context),
                                         size: 18,
                                       ),
                                     ],
@@ -361,9 +361,9 @@ class ShopDetailScreen extends ConsumerWidget {
         trailing: badge != null
             ? Text(
                 badge,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                   fontWeight: FontWeight.w600,
                 ),
               )

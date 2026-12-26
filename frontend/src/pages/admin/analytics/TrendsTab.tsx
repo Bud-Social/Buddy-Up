@@ -9,6 +9,7 @@ import {
   chartRows, DEFAULT_TRENDS_METRIC, formatCount, GRANULARITIES, metricOptions, metricValue, text,
 } from './format';
 import { DataSourceNote, NothingToShow, ReportWindowLine } from './shared';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
 
 /**
  * Trends — one metric over time.
@@ -33,13 +34,17 @@ export default function TrendsTab({ window: windowParams }: { window: AnalyticsW
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const startRequest = useLatestRequest();
+
   const load = useCallback(() => {
+    const isLatest = startRequest();
     setLoading(true);
     setError('');
     adminPortalApi
       .getAnalyticsTimeseries({ from, to, metric, granularity })
-      .then((res) => setData(res.data || null))
+      .then((res) => { if (isLatest()) setData(res.data || null); })
       .catch((err: unknown) => {
+        if (!isLatest()) return;
         const payload = (err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data;
         const detail = payload?.errors
           ? Object.entries(payload.errors).map(([k, v]) => `${k}: ${v.join(' ')}`).join(' ')
@@ -49,8 +54,8 @@ export default function TrendsTab({ window: windowParams }: { window: AnalyticsW
             'Could not load this metric series. Non-additive metrics are refused here — they are on Overview.',
         );
       })
-      .finally(() => setLoading(false));
-  }, [from, to, metric, granularity]);
+      .finally(() => { if (isLatest()) setLoading(false); });
+  }, [from, to, metric, granularity, startRequest]);
 
   useEffect(() => { load(); }, [load]);
 

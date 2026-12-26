@@ -74,10 +74,10 @@ Future<String?> _pickRole(BuildContext context, String current) {
               // The current role stays selectable but is marked, so the sheet
               // does not silently discard the member's existing assignment.
               trailing: role == current
-                  ? const Icon(
+                  ? Icon(
                       LucideIcons.check,
                       size: 18,
-                      color: BuddyColors.green,
+                      color: buddyGreenText(context),
                     )
                   : null,
               title: Text(
@@ -456,10 +456,10 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(
+                Icon(
                   LucideIcons.mapPin,
                   size: 14,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
                 const SizedBox(width: 4),
                 Text(
@@ -1183,7 +1183,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('• ', style: TextStyle(color: BuddyColors.green)),
+                  Text('• ', style: TextStyle(color: buddyGreenText(context))),
                   Expanded(
                     child: Text(
                       r,
@@ -1246,7 +1246,7 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: [
-                  const Text('• ', style: TextStyle(color: BuddyColors.green)),
+                  Text('• ', style: TextStyle(color: buddyGreenText(context))),
                   Expanded(
                     child: Text(
                       s.name,
@@ -1405,10 +1405,10 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           LucideIcons.badgeCheck,
                           size: 11,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -1648,10 +1648,10 @@ class _GymEventCardState extends ConsumerState<_GymEventCard> {
                       if (start != null)
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               LucideIcons.calendarDays,
                               size: 11,
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -1751,10 +1751,10 @@ class _GymEventCardState extends ConsumerState<_GymEventCard> {
                           children: [
                             Text(
                               'Member: ${_fmtSplit(memberSplit)}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: BuddyColors.green,
+                                color: buddyGreenText(context),
                               ),
                             ),
                             Text(
@@ -1769,21 +1769,21 @@ class _GymEventCardState extends ConsumerState<_GymEventCard> {
                           ],
                         )
                       else if (event.isFree)
-                        const Text(
+                        Text(
                           'Free',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
                         )
                       else
-                        const Text(
+                        Text(
                           'Paid',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
                         ),
                     ],
@@ -1806,10 +1806,10 @@ class _GymEventCardState extends ConsumerState<_GymEventCard> {
             child: Row(
               children: [
                 if (start != null) ...[
-                  const Icon(
+                  Icon(
                     LucideIcons.timer,
                     size: 14,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                   ),
                   const SizedBox(width: 5),
                   Expanded(

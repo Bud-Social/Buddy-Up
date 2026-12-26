@@ -101,11 +101,11 @@ class _SupportDialog extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Support BuddyUp Fit',
                       style: TextStyle(
-                        color: BuddyColors.textPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
@@ -114,17 +114,17 @@ class _SupportDialog extends StatelessWidget {
                   IconButton(
                     tooltip: 'Close',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
+                    icon: Icon(
                       LucideIcons.x,
-                      color: BuddyColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-              const Text(
+              Text(
                 'Help us keep building your fitness family. Donate to our fundraiser, pledge funding, or partner your brand with us to power what’s next.',
                 style: TextStyle(
-                  color: BuddyColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 13,
                   height: 1.5,
                 ),
@@ -194,12 +194,12 @@ class _SupportCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(link.icon, size: 26, color: BuddyColors.green),
+                Icon(link.icon, size: 26, color: buddyGreenText(context)),
                 const SizedBox(height: 10),
                 Text(
                   link.title,
-                  style: const TextStyle(
-                    color: BuddyColors.textPrimary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -209,8 +209,8 @@ class _SupportCard extends StatelessWidget {
                   disabled
                       ? 'Coming soon — the link is not configured in this build.'
                       : link.body,
-                  style: const TextStyle(
-                    color: BuddyColors.textSecondary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 12,
                     height: 1.45,
                   ),

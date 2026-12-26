@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/models/messaging.dart';
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 import '../../../data/models/post.dart';
 import '../../messaging/providers/messaging_provider.dart'
     show messagingRepositoryProvider;
@@ -292,20 +295,45 @@ class CommunityFeedNotifier extends AsyncNotifier<CommunityFeedState> {
     }
   }
 
-  Future<void> createPost(
+  /// Creates a community post. Returns true when it was queued offline
+  /// instead of posting (the composer tells the user it will sync).
+  Future<bool> createPost(
     String body, {
     String mediaUrl = '',
     bool isPersonalExperience = false,
     List<String> evidenceLinks = const [],
   }) async {
     final payload = <String, dynamic>{'body': body};
-    if (mediaUrl.isNotEmpty) payload['media_url'] = mediaUrl;
+    // Only remote URLs can ride along in a queued payload; a local path
+    // would be sent verbatim by the online path too, so drop it here.
+    if (mediaUrl.startsWith('http')) payload['media_url'] = mediaUrl;
     if (isPersonalExperience) payload['is_personal_experience'] = true;
     if (evidenceLinks.isNotEmpty) payload['evidence_links'] = evidenceLinks;
-    await ref
-        .read(communityRepositoryProvider)
-        .createCommunityPost(communityId, payload);
-    await loadPosts();
+    try {
+      await ref
+          .read(communityRepositoryProvider)
+          .createCommunityPost(communityId, payload);
+      await loadPosts();
+      return false;
+    } catch (e) {
+      final ownerId = ref.read(authProvider).user?.id;
+      if (ownerId != null && isRetryableOutboxError(e)) {
+        final key = 'flutter-${DateTime.now().microsecondsSinceEpoch}';
+        await ref
+            .read(outboxStoreProvider)
+            .add(
+              ownerId: ownerId,
+              kind: 'community.post_create',
+              method: 'POST',
+              path: '/messaging/communities/$communityId/posts/',
+              body: payload,
+              dedupeKey: 'community.post_create:$key',
+            );
+        await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+        return true;
+      }
+      rethrow;
+    }
   }
 
   Future<void> updatePost(String postId, Map<String, dynamic> body) async {

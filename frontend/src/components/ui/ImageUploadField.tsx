@@ -68,7 +68,7 @@ export function ImageUploadField({ value, onChange, className = '', label = 'Upl
             <img src={value} alt="Uploaded" className="w-full h-full object-cover" />
             <button 
               onClick={handleClear}
-              className="absolute top-2 right-2 bg-buddy-black/70 text-white p-1 rounded-full hover:bg-buddy-black transition-colors"
+              className="absolute top-2 right-2 bg-black/70 text-white p-1 rounded-full hover:bg-black transition-colors"
             >
               <X size={16} />
             </button>

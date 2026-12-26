@@ -77,7 +77,7 @@ export function GymLinkRequestsPanel({ communityId }: GymLinkRequestsPanelProps)
                   <button
                     onClick={() => decide(request, 'approved')}
                     disabled={busyId === request.id}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-buddy-green text-buddy-black disabled:opacity-60"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-buddy-green text-[#04241A] disabled:opacity-60"
                   >
                     {busyId === request.id ? <Loader2 size={11} className="animate-spin" /> : <Check size={12} />} Approve
                   </button>

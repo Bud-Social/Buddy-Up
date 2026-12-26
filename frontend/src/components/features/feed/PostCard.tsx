@@ -5,6 +5,7 @@ import {
   MoreHorizontal, Dumbbell, MapPin, BarChart2,
   Maximize2, FileText, CheckSquare, CircleDot, ChevronLeft, ChevronRight,
   Volume2, VolumeX, Share2, Eye, EyeOff, Flag, Ban, Undo2,
+  Clock,
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { feedApi, profilesApi, moderationApi } from '@/api';
@@ -235,7 +236,7 @@ function PollCard({ poll, postId }: { poll: NonNullable<Post['poll']>; postId: s
         <button
           onClick={submitMultiVote}
           disabled={!selectionValid || isSubmittingVote}
-          className="mt-3 w-full py-2 rounded-lg bg-buddy-green text-buddy-black text-sm font-bold disabled:opacity-40 hover:bg-buddy-green/90 transition-colors"
+          className="mt-3 w-full py-2 rounded-lg bg-buddy-green text-[#04241A] text-sm font-bold disabled:opacity-40 hover:bg-buddy-green/90 transition-colors"
         >
           {isSubmittingVote ? 'Voting…' : `Vote${pendingSelections.length > 0 ? ` (${pendingSelections.length})` : ''}`}
         </button>
@@ -1119,6 +1120,9 @@ export function PostCard({ post: initialPost, onComment, onRemove, onRemoveAutho
             <div className="flex-1 min-w-0">
               <AuthorChip author={displayAuthor} gymData={displayPost.gym_data} />
               <div className="flex items-center gap-1.5 mt-1 ml-[52px] flex-wrap">
+                {displayPost.id.startsWith('client:') && (
+                  <Clock size={11} className="text-buddy-text-secondary" aria-label="Waiting to publish" />
+                )}
                 <span className="text-xs text-buddy-text-secondary leading-tight">
                   {formatPostDate(displayPost.created_at)}
                 </span>
@@ -1251,7 +1255,7 @@ export function PostCard({ post: initialPost, onComment, onRemove, onRemoveAutho
                           <button
                             onClick={() => void handleReportSubmit()}
                             disabled={menuBusy}
-                            className="flex-1 py-2 rounded-lg text-[13px] font-bold bg-buddy-green text-buddy-black hover:bg-buddy-green/90 transition-colors disabled:opacity-50"
+                            className="flex-1 py-2 rounded-lg text-[13px] font-bold bg-buddy-green text-[#04241A] hover:bg-buddy-green/90 transition-colors disabled:opacity-50"
                           >
                             {menuBusy ? 'Sending…' : 'Submit report'}
                           </button>

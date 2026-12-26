@@ -36,7 +36,7 @@ class ReviewCard extends StatelessWidget {
                       children: List.generate(5, (i) => Icon(
                         i < review.rating ? Icons.star : Icons.star_border,
                         size: 14,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       )),
                     ),
                   ],
@@ -61,7 +61,7 @@ class ReviewCard extends StatelessWidget {
                 children: [
                   Text(
                     'Reply from ${review.repliedByData?.displayName ?? 'gym'}',
-                    style: const TextStyle(color: BuddyColors.green, fontSize: 11, fontWeight: FontWeight.w500),
+                    style: TextStyle(color: buddyGreenText(context), fontSize: 11, fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 4),
                   Text(review.replyText, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),

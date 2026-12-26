@@ -20,6 +20,16 @@ class BuddyColors {
   static const Color border = Color(0xFF333333);
 }
 
+/// Brand green legible as foreground text/icons on the active surface.
+///
+/// The brand green (#00C896) is only 2.2:1 on white, so small green text on
+/// light surfaces disappears; in the light theme this darkens it to a green
+/// that clears WCAG AA for normal text. Fills keep [BuddyColors.green].
+Color buddyGreenText(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.light
+        ? const Color(0xFF0B7A5C)
+        : BuddyColors.green;
+
 /// The four palettes the web offers in Appearance.
 enum BuddyTheme { dark, light, highContrast, ambient }
 

@@ -55,7 +55,7 @@ class UserCountdownSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserCountdown
         fields = [
-            'id', 'template', 'template_detail', 'custom_reason', 'countdown_type',
+            'id', 'client_id', 'template', 'template_detail', 'custom_reason', 'countdown_type',
             'unit', 'current_count', 'target_count', 'target_date', 'target_mode', 'highest_count',
             'visibility', 'direction', 'start_date',
             'last_checkin_at', 'last_auto_advance_at', 'auto_advance_signal',
@@ -290,7 +290,7 @@ class RoutineSerializer(serializers.ModelSerializer):
     class Meta:
         model = Routine
         fields = [
-            'id', 'type', 'type_label', 'custom_name', 'display_name', 'name',
+            'id', 'client_id', 'type', 'type_label', 'custom_name', 'display_name', 'name',
             'target', 'unit', 'days', 'target_day', 'time_of_day',
             'month_of_year', 'day_of_month', 'holiday_dates', 'special_dates',
             'reminder_minutes', 'reminder_mode', 'activation', 'tracking', 'visibility', 'sort_order',
@@ -476,7 +476,7 @@ class RoutineCheckInSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RoutineCheckIn
-        fields = ['id', 'routine', 'logged_by', 'logged_by_username', 'value', 'note', 'status', 'source', 'occurred_at', 'created_at']
+        fields = ['id', 'client_id', 'routine', 'logged_by', 'logged_by_username', 'value', 'note', 'status', 'source', 'occurred_at', 'created_at']
         read_only_fields = ['id', 'routine', 'logged_by', 'created_at']
 
 
@@ -484,7 +484,7 @@ class RoutineHighlightSerializer(serializers.ModelSerializer):
     class Meta:
         model = RoutineHighlight
         fields = [
-            'id', 'routine', 'kind', 'file_url', 'thumbnail_url',
+            'id', 'client_id', 'routine', 'kind', 'file_url', 'thumbnail_url',
             'caption', 'duration_ms', 'created_at',
         ]
         read_only_fields = ['id', 'routine', 'created_at']
@@ -507,7 +507,7 @@ class DayLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = DayLog
         fields = [
-            'id', 'user', 'date', 'mood', 'text', 'media',
+            'id', 'client_id', 'user', 'date', 'mood', 'text', 'media',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'user', 'media', 'created_at', 'updated_at']

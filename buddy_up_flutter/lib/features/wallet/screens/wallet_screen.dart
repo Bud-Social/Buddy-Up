@@ -217,7 +217,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                             title: Text(item.label),
                             trailing: Text(
                               '${item.quantity} (\$${item.usdValue.toStringAsFixed(2)})',
-                              style: const TextStyle(color: BuddyColors.green),
+                              style: TextStyle(color: buddyGreenText(context)),
                             ),
                           ),
                         ),
@@ -470,8 +470,8 @@ class _BuyTab extends ConsumerWidget {
                         ),
                         trailing: Text(
                           '\$${bundle.priceUsd.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            color: BuddyColors.green,
+                          style: TextStyle(
+                            color: buddyGreenText(context),
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -511,7 +511,7 @@ class _PurchaseDialog extends ConsumerWidget {
           if (bundle.savings > 0)
             Text(
               'You save ${bundle.savings.toStringAsFixed(0)}%!',
-              style: const TextStyle(color: BuddyColors.green),
+              style: TextStyle(color: buddyGreenText(context)),
             ),
           const SizedBox(height: 16),
           const Text('Payment method:'),
@@ -519,14 +519,14 @@ class _PurchaseDialog extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              border: Border.all(color: BuddyColors.green),
+              border: Border.all(color: buddyGreenText(context)),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.phone_android, color: BuddyColors.green),
-                SizedBox(width: 8),
-                Text('Flutterwave'),
+                Icon(Icons.phone_android, color: buddyGreenText(context)),
+                const SizedBox(width: 8),
+                const Text('Flutterwave'),
               ],
             ),
           ),
@@ -1046,7 +1046,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             const SizedBox(height: 8),
             Text(
               'Available: $available ${_artifactTypeCtrl.text.trim()}',
-              style: const TextStyle(fontSize: 12, color: BuddyColors.green),
+              style: TextStyle(fontSize: 12, color: buddyGreenText(context)),
             ),
           ],
           const SizedBox(height: 16),

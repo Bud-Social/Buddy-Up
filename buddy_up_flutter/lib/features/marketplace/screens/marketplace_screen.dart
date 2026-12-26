@@ -78,8 +78,8 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen>
                       width: 16,
                       height: 16,
                       alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        color: BuddyColors.green,
+                      decoration: BoxDecoration(
+                        color: buddyGreenText(context),
                         shape: BoxShape.circle,
                       ),
                       child: Text(
@@ -316,7 +316,7 @@ class _GridCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: BuddyColors.green.withValues(alpha: 0.9),
+                          color: buddyGreenText(context).withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(priceLabel!,
@@ -366,12 +366,12 @@ class _GridCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        const Icon(Icons.place, size: 11, color: BuddyColors.green),
+                        Icon(Icons.place, size: 11, color: buddyGreenText(context)),
                         const SizedBox(width: 3),
                         Text(distanceLabel!,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11,
-                                color: BuddyColors.green,
+                                color: buddyGreenText(context),
                                 fontWeight: FontWeight.w600)),
                       ],
                     ),
@@ -416,7 +416,7 @@ class _GridCard extends StatelessWidget {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.check_circle_outline, size: 14, color: BuddyColors.green),
+                            Icon(Icons.check_circle_outline, size: 14, color: buddyGreenText(context)),
                             const SizedBox(width: 4),
                             Text('Owned',
                                 style: TextStyle(
@@ -674,14 +674,14 @@ class _EventsTabState extends ConsumerState<_EventsTab> {
             margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: BuddyColors.green.withValues(alpha: 0.1),
+              color: buddyGreenText(context).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BuddyColors.green.withValues(alpha: 0.25)),
+              border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.place, size: 15, color: BuddyColors.green),
+                Icon(Icons.place, size: 15, color: buddyGreenText(context)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(

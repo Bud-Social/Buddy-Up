@@ -306,7 +306,7 @@ class _DeliveryPersonnelScreenState
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
               child: LinearProgressIndicator(
                 value: _uploadProgress,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
                 semanticsLabel: 'Document upload progress',
               ),
             ),
@@ -527,7 +527,7 @@ class _DeliveryPersonnelScreenState
           Text(
             'Saved: ${deliveryVehicleLabel(_savedProfile!.vehicleType)} · '
             '${serviceZonesLabel(_savedProfile!.serviceZones)}',
-            style: const TextStyle(fontSize: 12, color: BuddyColors.green),
+            style: TextStyle(fontSize: 12, color: buddyGreenText(context)),
           ),
         ],
         const SizedBox(height: 8),
@@ -543,10 +543,10 @@ class _DeliveryPersonnelScreenState
           const SizedBox(height: 8),
           Text(
             'Application status: ${_application!.status.replaceAll('_', ' ')}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: BuddyColors.green,
+              color: buddyGreenText(context),
             ),
           ),
           if (_application!.rejectionReason.isNotEmpty)
@@ -562,7 +562,7 @@ class _DeliveryPersonnelScreenState
           const SizedBox(height: 16),
           Text(
             _notice!,
-            style: const TextStyle(fontSize: 13, color: BuddyColors.green),
+            style: TextStyle(fontSize: 13, color: buddyGreenText(context)),
           ),
         ],
         if (_serverError != null) ...[
@@ -660,7 +660,7 @@ class _ActionTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: BuddyColors.green),
+            Icon(icon, size: 18, color: buddyGreenText(context)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

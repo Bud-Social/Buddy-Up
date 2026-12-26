@@ -381,7 +381,7 @@ export function WaitlistForm({ initialInterest = 'user' }: { initialInterest?: W
                   type="button"
                   onClick={() => togglePackage(p.value)}
                   aria-pressed={packages.includes(p.value)}
-                  className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${packages.includes(p.value) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface-raised text-buddy-text-secondary hover:border-buddy-green/40'}`}
+                  className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${packages.includes(p.value) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface-raised text-buddy-text-secondary hover:border-buddy-green/40'}`}
                 >
                   {p.label}
                 </button>
@@ -462,7 +462,7 @@ export function WaitlistForm({ initialInterest = 'user' }: { initialInterest?: W
                   type="button"
                   onClick={() => toggleInList(eventTypes, t.value, setEventTypes)}
                   aria-pressed={eventTypes.includes(t.value)}
-                  className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${eventTypes.includes(t.value) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface-raised text-buddy-text-secondary hover:border-buddy-green/40'}`}
+                  className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${eventTypes.includes(t.value) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface-raised text-buddy-text-secondary hover:border-buddy-green/40'}`}
                 >
                   {t.label}
                 </button>
@@ -512,7 +512,7 @@ export function WaitlistForm({ initialInterest = 'user' }: { initialInterest?: W
                   type="button"
                   onClick={() => toggleInList(productCategories, c.value, setProductCategories)}
                   aria-pressed={productCategories.includes(c.value)}
-                  className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${productCategories.includes(c.value) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface-raised text-buddy-text-secondary hover:border-buddy-green/40'}`}
+                  className={`px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${productCategories.includes(c.value) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface-raised text-buddy-text-secondary hover:border-buddy-green/40'}`}
                 >
                   {c.label}
                 </button>

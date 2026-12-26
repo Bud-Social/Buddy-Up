@@ -8,7 +8,11 @@ import 'core/theme/app_theme.dart';
 import 'core/updates/update_prompt.dart';
 import 'core/auth/auth_provider.dart';
 import 'core/auth/biometric_provider.dart';
+import 'core/offline/offline_providers.dart';
 import 'features/analytics/providers/analytics_provider.dart';
+import 'features/countdowns/providers/countdown_provider.dart';
+import 'features/feed/providers/feed_provider.dart';
+import 'features/routines/providers/routines_provider.dart';
 import 'features/notifications/services/push_notification_service.dart';
 import 'features/messaging/widgets/call_host.dart';
 import 'features/settings/widgets/alarm_ring_host.dart';
@@ -82,6 +86,10 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
       const Duration(seconds: 60),
       (_) => _syncPendingActivities(),
     );
+    // Reconnect flushes immediately instead of waiting for the next tick.
+    ref.listenManual(connectivityProvider, (_, next) {
+      if (hasNetwork(next.value)) _syncPendingActivities();
+    });
   }
 
   Future<void> _syncPendingActivities() async {
@@ -97,6 +105,20 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
       }
     } catch (_) {
       // Storage or transport trouble — the queue stays for the next attempt.
+    }
+    // Offline mutations for routines and countdowns share one outbox.
+    try {
+      final sync = ref.read(offlineSyncServiceProvider);
+      final before = sync.syncedTotal.value;
+      await sync.flush(ownerId);
+      if (!mounted) return;
+      if (sync.syncedTotal.value != before) {
+        await ref.read(countdownsProvider.notifier).load();
+        await ref.read(routinesProvider.notifier).load();
+        ref.invalidate(feedProvider);
+      }
+    } catch (_) {
+      // The ops stay queued for the next attempt.
     }
   }
 

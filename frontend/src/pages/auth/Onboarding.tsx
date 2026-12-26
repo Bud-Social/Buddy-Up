@@ -294,7 +294,7 @@ export default function Onboarding() {
             <div className="flex flex-wrap gap-2">
               {goals.map((g) => (
                 <button key={g} onClick={() => toggleMulti(g, selectedGoals, setSelectedGoals)}
-                  className={`px-4 py-2 rounded-full text-sm transition-colors ${selectedGoals.includes(g) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
+                  className={`px-4 py-2 rounded-full text-sm transition-colors ${selectedGoals.includes(g) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
                 >{goalLabels[g]}</button>
               ))}
             </div>
@@ -314,7 +314,7 @@ export default function Onboarding() {
             <div className="grid grid-cols-1 gap-2">
               {levels.map((l) => (
                 <button key={l} onClick={() => setActivityLevel(l)}
-                  className={`px-4 py-3 rounded-xl text-sm text-left transition-colors ${activityLevel === l ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
+                  className={`px-4 py-3 rounded-xl text-sm text-left transition-colors ${activityLevel === l ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
                 >{levelLabels[l]}</button>
               ))}
             </div>
@@ -333,7 +333,7 @@ export default function Onboarding() {
             <div className="flex flex-wrap gap-2">
               {workoutTypes.map((w) => (
                 <button key={w} onClick={() => toggleMulti(w, selectedWorkouts, setSelectedWorkouts)}
-                  className={`px-4 py-2 rounded-full text-sm transition-colors ${selectedWorkouts.includes(w) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
+                  className={`px-4 py-2 rounded-full text-sm transition-colors ${selectedWorkouts.includes(w) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
                 >{workoutLabels[w]}</button>
               ))}
             </div>
@@ -364,14 +364,14 @@ export default function Onboarding() {
             <div className="flex flex-wrap gap-2">
               {diets.map((d) => (
                 <button key={d} onClick={() => setDiet(d)}
-                  className={`px-3 py-1.5 rounded-full text-xs transition-colors ${diet === d ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
+                  className={`px-3 py-1.5 rounded-full text-xs transition-colors ${diet === d ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
                 >{dietLabels[d] ?? d}</button>
               ))}
             </div>
             <div className="grid grid-cols-3 gap-2 pt-2">
               {times.map((t) => (
                 <button key={t} onClick={() => setPreferredTime(t)}
-                  className={`px-3 py-3 rounded-xl text-sm text-center transition-colors ${preferredTime === t ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
+                  className={`px-3 py-3 rounded-xl text-sm text-center transition-colors ${preferredTime === t ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}
                 >{timeLabels[t]}</button>
               ))}
             </div>

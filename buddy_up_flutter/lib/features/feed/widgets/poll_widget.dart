@@ -11,12 +11,7 @@ class PollWidget extends StatefulWidget {
   final String? postId;
   final void Function(String postId, List<String> optionIds)? onVote;
 
-  const PollWidget({
-    super.key,
-    required this.poll,
-    this.postId,
-    this.onVote,
-  });
+  const PollWidget({super.key, required this.poll, this.postId, this.onVote});
 
   @override
   State<PollWidget> createState() => _PollWidgetState();
@@ -26,7 +21,8 @@ class _PollWidgetState extends State<PollWidget> {
   final Set<String> _pending = <String>{};
   bool _submitting = false;
 
-  int get _minSel => widget.poll.minSelections < 1 ? 1 : widget.poll.minSelections;
+  int get _minSel =>
+      widget.poll.minSelections < 1 ? 1 : widget.poll.minSelections;
   int get _maxSel {
     final raw = widget.poll.maxSelections;
     final floor = widget.poll.allowMultiple ? 2 : 1;
@@ -34,8 +30,10 @@ class _PollWidgetState extends State<PollWidget> {
   }
 
   bool get _hasVoted => widget.poll.userVotedOptionIds.isNotEmpty;
-  bool get _canReceiveVotes => !_hasVoted && !widget.poll.isClosed && widget.postId != null;
-  bool get _selectionValid => _pending.length >= _minSel && _pending.length <= _maxSel;
+  bool get _canReceiveVotes =>
+      !_hasVoted && !widget.poll.isClosed && widget.postId != null;
+  bool get _selectionValid =>
+      _pending.length >= _minSel && _pending.length <= _maxSel;
 
   void _toggle(String optionId) {
     if (!_canReceiveVotes) return;
@@ -62,6 +60,7 @@ class _PollWidgetState extends State<PollWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final totalVotes = widget.poll.totalVotes;
     final isClosed = widget.poll.isClosed;
     final hasVoted = _hasVoted;
@@ -74,8 +73,8 @@ class _PollWidgetState extends State<PollWidget> {
         children: [
           Text(
             widget.poll.question,
-            style: const TextStyle(
-              color: BuddyColors.textPrimary,
+            style: TextStyle(
+              color: cs.onSurface,
               fontSize: 15,
               fontWeight: FontWeight.w600,
             ),
@@ -87,7 +86,7 @@ class _PollWidgetState extends State<PollWidget> {
                 _minSel == _maxSel
                     ? 'Select $_minSel option${_minSel == 1 ? '' : 's'}'
                     : 'Select $_minSel–$_maxSel options',
-                style: const TextStyle(color: BuddyColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
               ),
             ),
           const SizedBox(height: 8),
@@ -95,9 +94,7 @@ class _PollWidgetState extends State<PollWidget> {
             final voted = widget.poll.userVotedOptionIds.contains(option.id);
             final pending = _pending.contains(option.id);
             final atMax = isMulti && !pending && _pending.length >= _maxSel;
-            final enabled = isClosed || hasVoted
-                ? false
-                : !(isMulti && atMax);
+            final enabled = isClosed || hasVoted ? false : !(isMulti && atMax);
             return _PollOptionBar(
               option: option.copyWith(userVoted: voted || pending),
               totalVotes: totalVotes,
@@ -105,7 +102,11 @@ class _PollWidgetState extends State<PollWidget> {
               showResults: isClosed || hasVoted,
               leadingIcon: isMulti ? LucideIcons.check : LucideIcons.radio,
               checked: voted || pending,
-              onTap: enabled ? () => isMulti ? _toggle(option.id) : widget.onVote?.call(widget.postId!, [option.id]) : null,
+              onTap: enabled
+                  ? () => isMulti
+                        ? _toggle(option.id)
+                        : widget.onVote?.call(widget.postId!, [option.id])
+                  : null,
             );
           }),
           if (isMulti && _canReceiveVotes) ...[
@@ -120,8 +121,10 @@ class _PollWidgetState extends State<PollWidget> {
                 onPressed: _selectionValid ? _submit : null,
                 child: _submitting
                     ? const SizedBox(
-                        width: 16, height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : Text(_pending.isEmpty ? 'Vote' : 'Vote ($_pending)'),
               ),
             ),
@@ -129,10 +132,7 @@ class _PollWidgetState extends State<PollWidget> {
           const SizedBox(height: 6),
           Text(
             '${_formatCount(totalVotes)} votes${isClosed ? ' · Closed' : ''}',
-            style: const TextStyle(
-              color: BuddyColors.textSecondary,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
           ),
         ],
       ),
@@ -165,13 +165,16 @@ class _PollOptionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final percentage = totalVotes > 0 ? (option.voteCount / totalVotes) * 100 : 0.0;
+    final cs = Theme.of(context).colorScheme;
+    final percentage = totalVotes > 0
+        ? (option.voteCount / totalVotes) * 100
+        : 0.0;
     final isSelected = option.userVoted;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: BuddyColors.surface,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -186,12 +189,15 @@ class _PollOptionBar extends StatelessWidget {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Container(
-                        width: (percentage / 100) * MediaQuery.of(context).size.width * 0.85,
+                        width:
+                            (percentage / 100) *
+                            MediaQuery.of(context).size.width *
+                            0.85,
                         height: 44,
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? BuddyColors.green.withValues(alpha: 0.2)
-                              : BuddyColors.surfaceRaised,
+                              ? BuddyColors.green.withValues(alpha: 0.25)
+                              : BuddyColors.green.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
@@ -206,16 +212,18 @@ class _PollOptionBar extends StatelessWidget {
                     Icon(
                       checked ? LucideIcons.check : leadingIcon,
                       size: 18,
-                      color: checked ? BuddyColors.green : BuddyColors.textSecondary,
+                      color: checked ? BuddyColors.green : cs.onSurfaceVariant,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         option.text,
                         style: TextStyle(
-                          color: BuddyColors.textPrimary,
+                          color: cs.onSurface,
                           fontSize: 14,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
                         ),
                       ),
                     ),
@@ -223,7 +231,9 @@ class _PollOptionBar extends StatelessWidget {
                       Text(
                         '${percentage.toStringAsFixed(0)}%',
                         style: TextStyle(
-                          color: isSelected ? BuddyColors.green : BuddyColors.textSecondary,
+                          color: isSelected
+                              ? BuddyColors.green
+                              : cs.onSurfaceVariant,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),

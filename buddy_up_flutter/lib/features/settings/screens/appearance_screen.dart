@@ -76,7 +76,7 @@ class AppearanceScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: selected
-            ? const BorderSide(color: BuddyColors.green, width: 1.5)
+            ? BorderSide(color: buddyGreenText(context), width: 1.5)
             : BorderSide.none,
       ),
       child: ListTile(
@@ -99,7 +99,7 @@ class AppearanceScreen extends ConsumerWidget {
           ),
         ),
         trailing: selected
-            ? const Icon(Icons.check_circle, color: BuddyColors.green)
+            ? Icon(Icons.check_circle, color: buddyGreenText(context))
             : Icon(
                 Icons.circle_outlined,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,

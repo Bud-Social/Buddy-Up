@@ -130,12 +130,12 @@ class GymCard extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
-                              color: BuddyColors.green.withValues(alpha: 0.15),
+                              color: buddyGreenText(context).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
                               mode.replaceAll('_', ' '),
-                              style: const TextStyle(color: BuddyColors.green, fontSize: 10),
+                              style: TextStyle(color: buddyGreenText(context), fontSize: 10),
                             ),
                           ),
                       ],

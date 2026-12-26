@@ -2,9 +2,10 @@ import { Outlet, Link, NavLink } from 'react-router-dom';
 import {
   ArrowLeft, BarChart3, BrainCircuit, Building2, CreditCard, Dumbbell, LayoutDashboard,
   RadioTower, ShieldCheck, BadgeCheck, ShoppingCart, Users, UsersRound, Bike,
-  Gavel, ScrollText, Mail, KeyRound, UserCheck,
+  Gavel, ScrollText, Mail, KeyRound, UserCheck, CalendarDays, FolderOpen,
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
+import { useAdminCapabilities } from '@/hooks/useAdminCapabilities';
 
 /**
  * Admin console shell.
@@ -24,6 +25,8 @@ interface NavItem {
   label: string;
   icon: typeof Users;
   end?: boolean;
+  /** Scope the backend requires for this area; hidden when the role lacks it. */
+  scope?: string;
 }
 
 /** Domains first, then the pre-existing operational tools. */
@@ -33,15 +36,17 @@ const PRIMARY_NAV: NavItem[] = [
   // console's front door used to open the model registry instead.
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/models', label: 'Models', icon: BrainCircuit },
-  { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/admin/users', label: 'Users', icon: Users },
-  { to: '/admin/shops', label: 'Shops', icon: Building2 },
-  { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
-  { to: '/admin/gyms', label: 'Gyms', icon: Dumbbell },
-  { to: '/admin/communities', label: 'Communities', icon: UsersRound },
-  { to: '/admin/stations', label: 'Stations', icon: RadioTower },
-  { to: '/admin/delivery', label: 'Delivery', icon: Bike },
-  { to: '/admin/wallet', label: 'Wallet', icon: CreditCard },
+  { to: '/admin/analytics', label: 'Analytics', icon: BarChart3, scope: 'analytics.read' },
+  { to: '/admin/users', label: 'Users', icon: Users, scope: 'users.read' },
+  { to: '/admin/shops', label: 'Shops', icon: Building2, scope: 'shops.read' },
+  { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, scope: 'orders.read' },
+  { to: '/admin/order-cases', label: 'Cases', icon: FolderOpen, scope: 'orders.cases.read' },
+  { to: '/admin/gyms', label: 'Gyms', icon: Dumbbell, scope: 'gyms.read' },
+  { to: '/admin/communities', label: 'Communities', icon: UsersRound, scope: 'communities.read' },
+  { to: '/admin/stations', label: 'Stations', icon: RadioTower, scope: 'logistics.read' },
+  { to: '/admin/delivery', label: 'Delivery', icon: Bike, scope: 'logistics.read' },
+  { to: '/admin/event-organisers', label: 'Organisers', icon: CalendarDays, scope: 'events.applications.read' },
+  { to: '/admin/wallet', label: 'Wallet', icon: CreditCard, scope: 'wallet.read' },
 ];
 
 /**
@@ -57,11 +62,12 @@ const PRIMARY_NAV: NavItem[] = [
 const OPS_NAV: NavItem[] = [
   { to: '/admin/moderation', label: 'Moderation', icon: ShieldCheck },
   { to: '/admin/appeals', label: 'Appeals', icon: Gavel },
-  { to: '/admin/approvals', label: 'Approvals', icon: UserCheck },
-  { to: '/admin/audit', label: 'Audit', icon: ScrollText },
-  { to: '/admin/email', label: 'Email', icon: Mail },
-  { to: '/admin/staff', label: 'Staff', icon: KeyRound },
+  { to: '/admin/approvals', label: 'Approvals', icon: UserCheck, scope: 'users.read' },
+  { to: '/admin/audit', label: 'Audit', icon: ScrollText, scope: 'users.read' },
+  { to: '/admin/email', label: 'Email', icon: Mail, scope: 'users.read' },
+  { to: '/admin/staff', label: 'Staff', icon: KeyRound, scope: 'users' },
   { to: '/admin/verification', label: 'Verification', icon: BadgeCheck },
+  { to: '/admin/guardians', label: 'Guardians', icon: ShieldCheck, scope: 'guardians.verifications.read' },
 ];
 
 function navClass(isActive: boolean) {
@@ -81,13 +87,15 @@ function navClass(isActive: boolean) {
  * shared left edge, so the grouping reads at a glance instead of relying on a
  * hairline divider that wrapped away.
  */
-function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
+function NavGroup({ label, items, can }: { label: string; items: NavItem[]; can: (scope?: string) => boolean }) {
+  const visible = items.filter((item) => can(item.scope));
+  if (!visible.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
       <span className="w-14 sm:w-20 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-buddy-text-secondary/70">
         {label}
       </span>
-      {items.map(({ to, label: itemLabel, icon: Icon, end }) => (
+      {visible.map(({ to, label: itemLabel, icon: Icon, end }) => (
         <NavLink
           key={to}
           to={to}
@@ -121,6 +129,7 @@ function ModeToggle() {
 }
 
 export function AdminLayout() {
+  const { capabilities, can } = useAdminCapabilities();
   return (
     <div className="min-h-screen bg-buddy-black flex flex-col">
       <header className="sticky top-12 lg:top-0 z-30 border-b border-buddy-surface-raised bg-buddy-black/95 backdrop-blur-lg">
@@ -145,7 +154,7 @@ export function AdminLayout() {
           <div className="flex items-center gap-2">
             <ModeToggle />
             <span className="text-[10px] sm:text-xs text-buddy-text-secondary bg-buddy-surface-raised px-2 py-1 rounded-full hidden md:inline">
-              Staff only
+              {capabilities?.role_display || 'Staff only'}
             </span>
           </div>
         </div>
@@ -159,8 +168,8 @@ export function AdminLayout() {
           className="px-4 max-w-6xl mx-auto pb-4 pt-1 space-y-1.5"
           aria-label="Admin sections"
         >
-          <NavGroup label="Domains" items={PRIMARY_NAV} />
-          <NavGroup label="Governance" items={OPS_NAV} />
+          <NavGroup label="Domains" items={PRIMARY_NAV} can={can} />
+          <NavGroup label="Governance" items={OPS_NAV} can={can} />
         </nav>
       </header>
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-6">

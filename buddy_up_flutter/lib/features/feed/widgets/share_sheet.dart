@@ -285,6 +285,7 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
@@ -292,23 +293,23 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Center(
+            Center(
               child: SizedBox(
                 width: 40,
                 height: 4,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: BuddyColors.textSecondary,
-                    borderRadius: BorderRadius.all(Radius.circular(2)),
+                    color: cs.outlineVariant,
+                    borderRadius: const BorderRadius.all(Radius.circular(2)),
                   ),
                 ),
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Share post',
               style: TextStyle(
-                color: BuddyColors.textPrimary,
+                color: cs.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 16,
               ),
@@ -318,18 +319,15 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
               LinearProgressIndicator(
                 value: _downloadProgress,
                 minHeight: 3,
-                color: BuddyColors.green,
-                backgroundColor: BuddyColors.surfaceRaised,
+                color: buddyGreenText(context),
+                backgroundColor: cs.surfaceContainerHighest,
               ),
               const SizedBox(height: 8),
               Text(
                 _downloadProgress! < 0.75
                     ? 'Preparing download…'
                     : 'Opening save options…',
-                style: const TextStyle(
-                  color: BuddyColors.textSecondary,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
               ),
             ],
             SizedBox(
@@ -352,7 +350,7 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           CircleAvatar(
-                            backgroundColor: BuddyColors.surface,
+                            backgroundColor: cs.surfaceContainerHighest,
                             child: Icon(
                               target.icon,
                               color: target.color,
@@ -362,8 +360,8 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
                           const SizedBox(height: 4),
                           Text(
                             target.label,
-                            style: const TextStyle(
-                              color: BuddyColors.textSecondary,
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
                               fontSize: 10,
                             ),
                           ),
@@ -422,10 +420,10 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
             ),
             if (_sharersLoaded && _sharers.isNotEmpty) ...[
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'SHARED BY',
                 style: TextStyle(
-                  color: BuddyColors.textSecondary,
+                  color: cs.onSurfaceVariant,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.6,
@@ -452,7 +450,7 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
                           children: [
                             CircleAvatar(
                               radius: 18,
-                              backgroundColor: BuddyColors.surface,
+                              backgroundColor: cs.surfaceContainerHighest,
                               backgroundImage: s.avatarUrl.isNotEmpty
                                   ? NetworkImage(s.avatarUrl)
                                   : null,
@@ -461,8 +459,8 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
                                       s.displayName.isNotEmpty
                                           ? s.displayName[0].toUpperCase()
                                           : '?',
-                                      style: const TextStyle(
-                                        color: BuddyColors.green,
+                                      style: TextStyle(
+                                        color: buddyGreenText(context),
                                         fontWeight: FontWeight.w600,
                                       ),
                                     )
@@ -473,8 +471,8 @@ class _ShareSheetState extends ConsumerState<ShareSheet> {
                               s.followed ? '✓ ${s.displayName}' : s.displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: BuddyColors.textSecondary,
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
                                 fontSize: 10,
                               ),
                             ),
@@ -518,22 +516,17 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       dense: true,
       leading: Icon(icon, color: iconColor ?? BuddyColors.green),
-      title: Text(
-        label,
-        style: const TextStyle(color: BuddyColors.textPrimary, fontSize: 14),
-      ),
+      title: Text(label, style: TextStyle(color: cs.onSurface, fontSize: 14)),
       trailing: trailing == null
           ? null
           : Text(
               trailing!,
-              style: const TextStyle(
-                color: BuddyColors.textSecondary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
             ),
       onTap: onTap,
     );

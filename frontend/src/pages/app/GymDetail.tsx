@@ -1163,7 +1163,7 @@ export default function GymDetail() {
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${selectedVenue.latitude},${selectedVenue.longitude}`}
                 target="_blank" rel="noreferrer"
-                className="block w-full text-center rounded-xl bg-buddy-green text-buddy-black text-xs font-bold py-2.5 hover:bg-buddy-green/90"
+                className="block w-full text-center rounded-xl bg-buddy-green text-[#04241A] text-xs font-bold py-2.5 hover:bg-buddy-green/90"
               >
                 Get directions
               </a>

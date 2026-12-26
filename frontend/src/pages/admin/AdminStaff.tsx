@@ -101,7 +101,7 @@ export default function AdminStaff() {
 
   const filters = useMemo(
     () => ({
-      q: debouncedQuery.trim() || undefined,
+       search: debouncedQuery.trim() || undefined,
       role,
       // `revoked=false` means "not revoked"; `all` means "don't filter".
       revoked: revoked === 'active' ? 'false' : revoked === 'revoked' ? 'true' : undefined,
@@ -480,21 +480,32 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
     }
   };
 
+  const [rowBusy, setRowBusy] = useState<{ id: string; action: 'resend' | 'revoke' } | null>(null);
+
   const revoke = async (row: StaffInvitation) => {
+    if (!row.id) return;
+    if (!window.confirm(`Revoke the invitation for ${row.email || 'this address'}?`)) return;
+    setRowBusy({ id: row.id, action: 'revoke' });
     try {
       await adminPortalApi.revokeStaffInvitation(row.id);
       await loadRows();
     } catch (e: any) {
       setError(e?.response?.data?.message || 'Could not revoke that invitation.');
+    } finally {
+      setRowBusy(null);
     }
   };
 
   const resend = async (row: StaffInvitation) => {
+    if (!row.id) return;
+    setRowBusy({ id: row.id, action: 'resend' });
     try {
       const res = await adminPortalApi.resendStaffInvitation(row.id);
       setNotice(res.message || 'Invitation resent.');
     } catch (e: any) {
       setError(e?.response?.data?.message || 'Could not resend that invitation.');
+    } finally {
+      setRowBusy(null);
     }
   };
 
@@ -586,8 +597,23 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
                   </span>
                 )}
                 <span className="flex-1" />
-                <Button size="sm" variant="ghost" onClick={() => resend(row)}>Resend</Button>
-                <Button size="sm" variant="ghost" onClick={() => revoke(row)}>Revoke</Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isLoading={rowBusy?.id === row.id && rowBusy?.action === 'resend'}
+                  disabled={rowBusy?.id === row.id}
+                  onClick={() => void resend(row)}
+                >
+                  Resend
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={rowBusy?.id === row.id}
+                  onClick={() => void revoke(row)}
+                >
+                  Revoke
+                </Button>
               </div>
             ))}
           </div>

@@ -352,7 +352,7 @@ export function ActivityTab({ period }: { period: AnalyticsPeriod }) {
               onClick={() => setType(key)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-colors disabled:opacity-50 ${
                 type === key
-                  ? 'bg-buddy-green text-buddy-black font-medium'
+                  ? 'bg-buddy-green text-[#04241A] font-medium'
                   : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
               }`}
             >

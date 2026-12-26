@@ -261,7 +261,7 @@ export default function EventOrganiser() {
                     role="tab"
                     aria-selected={tab === key}
                     onClick={() => setTab(key)}
-                    className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${tab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+                    className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${tab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
                   >
                     {label}
                   </button>

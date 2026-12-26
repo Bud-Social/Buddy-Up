@@ -33,48 +33,24 @@ AuthState _auth({
 }
 
 void main() {
-  group('admin console gate', () {
-    test('a signed-in non-staff user is sent away from /admin', () {
-      expect(redirectFor('/admin', _auth(isStaff: false)), '/feed');
-    });
-
-    test('a non-staff user cannot deep-link past the index', () {
-      // The reason this gate exists: AdminConsoleScreen refuses to render for a
-      // non-staff user, but several screens behind it never re-checked isStaff
-      // in build, so the index was the only thing standing in the way.
+  group('admin console is web-only', () {
+    test('every admin route is redirected, staff or not', () {
+      // The console lives in the web app; the mobile app must not render it
+      // even for staff. Deep links included.
       for (final route in const [
+        '/admin',
         '/admin/wallet',
         '/admin/users',
         '/admin/analytics',
         '/admin/staff-roles',
         '/admin/verification',
       ]) {
-        expect(
-          redirectFor(route, _auth(isStaff: false)),
-          '/feed',
-          reason: '$route must not be reachable by a non-staff user',
-        );
+        expect(redirectFor(route, _auth(isStaff: true)), '/feed', reason: route);
+        expect(redirectFor(route, _auth(isStaff: false)), '/feed', reason: route);
       }
     });
 
-    test('a staff user keeps every admin route', () {
-      for (final route in const [
-        '/admin',
-        '/admin/wallet',
-        '/admin/users',
-        '/admin/analytics',
-        '/admin/analytics/predictive',
-        '/admin/staff-roles',
-      ]) {
-        expect(
-          redirectFor(route, _auth(isStaff: true)),
-          isNull,
-          reason: '$route should stay reachable for staff',
-        );
-      }
-    });
-
-    test('the gate stops at a segment boundary', () {
+    test('the redirect stops at a segment boundary', () {
       // startsWith('/admin') alone would also catch a future /administration.
       expect(redirectFor('/administer', _auth(isStaff: false)), isNull);
       expect(redirectFor('/admin-tools', _auth(isStaff: false)), isNull);
@@ -100,13 +76,24 @@ void main() {
       );
     });
 
-    test('invitation accept flows stay reachable signed out and signed in', () {
+    test('family invite accept stays reachable signed out and signed in', () {
       final signedOut = _auth(isStaff: false, isAuthenticated: false);
-      expect(redirectFor('/staff-invite/token123', signedOut), isNull);
       expect(redirectFor('/settings/family/accept', signedOut), isNull);
       expect(
         redirectFor('/settings/family/accept', _auth(isStaff: false)),
         isNull,
+      );
+    });
+
+    test('staff invites are not a mobile flow any more', () {
+      // Accepting a staff invite is part of the web-only console; a signed-out
+      // mobile visitor is sent to login like any other protected route.
+      expect(
+        redirectFor(
+          '/staff-invite/token123',
+          _auth(isStaff: false, isAuthenticated: false),
+        ),
+        '/login',
       );
     });
 

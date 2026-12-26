@@ -102,7 +102,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
             label: 'Total Revenue',
             value: '\$${analytics.totalRevenueUsd.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}',
             subtitle: '${analytics.totalSales} sales',
-            color: BuddyColors.green,
+            color: buddyGreenText(context),
             icon: Icons.attach_money,
           ),
         ),
@@ -231,7 +231,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
                       ),
                       const SizedBox(width: 8),
                       Text('\$${p.revenueUsd.toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: BuddyColors.green)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: buddyGreenText(context))),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -332,7 +332,7 @@ class _CreatorStudioScreenState extends ConsumerState<CreatorStudioScreen> with 
           children: [
             Row(
               children: [
-                const Icon(Icons.discount, size: 20, color: BuddyColors.green),
+                Icon(Icons.discount, size: 20, color: buddyGreenText(context)),
                 const SizedBox(width: 8),
                 Text('Discount Codes (${services.discountCodes.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 const Spacer(),

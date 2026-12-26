@@ -112,8 +112,8 @@ class _CoachInviteRespondScreenState
                       children: [
                         Row(
                           children: [
-                            const Icon(LucideIcons.dumbbell,
-                                color: BuddyColors.green, size: 22),
+                            Icon(LucideIcons.dumbbell,
+                                color: buddyGreenText(context), size: 22),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -189,8 +189,8 @@ class _CoachInviteRespondScreenState
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.check_circle_outline,
-            color: BuddyColors.green, size: 64),
+        Icon(Icons.check_circle_outline,
+            color: buddyGreenText(context), size: 64),
         const SizedBox(height: 16),
         Text(
           _gymName.isNotEmpty

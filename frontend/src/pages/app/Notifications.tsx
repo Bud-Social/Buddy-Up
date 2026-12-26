@@ -376,7 +376,7 @@ export default function Notifications() {
             onClick={() => setFilter(key)}
             className={`flex-1 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors ${
               filter === key
-                ? 'bg-buddy-green text-buddy-black font-semibold'
+                ? 'bg-buddy-green text-[#04241A] font-semibold'
                 : 'text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >

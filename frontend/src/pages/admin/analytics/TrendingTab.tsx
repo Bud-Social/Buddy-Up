@@ -14,6 +14,7 @@ import {
   formatCount, formatDelta, formatPercent, text, TRENDING_KIND_LABELS, TRENDING_KINDS,
 } from './format';
 import { NothingToShow, ReportWindowLine } from './shared';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
 
 /**
  * Trending — top items for a kind.
@@ -110,18 +111,22 @@ export default function TrendingTab({ window: windowParams }: { window: Analytic
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const startRequest = useLatestRequest();
+
   const load = useCallback(() => {
+    const isLatest = startRequest();
     setLoading(true);
     setError('');
     adminPortalApi
       .getAnalyticsTrending({ from, to, kind, limit })
-      .then((res) => setData(res.data || null))
+      .then((res) => { if (isLatest()) setData(res.data || null); })
       .catch((err: unknown) => {
+        if (!isLatest()) return;
         const payload = (err as { response?: { data?: { message?: string } } })?.response?.data;
         setError(payload?.message || 'Could not load trending items.');
       })
-      .finally(() => setLoading(false));
-  }, [from, to, kind, limit]);
+      .finally(() => { if (isLatest()) setLoading(false); });
+  }, [from, to, kind, limit, startRequest]);
 
   useEffect(() => { load(); }, [load]);
 

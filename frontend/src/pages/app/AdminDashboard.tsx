@@ -424,7 +424,7 @@ export default function AdminDashboard() {
                           }
                         }}
                       >
-                        Roll back
+                        Deactivate
                       </Button>
                     ) : (
                       <Button

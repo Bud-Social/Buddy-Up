@@ -85,7 +85,7 @@ export function PWAUpdateBanner() {
 
   if (needsUpdate) {
     return (
-      <div className="fixed bottom-0 left-0 right-0 z-50 bg-buddy-green/90 text-buddy-black text-xs text-center py-2 px-4 backdrop-blur-sm">
+      <div className="fixed bottom-0 left-0 right-0 z-50 bg-buddy-green/90 text-[#04241A] text-xs text-center py-2 px-4 backdrop-blur-sm">
         <span>A new version is available. </span>
         <button onClick={update} className="underline font-semibold cursor-pointer bg-transparent border-none text-inherit">
           Update now

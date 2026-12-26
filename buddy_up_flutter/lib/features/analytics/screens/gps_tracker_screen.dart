@@ -8,6 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/auth/auth_provider.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/log_sync.dart';
+import '../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/repositories/analytics_repository.dart';
 import '../../../../shared/navigation/main_header.dart';
@@ -470,21 +473,76 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
           durationMs: captured.durationMs,
           elapsedSeconds: _elapsedS,
           capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+          syncMode: captured.syncMode,
         ),
       );
     });
     _saveCheckpoint();
   }
 
+  /// Queue one captured draft for upload once the parent activity exists.
+  ///
+  /// [parentRef] is a server activity id, or `client:<source_event_id>` while
+  /// the activity itself is still queued offline; the sync layer rewrites it
+  /// to the server id after the activity replays.
+  Future<void> _queueHighlightDraft(
+    HighlightDraft draft,
+    String parentRef,
+  ) async {
+    await ref
+        .read(mediaOutboxQueuerProvider)
+        .queue(
+          ownerId: _ownerId,
+          kind: 'activity.highlight',
+          path: '/analytics/activities/$parentRef/highlights/',
+          filePath: draft.filePath,
+          fields: {
+            'kind': draft.kind,
+            if (draft.durationMs != null) 'duration_ms': '${draft.durationMs}',
+            'captured_at': draft.capturedAtIso,
+            if (draft.elapsedSeconds != 0)
+              'elapsed_seconds': '${draft.elapsedSeconds}',
+            'client_id': draft.clientId,
+          },
+          clientId: draft.clientId,
+          mode: draft.syncMode,
+          targetType: 'activity_highlight',
+          targetId: parentRef,
+          caption: draft.caption ?? '',
+          durationMs: draft.durationMs,
+          capturedAtIso: draft.capturedAtIso,
+        );
+  }
+
   /// Uploads captured highlight drafts to the just-saved activity,
-  /// sequentially and best-effort — a failed upload never fails the save.
+  /// sequentially. A failed (offline) upload is queued rather than dropped,
+  /// so mid-session moments survive until the connection returns.
   Future<void> _uploadHighlightDrafts(String activityId) async {
     if (_highlightDrafts.isEmpty || activityId.isEmpty) return;
     final repo = ref.read(analyticsRepositoryProvider);
     final drafts = List<HighlightDraft>.from(_highlightDrafts);
     for (final draft in drafts) {
+      if (draft.syncMode == LogSyncMode.offline) {
+        final owner = _ownerId;
+        if (owner != null) {
+          await ref
+              .read(mediaOutboxQueuerProvider)
+              .saveLocalOnly(
+                ownerId: owner,
+                targetType: 'activity_highlight',
+                targetId: activityId,
+                kind: draft.kind,
+                filePath: draft.filePath,
+                clientId: draft.clientId,
+                caption: draft.caption ?? '',
+                durationMs: draft.durationMs,
+                capturedAtIso: draft.capturedAtIso,
+              );
+        }
+        continue;
+      }
       try {
-        await repo.uploadActivityHighlight(
+        final raw = await repo.uploadActivityHighlight(
           activityId,
           draft.filePath,
           draft.kind,
@@ -493,8 +551,35 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
           elapsedSeconds: draft.elapsedSeconds,
           clientId: draft.clientId,
         );
-      } catch (_) {
-        // Best-effort: keep tracking/saving honest, never block on media.
+        if (draft.syncMode == LogSyncMode.hybrid) {
+          final owner = _ownerId;
+          if (owner != null) {
+            final record = await ref
+                .read(mediaOutboxQueuerProvider)
+                .saveLocalOnly(
+                  ownerId: owner,
+                  targetType: 'activity_highlight',
+                  targetId: activityId,
+                  kind: draft.kind,
+                  filePath: draft.filePath,
+                  clientId: draft.clientId,
+                  caption: draft.caption ?? '',
+                  durationMs: draft.durationMs,
+                  capturedAtIso: draft.capturedAtIso,
+                );
+            final data = raw is Map ? raw['data'] : null;
+            if (record != null && data is Map && data['id'] != null) {
+              await ref
+                  .read(localMediaLogStoreProvider)
+                  .markSynced(draft.clientId, '${data['id']}');
+            }
+          }
+        }
+      } catch (e) {
+        if (isRetryableOutboxError(e)) {
+          await _queueHighlightDraft(draft, activityId);
+        }
+        // Best-effort otherwise: keep tracking/saving honest.
       }
     }
   }
@@ -547,10 +632,37 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
       final queued = created['queued'] == true;
       final activityId = created['id'] as String?;
       // Upload mid-session highlights now that the activity row exists.
-      // Skipped for queued (offline) saves: there is no server id yet, and
-      // the drafts die with the checkpoint — see the slice report.
+      // For offline saves there is no server id yet: queue the drafts
+      // against the activity's placeholder id and let the sync layer
+      // rewrite it when the activity itself replays.
       if (!queued && activityId != null && activityId.isNotEmpty) {
         await _uploadHighlightDrafts(activityId);
+      } else if (queued) {
+        final placeholder = 'client:${created['client_id'] ?? ''}';
+        if (placeholder.length > 'client:'.length) {
+          for (final draft in List<HighlightDraft>.from(_highlightDrafts)) {
+            if (draft.syncMode == LogSyncMode.offline) {
+              final owner = _ownerId;
+              if (owner != null) {
+                await ref
+                    .read(mediaOutboxQueuerProvider)
+                    .saveLocalOnly(
+                      ownerId: owner,
+                      targetType: 'activity_highlight',
+                      targetId: placeholder,
+                      kind: draft.kind,
+                      filePath: draft.filePath,
+                      clientId: draft.clientId,
+                      caption: draft.caption ?? '',
+                      durationMs: draft.durationMs,
+                      capturedAtIso: draft.capturedAtIso,
+                    );
+              }
+            } else {
+              await _queueHighlightDraft(draft, placeholder);
+            }
+          }
+        }
       }
       await _checkpoints.clear(_ownerId);
       ref.read(analyticsSummaryProvider.notifier).refresh();

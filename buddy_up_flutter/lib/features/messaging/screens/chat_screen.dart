@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 import '../providers/messaging_provider.dart';
 import '../providers/livekit_call_provider.dart';
 import '../utils/composer_logic.dart';
@@ -25,6 +26,8 @@ import '../../../data/models/messaging.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/contrast_helper.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/offline/log_sync.dart';
+import '../../../core/offline/offline_providers.dart';
 import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/toast.dart';
 import '../../../shared/widgets/emoji_picker_sheet.dart';
@@ -606,8 +609,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _viewOnceSignalSub = ref.listenManual<Map<String, int>>(
         viewOnceOpenedSignalProvider,
         (prev, next) {
-          if (next[widget.conversationId] !=
-              prev?[widget.conversationId]) {
+          if (next[widget.conversationId] != prev?[widget.conversationId]) {
             ref
                 .read(messagesProvider(widget.conversationId).notifier)
                 .loadMessages();
@@ -827,7 +829,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     // A pending attachment sends with the send button, exactly like the web.
     if (_pendingMedia != null) {
       _sendPendingMedia();
@@ -837,27 +839,127 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (body.isEmpty) return;
 
     final socket = ref.read(chatSocketProvider(widget.conversationId));
-    if (socket == null) return;
-
-    _textController.clear();
+    final connected = socket?.isConnected ?? false;
+    final auth = ref.read(authProvider);
+    final profile = auth.profile;
+    final myId = auth.user?.id ?? profile?.userId ?? '';
+    final tempId = 'temp-${const Uuid().v4()}';
     final replyTo = _replyToMessage;
-    setState(() => _replyToMessage = null);
 
-    socket.sendMessagePayload({
+    final metadata = <String, dynamic>{
+      if (replyTo != null) ...{
+        'reply_sender_name': replyTo.senderData.displayName,
+        'reply_body': replyTo.body,
+      },
+      kClientTempIdKey: tempId,
+    };
+    final payload = <String, dynamic>{
       'body': body,
       'message_type': 'text',
       'media_url': '',
       'media_mime': '',
       'file_name': '',
       'reply_to_id': replyTo?.id,
-      'metadata': replyTo != null
-          ? {
-              'reply_sender_name': replyTo.senderData.displayName,
-              'reply_body': replyTo.body,
-            }
-          : {},
-    });
-    socket.sendTypingStop();
+      'metadata': metadata,
+    };
+
+    // Optimistic bubble first: with a clock while it is only queued here.
+    ref
+        .read(messagesProvider(widget.conversationId).notifier)
+        .addOptimisticMessage(
+          Message(
+            id: tempId,
+            conversationId: widget.conversationId,
+            senderId: myId,
+            messageType: 'text',
+            body: body,
+            replyToId: replyTo?.id,
+            metadata: {
+              ...metadata,
+              kPendingUploadKey: true,
+              if (!connected) kQueuedOfflineKey: true,
+            },
+            senderData: ParticipantData(
+              userId: myId,
+              username: profile?.username ?? '',
+              displayName: profile?.displayName ?? 'You',
+              avatarUrl: profile?.avatarUrl ?? '',
+            ),
+            createdAt: DateTime.now().toUtc().toIso8601String(),
+          ),
+        );
+
+    _textController.clear();
+    setState(() => _replyToMessage = null);
+    _scrollToBottom();
+
+    // Device-only mode: keep the message here and never send it.
+    final syncMode = await logSyncMode();
+    if (syncMode == LogSyncMode.offline) {
+      final ownerId = auth.user?.id;
+      if (ownerId != null) {
+        await ref
+            .read(localMediaLogStoreProvider)
+            .create(
+              ownerId: ownerId,
+              targetType: 'chat_message',
+              targetId: widget.conversationId,
+              kind: 'text',
+              filePath: '',
+              filename: '',
+              clientId: tempId,
+              mode: LogSyncMode.offline,
+              extra: {'temp_id': tempId, 'body': body},
+            );
+      }
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .markQueuedOffline(tempId);
+      return;
+    }
+
+    if (connected && socket != null) {
+      socket.sendMessagePayload(payload);
+      socket.sendTypingStop();
+      if (syncMode == LogSyncMode.hybrid && auth.user?.id != null) {
+        unawaited(
+          ref
+              .read(localMediaLogStoreProvider)
+              .create(
+                ownerId: auth.user!.id,
+                targetType: 'chat_message',
+                targetId: widget.conversationId,
+                kind: 'text',
+                filePath: '',
+                filename: '',
+                clientId: tempId,
+                mode: LogSyncMode.hybrid,
+                extra: {'temp_id': tempId, 'body': body, 'mime': ''},
+              ),
+        );
+      }
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .watchOptimisticAck(tempId);
+      return;
+    }
+
+    // Offline (or socket down): park the send in the outbox. The REST
+    // endpoint creates the same row and broadcasts it; on reconnect the
+    // thread refetches and the metadata client_temp_id swaps the bubble.
+    final ownerId = auth.user?.id;
+    if (ownerId == null) return;
+    await ref
+        .read(outboxStoreProvider)
+        .add(
+          ownerId: ownerId,
+          kind: 'message.send',
+          method: 'POST',
+          path: '/messaging/conversations/${widget.conversationId}/messages/',
+          body: payload,
+          dedupeKey: 'message.send:$tempId',
+        );
+    await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
   }
 
   void _handleTyping(String value) {
@@ -1023,6 +1125,81 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  /// Queue a media/voice message for replay: first the file upload, then
+  /// the REST send with the placeholder URL the upload op resolves.
+  Future<bool> _queueMediaMessage({
+    required String tempId,
+    required String path,
+    required String fileName,
+    required Map<String, dynamic> Function(String mediaUrl) buildPayload,
+    String kind = 'photo',
+    String mime = '',
+    String bodyText = '',
+    int? durationMs,
+  }) async {
+    final ownerId = ref.read(authProvider).user?.id;
+    if (ownerId == null) return false;
+    final mode = await logSyncMode();
+    if (mode == LogSyncMode.offline) {
+      final record = await ref
+          .read(mediaOutboxQueuerProvider)
+          .saveLocalOnly(
+            ownerId: ownerId,
+            targetType: 'chat_message',
+            targetId: widget.conversationId,
+            kind: kind,
+            filePath: path,
+            filename: fileName,
+            clientId: tempId,
+            durationMs: durationMs,
+            extra: {
+              'temp_id': tempId,
+              'body': bodyText,
+              'mime': mime,
+              'duration_ms': ?durationMs,
+            },
+          );
+      if (record == null) return false;
+      ref
+          .read(messagesProvider(widget.conversationId).notifier)
+          .markQueuedOffline(tempId);
+      return true;
+    }
+    final placeholder = 'client:upload-$tempId';
+    final uploaded = await ref
+        .read(mediaOutboxQueuerProvider)
+        .queue(
+          ownerId: ownerId,
+          kind: 'message.media_upload',
+          path: '/messaging/upload/',
+          filePath: path,
+          filename: fileName,
+          fields: const {'_file_field': 'file'},
+          tempId: placeholder,
+          dedupeKey: 'message.media_upload:$tempId',
+          mode: mode,
+          targetType: 'chat_message',
+          targetId: widget.conversationId,
+          durationMs: durationMs,
+        );
+    if (!uploaded) return false;
+    await ref
+        .read(outboxStoreProvider)
+        .add(
+          ownerId: ownerId,
+          kind: 'message.send',
+          method: 'POST',
+          path: '/messaging/conversations/${widget.conversationId}/messages/',
+          body: buildPayload(placeholder),
+          dedupeKey: 'message.send:$tempId',
+        );
+    await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+    ref
+        .read(messagesProvider(widget.conversationId).notifier)
+        .markQueuedOffline(tempId);
+    return true;
+  }
+
   Future<void> _uploadMediaMessage(
     String tempId,
     String path,
@@ -1061,15 +1238,73 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           viewOnce: viewOnce,
         ),
       );
+      if (await logSyncMode() == LogSyncMode.hybrid) {
+        final ownerId = ref.read(authProvider).user?.id;
+        if (ownerId != null) {
+          await ref
+              .read(mediaOutboxQueuerProvider)
+              .saveLocalOnly(
+                ownerId: ownerId,
+                targetType: 'chat_message',
+                targetId: widget.conversationId,
+                kind: kind,
+                filePath: path,
+                filename: fileName,
+                clientId: tempId,
+                mode: LogSyncMode.hybrid,
+                extra: {'temp_id': tempId, 'body': '', 'mime': mime},
+              );
+        }
+      }
       ref
           .read(messagesProvider(widget.conversationId).notifier)
           .watchOptimisticAck(tempId);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      ref
-          .read(messagesProvider(widget.conversationId).notifier)
-          .setMessageUploadState(tempId, uploading: true, failed: true);
+      final notifier = ref.read(
+        messagesProvider(widget.conversationId).notifier,
+      );
+      final alreadyQueued = ref
+          .read(messagesProvider(widget.conversationId))
+          .messages
+          .any((m) => m.id == tempId && m.metadata[kQueuedOfflineKey] == true);
+      if (!alreadyQueued &&
+          (e is DioException || e is StateError) &&
+          await _queueMediaMessage(
+            tempId: tempId,
+            path: path,
+            fileName: fileName,
+            kind: _tempKindFor(tempId) ?? 'photo',
+            mime: _tempMimeFor(tempId),
+            buildPayload: (url) => buildOutgoingMediaPayload(
+              kind: _tempKindFor(tempId) ?? 'photo',
+              mediaUrl: url,
+              mediaMime: _tempMimeFor(tempId),
+              fileName: fileName,
+              viewOnce: viewOnce,
+              metadata: {kClientTempIdKey: tempId},
+            ),
+          )) {
+        return;
+      }
+      notifier.setMessageUploadState(tempId, uploading: true, failed: true);
     }
+  }
+
+  String? _tempKindFor(String tempId) {
+    for (final m
+        in ref.read(messagesProvider(widget.conversationId)).messages) {
+      if (m.id == tempId) return m.messageType;
+    }
+    return null;
+  }
+
+  String _tempMimeFor(String tempId) {
+    for (final m
+        in ref.read(messagesProvider(widget.conversationId)).messages) {
+      if (m.id == tempId) return m.mediaMime;
+    }
+    return '';
   }
 
   void _showVoiceRecorder() {
@@ -1214,6 +1449,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           metadata: {'duration_ms': durationMs},
         ),
       );
+      if (await logSyncMode() == LogSyncMode.hybrid) {
+        final ownerId = ref.read(authProvider).user?.id;
+        if (ownerId != null) {
+          await ref
+              .read(mediaOutboxQueuerProvider)
+              .saveLocalOnly(
+                ownerId: ownerId,
+                targetType: 'chat_message',
+                targetId: widget.conversationId,
+                kind: 'voice',
+                filePath: path,
+                filename: path.split('/').last,
+                clientId: tempId,
+                durationMs: durationMs,
+                mode: LogSyncMode.hybrid,
+                extra: {
+                  'temp_id': tempId,
+                  'body': '',
+                  'mime': mime,
+                  'duration_ms': durationMs,
+                },
+              );
+        }
+      }
       // The socket echo (server message) normally replaces the temp bubble
       // via MessagesNotifier.addMessage matching. Arm the ack watchdog so
       // a lost echo reconciles over REST (or fails retryably) instead of
@@ -1221,16 +1480,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ref
           .read(messagesProvider(widget.conversationId).notifier)
           .watchOptimisticAck(tempId);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      ref
-          .read(messagesProvider(widget.conversationId).notifier)
-          .setMessageUploadState(tempId, uploading: true, failed: true);
+      final notifier = ref.read(
+        messagesProvider(widget.conversationId).notifier,
+      );
+      final alreadyQueued = ref
+          .read(messagesProvider(widget.conversationId))
+          .messages
+          .any((m) => m.id == tempId && m.metadata[kQueuedOfflineKey] == true);
+      if (!alreadyQueued &&
+          (e is DioException || e is StateError) &&
+          await _queueMediaMessage(
+            tempId: tempId,
+            path: path,
+            fileName: path.split('/').last,
+            kind: 'voice',
+            mime: 'audio/mp4',
+            durationMs: durationMs,
+            buildPayload: (url) => buildOutgoingMediaPayload(
+              kind: 'voice',
+              mediaUrl: url,
+              mediaMime: 'audio/mp4',
+              fileName: path.split('/').last,
+              viewOnce: viewOnce,
+              metadata: {'duration_ms': durationMs, kClientTempIdKey: tempId},
+            ),
+          )) {
+        return;
+      }
+      notifier.setMessageUploadState(tempId, uploading: true, failed: true);
     }
   }
 
   /// Retry a failed optimistic bubble (voice note or staged media).
   void _retryMediaUpload(Message temp) {
+    // Already queued offline: a manual retry would duplicate the send.
+    if (temp.metadata[kQueuedOfflineKey] == true) return;
     final path = temp.metadata[kLocalPathKey] as String?;
     if (path == null || path.isEmpty) return;
     ref
@@ -2093,7 +2379,10 @@ class _ChatThemeSheetState extends State<_ChatThemeSheet> {
     final previewBg = _bg ?? cs.surface;
     // Default preview fills mirror MessageBubble's defaults: brand green
     // for own bubbles, the raised surface for theirs.
-    final previewSenderFill = compositeOver(_sender ?? BuddyColors.green, previewBg);
+    final previewSenderFill = compositeOver(
+      _sender ?? BuddyColors.green,
+      previewBg,
+    );
     final previewSenderText = contrastingColor(previewSenderFill, cs.onSurface);
     final previewReceiverFill = compositeOver(
       _receiver ?? cs.surfaceContainerHighest,

@@ -52,7 +52,7 @@ export function usePortalList<T>(
   useEffect(() => {
     const id = ++requestId.current;
     let cancelled = false;
-    const params = { ...JSON.parse(filterKey) as Record<string, unknown>, page, page_size: PAGE_SIZE };
+    const params = { ...JSON.parse(filterKey) as Record<string, unknown>, page, limit: PAGE_SIZE };
     fetcherRef.current(params)
       .then((res) => {
         if (cancelled || id !== requestId.current) return;

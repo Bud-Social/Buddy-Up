@@ -11,6 +11,9 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { countdownsApi } from '@/api/countdowns';
 import { profilesApi } from '@/api/profiles';
+import { enqueueOp, isRetryableOutboxError, loadMedia, newClientId, storeMedia } from '@/lib/offlineOutbox';
+import { readSnapshot, snapshotKey, writeSnapshot } from '@/lib/offlineSnapshots';
+import { keepNotesLocalEnabled, saveLocalNote, logSyncMode, resolveLogSyncMode, localMediaLogsFor, saveLocalMediaLog, LOG_SYNC_PREMIUM_ENABLED, type LogSyncMode } from '@/lib/offlineNotes';
 import { useAuthStore } from '@/store/authStore';
 import type { Profile } from '@/types';
 import type {
@@ -51,6 +54,7 @@ function routineColors(type: RoutineType) {
 }
 
 export default function Routines() {
+  const ownerId = useAuthStore((s) => s.user?.id ?? null);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +66,7 @@ export default function Routines() {
   const [draft, setDraft] = useState<CreateRoutine>({ type: 'walk', target: 30, unit: 'min' });
   const [studioTab, setStudioTab] = useState<'edit' | 'highlights' | 'share'>('edit');
   const [highlightTab, setHighlightTab] = useState<HighlightKind>('photo');
+  const [highlightMode, setHighlightMode] = useState<LogSyncMode>(() => logSyncMode());
   const [highlights, setHighlights] = useState<RoutineHighlight[]>([]);
   const [highlightBusy, setHighlightBusy] = useState(false);
   const [studioError, setStudioError] = useState<string | null>(null);
@@ -101,6 +106,25 @@ export default function Routines() {
   const [checkInValue, setCheckInValue] = useState('');
   const [checkInBusy, setCheckInBusy] = useState(false);
 
+  /** Queue one mutation for replay. Returns false when nobody is signed in. */
+  const queueOffline = useCallback(
+    async (input: {
+      kind: string;
+      method: 'POST' | 'PATCH' | 'DELETE';
+      path: string;
+      body?: unknown;
+      clientId?: string;
+      tempId?: string;
+      dedupeKey?: string;
+      mediaId?: string;
+    }) => {
+      if (!ownerId) return false;
+      await enqueueOp({ ownerId, ...input });
+      return true;
+    },
+    [ownerId],
+  );
+
   const loadPartners = useCallback(async (routineId: string): Promise<RoutinePartner[]> => {
     if (typeof countdownsApi.getRoutinePartners !== 'function') return [];
     try {
@@ -122,12 +146,26 @@ export default function Routines() {
       const list = Array.isArray(data) ? data : [];
       setRoutines(list);
       // Partners ship inside the list payload now: no per-routine requests.
+      await writeSnapshot(snapshotKey('routines', ownerId), list);
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to load routines');
+      // Offline cold start: show the last known workspace instead of nothing.
+      const cached = await readSnapshot<Routine[]>(snapshotKey('routines', ownerId));
+      if (cached) {
+        setRoutines(cached);
+        setError(null);
+      } else {
+        setError(err?.response?.data?.message || 'Failed to load routines');
+      }
     } finally {
       setLoading(false);
     }
-  }, [loadPartners]);
+  }, [loadPartners, ownerId]);
+
+  useEffect(() => {
+    const onSynced = () => { void fetchRoutines(); };
+    window.addEventListener('buddyup:outbox-synced', onSynced);
+    return () => window.removeEventListener('buddyup:outbox-synced', onSynced);
+  }, [fetchRoutines]);
 
   useEffect(() => {
     fetchRoutines();
@@ -265,12 +303,60 @@ export default function Routines() {
       reminder_mode: 'ping',
       visibility: 'private',
     };
+    const clientId = newClientId();
     try {
       const created = await countdownsApi.createRoutine(payload);
       setRoutines((prev) => [...prev, created]);
       setCustomType('');
       setShowCustomInput(false);
     } catch (err: any) {
+      const tempId = `client:${clientId}`;
+      if (
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.create',
+          method: 'POST',
+          path: '/countdowns/routines/',
+          body: { ...payload, client_id: clientId },
+          clientId,
+          tempId,
+        }))
+      ) {
+        const now = new Date().toISOString();
+        const optimistic: Routine = {
+          id: tempId,
+          type: payload.type,
+          type_label: typeInfo.label,
+          custom_name: payload.custom_name ?? '',
+          display_name: payload.custom_name || payload.name || typeInfo.label,
+          name: payload.name ?? typeInfo.label,
+          target: payload.target,
+          unit: payload.unit,
+          days: payload.days ?? [],
+          target_day: payload.target_day ?? null,
+          time_of_day: payload.time_of_day ?? null,
+          reminder_minutes: payload.reminder_minutes ?? [],
+          reminder_mode: payload.reminder_mode,
+          visibility: payload.visibility,
+          activation: payload.activation ?? 'week',
+          tracking: payload.tracking ?? 'app',
+          sort_order: routines.length,
+          streak: 0,
+          completed_today: false,
+          last_checkin_at: null,
+          is_active: true,
+          auto_generated: false,
+          checkin_count: 0,
+          highlights: [],
+          created_at: now,
+          updated_at: now,
+        };
+        setRoutines((prev) => [...prev, optimistic]);
+        setCustomType('');
+        setShowCustomInput(false);
+        setError('Saved offline — it will sync when you reconnect.');
+        return;
+      }
       setError(err?.response?.data?.message || 'Failed to create routine');
     }
   };
@@ -310,9 +396,9 @@ export default function Routines() {
     void loadPartners(routine.id);
     try {
       const items = await countdownsApi.listRoutineHighlights(routine.id);
-      setHighlights(items);
+      setHighlights(await mergeLocalHighlights(routine.id, items));
     } catch {
-      setHighlights([]);
+      setHighlights(await mergeLocalHighlights(routine.id, []));
     }
   };
 
@@ -324,6 +410,23 @@ export default function Routines() {
       setRoutines((prev) => prev.map((r) => (r.id === editing.id ? updated : r)));
       setEditing(updated);
     } catch (err: any) {
+      if (
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.update',
+          method: 'PATCH',
+          path: `/countdowns/routines/${editing.id}/`,
+          body: draft,
+          tempId: editing.id.startsWith('client:') ? editing.id : undefined,
+          dedupeKey: `routine.update:${editing.id}`,
+        }))
+      ) {
+        const optimistic = { ...editing, ...draft } as Routine;
+        setRoutines((prev) => prev.map((r) => (r.id === editing.id ? optimistic : r)));
+        setEditing(optimistic);
+        setStudioError('Saved offline — it will sync when you reconnect.');
+        return;
+      }
       setStudioError(err?.response?.data?.message || 'Could not save the routine.');
     }
   };
@@ -359,6 +462,19 @@ export default function Routines() {
       const saved = await countdownsApi.reorderRoutines(reordered.map((r) => r.id));
       setRoutines(saved);
     } catch (err: any) {
+      if (
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.reorder',
+          method: 'POST',
+          path: '/countdowns/routines/reorder/',
+          body: { ordered_ids: reordered.map((r) => r.id) },
+          dedupeKey: 'routine.reorder',
+        }))
+      ) {
+        setError('Saved offline — it will sync when you reconnect.');
+        return;
+      }
       setError(err?.response?.data?.message || 'Could not save the order');
       fetchRoutines();
     }
@@ -373,7 +489,21 @@ export default function Routines() {
     try {
       const updated = await countdownsApi.updateRoutine(routineId, { days: newDays });
       setRoutines((prev) => prev.map((r) => (r.id === routineId ? updated : r)));
-    } catch {
+    } catch (err) {
+      if (
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.update',
+          method: 'PATCH',
+          path: `/countdowns/routines/${routineId}/`,
+          body: { days: newDays },
+          dedupeKey: `routine.update:${routineId}`,
+        }))
+      ) {
+        setRoutines((prev) => prev.map((r) => (r.id === routineId ? { ...r, days: newDays } : r)));
+        setError('Saved offline — it will sync when you reconnect.');
+        return;
+      }
       setError('Failed to update routine');
     }
   };
@@ -383,7 +513,21 @@ export default function Routines() {
     try {
       await countdownsApi.deleteRoutine(id);
       setRoutines((prev) => prev.filter((r) => r.id !== id));
-    } catch {
+    } catch (err) {
+      if (
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.delete',
+          method: 'DELETE',
+          path: `/countdowns/routines/${id}/`,
+          tempId: id.startsWith('client:') ? id : undefined,
+          dedupeKey: `routine.delete:${id}`,
+        }))
+      ) {
+        setRoutines((prev) => prev.filter((r) => r.id !== id));
+        setError('Deleted on this device — it will sync when you reconnect.');
+        return;
+      }
       setError('Failed to delete routine');
     }
   };
@@ -401,6 +545,24 @@ export default function Routines() {
       const result = await countdownsApi.checkInRoutine(routine.id);
       setRoutines((prev) => prev.map((r) => (r.id === routine.id ? result.routine : r)));
     } catch (err: any) {
+      const clientId = newClientId();
+      if (
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.checkin',
+          method: 'POST',
+          path: `/countdowns/routines/${routine.id}/checkin/`,
+          body: { client_id: clientId },
+          clientId,
+          dedupeKey: `routine.checkin:${routine.id}:${new Date().toISOString().slice(0, 10)}`,
+        }))
+      ) {
+        setRoutines((prev) =>
+          prev.map((r) => (r.id === routine.id ? { ...r, completed_today: true, streak: r.streak + 1 } : r)),
+        );
+        setError('Saved offline — it will sync when you reconnect.');
+        return;
+      }
       setError(err?.response?.data?.message || 'Could not check in');
     } finally {
       setCheckInBusy(false);
@@ -411,13 +573,42 @@ export default function Routines() {
     if (!checkInRoutine) return;
     setCheckInBusy(true);
     try {
+      const keepLocal = keepNotesLocalEnabled();
+      if (keepLocal && checkInNote.trim()) {
+        saveLocalNote('routine', checkInRoutine.id, checkInNote);
+      }
       const result = await countdownsApi.checkInRoutine(checkInRoutine.id, {
-        note: checkInNote,
+        note: keepLocal ? undefined : checkInNote,
         value: checkInValue ? Number(checkInValue) : undefined,
       });
       setRoutines((prev) => prev.map((r) => (r.id === checkInRoutine.id ? result.routine : r)));
       setCheckInRoutine(null);
     } catch (err: any) {
+      const routine = checkInRoutine;
+      const clientId = newClientId();
+      if (
+        routine &&
+        isRetryableOutboxError(err) &&
+        (await queueOffline({
+          kind: 'routine.checkin',
+          method: 'POST',
+          path: `/countdowns/routines/${routine.id}/checkin/`,
+          body: {
+            client_id: clientId,
+            note: keepNotesLocalEnabled() ? undefined : checkInNote,
+            value: checkInValue ? Number(checkInValue) : undefined,
+          },
+          clientId,
+          dedupeKey: `routine.checkin:${routine.id}:${new Date().toISOString().slice(0, 10)}`,
+        }))
+      ) {
+        setRoutines((prev) =>
+          prev.map((r) => (r.id === routine.id ? { ...r, completed_today: true, streak: r.streak + 1 } : r)),
+        );
+        setCheckInRoutine(null);
+        setError('Saved offline — it will sync when you reconnect.');
+        return;
+      }
       setStudioError(err?.response?.data?.message || 'Could not record that check-in.');
     } finally {
       setCheckInBusy(false);
@@ -425,17 +616,141 @@ export default function Routines() {
   };
 
   // ── Highlights ───────────────────────────────────────────────────────
+  /** Device-kept highlights merged in front of the server list. */
+  const mergeLocalHighlights = useCallback(
+    async (routineId: string, server: RoutineHighlight[]): Promise<RoutineHighlight[]> => {
+      const serverClientIds = new Set(
+        server.map((h) => (h as { client_id?: string }).client_id).filter(Boolean),
+      );
+      const locals: RoutineHighlight[] = [];
+      for (const log of localMediaLogsFor('routine_highlight', routineId)) {
+        if (serverClientIds.has(log.clientId)) continue;
+        const media = await loadMedia(log.mediaId).catch(() => null);
+        if (!media) continue;
+        locals.push({
+          id: `client:${log.clientId}`,
+          routine: routineId,
+          kind: log.kind as HighlightKind,
+          file_url: URL.createObjectURL(media.blob),
+          thumbnail_url: '',
+          caption: log.caption ?? '',
+          duration_ms: log.durationMs ?? null,
+          created_at: new Date(log.createdAt).toISOString(),
+        });
+      }
+      return [...locals, ...server];
+    },
+    [],
+  );
+
   const uploadHighlight = async (file: File) => {
     if (!editing) return;
     setHighlightBusy(true);
+    const clientId = newClientId();
+    const mode = resolveLogSyncMode(highlightMode);
+    if (mode === 'offline') {
+      try {
+        const mediaId = await storeMedia(file);
+        saveLocalMediaLog({
+          targetType: 'routine_highlight',
+          targetId: editing.id,
+          kind: highlightTab,
+          mediaId,
+          filename: file.name,
+          clientId,
+          mode: 'offline',
+        });
+        const optimistic: RoutineHighlight = {
+          id: `client:${clientId}`,
+          routine: editing.id,
+          kind: highlightTab,
+          file_url: URL.createObjectURL(file),
+          thumbnail_url: '',
+          caption: '',
+          duration_ms: null,
+          created_at: new Date().toISOString(),
+        };
+        setHighlights((prev) => [optimistic, ...prev]);
+        setRoutines((prev) => prev.map((r) =>
+          r.id === editing.id ? { ...r, highlights: [optimistic, ...r.highlights] } : r,
+        ));
+        setStudioError('Saved on this device only — it never uploads.');
+      } catch {
+        setStudioError('Could not save that highlight on this device.');
+      } finally {
+        setHighlightBusy(false);
+      }
+      return;
+    }
     try {
-      const created = await countdownsApi.uploadRoutineHighlight(editing.id, highlightTab, file);
+      const created = await countdownsApi.uploadRoutineHighlight(editing.id, highlightTab, file, undefined, clientId);
+      if (mode === 'hybrid') {
+        try {
+          const mediaId = await storeMedia(file);
+          saveLocalMediaLog({
+            targetType: 'routine_highlight',
+            targetId: editing.id,
+            kind: highlightTab,
+            mediaId,
+            filename: file.name,
+            clientId,
+            mode: 'hybrid',
+          });
+        } catch { /* retention is best-effort */ }
+      }
       setHighlights((prev) => [created, ...prev]);
       // Keep the row card's tally fresh without a refetch.
       setRoutines((prev) => prev.map((r) =>
         r.id === editing.id ? { ...r, highlights: [created, ...r.highlights] } : r,
       ));
     } catch (err: any) {
+      // Offline: park the file in IndexedDB and queue the upload. The same
+      // client_id rides along, so a lost response cannot duplicate it.
+      let queued = false;
+      if (isRetryableOutboxError(err) && ownerId) {
+        try {
+          const mediaId = await storeMedia(file);
+          queued = await queueOffline({
+            kind: 'routine.highlight',
+            method: 'POST',
+            path: `/countdowns/routines/${editing.id}/highlights/`,
+            body: { kind: highlightTab, client_id: clientId, ...(mode === 'hybrid' ? { _retain: true } : {}) },
+            clientId,
+            mediaId,
+          });
+          if (queued && mode === 'hybrid') {
+            saveLocalMediaLog({
+              targetType: 'routine_highlight',
+              targetId: editing.id,
+              kind: highlightTab,
+              mediaId,
+              filename: file.name,
+              clientId,
+              mode: 'hybrid',
+            });
+          }
+        } catch {
+          queued = false;
+        }
+      }
+      if (queued) {
+        const optimistic = {
+          id: `client:${clientId}`,
+          routine: editing.id,
+          kind: highlightTab,
+          file_url: URL.createObjectURL(file),
+          thumbnail_url: '',
+          caption: '',
+          duration_ms: null,
+          created_at: new Date().toISOString(),
+        };
+        setHighlights((prev) => [optimistic, ...prev]);
+        setRoutines((prev) => prev.map((r) =>
+          r.id === editing.id ? { ...r, highlights: [optimistic, ...r.highlights] } : r,
+        ));
+        setStudioError('Saved offline — it will upload when you reconnect.');
+        return;
+      }
       setStudioError(err?.response?.data?.message || 'Could not upload that highlight.');
     } finally {
       setHighlightBusy(false);
@@ -450,7 +765,28 @@ export default function Routines() {
       setRoutines((prev) => prev.map((r) =>
         r.id === editing.id ? { ...r, highlights: r.highlights.filter((h) => h.id !== highlight.id) } : r,
       ));
-    } catch {
+    } catch (err: any) {
+      let queued = false;
+      if (isRetryableOutboxError(err) && ownerId) {
+        try {
+          queued = await queueOffline({
+            kind: 'routine.highlight_delete',
+            method: 'DELETE',
+            path: `/countdowns/routines/${editing.id}/highlights/${highlight.id}/`,
+            dedupeKey: `highlight.delete:${highlight.id}`,
+          });
+        } catch {
+          queued = false;
+        }
+      }
+      if (queued) {
+        setHighlights((prev) => prev.filter((h) => h.id !== highlight.id));
+        setRoutines((prev) => prev.map((r) =>
+          r.id === editing.id ? { ...r, highlights: r.highlights.filter((h) => h.id !== highlight.id) } : r,
+        ));
+        setStudioError('Removed on this device — it will sync when you reconnect.');
+        return;
+      }
       setStudioError('Could not remove that highlight.');
     }
   };
@@ -680,7 +1016,7 @@ export default function Routines() {
                         aria-label={`Check in ${routine.display_name}`}
                         className={`p-2 rounded-lg transition-colors ${
                           routine.completed_today
-                            ? 'bg-buddy-green text-buddy-black'
+                            ? 'bg-buddy-green text-[#04241A]'
                             : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-green'
                         }`}
                       >
@@ -734,7 +1070,7 @@ export default function Routines() {
                           aria-label={`${day}${isActive ? ' (active)' : ''}${isTarget ? ' (target day)' : ''}`}
                           className={`relative w-8 h-8 rounded-md text-[10px] font-semibold flex flex-col items-center justify-center transition-colors ${
                             isActive
-                              ? 'bg-buddy-green text-buddy-black'
+                              ? 'bg-buddy-green text-[#04241A]'
                               : 'bg-buddy-surface-raised text-buddy-text-secondary/60'
                           } ${isToday ? 'ring-2 ring-buddy-green' : ''}`}
                         >
@@ -895,7 +1231,7 @@ export default function Routines() {
                           type="button"
                           onClick={() => toggleDraftDay(index)}
                           className={`w-8 h-8 rounded-md text-[10px] font-semibold ${
-                            active ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-secondary'
+                            active ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-secondary'
                           }`}
                         >
                           {day}
@@ -945,7 +1281,7 @@ export default function Routines() {
                           type="button"
                           onClick={() => toggleReminder(minutes)}
                           className={`px-3 py-1.5 rounded-full text-xs ${
-                            active ? 'bg-buddy-green text-buddy-black font-semibold' : 'bg-buddy-surface text-buddy-text-secondary'
+                            active ? 'bg-buddy-green text-[#04241A] font-semibold' : 'bg-buddy-surface text-buddy-text-secondary'
                           }`}
                         >
                           {minutes === 0 ? 'At start' : `${minutes}m`}
@@ -1025,7 +1361,7 @@ export default function Routines() {
                         onClick={() => setHighlightTab(kind)}
                         className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs capitalize ${
                           highlightTab === kind
-                            ? 'bg-buddy-green text-buddy-black font-semibold'
+                            ? 'bg-buddy-green text-[#04241A] font-semibold'
                             : 'bg-buddy-surface text-buddy-text-secondary'
                         }`}
                       >
@@ -1033,6 +1369,29 @@ export default function Routines() {
                       </button>
                     );
                   })}
+                </div>
+                <div className="flex items-center gap-1.5 mb-2" role="radiogroup" aria-label="Highlight sync mode">
+                  {([
+                    { value: 'online' as LogSyncMode, label: 'Sync' },
+                    { value: 'offline' as LogSyncMode, label: 'This device' },
+                    { value: 'hybrid' as LogSyncMode, label: LOG_SYNC_PREMIUM_ENABLED ? 'Both' : 'Both (premium)' },
+                  ]).map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={highlightMode === option.value}
+                      disabled={option.value === 'hybrid' && !LOG_SYNC_PREMIUM_ENABLED}
+                      onClick={() => setHighlightMode(option.value)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                        highlightMode === option.value
+                          ? 'bg-buddy-green/15 text-buddy-green border-buddy-green/40'
+                          : 'text-buddy-text-secondary border-buddy-surface-raised disabled:opacity-50'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
                 <label className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border border-dashed border-buddy-surface-raised text-sm text-buddy-text-secondary cursor-pointer hover:border-buddy-green">
                   {highlightBusy ? 'Uploading…' : `Add a ${highlightTab} highlight`}
@@ -1174,7 +1533,7 @@ export default function Routines() {
                                     type="button"
                                     disabled={partnerBusy === 'respond'}
                                     onClick={() => void respondToPartnerInvite('accepted')}
-                                    className="px-2 py-1 rounded-lg bg-buddy-green text-buddy-black text-xs font-semibold disabled:opacity-50"
+                                    className="px-2 py-1 rounded-lg bg-buddy-green text-[#04241A] text-xs font-semibold disabled:opacity-50"
                                   >
                                     Accept
                                   </button>
@@ -1219,7 +1578,7 @@ export default function Routines() {
                               type="button"
                               disabled={existing || partnerBusy === candidate.username}
                               onClick={() => void invitePartner(candidate.username)}
-                              className="ml-auto px-2 py-1 rounded-lg bg-buddy-green text-buddy-black text-xs font-semibold disabled:opacity-50"
+                              className="ml-auto px-2 py-1 rounded-lg bg-buddy-green text-[#04241A] text-xs font-semibold disabled:opacity-50"
                             >
                               {existing ? 'Partner' : partnerBusy === candidate.username ? 'Inviting…' : 'Invite'}
                             </button>

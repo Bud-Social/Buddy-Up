@@ -384,7 +384,7 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
           Text('$_durationWeeks',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: BuddyColors.green),
+              icon: Icon(Icons.add_circle_outline, color: buddyGreenText(context)),
               onPressed: () =>
                   setState(() => _durationWeeks = (_durationWeeks + 1).clamp(1, 52))),
         ]),
@@ -553,8 +553,8 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
                       });
                     },
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: BuddyColors.green),
-                      foregroundColor: BuddyColors.green,
+                      side: BorderSide(color: buddyGreenText(context)),
+                      foregroundColor: buddyGreenText(context),
                     ),
                   ),
                 ),
@@ -603,8 +603,8 @@ class _CreateProgrammeScreenState extends ConsumerState<CreateProgrammeScreen> {
               ]),
             )),
         TextButton.icon(
-          icon: const Icon(Icons.add, color: BuddyColors.green),
-          label: const Text('Add Tier', style: TextStyle(color: BuddyColors.green)),
+          icon: Icon(Icons.add, color: buddyGreenText(context)),
+          label: Text('Add Tier', style: TextStyle(color: buddyGreenText(context))),
           onPressed: _showAddPriceTierDialog,
         ),
       ]),

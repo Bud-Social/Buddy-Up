@@ -147,7 +147,7 @@ export function MealsTab({ period }: Props) {
                     onClick={() => setForm((f) => ({ ...f, meal_type: t.key }))}
                     className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                       form.meal_type === t.key
-                        ? 'bg-buddy-green text-buddy-black font-medium'
+                        ? 'bg-buddy-green text-[#04241A] font-medium'
                         : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                     }`}
                   >

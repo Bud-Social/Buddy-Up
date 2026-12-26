@@ -693,8 +693,8 @@ class _StationEditorSheetState extends ConsumerState<_StationEditorSheet> {
               for (final gym in gyms)
                 ChoiceChip(
                   label: Text(gym.name, style: const TextStyle(fontSize: 12)),
-                  avatar: const Icon(LucideIcons.dumbbell,
-                      size: 14, color: BuddyColors.green),
+                  avatar: Icon(LucideIcons.dumbbell,
+                      size: 14, color: buddyGreenText(context)),
                   selected: _gymId == gym.id,
                   onSelected: (v) => setState(() {
                     _gymId = v ? gym.id : null;

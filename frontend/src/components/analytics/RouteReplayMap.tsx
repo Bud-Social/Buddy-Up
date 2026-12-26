@@ -130,7 +130,7 @@ export function RouteReplayMap({ route, durationSeconds, height = 220 }: {
               setPlaying((v) => !v);
             }}
             aria-label={playing ? 'Pause replay' : 'Play replay'}
-            className="w-9 h-9 rounded-full bg-buddy-green text-buddy-black flex items-center justify-center flex-shrink-0 hover:brightness-110 transition-all"
+            className="w-9 h-9 rounded-full bg-buddy-green text-[#04241A] flex items-center justify-center flex-shrink-0 hover:brightness-110 transition-all"
           >
             {playing ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
           </button>

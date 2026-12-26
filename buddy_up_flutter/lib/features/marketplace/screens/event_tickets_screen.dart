@@ -211,9 +211,9 @@ class _TicketCard extends StatelessWidget {
                     minimumSize: const Size(0, 32),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text('View order',
+                  child: Text('View order',
                       style:
-                          TextStyle(color: BuddyColors.green, fontSize: 12)),
+                          TextStyle(color: buddyGreenText(context), fontSize: 12)),
                 ),
               ),
             ],

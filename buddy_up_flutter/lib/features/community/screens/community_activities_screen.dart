@@ -54,8 +54,8 @@ class CommunityActivitiesScreen extends ConsumerWidget {
               )
             : null,
         body: async.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: BuddyColors.green),
+          loading: () => Center(
+            child: CircularProgressIndicator(color: buddyGreenText(context)),
           ),
           error: (e, _) => Center(
             child: Padding(
@@ -837,7 +837,7 @@ class _EventList extends ConsumerWidget {
       return const _EmptyState(icon: Icons.event, text: 'No upcoming events.');
     }
     return RefreshIndicator(
-      color: BuddyColors.green,
+      color: buddyGreenText(context),
       onRefresh: () =>
           ref.read(communityActivitiesProvider(communityId).notifier).reload(),
       child: ListView.builder(
@@ -846,7 +846,7 @@ class _EventList extends ConsumerWidget {
         itemBuilder: (context, index) {
           final event = events[index];
           return _ActivityCard(
-            leading: const Icon(Icons.event, color: BuddyColors.green),
+            leading: Icon(Icons.event, color: buddyGreenText(context)),
             title: event.title,
             subtitle: [
               CommunityActivitiesScreen._fmtDate(

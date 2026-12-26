@@ -1164,7 +1164,7 @@ export default function CommunityDetail() {
                               : [...scheduleDraft.recurrence_days, index],
                           })}
                           className={`px-3 py-1.5 rounded-full text-xs ${
-                            active ? 'bg-buddy-green text-buddy-black font-semibold' : 'bg-buddy-surface text-buddy-text-secondary'
+                            active ? 'bg-buddy-green text-[#04241A] font-semibold' : 'bg-buddy-surface text-buddy-text-secondary'
                           }`}
                         >
                           {day}

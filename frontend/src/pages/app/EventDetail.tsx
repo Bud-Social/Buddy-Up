@@ -173,7 +173,7 @@ export default function EventDetail() {
               <div className="flex items-center gap-2 mb-2">
                 <Badge variant="blue" label={event.event_type.replace('_', ' ')} size="sm" className="shadow-lg capitalize" />
                 {event.category && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-buddy-green/90 text-buddy-black shadow-lg flex items-center gap-1">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-buddy-green/90 text-[#04241A] shadow-lg flex items-center gap-1">
                     <span>{EVENT_CATEGORIES.find(c => c.key === event.category)?.icon || '📌'}</span>
                     <span>{EVENT_CATEGORIES.find(c => c.key === event.category)?.label || event.category}</span>
                   </span>
@@ -508,7 +508,7 @@ export default function EventDetail() {
               </div>
             )}
             <Button
-              className={`min-w-[170px] h-12 text-buddy-black font-bold text-base shadow-lg ${event.is_registered ? 'bg-buddy-surface text-buddy-text-primary' : 'bg-buddy-green hover:bg-buddy-green/90 shadow-[0_0_15px_rgba(23,248,154,0.3)]'}`}
+              className={`min-w-[170px] h-12 text-[#04241A] font-bold text-base shadow-lg ${event.is_registered ? 'bg-buddy-surface text-buddy-text-primary' : 'bg-buddy-green hover:bg-buddy-green/90 shadow-[0_0_15px_rgba(23,248,154,0.3)]'}`}
               onClick={event.is_registered ? () => navigate('/marketplace/events/my-tickets') : handleAddToCart}
               disabled={isAdding || event.is_cancelled || isSoldOut || isPast}
               isLoading={isAdding}

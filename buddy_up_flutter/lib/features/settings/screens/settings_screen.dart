@@ -73,13 +73,13 @@ class SettingsScreen extends ConsumerWidget {
             // why and challenge it", which is a help-and-safety question
             // rather than a documents question.
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.gavel_outlined,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
-              title: const Text(
+              title: Text(
                 'Moderation & appeals',
-                style: TextStyle(color: BuddyColors.green),
+                style: TextStyle(color: buddyGreenText(context)),
               ),
               subtitle: Text(
                 'Warnings, suspensions and bans on your account — and how to '
@@ -103,7 +103,7 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 title: Text(
                   label,
-                  style: const TextStyle(color: BuddyColors.green),
+                  style: TextStyle(color: buddyGreenText(context)),
                 ),
                 trailing: Icon(
                   Icons.chevron_right,
@@ -139,13 +139,13 @@ class SettingsScreen extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
               child: Row(
                 children: [
-                  Icon(Icons.swap_horiz, color: BuddyColors.green, size: 20),
-                  SizedBox(width: 10),
-                  Text(
+                  Icon(Icons.swap_horiz, color: buddyGreenText(context), size: 20),
+                  const SizedBox(width: 10),
+                  const Text(
                     'Your business',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   ),
@@ -156,7 +156,7 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 leading: Icon(
                   _businessIcon(entry.key),
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
                 title: Text(
                   entry.label,
@@ -221,8 +221,8 @@ class SettingsScreen extends ConsumerWidget {
                         displayName.isNotEmpty
                             ? displayName[0].toUpperCase()
                             : '?',
-                        style: const TextStyle(
-                          color: BuddyColors.green,
+                        style: TextStyle(
+                          color: buddyGreenText(context),
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
                         ),
@@ -388,21 +388,6 @@ class SettingsScreen extends ConsumerWidget {
               'Switch role',
               'Everything you run, in one list',
               () => _showBusinessSwitcher(context, entries),
-            ),
-          ],
-          // Staff-only surfaces. The tile is hidden entirely for non-staff, the
-          // same way the web sidebar hides the admin link, and the console screen
-          // re-checks `is_staff` because a deep link must not bypass it.
-          if (user?.isStaff ?? false) ...[
-            const SizedBox(height: 4),
-            _groupLabel(context, 'Staff'),
-            _tile(
-              context,
-              tileColor,
-              Icons.admin_panel_settings_outlined,
-              'Admin Console',
-              'Staff only · users, orders, moderation, approvals, audit',
-              () => context.push('/admin'),
             ),
           ],
           const SizedBox(height: 12),

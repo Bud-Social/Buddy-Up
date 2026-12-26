@@ -18,8 +18,7 @@ import type { ApiResponse, Pagination } from '@/types';
 
 export interface PortalPaginationParams {
   page?: number;
-  page_size?: number;
-  ordering?: string;
+  limit?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -56,7 +55,7 @@ export interface PortalUser {
 }
 
 export interface PortalUserFilters extends PortalPaginationParams {
-  q?: string;
+  search?: string;
   role?: string;
   is_active?: boolean;
   verification_status?: string;
@@ -96,6 +95,7 @@ export interface PortalShop {
   product_count?: number;
   order_count?: number;
   total_revenue_usd?: number;
+  rejection_reason?: string | null;
   created_at?: string | null;
 }
 
@@ -119,10 +119,9 @@ export interface PortalProduct {
 }
 
 export interface PortalProductFilters extends PortalPaginationParams {
-  verification_status?: string;
   category?: string;
   is_active?: boolean;
-  q?: string;
+  search?: string;
   shop?: string;
 }
 
@@ -152,8 +151,10 @@ export interface PortalShopCertification {
 
 export interface ReviewShopCertificationPayload {
   status: 'approved' | 'rejected';
-  /** Required in practice for a rejection; always sent so the audit trail has context. */
-  reason?: string;
+  /** Internal note; shown to the shop owner as context on a rejection too. */
+  reviewer_notes?: string;
+  /** Required by the API when status is 'rejected'. */
+  rejection_reason?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -191,6 +192,11 @@ export interface PortalOrder {
   status_history?: Array<{ status?: string; at?: string | null; note?: string }>;
   /** Legal next states, computed server-side from the order's fulfilment type. */
   allowed_next_statuses?: string[];
+  /** Cases attached to the order (the detail endpoint returns them too). */
+  cases?: PortalOrderCase[];
+  buyer_email?: string | null;
+  delivery_address?: string | null;
+  pickup_details?: unknown;
 }
 
 export interface PortalOrderFilters extends PortalPaginationParams {
@@ -198,12 +204,39 @@ export interface PortalOrderFilters extends PortalPaginationParams {
   fulfillment_type?: string;
   payment_status?: string;
   payment_method?: string;
-  q?: string;
+  search?: string;
 }
 
 export interface UpdateOrderStatusPayload {
   status: string;
   note?: string;
+}
+
+/** One marketplace case against an order (`PortalOrderCaseSerializer`). */
+export interface PortalOrderCase {
+  id?: string;
+  order?: string;
+  order_number?: string;
+  case_type?: string;
+  status?: string;
+  reason?: string;
+  evidence?: unknown;
+  resolution?: string;
+  resolved_at?: string | null;
+  requester_username?: string;
+  affects_ledger?: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface CreateOrderCasePayload {
+  case_type: 'refund' | 'return' | 'dispute';
+  reason: string;
+}
+
+export interface UpdateOrderCasePayload {
+  status: 'requested' | 'under_review' | 'approved' | 'rejected' | 'resolved';
+  resolution?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -263,7 +296,7 @@ export interface PortalGymFilters extends PortalPaginationParams {
   category?: string;
   is_verified?: boolean;
   tier?: string;
-  q?: string;
+  search?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -290,7 +323,7 @@ export interface PortalCommunity {
 
 export interface PortalCommunityFilters extends PortalPaginationParams {
   is_public?: boolean;
-  q?: string;
+  search?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -317,8 +350,10 @@ export interface PortalStation {
 
 export interface ReviewApplicationPayload {
   status: 'approved' | 'rejected';
-  reason?: string;
-  note?: string;
+  /** Internal note kept with the review. */
+  reviewer_notes?: string;
+  /** Required by the API when status is 'rejected'. */
+  rejection_reason?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -378,6 +413,69 @@ export interface PortalDeliveryApplication {
   reviewed_by?: string | null;
   reviewed_at?: string | null;
   created_at?: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Event organiser applications                                        */
+/* ------------------------------------------------------------------ */
+
+export interface PortalEventOrganiserApplication {
+  id?: string;
+  profile?: string | null;
+  username?: string;
+  display_name?: string;
+  org_type?: string;
+  shop?: string | null;
+  gym?: string | null;
+  business_name?: string;
+  business_registration_number?: string;
+  contact_phone?: string;
+  city?: string;
+  country?: string;
+  website_url?: string;
+  bio?: string;
+  documents?: Array<{ id?: string; document_type?: string; file_url?: string; status?: string }>;
+  status?: string | null;
+  agreed_to_policy?: boolean;
+  agreed_at?: string | null;
+  reviewer_notes?: string | null;
+  rejection_reason?: string | null;
+  reviewed_by_username?: string | null;
+  reviewed_at?: string | null;
+  created_at?: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Guardian verifications                                              */
+/* ------------------------------------------------------------------ */
+
+export interface PortalGuardianVerification {
+  id?: string;
+  link?: string;
+  teen_username?: string;
+  guardian_username?: string;
+  relationship?: string;
+  id_document_url?: string | null;
+  guardianship_document_url?: string | null;
+  status?: string | null;
+  reviewer_notes?: string | null;
+  rejection_reason?: string | null;
+  reviewed_by_username?: string | null;
+  reviewed_at?: string | null;
+  created_at?: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Capabilities                                                        */
+/* ------------------------------------------------------------------ */
+
+export interface MyCapabilities {
+  is_staff?: boolean;
+  is_superuser?: boolean;
+  role?: string;
+  role_display?: string;
+  scopes?: string[];
+  is_unscoped_backfill?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -463,7 +561,7 @@ export interface StaffRoleAssignment {
 }
 
 export interface StaffRoleFilters extends PortalPaginationParams {
-  q?: string;
+  search?: string;
   role?: string;
   /** `'true'` lists revoked rows too; `'false'` lists only live ones. */
   revoked?: boolean | string;
@@ -1232,7 +1330,11 @@ export function adminPortalErrorMessage(error: unknown, fallback = 'Something we
   const detail = flattenErrors(payload?.errors);
   const base = [payload?.message, payload?.detail, detail.join(' ')].filter(Boolean).join(' — ') || fallback;
   if (err?.response?.status === 403) {
-    return `${base} Staff access is required for the admin console — if you are staff, sign in again.`;
+    // A scope denial is a role problem, not a session problem: the backend's
+    // message already names the missing scope and role, so show it verbatim
+    // instead of telling the operator to sign in again.
+    if (payload?.message || payload?.detail || detail.length) return base;
+    return 'Staff access is required for the admin console.';
   }
   if (err?.response?.status === 401) {
     return `${base} Your session expired — sign in again to continue.`;
@@ -1496,7 +1598,7 @@ export const adminPortalApi = {
     apiClient.post<ApiResponse<PortalUser>>(`/portal/users/${id}/reinstate/`, payload).then((r) => r.data),
 
   /* Shops & products ---------------------------------------------- */
-  getShops: (params?: PortalPaginationParams & { q?: string; verification_status?: string; is_active?: boolean }) =>
+  getShops: (params?: PortalPaginationParams & { search?: string; verification_status?: string; is_active?: boolean }) =>
     apiClient.get<ApiResponse<PortalShop[]>>('/portal/shops/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
   getShop: (handle: string) =>
@@ -1509,7 +1611,7 @@ export const adminPortalApi = {
     apiClient.get<ApiResponse<PortalProduct[]>>('/portal/products/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
   /* Shop certifications -------------------------------------------- */
-  getShopCertifications: (params?: PortalPaginationParams & { status?: string; q?: string }) =>
+  getShopCertifications: (params?: PortalPaginationParams & { status?: string; search?: string }) =>
     apiClient.get<ApiResponse<PortalShopCertification[]>>('/portal/shop-certifications/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
   reviewShopCertification: (id: string, payload: ReviewShopCertificationPayload) =>
@@ -1521,6 +1623,24 @@ export const adminPortalApi = {
 
   updateOrderStatus: (id: string, payload: UpdateOrderStatusPayload) =>
     apiClient.patch<ApiResponse<PortalOrder>>(`/portal/orders/${id}/status/`, payload).then((r) => r.data),
+
+  getOrder: (id: string) =>
+    apiClient.get<ApiResponse<PortalOrder>>(`/portal/orders/${id}/`).then((r) => r.data),
+
+  addOrderNote: (id: string, note: string) =>
+    apiClient.post<ApiResponse<PortalOrder>>(`/portal/orders/${id}/notes/`, { note }).then((r) => r.data),
+
+  getOrderCases: (id: string) =>
+    apiClient.get<ApiResponse<PortalOrderCase[]>>(`/portal/orders/${id}/cases/`).then((r) => r.data),
+
+  createOrderCase: (id: string, payload: CreateOrderCasePayload) =>
+    apiClient.post<ApiResponse<PortalOrderCase>>(`/portal/orders/${id}/cases/`, payload).then((r) => r.data),
+
+  getOrderCasesList: (params?: PortalPaginationParams & { status?: string; case_type?: string; order?: string; date_from?: string; date_to?: string }) =>
+    apiClient.get<ApiResponse<PortalOrderCase[]>>('/portal/order-cases/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
+
+  updateOrderCase: (caseId: string, payload: UpdateOrderCasePayload) =>
+    apiClient.patch<ApiResponse<PortalOrderCase>>(`/portal/order-cases/${caseId}/`, payload).then((r) => r.data),
 
   /* Gyms ----------------------------------------------------------- */
   getGyms: (params?: PortalGymFilters) =>
@@ -1538,37 +1658,63 @@ export const adminPortalApi = {
     apiClient.get<ApiResponse<PortalCommunity>>(`/portal/communities/${id}/`).then((r) => r.data),
 
   /* Stations ------------------------------------------------------- */
-  getStations: (params?: PortalPaginationParams & { q?: string; status?: string; is_active?: boolean }) =>
+  getStations: (params?: PortalPaginationParams & { search?: string; is_active?: boolean; is_primary?: boolean; owner_type?: string; city?: string }) =>
     apiClient.get<ApiResponse<PortalStation[]>>('/portal/stations/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
   updateStation: (id: string, payload: Partial<PortalStation>) =>
     apiClient.patch<ApiResponse<PortalStation>>(`/portal/stations/${id}/`, payload).then((r) => r.data),
 
   /* Station applications ------------------------------------------- */
-  getStationApplications: (params?: PortalPaginationParams & { status?: string; q?: string }) =>
+  getStationApplications: (params?: PortalPaginationParams & { status?: string; search?: string }) =>
     apiClient.get<ApiResponse<PortalStationApplication[]>>('/portal/station-applications/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
   updateStationApplication: (id: string, payload: ReviewApplicationPayload) =>
     apiClient.patch<ApiResponse<PortalStationApplication>>(`/portal/station-applications/${id}/`, payload).then((r) => r.data),
 
   /* Delivery personnel --------------------------------------------- */
-  getDeliveryPersonnel: (params?: PortalPaginationParams & { status?: string; is_active?: boolean; station?: string; q?: string }) =>
+  getDeliveryPersonnel: (params?: PortalPaginationParams & { is_active?: boolean; vehicle_type?: string; search?: string }) =>
     apiClient.get<ApiResponse<PortalDeliveryPersonnel[]>>('/portal/delivery-personnel/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
-  getDeliveryApplications: (params?: PortalPaginationParams & { status?: string; q?: string }) =>
+  getDeliveryPersonnelDetail: (id: string) =>
+    apiClient.get<ApiResponse<PortalDeliveryPersonnel>>(`/portal/delivery-personnel/${id}/`).then((r) => r.data),
+
+  updateDeliveryPersonnel: (id: string, payload: { is_active: boolean }) =>
+    apiClient.patch<ApiResponse<PortalDeliveryPersonnel>>(`/portal/delivery-personnel/${id}/`, payload).then((r) => r.data),
+
+  getDeliveryApplications: (params?: PortalPaginationParams & { status?: string; search?: string }) =>
     apiClient.get<ApiResponse<PortalDeliveryApplication[]>>('/portal/delivery-personnel-applications/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
   updateDeliveryApplication: (id: string, payload: ReviewApplicationPayload) =>
     apiClient.patch<ApiResponse<PortalDeliveryApplication>>(`/portal/delivery-personnel-applications/${id}/`, payload).then((r) => r.data),
 
+  /* Event organiser applications ------------------------------------ */
+  getEventOrganiserApplications: (params?: PortalPaginationParams & { status?: string; org_type?: string; search?: string }) =>
+    apiClient.get<ApiResponse<PortalEventOrganiserApplication[]>>('/portal/event-organiser-applications/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
+
+  updateEventOrganiserApplication: (id: string, payload: ReviewApplicationPayload) =>
+    apiClient.patch<ApiResponse<PortalEventOrganiserApplication>>(`/portal/event-organiser-applications/${id}/`, payload).then((r) => r.data),
+
+  /* Guardian verifications ----------------------------------------- */
+  getGuardianVerifications: (params?: PortalPaginationParams & { status?: string; relationship?: string; search?: string }) =>
+    apiClient.get<ApiResponse<PortalGuardianVerification[]>>('/portal/guardian-verifications/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
+
+  updateGuardianVerification: (id: string, payload: ReviewApplicationPayload) =>
+    apiClient.patch<ApiResponse<PortalGuardianVerification>>(`/portal/guardian-verifications/${id}/`, payload).then((r) => r.data),
+
   /* Wallet --------------------------------------------------------- */
-  getTransactions: (params?: PortalPaginationParams & { status?: string; transaction_type?: string; direction?: string; q?: string }) =>
+  getTransactions: (params?: PortalPaginationParams & { status?: string; transaction_type?: string; direction?: string; search?: string }) =>
     apiClient.get<ApiResponse<PortalTransaction[]>>('/portal/transactions/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 
-  getReconciliation: (params?: { date_from?: string; date_to?: string }) =>
-    apiClient.get<ApiResponse<PortalReconciliationReport>>('/portal/wallet/reconciliation/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
+  getTransaction: (id: string) =>
+    apiClient.get<ApiResponse<PortalTransaction>>(`/portal/transactions/${id}/`).then((r) => r.data),
+
+  getReconciliation: () =>
+    apiClient.get<ApiResponse<PortalReconciliationReport>>('/portal/wallet/reconciliation/').then((r) => r.data),
 
   /* Governance — staff roles --------------------------------------- */
+  getMyCapabilities: () =>
+    apiClient.get<ApiResponse<MyCapabilities>>('/governance/capabilities/').then((r) => r.data),
+
   getStaffRoles: (params?: StaffRoleFilters) =>
     apiClient.get<ApiResponse<StaffRoleAssignment[]>>('/governance/staff-roles/', { params: clean(params as Record<string, unknown>) }).then((r) => r.data),
 

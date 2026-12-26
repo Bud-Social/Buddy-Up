@@ -126,10 +126,10 @@ class CommunityPostCardWithTag extends StatelessWidget {
               width: 14,
               height: 14,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(
+              errorBuilder: (_, _, _) => Icon(
                 Icons.groups_outlined,
                 size: 12,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
             ),
           ),
@@ -140,10 +140,10 @@ class CommunityPostCardWithTag extends StatelessWidget {
             communityName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
-              color: BuddyColors.green,
+              color: buddyGreenText(context),
             ),
           ),
         ),
@@ -282,12 +282,12 @@ class _ReviewNotice extends StatelessWidget {
                 if (notice.canAppeal && notice.appealPath.isNotEmpty)
                   GestureDetector(
                     onTap: () => context.push(notice.appealPath),
-                    child: const Padding(
-                      padding: EdgeInsets.only(top: 4),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         'Appeal',
                         style: TextStyle(
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           decoration: TextDecoration.underline,

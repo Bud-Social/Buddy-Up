@@ -354,7 +354,7 @@ export default function GymManage() {
             aria-selected={tab === t.key}
             ref={tab === t.key ? activeTabRef : undefined}
             onClick={() => setTab(t.key)}
-            className={`snap-center flex-none whitespace-nowrap py-2 px-4 text-[12px] font-semibold rounded-lg transition-colors text-center min-w-[96px] ${tab === t.key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+            className={`snap-center flex-none whitespace-nowrap py-2 px-4 text-[12px] font-semibold rounded-lg transition-colors text-center min-w-[96px] ${tab === t.key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}
           >
             {t.label}
             {t.key === 'requests' && requests.length > 0 ? ` (${requests.length})` : ''}
@@ -679,7 +679,7 @@ export default function GymManage() {
                 role="tab"
                 aria-selected={postSource === kind}
                 onClick={() => setPostSource(kind)}
-                className={`px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${postSource === kind ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+                className={`px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors ${postSource === kind ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
               >
                 {kind === 'gym' ? 'Gym feed' : kind === 'home' ? 'Home feed' : 'Saved'}
               </button>

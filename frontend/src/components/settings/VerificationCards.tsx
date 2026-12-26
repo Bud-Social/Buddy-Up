@@ -155,7 +155,7 @@ export function BadgeApplicationForm() {
           <button
             key={b.value}
             onClick={() => setType(b.value)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${type === b.value ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${type === b.value ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-text-secondary hover:text-buddy-text-primary'}`}
           >
             {b.label}
           </button>

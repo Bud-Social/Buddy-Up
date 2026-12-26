@@ -81,10 +81,10 @@ export function CustomAudioPlayer({ src, isMine }: CustomAudioPlayerProps) {
   const currentTime = audioRef.current ? audioRef.current.currentTime : 0;
 
   return (
-    <div className={`flex items-center gap-2 p-2 rounded-xl border ${isMine ? 'bg-buddy-black/10 border-buddy-black/20 text-buddy-black' : 'bg-buddy-surface border-buddy-text-secondary/20 text-buddy-text-primary'}`}>
+    <div className={`flex items-center gap-2 p-2 rounded-xl border ${isMine ? 'bg-black/10 border-black/20 text-[#04241A]' : 'bg-buddy-surface border-buddy-text-secondary/20 text-buddy-text-primary'}`}>
       <button 
         onClick={togglePlay}
-        className={`p-2 rounded-full shrink-0 flex items-center justify-center ${isMine ? 'bg-buddy-black text-buddy-green' : 'bg-buddy-green text-buddy-black'}`}
+        className={`p-2 rounded-full shrink-0 flex items-center justify-center ${isMine ? 'bg-buddy-black text-buddy-green' : 'bg-buddy-green text-[#04241A]'}`}
         style={{ width: 32, height: 32 }}
       >
         {isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" className="ml-0.5" />}
@@ -107,7 +107,7 @@ export function CustomAudioPlayer({ src, isMine }: CustomAudioPlayerProps) {
 
       <button 
         onClick={toggleSpeed}
-        className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 transition-colors ${isMine ? 'bg-buddy-black/20 hover:bg-buddy-black/30 text-buddy-black' : 'bg-buddy-green/20 hover:bg-buddy-green/30 text-buddy-green'}`}
+        className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 transition-colors ${isMine ? 'bg-buddy-black/20 hover:bg-buddy-black/30 text-[#04241A]' : 'bg-buddy-green/20 hover:bg-buddy-green/30 text-buddy-green'}`}
       >
         {playbackRate}x
       </button>

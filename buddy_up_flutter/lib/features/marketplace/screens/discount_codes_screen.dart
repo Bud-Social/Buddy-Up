@@ -463,7 +463,7 @@ class _DiscountCodesScreenState extends ConsumerState<DiscountCodesScreen> {
                 else if (!code.isActive)
                   Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)), child: const Text('Inactive', style: TextStyle(fontSize: 10, color: Colors.orange)))
                 else
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: BuddyColors.green.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)), child: const Text('Active', style: TextStyle(fontSize: 10, color: BuddyColors.green))),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: buddyGreenText(context).withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)), child: Text('Active', style: TextStyle(fontSize: 10, color: buddyGreenText(context)))),
               ],
             ),
             const SizedBox(height: 4),

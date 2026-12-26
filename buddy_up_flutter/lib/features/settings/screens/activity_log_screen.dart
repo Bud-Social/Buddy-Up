@@ -106,9 +106,9 @@ class _ActivityLogScreenState extends ConsumerState<ActivityLogScreen> {
                         for (final event in rows)
                           Card(
                             child: ListTile(
-                              leading: const Icon(
+                              leading: Icon(
                                 Icons.history,
-                                color: BuddyColors.green,
+                                color: buddyGreenText(context),
                                 size: 20,
                               ),
                               title: Text(

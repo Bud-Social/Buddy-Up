@@ -197,7 +197,7 @@ export function WorkoutsTab({ period }: Props) {
                       aria-pressed={form.workout_type === key}
                       className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                         form.workout_type === key
-                          ? 'bg-buddy-green text-buddy-black font-medium'
+                          ? 'bg-buddy-green text-[#04241A] font-medium'
                           : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                       }`}
                     >
@@ -252,7 +252,7 @@ export function WorkoutsTab({ period }: Props) {
                       aria-pressed={form.category === c.key}
                       className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                         form.category === c.key
-                          ? 'bg-buddy-green text-buddy-black font-medium'
+                          ? 'bg-buddy-green text-[#04241A] font-medium'
                           : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                       }`}
                     >
@@ -331,7 +331,7 @@ export function WorkoutsTab({ period }: Props) {
                     aria-pressed={form.duration_minutes === m}
                     className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                       form.duration_minutes === m
-                        ? 'bg-buddy-green text-buddy-black font-medium'
+                        ? 'bg-buddy-green text-[#04241A] font-medium'
                         : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                     }`}
                   >

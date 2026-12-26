@@ -188,7 +188,7 @@ export default function CourierDashboard() {
                 key={f.value || 'all'}
                 onClick={() => setStatusFilter(f.value)}
                 aria-pressed={statusFilter === f.value}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap ${statusFilter === f.value ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface hover:bg-buddy-surface-raised text-buddy-text-secondary'}`}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap ${statusFilter === f.value ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface hover:bg-buddy-surface-raised text-buddy-text-secondary'}`}
               >
                 {f.label}{typeof count === 'number' ? ` ${count}` : ''}
               </button>

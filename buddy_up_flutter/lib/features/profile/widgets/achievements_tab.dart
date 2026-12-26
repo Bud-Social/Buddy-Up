@@ -73,9 +73,9 @@ class _AchievementsTabState extends State<AchievementsTab> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: Padding(
-        padding: EdgeInsets.all(40),
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       ));
     }
     if (_error) {

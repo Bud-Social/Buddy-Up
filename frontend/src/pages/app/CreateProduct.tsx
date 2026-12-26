@@ -210,7 +210,7 @@ export default function CreateProduct() {
                 </div>
               </div>
 
-              <Button className="w-full h-12 text-base font-bold shadow-lg bg-buddy-green text-buddy-black hover:bg-buddy-green/90" onClick={() => setStep(2)} disabled={!canProceedToStep2}>
+              <Button className="w-full h-12 text-base font-bold shadow-lg bg-buddy-green text-[#04241A] hover:bg-buddy-green/90" onClick={() => setStep(2)} disabled={!canProceedToStep2}>
                 Next: Links & Pricing
               </Button>
             </Card>
@@ -314,7 +314,7 @@ export default function CreateProduct() {
 
               <div className="flex gap-3 pt-4 border-t border-buddy-surface-raised">
                 <Button variant="ghost" className="flex-1 h-12" onClick={() => setStep(2)}>Back</Button>
-                <Button className="flex-1 h-12 shadow-lg bg-gradient-to-r from-buddy-green to-emerald-400 text-buddy-black font-bold" onClick={handleSubmit} isLoading={submitting}>
+                <Button className="flex-1 h-12 shadow-lg bg-gradient-to-r from-buddy-green to-emerald-400 text-[#04241A] font-bold" onClick={handleSubmit} isLoading={submitting}>
                   {isEditing ? 'Save Changes' : 'Publish Product'}
                 </Button>
               </div>

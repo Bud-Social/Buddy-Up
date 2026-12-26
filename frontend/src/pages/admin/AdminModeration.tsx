@@ -14,6 +14,7 @@ import {
   type Commendation,
   type ModerationActionRow,
   type ModerationReportRow,
+  type ModerationStatsRow,
   type PendingApprovalRow,
   type PortalUser,
   type ResolvedContent,
@@ -213,7 +214,7 @@ function ReportsTab({ onChanged }: { onChanged: () => void }) {
     let cancelled = false;
     setPickingBusy(true);
     adminPortalApi
-      .getUsers({ q, is_active: true })
+      .getUsers({ search: q, is_active: true })
       .then((res) => {
         if (cancelled) return;
         setPickResults((Array.isArray(res?.data) ? res.data : []).filter((u) => u.is_staff === true).slice(0, 6));
@@ -295,6 +296,7 @@ function ReportsTab({ onChanged }: { onChanged: () => void }) {
                       <ContentPeek
                         contentType={report.content_type || ''}
                         contentId={report.content_id || ''}
+                        contentUrl={report.content_url || undefined}
                       />
                     )}
                     {report.resolution_note && (
@@ -490,7 +492,7 @@ function LiveReview({ liveId, fields }: { liveId: string; fields: Record<string,
   );
 }
 
-function ContentPeek({ contentType, contentId }: { contentType: string; contentId: string }) {
+function ContentPeek({ contentType, contentId, contentUrl }: { contentType: string; contentId: string; contentUrl?: string }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<ResolvedContent | null>(null);
   const [loading, setLoading] = useState(false);
@@ -506,7 +508,21 @@ function ContentPeek({ contentType, contentId }: { contentType: string; contentI
       .finally(() => setLoading(false));
   }, [contentType, contentId]);
 
-  if (!contentType || !contentId) return null;
+  if (!contentType || !contentId) {
+    // Older reports only carry a free-text URL. Show the link rather than
+    // rendering nothing at all.
+    if (!contentUrl) return null;
+    return (
+      <a
+        href={contentUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="text-[11px] text-buddy-green hover:underline inline-flex items-center gap-1 mt-2"
+      >
+        Open reported content <ArrowUpRight size={11} />
+      </a>
+    );
+  }
 
   return (
     <div className="mt-2">
@@ -603,6 +619,7 @@ function FlagsTab() {
   const [typeFilter, setTypeFilter] = useState('all');
   const [actingId, setActingId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState('');
+  const [stats, setStats] = useState<ModerationStatsRow | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -615,7 +632,10 @@ function FlagsTab() {
       }),
       adminPortalApi.getContentFlagStats(),
     ])
-      .then(([flagsRes]) => setFlags(Array.isArray(flagsRes?.data) ? flagsRes.data : []))
+      .then(([flagsRes, statsRes]) => {
+        setFlags(Array.isArray(flagsRes?.data) ? flagsRes.data : []);
+        setStats(statsRes?.data ?? null);
+      })
       .catch(() => setError('Failed to load the flag queue. Staff access required.'))
       .finally(() => setLoading(false));
   }, [reasonFilter, typeFilter]);
@@ -689,6 +709,18 @@ function FlagsTab() {
         </div>
       </Card>
       {error && <AdminErrorBanner message={error} onRetry={load} />}
+      {stats && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <AdminStatCard label="Flags total" value={stats.total ?? 0} />
+          <AdminStatCard label="Awaiting action" value={stats.unactioned ?? 0} />
+          <AdminStatCard label="Actioned" value={stats.actioned ?? 0} />
+          <AdminStatCard
+            label="High / critical"
+            value={(stats.by_severity?.high ?? 0) + (stats.by_severity?.critical ?? 0)}
+            sub="by severity"
+          />
+        </div>
+      )}
       {successMessage && (
         <p className="text-xs text-buddy-green">{successMessage}</p>
       )}
@@ -979,6 +1011,7 @@ function ActionsTab() {
       </Card>
 
       {error && <AdminErrorBanner message={error} onRetry={load} />}
+      {action.error && <AdminErrorBanner message={action.error} />}
       {action.notice && <Notice tone="ok">{action.notice}</Notice>}
 
       {rows.length === 0 ? (
@@ -1161,6 +1194,7 @@ function CommendationsTab() {
       </Card>
 
       {error && <AdminErrorBanner message={error} onRetry={load} />}
+      {action.error && <AdminErrorBanner message={action.error} />}
       {action.notice && <Notice tone="ok">{action.notice}</Notice>}
 
       {loading && !rows.length ? (

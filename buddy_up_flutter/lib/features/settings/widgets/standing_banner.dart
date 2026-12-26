@@ -112,7 +112,7 @@ class _Banner extends StatelessWidget {
                     child: TextButton.icon(
                       onPressed: () => context.push(appealTarget),
                       style: TextButton.styleFrom(
-                        foregroundColor: BuddyColors.green,
+                        foregroundColor: buddyGreenText(context),
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                       ),

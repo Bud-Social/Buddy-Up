@@ -70,12 +70,12 @@ export default function VerifyRegistrationOtp() {
     <div className="min-h-screen flex items-center justify-center px-4 bg-buddy-black">
       <Card className="w-full max-w-md p-8 bg-buddy-surface">
         <h1 className="font-display text-3xl font-extrabold text-center mb-2">
-          {activationMode ? 'Check Your Email' : 'Verify Your <span className="text-buddy-green">Email</span>'}
+          {activationMode ? 'Check Your Email' : <>Verify Your <span className="text-buddy-green">Email</span></>}
         </h1>
         <p className="text-buddy-text-secondary text-center mb-6">
           {activationMode
-            ? `We've sent an activation link to <strong className="text-buddy-text-primary">{email}</strong>. Click the link in the email to activate your account, then return here to log in.`
-            : `Enter the 6-digit code sent to <strong className="text-buddy-text-primary">{email}</strong>`}
+            ? <>We've sent an activation link to <strong className="text-buddy-text-primary">{email}</strong>. Click the link in the email to activate your account, then return here to log in.</>
+            : <>Enter the 6-digit code sent to <strong className="text-buddy-text-primary">{email}</strong></>}
         </p>
 
         {fromLogin && !activationMode && (

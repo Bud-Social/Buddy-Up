@@ -104,9 +104,9 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                                 ? NetworkImage(avatarUrl!)
                                 : null,
                             child: (avatarUrl?.isEmpty ?? true)
-                                ? const Icon(
+                                ? Icon(
                                     Icons.group,
-                                    color: BuddyColors.green,
+                                    color: buddyGreenText(context),
                                   )
                                 : null,
                           ),
@@ -535,9 +535,9 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                   color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.groups_outlined,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
               ),
         title: Row(
@@ -555,9 +555,9 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
                 padding: const EdgeInsets.only(left: 6),
                 child: Text(
                   c.membershipRole!.toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 9,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -599,8 +599,8 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
         ],
       ),
       body: asyncState.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: BuddyColors.green),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: buddyGreenText(context)),
         ),
         error: (e, _) => Center(
           child: Column(

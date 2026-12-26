@@ -1113,3 +1113,65 @@ class PortalOrderTransitionFulfillmentTests(TestCase):
             f'{self.base}{order.id}/status/', {'status': 'out_for_delivery'}, format='json',
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+
+
+class PortalAuditTests(PortalTestBase):
+    """Every mutating portal action is written to the governance audit trail.
+
+    The console footer promises the staff account's actions can be read back
+    under Audit; before this, portal writes (unlike governance writes) left no
+    row at all.
+    """
+
+    def test_suspend_records_the_reason_in_the_audit_trail(self):
+        from apps.governance.models import AdminActionLog
+
+        self.client.force_authenticate(self.admin)
+        res = self.client.post(
+            f'{PREFIX}/users/{self.member.pk}/suspend/',
+            {'reason': 'chargeback fraud'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        row = AdminActionLog.objects.filter(action='user.suspend').first()
+        self.assertIsNotNone(row)
+        self.assertEqual(row.target_type, 'user')
+        self.assertEqual(str(row.target_id), str(self.member.pk))
+        self.assertIn('chargeback fraud', row.summary)
+        self.assertEqual(row.after['reason'], 'chargeback fraud')
+
+    def test_shop_update_keeps_before_and_after(self):
+        from apps.governance.models import AdminActionLog
+
+        self.client.force_authenticate(self.admin)
+        res = self.client.patch(
+            f'{PREFIX}/shops/{self.shop.handle}/',
+            {'is_active': False},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        row = AdminActionLog.objects.filter(action='shop.update').first()
+        self.assertIsNotNone(row)
+        self.assertEqual(row.before['is_active'], True)
+        self.assertEqual(row.after['is_active'], False)
+
+    def test_order_status_change_is_audited(self):
+        from apps.governance.models import AdminActionLog
+
+        self.client.force_authenticate(self.admin)
+        order = self.order
+        # Use the server's own transition map so the test does not pin it.
+        from apps.marketplace.views import ORDER_FORWARD_STATES
+        options = ORDER_FORWARD_STATES.get(order.status, [])
+        if not options:
+            self.skipTest('fixture order has no forward transition')
+        res = self.client.patch(
+            f'{PREFIX}/orders/{order.pk}/status/',
+            {'status': options[0]},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        row = AdminActionLog.objects.filter(action='order.status_change').first()
+        self.assertIsNotNone(row)
+        self.assertEqual(row.before['status'], order.status)
+        self.assertEqual(row.after['status'], options[0])

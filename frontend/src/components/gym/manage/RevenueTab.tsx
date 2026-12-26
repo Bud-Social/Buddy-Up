@@ -75,7 +75,7 @@ export function RevenueTab({ slug }: RevenueTabProps) {
               <button
                 key={d}
                 onClick={() => setWindowDays(d)}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors ${windowDays === d ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-secondary'}`}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors ${windowDays === d ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-secondary'}`}
               >
                 {d}d
               </button>
@@ -137,7 +137,7 @@ export function RevenueTab({ slug }: RevenueTabProps) {
                 key={mode}
                 onClick={() => setShopMode(mode)}
                 aria-pressed={shopMode === mode}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${shopMode === mode ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${shopMode === mode ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
               >
                 {label}
               </button>

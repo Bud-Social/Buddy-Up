@@ -72,7 +72,7 @@ export function CommunityPostCard({
       onClick={handleJoin}
       disabled={joinPending}
       aria-label="Join community"
-      className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-buddy-black bg-buddy-green hover:bg-buddy-green/90 px-2.5 py-1 rounded-full transition-colors disabled:opacity-50"
+      className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-[#04241A] bg-buddy-green hover:bg-buddy-green/90 px-2.5 py-1 rounded-full transition-colors disabled:opacity-50"
     >
       <UserPlus size={12} />
       {joinPending ? 'Joining…' : 'Join'}

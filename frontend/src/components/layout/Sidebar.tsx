@@ -4,6 +4,7 @@ import { Home, Search, Radio, Dumbbell, Users, ShoppingBag, Calendar, CalendarDa
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useAuthStore } from '@/store/authStore';
 import { useBusinessRoles } from '@/hooks/useBusinessRoles';
+import { useAdminDeviceAllowed } from '@/hooks/useAdminDeviceAllowed';
 import { businessEntries as businessEntryList, type BusinessRoleKey } from './sidebarBusiness';
 import { Logo } from '@/components/ui/Logo';
 import { SupportDialog } from '@/components/features/support/SupportDialog';
@@ -62,6 +63,9 @@ export function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
   const collapsed = useSidebarStore((s) => s.collapsed);
   const toggle = useSidebarStore((s) => s.toggle);
   const isStaff = useAuthStore((s) => s.user?.is_staff);
+  // The admin console is desktop-only; on phones/tablets the entry point is
+  // hidden instead of leading to a blocked page.
+  const adminDeviceAllowed = useAdminDeviceAllowed();
   // Ownership signals are derived once and filtered here, so a destination the
   // operator does not hold is never rendered — in the list or the switcher.
   const roles = useBusinessRoles();
@@ -126,7 +130,7 @@ export function Sidebar({ inDrawer = false }: { inDrawer?: boolean }) {
           </>
         )}
 
-        {isStaff && (
+        {isStaff && adminDeviceAllowed && (
           <>
             <SectionLabel>Staff</SectionLabel>
             <NavItem to="/admin/overview" icon={LayoutDashboard} label="Admin" />

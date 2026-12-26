@@ -487,7 +487,7 @@ export default function AlarmCenter() {
                       onClick={() => setNewDays((m) => toggleDayBit(m, i))}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                         active
-                          ? 'bg-buddy-green text-buddy-black'
+                          ? 'bg-buddy-green text-[#04241A]'
                           : 'border border-buddy-surface text-buddy-text-secondary hover:border-buddy-text-secondary/40'
                       }`}
                     >

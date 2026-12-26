@@ -861,7 +861,7 @@ export default function CreateStudio() {
           <div className="flex gap-1.5 mt-1">
             <button
               onClick={() => cameraVideoInputRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg bg-buddy-green text-buddy-black text-xs font-bold"
+              className="px-3 py-1.5 rounded-lg bg-buddy-green text-[#04241A] text-xs font-bold"
             >
               Record
             </button>
@@ -875,7 +875,7 @@ export default function CreateStudio() {
         </div>
         <button
           onClick={() => galleryInputRef.current?.click()}
-          className="flex flex-col items-center gap-1.5 py-5 rounded-2xl bg-buddy-green text-buddy-black hover:bg-buddy-green/90 transition-colors"
+          className="flex flex-col items-center gap-1.5 py-5 rounded-2xl bg-buddy-green text-[#04241A] hover:bg-buddy-green/90 transition-colors"
         >
           <Plus size={22} strokeWidth={3} />
           <span className="text-sm font-bold">Gallery</span>
@@ -923,7 +923,7 @@ export default function CreateStudio() {
                   <Trash2 size={11} />
                 </button>
                 {it.kind === 'video' && (captionsByItem[it.id]?.length ?? 0) > 0 && (
-                  <span className="absolute bottom-1.5 right-1.5 flex items-center gap-0.5 px-1 rounded bg-buddy-green/90 text-buddy-black text-[9px] font-bold">
+                  <span className="absolute bottom-1.5 right-1.5 flex items-center gap-0.5 px-1 rounded bg-buddy-green/90 text-[#04241A] text-[9px] font-bold">
                     <Captions size={9} /> {captionsByItem[it.id].length}
                   </span>
                 )}
@@ -970,7 +970,7 @@ export default function CreateStudio() {
                 {i + 1}
               </span>
               {count > 0 && (
-                <span className="absolute top-0.5 right-0.5 flex items-center gap-0.5 px-1 rounded bg-buddy-green/90 text-buddy-black text-[9px] font-bold">
+                <span className="absolute top-0.5 right-0.5 flex items-center gap-0.5 px-1 rounded bg-buddy-green/90 text-[#04241A] text-[9px] font-bold">
                   <Captions size={9} />{count}
                 </span>
               )}
@@ -1321,7 +1321,7 @@ export default function CreateStudio() {
             <div className="flex gap-2">
               <button
                 onClick={() => jobId && uploadManager.retryJob(jobId)}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-buddy-green text-buddy-black text-xs font-bold"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-buddy-green text-[#04241A] text-xs font-bold"
               >
                 <RotateCcw size={13} /> Retry upload
               </button>
@@ -1538,7 +1538,7 @@ export default function CreateStudio() {
           <button
             onClick={() => (isLastStep ? publish() : setStepIdx((i) => i + 1))}
             disabled={!canProceed || jobActive}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-buddy-green text-buddy-black text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-buddy-green/90 transition-colors"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-buddy-green text-[#04241A] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-buddy-green/90 transition-colors"
           >
             {jobActive && <Loader2 size={15} className="animate-spin" />}
             {isLastStep ? (jobActive ? 'Uploading in background…' : 'Publish') : 'Next'}

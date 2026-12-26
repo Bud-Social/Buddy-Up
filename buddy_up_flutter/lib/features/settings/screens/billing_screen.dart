@@ -104,9 +104,9 @@ class BillingScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   Card(
                     child: ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.workspace_premium,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
                       title: const Text('Gym subscriptions'),
                       subtitle: const Text(

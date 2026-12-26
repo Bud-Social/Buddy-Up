@@ -185,7 +185,7 @@ export default function Profile() {
           <div className="relative inline-block flex-shrink-0">
             <Avatar src={avatarUrl} alt={profile.display_name} size="xl" showRepRing streakProgress={profile.streak_days > 0 ? Math.min(profile.streak_days / 365 * 100, 100) : 0} verificationStatus={profile.verification_status} />
             <button onClick={() => avatarInputRef.current?.click()}
-              className="absolute bottom-0 right-0 p-1.5 rounded-full bg-buddy-green text-buddy-black hover:bg-buddy-green-deep transition-colors shadow-lg z-10"
+              className="absolute bottom-0 right-0 p-1.5 rounded-full bg-buddy-green text-[#04241A] hover:bg-buddy-green-deep transition-colors shadow-lg z-10"
               disabled={uploadingAvatar}>
               {uploadingAvatar ? <Loader size={14} className="animate-spin" /> : <Camera size={14} />}
             </button>

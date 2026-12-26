@@ -301,9 +301,9 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
                       RoleCard(
                         padding: const EdgeInsets.all(6),
                         child: ListTile(
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.event_outlined,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
                           title: Text(
                             event.title,
@@ -359,9 +359,9 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
                       RoleCard(
                         padding: const EdgeInsets.all(6),
                         child: ListTile(
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.storefront_outlined,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
                           title: Text(
                             shop.shopName,
@@ -476,9 +476,9 @@ class _ManageBodyState extends ConsumerState<_ManageBody> {
             RoleCard(
               padding: const EdgeInsets.all(6),
               child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.place_outlined,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
                 title: Text(
                   venue.name,
@@ -1213,10 +1213,10 @@ class _ManageStat extends StatelessWidget {
             value,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: BuddyColors.green,
+              color: buddyGreenText(context),
             ),
           ),
         ],
@@ -1718,8 +1718,8 @@ class _ReviewCardState extends State<_ReviewCard> {
                 color: Theme.of(context).colorScheme.surfaceContainerHighest
                     .withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(10),
-                border: const Border(
-                    left: BorderSide(color: BuddyColors.green, width: 2)),
+                border: Border(
+                    left: BorderSide(color: buddyGreenText(context), width: 2)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2293,10 +2293,10 @@ class _AddTeamMemberSheetState extends ConsumerState<_AddTeamMemberSheet> {
                         style: const TextStyle(fontSize: 11),
                       ),
                       trailing: _selected == row['username']
-                          ? const Icon(
+                          ? Icon(
                               Icons.check,
                               size: 16,
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                             )
                           : null,
                       onTap: () => setState(() {
@@ -2600,10 +2600,10 @@ class _ActionLogTileState extends State<_ActionLogTile> {
                   height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: BuddyColors.green.withValues(alpha: 0.1),
+                    color: buddyGreenText(context).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(_icon, size: 16, color: BuddyColors.green),
+                  child: Icon(_icon, size: 16, color: buddyGreenText(context)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

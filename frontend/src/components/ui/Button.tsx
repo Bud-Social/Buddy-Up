@@ -10,7 +10,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const v: Record<ButtonVariant, string> = {
-  primary: 'bg-buddy-green text-buddy-black hover:bg-buddy-green-deep font-semibold',
+  primary: 'bg-buddy-green text-[#04241A] hover:bg-buddy-green-deep font-semibold',
   secondary: 'bg-buddy-electric text-white hover:opacity-90',
   outline: 'border border-buddy-green text-buddy-green hover:bg-buddy-green/10',
   ghost: 'text-buddy-text-secondary hover:text-buddy-text-primary hover:bg-buddy-surface',

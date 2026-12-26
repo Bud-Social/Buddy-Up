@@ -74,7 +74,7 @@ class ActivityTile extends StatelessWidget {
                   Icon(
                     activityTypeIcon(a.activityType),
                     size: 18,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -116,7 +116,7 @@ class ActivityTile extends StatelessWidget {
                       builder: (anchor) => IconButton(
                         icon: const Icon(Icons.share_outlined, size: 18),
                         tooltip: 'Share activity',
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                         onPressed: () => onShare!(anchor),
                       ),
                     ),

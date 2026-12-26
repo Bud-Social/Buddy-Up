@@ -40,7 +40,7 @@ class CheckoutSectionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 16, color: BuddyColors.green),
+              Icon(icon, size: 16, color: buddyGreenText(context)),
               const SizedBox(width: 8),
               Text(
                 title,
@@ -210,10 +210,10 @@ class OrderSummaryCard extends StatelessWidget {
                     if (artifactDisplay(item.itemTotalArtifacts).isNotEmpty)
                       Text(
                         artifactDisplay(item.itemTotalArtifacts),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                       ),
                     if (item.itemTotalUsd > 0)
@@ -380,7 +380,7 @@ class FulfillmentCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Auto-detected: $suggestedType delivery.',
-            style: const TextStyle(fontSize: 12, color: BuddyColors.green),
+            style: TextStyle(fontSize: 12, color: buddyGreenText(context)),
           ),
         ],
         ...children,
@@ -509,7 +509,7 @@ class _DeliveryAddressFormState extends State<DeliveryAddressForm> {
         children: [
           Row(
             children: [
-              const Icon(Icons.location_on, size: 12, color: BuddyColors.green),
+              Icon(Icons.location_on, size: 12, color: buddyGreenText(context)),
               const SizedBox(width: 6),
               Text(
                 'Delivery address',
@@ -678,7 +678,7 @@ class _StationPickerSectionState extends State<StationPickerSection> {
         children: [
           Row(
             children: [
-              const Icon(Icons.store, size: 12, color: BuddyColors.green),
+              Icon(Icons.store, size: 12, color: buddyGreenText(context)),
               const SizedBox(width: 6),
               const Text(
                 'Pickup station',
@@ -863,7 +863,7 @@ class _StationRow extends StatelessWidget {
                       ],
                       if (isNearest) ...[
                         const SizedBox(width: 6),
-                        const MiniBadge(label: 'Nearest', color: BuddyColors.green),
+                        MiniBadge(label: 'Nearest', color: buddyGreenText(context)),
                       ],
                     ],
                   ),

@@ -192,10 +192,8 @@ describe('adminPortalApi — wallet', () => {
       params: { direction: 'credit', status: 'completed' },
     });
 
-    await adminPortalApi.getReconciliation({ date_from: '2026-01-01', date_to: '2026-01-31' });
-    expect(getMock).toHaveBeenCalledWith('/portal/wallet/reconciliation/', {
-      params: { date_from: '2026-01-01', date_to: '2026-01-31' },
-    });
+    await adminPortalApi.getReconciliation();
+    expect(getMock).toHaveBeenCalledWith('/portal/wallet/reconciliation/');
   });
 });
 
@@ -242,12 +240,20 @@ describe('adminPortalApi — error surfacing', () => {
     expect(adminPortalErrorMessage({})).toBe('Something went wrong.');
   });
 
-  it('adds the staff-access sentence on a 403 privilege escalation', () => {
-    const err = httpError(403, { success: false, message: 'You do not have permission to perform this action.' });
+  it('keeps the server scope message on a 403 instead of blaming the session', () => {
+    const err = httpError(403, {
+      success: false,
+      message: "Your staff role ('support') does not include the 'wallet.read' scope.",
+    });
     expect(isAdminPrivilegeError(err)).toBe(true);
     const message = adminPortalErrorMessage(err);
-    expect(message).toContain('You do not have permission to perform this action.');
-    expect(message).toContain('Staff access is required for the admin console');
+    expect(message).toContain("'wallet.read'");
+    expect(message).not.toContain('sign in again');
+  });
+
+  it('falls back to a plain staff-access sentence for a 403 with no message', () => {
+    const message = adminPortalErrorMessage(httpError(403, { success: false }));
+    expect(message).toBe('Staff access is required for the admin console.');
   });
 
   it('flags an expired session on a 401', () => {

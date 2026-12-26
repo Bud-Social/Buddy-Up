@@ -180,9 +180,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.08),
+        color: buddyGreenText(context).withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.3)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -291,9 +291,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             minimumSize: const Size(0, 32),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          child: const Text(
+          child: Text(
             'Open my library',
-            style: TextStyle(color: BuddyColors.green, fontSize: 12),
+            style: TextStyle(color: buddyGreenText(context), fontSize: 12),
           ),
         ),
       ),
@@ -439,14 +439,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           if (hasTickets)
             TextButton.icon(
               onPressed: () => context.push('/marketplace/tickets'),
-              icon: const Icon(
+              icon: Icon(
                 LucideIcons.ticket,
                 size: 16,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
-              label: const Text(
+              label: Text(
                 'View tickets',
-                style: TextStyle(color: BuddyColors.green, fontSize: 12),
+                style: TextStyle(color: buddyGreenText(context), fontSize: 12),
               ),
             ),
         ],
@@ -507,8 +507,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                     _artifactDisplay(it.paidArtifacts).isNotEmpty
                         ? _artifactDisplay(it.paidArtifacts)
                         : '-',
-                    style: const TextStyle(
-                      color: BuddyColors.green,
+                    style: TextStyle(
+                      color: buddyGreenText(context),
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
                     ),
@@ -539,8 +539,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             _artifactDisplay(order.totalArtifacts).isNotEmpty
                 ? _artifactDisplay(order.totalArtifacts)
                 : '\$0',
-            style: const TextStyle(
-              color: BuddyColors.green,
+            style: TextStyle(
+              color: buddyGreenText(context),
               fontWeight: FontWeight.bold,
               fontSize: 13,
             ),

@@ -423,13 +423,13 @@ class _BuddyFindProfileScreenState
               Icon(
                 LucideIcons.navigation,
                 size: 12,
-                color: BuddyColors.green.withValues(alpha: 0.8),
+                color: buddyGreenText(context).withValues(alpha: 0.8),
               ),
               const SizedBox(width: 2),
               Text(
                 distance,
-                style: const TextStyle(
-                  color: BuddyColors.green,
+                style: TextStyle(
+                  color: buddyGreenText(context),
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -665,12 +665,12 @@ class _Chips extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: BuddyColors.green.withValues(alpha: 0.15),
+              color: buddyGreenText(context).withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               item,
-              style: const TextStyle(color: BuddyColors.green, fontSize: 12),
+              style: TextStyle(color: buddyGreenText(context), fontSize: 12),
             ),
           ),
       ],
@@ -725,13 +725,13 @@ class _Notice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.1),
+        color: buddyGreenText(context).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.25)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 15, color: BuddyColors.green),
+          Icon(icon, size: 15, color: buddyGreenText(context)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

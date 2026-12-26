@@ -32,7 +32,6 @@ const STATUS_OPTIONS = [
   { value: 'all', label: 'Any status' },
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
-  { value: 'suspended', label: 'Suspended' },
 ];
 
 const APP_STATUS_OPTIONS = [
@@ -53,15 +52,35 @@ export default function AdminDelivery() {
   const [appStatus, setAppStatus] = useState('all');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [review, setReview] = useState<{ id: string; decision: 'approved' | 'rejected' } | null>(null);
+  const [details, setDetails] = useState<Record<string, PortalDeliveryPersonnel>>({});
   const debouncedQuery = useDebounced(query);
   const action = usePortalAction();
 
+  /** Open a row and refresh it from the single-courier endpoint. */
+  const togglePerson = useCallback(
+    async (person: PortalDeliveryPersonnel, key: string) => {
+      if (expanded === key) {
+        setExpanded(null);
+        return;
+      }
+      setExpanded(key);
+      if (!person.id) return;
+      try {
+        const res = await adminPortalApi.getDeliveryPersonnelDetail(person.id);
+        if (res?.data) setDetails((current) => ({ ...current, [key]: res.data }));
+      } catch {
+        // The list row is enough to act on; keep the panel open.
+      }
+    },
+    [expanded],
+  );
+
   const personnelFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, status }),
+    () => ({ search: debouncedQuery.trim() || undefined, is_active: status === 'all' ? undefined : status === 'active' }),
     [debouncedQuery, status],
   );
   const appFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, status: appStatus }),
+    () => ({  search: debouncedQuery.trim() || undefined, status: appStatus }),
     [debouncedQuery, appStatus],
   );
 
@@ -71,6 +90,23 @@ export default function AdminDelivery() {
   const personnel = usePortalList<PortalDeliveryPersonnel>(personnelFetcher, personnelFilters);
   const apps = usePortalList<PortalDeliveryApplication>(appFetcher, appFilters);
 
+  const toggleActive = useCallback(
+    async (person: PortalDeliveryPersonnel, key: string) => {
+      if (!person.id) return;
+      const next = person.is_active === false;
+      const ok = await action.run(
+        key,
+        () => adminPortalApi.updateDeliveryPersonnel(person.id as string, { is_active: next }),
+        {
+          success: `Courier ${next ? 'activated' : 'deactivated'}.`,
+          failure: 'Failed to update the courier.',
+        },
+      );
+      if (ok) personnel.reload(true);
+    },
+    [action, personnel],
+  );
+
   const activeList = tab === 'personnel' ? personnel : apps;
 
   const submitReview = useCallback(
@@ -79,7 +115,7 @@ export default function AdminDelivery() {
       if (!id) return;
       const ok = await action.run(
         id,
-        () => adminPortalApi.updateDeliveryApplication(id, { status: decision, reason }),
+        () => adminPortalApi.updateDeliveryApplication(id, { status: decision, reviewer_notes: reason, rejection_reason: decision === 'rejected' ? reason : undefined }),
         { success: `Delivery application ${decision}.`, failure: 'Failed to review delivery application.' },
       );
       setReview(null);
@@ -143,34 +179,48 @@ export default function AdminDelivery() {
             {personnel.items.map((person, index) => {
               const key = person.id || `person-${index}`;
               const isOpen = expanded === key;
+              const busy = action.actingId === key;
+              const row = details[key] ?? person;
               return (
                 <Card key={key} className="p-4">
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold truncate">{text(person.display_name || person.user, 'Unnamed rider')}</span>
-                        <StatusBadge status={person.status} />
-                        <BooleanBadge value={person.is_verified} trueLabel="Verified" falseLabel="Unverified" />
-                        <BooleanBadge value={person.is_active} trueLabel="Active" falseLabel="Inactive" />
+                        <span className="text-sm font-semibold truncate">{text(row.display_name || row.user, 'Unnamed rider')}</span>
+                        <StatusBadge status={row.status} />
+                        <BooleanBadge value={row.is_verified} trueLabel="Verified" falseLabel="Unverified" />
+                        <BooleanBadge value={row.is_active} trueLabel="Active" falseLabel="Inactive" />
                       </div>
                       <p className="text-xs text-buddy-text-secondary mt-1">
-                        {text(person.phone)} · {text(person.station_name || person.station)}
+                        {text(row.phone)} · {text(row.station_name || row.station)}
                       </p>
                       <p className="text-[11px] text-buddy-text-secondary mt-0.5">
-                        {text(person.vehicle_type)} {text(person.vehicle_plate)} · {person.completed_deliveries ?? 0} deliveries
-                        {typeof person.rating === 'number' ? ` · ${person.rating.toFixed(1)}★` : ''} · {shortId(person.id)}
+                        {text(row.vehicle_type)} {text(row.vehicle_plate)} · {row.completed_deliveries ?? 0} deliveries
+                        {typeof row.rating === 'number' ? ` · ${row.rating.toFixed(1)}★` : ''} · {shortId(row.id)}
                       </p>
                     </div>
-                    <Button variant="ghost" size="sm" className="flex-shrink-0" onClick={() => setExpanded(isOpen ? null : key)}>Details</Button>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <Button variant="ghost" size="sm" onClick={() => void togglePerson(person, key)}>Details</Button>
+                      {person.id && (
+                        <Button
+                          variant={person.is_active === false ? 'outline' : 'destructive'}
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void toggleActive(person, key)}
+                        >
+                          {person.is_active === false ? 'Activate' : 'Deactivate'}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   {isOpen && (
                     <div className="mt-3 pt-3 border-t border-buddy-surface grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-                      <DataRow label="Personnel ID">{text(person.id)}</DataRow>
-                      <DataRow label="User">{text(person.user)}</DataRow>
-                      <DataRow label="Station">{text(person.station_name || person.station)}</DataRow>
-                      <DataRow label="Deliveries">{typeof person.completed_deliveries === 'number' ? person.completed_deliveries : '—'}</DataRow>
-                      <DataRow label="Rating">{typeof person.rating === 'number' ? person.rating.toFixed(2) : '—'}</DataRow>
-                      <DataRow label="Onboarded">{formatDate(person.created_at)}</DataRow>
+                      <DataRow label="Personnel ID">{text(row.id)}</DataRow>
+                      <DataRow label="User">{text(row.user)}</DataRow>
+                      <DataRow label="Station">{text(row.station_name || row.station)}</DataRow>
+                      <DataRow label="Deliveries">{typeof row.completed_deliveries === 'number' ? row.completed_deliveries : '—'}</DataRow>
+                      <DataRow label="Rating">{typeof row.rating === 'number' ? row.rating.toFixed(2) : '—'}</DataRow>
+                      <DataRow label="Onboarded">{formatDate(row.created_at)}</DataRow>
                     </div>
                   )}
                 </Card>

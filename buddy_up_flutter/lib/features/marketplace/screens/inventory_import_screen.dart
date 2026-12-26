@@ -386,10 +386,10 @@ class _BatchCard extends StatelessWidget {
                   if (row.isValid)
                     Text(
                       '${row.previousQuantity ?? '—'} → ${row.resultingQuantity}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
                     )
                   else

@@ -46,7 +46,7 @@ class ActivityRouteMap extends StatelessWidget {
               polylines: [
                 Polyline(
                   points: points,
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                   strokeWidth: 3,
                 ),
               ],
@@ -58,7 +58,7 @@ class ActivityRouteMap extends StatelessWidget {
                     point: points.first,
                     width: 20,
                     height: 20,
-                    child: const Icon(Icons.place, color: BuddyColors.green),
+                    child: Icon(Icons.place, color: buddyGreenText(context)),
                   ),
                 ],
               ),

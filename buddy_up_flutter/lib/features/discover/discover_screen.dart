@@ -626,7 +626,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(
-              color: BuddyColors.green.withValues(alpha: 0.35),
+              color: buddyGreenText(context).withValues(alpha: 0.35),
             ),
           ),
           contentPadding: const EdgeInsets.symmetric(vertical: 14),
@@ -639,7 +639,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final cs = Theme.of(context).colorScheme;
     return Row(
       children: [
-        const Icon(LucideIcons.trendingUp, size: 16, color: BuddyColors.green),
+        Icon(LucideIcons.trendingUp, size: 16, color: buddyGreenText(context)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -654,10 +654,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         if (_activeTab == 'people')
           GestureDetector(
             onTap: () => context.push('/buddies/find'),
-            child: const Text(
+            child: Text(
               'Find nearby →',
               style: TextStyle(
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -759,7 +759,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.15),
+                color: buddyGreenText(context).withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
@@ -767,16 +767,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 children: [
                   Text(
                     filter,
-                    style: const TextStyle(
-                      color: BuddyColors.green,
+                    style: TextStyle(
+                      color: buddyGreenText(context),
                       fontSize: 11,
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(
+                  Icon(
                     LucideIcons.x,
                     size: 11,
-                    color: BuddyColors.green,
+                    color: buddyGreenText(context),
                   ),
                 ],
               ),
@@ -992,9 +992,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
               GestureDetector(
                 onTap: () => _switchTab('communities'),
-                child: const Text(
+                child: Text(
                   'See all',
-                  style: TextStyle(color: BuddyColors.green, fontSize: 11),
+                  style: TextStyle(color: buddyGreenText(context), fontSize: 11),
                 ),
               ),
             ],
@@ -1132,9 +1132,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
               GestureDetector(
                 onTap: () => _switchTab('people'),
-                child: const Text(
+                child: Text(
                   'See all',
-                  style: TextStyle(color: BuddyColors.green, fontSize: 11),
+                  style: TextStyle(color: buddyGreenText(context), fontSize: 11),
                 ),
               ),
             ],
@@ -1161,9 +1161,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
               GestureDetector(
                 onTap: () => _switchTab('lives'),
-                child: const Text(
+                child: Text(
                   'See all',
-                  style: TextStyle(color: BuddyColors.green, fontSize: 11),
+                  style: TextStyle(color: buddyGreenText(context), fontSize: 11),
                 ),
               ),
             ],
@@ -1406,8 +1406,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           children: [
             Text(
               label,
-              style: const TextStyle(
-                color: BuddyColors.green,
+              style: TextStyle(
+                color: buddyGreenText(context),
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
@@ -1629,8 +1629,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         child: Center(
                           child: Text(
                             name.isEmpty ? '?' : name[0].toUpperCase(),
-                            style: const TextStyle(
-                              color: BuddyColors.green,
+                            style: TextStyle(
+                              color: buddyGreenText(context),
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
@@ -1759,9 +1759,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
             TextButton(
               onPressed: () => context.push('/${person['username']}'),
-              child: const Text(
+              child: Text(
                 'View',
-                style: TextStyle(color: BuddyColors.green, fontSize: 12),
+                style: TextStyle(color: buddyGreenText(context), fontSize: 12),
               ),
             ),
           ],
@@ -1783,7 +1783,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final isBuddy =
         person['is_buddy'] == true || person['buddy_status'] == 'accepted';
     final badge = switch (verification) {
-      'trainer' => (label: 'Trainer', color: BuddyColors.green),
+      'trainer' => (label: 'Trainer', color: buddyGreenText(context)),
       'practitioner' => (label: 'Practitioner', color: BuddyColors.gold),
       'id' => (label: 'Verified', color: const Color(0xFFCBD5E1)),
       _ => null,
@@ -2006,7 +2006,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         child: Text(
           label,
-          style: const TextStyle(color: BuddyColors.green, fontSize: 11),
+          style: TextStyle(color: buddyGreenText(context), fontSize: 11),
         ),
       ),
     );
@@ -2111,7 +2111,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(

@@ -20,15 +20,15 @@ class TeenModeNotice extends ConsumerWidget {
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.06),
+        color: buddyGreenText(context).withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.25)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.verified_user_outlined, size: 15, color: BuddyColors.green),
-          SizedBox(width: 8),
-          Expanded(
+          Icon(Icons.verified_user_outlined, size: 15, color: buddyGreenText(context)),
+          const SizedBox(width: 8),
+          const Expanded(
             child: Text(
               'Teen account: content is limited to what is safe for 16-17, and some '
               'features may be limited by your guardian.',

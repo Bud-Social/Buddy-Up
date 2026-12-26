@@ -18,6 +18,9 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../core/analytics/analytics_service.dart';
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 import '../../../core/theme/app_theme.dart';
 import '../../../core/upload/cloudinary_uploader.dart';
 import '../../../core/utils/constants.dart';
@@ -648,16 +651,20 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     required String label,
   }) async {
     try {
-      final prepared = await ref.read(analyticsRepositoryProvider).sharePrepare({
-        'kind': kind,
-        'obj_id': objId,
-        'visibility': _visibility,
-        'body': _bodyController.text.trim(),
-      });
+      final prepared = await ref
+          .read(analyticsRepositoryProvider)
+          .sharePrepare({
+            'kind': kind,
+            'obj_id': objId,
+            'visibility': _visibility,
+            'body': _bodyController.text.trim(),
+          });
       final data = prepared is Map ? prepared['data'] : null;
       final draftId = data is Map
           ? (data['draft_id'] ?? data['id'])?.toString()
-          : (prepared is Map ? (prepared['draft_id'] ?? prepared['id'])?.toString() : null);
+          : (prepared is Map
+                ? (prepared['draft_id'] ?? prepared['id'])?.toString()
+                : null);
       if (!mounted) return;
       if (draftId == null || draftId.isEmpty) {
         _snack('Could not attach that item. Please try again.');
@@ -689,107 +696,191 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       backgroundColor: cs.surface,
       builder: (sheetContext) => Consumer(
         builder: (context, ref, _) {
-        final summary = ref.watch(analyticsSummaryProvider).summary;
-        final logItems = ref.watch(analyticsLogProvider).items;
-        final countdowns = ref.watch(countdownsProvider).countdowns;
-        final routines = ref.watch(routinesProvider).routines;
-        Widget header(String text) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          child: Text(
-            text,
-            style: TextStyle(
-              color: cs.onSurface,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
+          final summary = ref.watch(analyticsSummaryProvider).summary;
+          final logItems = ref.watch(analyticsLogProvider).items;
+          final countdowns = ref.watch(countdownsProvider).countdowns;
+          final routines = ref.watch(routinesProvider).routines;
+          Widget header(String text) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
             ),
-          ),
-        );
-        Widget empty(String text) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Text(text, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
-        );
-        return SafeArea(
-          child: DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.75,
-            minChildSize: 0.4,
-            maxChildSize: 0.92,
-            builder: (_, scrollController) => ListView(
-              controller: scrollController,
-              children: [
-                header('Recent activities'),
-                if (summary == null || summary.activity.recent.isEmpty)
-                  empty('No recent activities yet')
-                else
-                  for (final a in summary.activity.recent.take(8))
-                    if (a.id.isNotEmpty)
+          );
+          Widget empty(String text) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              text,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+          );
+          return SafeArea(
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.75,
+              minChildSize: 0.4,
+              maxChildSize: 0.92,
+              builder: (_, scrollController) => ListView(
+                controller: scrollController,
+                children: [
+                  header('Recent activities'),
+                  if (summary == null || summary.activity.recent.isEmpty)
+                    empty('No recent activities yet')
+                  else
+                    for (final a in summary.activity.recent.take(8))
+                      if (a.id.isNotEmpty)
+                        ListTile(
+                          leading: const Icon(
+                            LucideIcons.activity,
+                            color: Color(0xFF38BDF8),
+                          ),
+                          title: Text(
+                            a.activityType.isEmpty
+                                ? 'Activity'
+                                : a.activityType,
+                            style: TextStyle(color: cs.onSurface),
+                          ),
+                          subtitle: Text(
+                            '${a.distanceKm.toStringAsFixed(1)} km · ${a.durationSeconds}s',
+                            style: TextStyle(color: cs.onSurfaceVariant),
+                          ),
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            _attachShareDraft(
+                              kind: 'activity',
+                              objId: a.id,
+                              label: a.activityType.isEmpty
+                                  ? 'Activity'
+                                  : a.activityType,
+                            );
+                          },
+                        ),
+                  header('Recent workouts'),
+                  if (summary?.workouts.recent.isEmpty ?? true)
+                    if (logItems.isEmpty) empty('No recent workouts yet'),
+                  for (final w in (summary?.workouts.recent ?? const []).take(
+                    8,
+                  ))
+                    if (w.id.isNotEmpty)
                       ListTile(
-                        leading: const Icon(LucideIcons.activity, color: Color(0xFF38BDF8)),
-                        title: Text(a.activityType.isEmpty ? 'Activity' : a.activityType, style: TextStyle(color: cs.onSurface)),
-                        subtitle: Text('${a.distanceKm.toStringAsFixed(1)} km · ${a.durationSeconds}s', style: TextStyle(color: cs.onSurfaceVariant)),
+                        leading: const Icon(
+                          LucideIcons.dumbbell,
+                          color: Color(0xFFA78BFA),
+                        ),
+                        title: Text(
+                          w.workoutType.isEmpty
+                              ? (w.category.isEmpty ? 'Workout' : w.category)
+                              : w.workoutType,
+                          style: TextStyle(color: cs.onSurface),
+                        ),
                         onTap: () {
                           Navigator.of(sheetContext).pop();
-                          _attachShareDraft(kind: 'activity', objId: a.id, label: a.activityType.isEmpty ? 'Activity' : a.activityType);
+                          _attachShareDraft(
+                            kind: 'workout',
+                            objId: w.id,
+                            label: w.workoutType.isEmpty
+                                ? 'Workout'
+                                : w.workoutType,
+                          );
                         },
                       ),
-                header('Recent workouts'),
-                if (summary?.workouts.recent.isEmpty ?? true)
-                  if (logItems.isEmpty)
-                    empty('No recent workouts yet'),
-                for (final w in (summary?.workouts.recent ?? const []).take(8))
-                  if (w.id.isNotEmpty)
-                    ListTile(
-                      leading: const Icon(LucideIcons.dumbbell, color: Color(0xFFA78BFA)),
-                      title: Text(w.workoutType.isEmpty ? (w.category.isEmpty ? 'Workout' : w.category) : w.workoutType, style: TextStyle(color: cs.onSurface)),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _attachShareDraft(kind: 'workout', objId: w.id, label: w.workoutType.isEmpty ? 'Workout' : w.workoutType);
-                      },
-                    ),
-                for (final w in logItems.take(8))
-                  if (((w['id'] ?? '').toString().isNotEmpty) &&
-                      !(summary?.workouts.recent.any((r) => r.id == w['id']?.toString()) ?? false))
-                    ListTile(
-                      leading: const Icon(LucideIcons.dumbbell, color: Color(0xFFA78BFA)),
-                      title: Text((w['workout_type'] ?? w['category'] ?? 'Workout').toString(), style: TextStyle(color: cs.onSurface)),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _attachShareDraft(kind: 'workout', objId: w['id'].toString(), label: (w['workout_type'] ?? 'Workout').toString());
-                      },
-                    ),
-                header('Countdowns'),
-                if (countdowns.isEmpty)
-                  empty('No countdowns yet')
-                else
-                  for (final c in countdowns.take(8))
-                    if (c.id.isNotEmpty)
+                  for (final w in logItems.take(8))
+                    if (((w['id'] ?? '').toString().isNotEmpty) &&
+                        !(summary?.workouts.recent.any(
+                              (r) => r.id == w['id']?.toString(),
+                            ) ??
+                            false))
                       ListTile(
-                        leading: const Icon(LucideIcons.timer, color: Color(0xFFF59E0B)),
-                        title: Text(c.displayReason.isEmpty ? (c.customReason.isEmpty ? 'Countdown' : c.customReason) : c.displayReason, style: TextStyle(color: cs.onSurface)),
-                        subtitle: Text('${c.currentCount}/${c.targetCount} ${c.unit}', style: TextStyle(color: cs.onSurfaceVariant)),
+                        leading: const Icon(
+                          LucideIcons.dumbbell,
+                          color: Color(0xFFA78BFA),
+                        ),
+                        title: Text(
+                          (w['workout_type'] ?? w['category'] ?? 'Workout')
+                              .toString(),
+                          style: TextStyle(color: cs.onSurface),
+                        ),
                         onTap: () {
                           Navigator.of(sheetContext).pop();
-                          _attachShareDraft(kind: 'countdown', objId: c.id, label: c.displayReason.isEmpty ? 'Countdown' : c.displayReason);
+                          _attachShareDraft(
+                            kind: 'workout',
+                            objId: w['id'].toString(),
+                            label: (w['workout_type'] ?? 'Workout').toString(),
+                          );
                         },
                       ),
-                header('Routines'),
-                if (routines.isEmpty)
-                  empty('No routines yet')
-                else
-                  for (final r in routines.take(8))
-                    ListTile(
-                      leading: const Icon(LucideIcons.repeat, color: Color(0xFFF472B6)),
-                      title: Text(r.displayName.isNotEmpty ? r.displayName : (r.customName.isNotEmpty ? r.customName : (r.name.isNotEmpty ? r.name : r.typeLabel)), style: TextStyle(color: cs.onSurface)),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _attachShareDraft(kind: 'routine', objId: r.id, label: r.typeLabel);
-                      },
-                    ),
-                const SizedBox(height: 16),
-              ],
+                  header('Countdowns'),
+                  if (countdowns.isEmpty)
+                    empty('No countdowns yet')
+                  else
+                    for (final c in countdowns.take(8))
+                      if (c.id.isNotEmpty)
+                        ListTile(
+                          leading: const Icon(
+                            LucideIcons.timer,
+                            color: Color(0xFFF59E0B),
+                          ),
+                          title: Text(
+                            c.displayReason.isEmpty
+                                ? (c.customReason.isEmpty
+                                      ? 'Countdown'
+                                      : c.customReason)
+                                : c.displayReason,
+                            style: TextStyle(color: cs.onSurface),
+                          ),
+                          subtitle: Text(
+                            '${c.currentCount}/${c.targetCount} ${c.unit}',
+                            style: TextStyle(color: cs.onSurfaceVariant),
+                          ),
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            _attachShareDraft(
+                              kind: 'countdown',
+                              objId: c.id,
+                              label: c.displayReason.isEmpty
+                                  ? 'Countdown'
+                                  : c.displayReason,
+                            );
+                          },
+                        ),
+                  header('Routines'),
+                  if (routines.isEmpty)
+                    empty('No routines yet')
+                  else
+                    for (final r in routines.take(8))
+                      ListTile(
+                        leading: const Icon(
+                          LucideIcons.repeat,
+                          color: Color(0xFFF472B6),
+                        ),
+                        title: Text(
+                          r.displayName.isNotEmpty
+                              ? r.displayName
+                              : (r.customName.isNotEmpty
+                                    ? r.customName
+                                    : (r.name.isNotEmpty
+                                          ? r.name
+                                          : r.typeLabel)),
+                          style: TextStyle(color: cs.onSurface),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _attachShareDraft(
+                            kind: 'routine',
+                            objId: r.id,
+                            label: r.typeLabel,
+                          );
+                        },
+                      ),
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
-          ),
-        );
+          );
         },
       ),
     );
@@ -805,8 +896,14 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(LucideIcons.paperclip, color: Color(0xFF38BDF8)),
-              title: Text('Attach activity, countdown or routine', style: TextStyle(color: cs.onSurface)),
+              leading: const Icon(
+                LucideIcons.paperclip,
+                color: Color(0xFF38BDF8),
+              ),
+              title: Text(
+                'Attach activity, countdown or routine',
+                style: TextStyle(color: cs.onSurface),
+              ),
               onTap: () => Navigator.of(sheetContext).pop('share'),
             ),
             ListTile(
@@ -816,7 +913,10 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
             ),
             ListTile(
               leading: const Icon(LucideIcons.video, color: Color(0xFFA78BFA)),
-              title: Text('Sticker from video', style: TextStyle(color: cs.onSurface)),
+              title: Text(
+                'Sticker from video',
+                style: TextStyle(color: cs.onSurface),
+              ),
               onTap: () => Navigator.of(sheetContext).pop('sticker'),
             ),
           ],
@@ -868,7 +968,9 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                   : (raw is Map ? raw['configured'] != false : true);
               final list = data is Map
                   ? (data['results'] as List? ?? const [])
-                  : (raw is Map ? raw['results'] as List? ?? const [] : const []);
+                  : (raw is Map
+                        ? raw['results'] as List? ?? const []
+                        : const []);
               results = [
                 for (final e in list)
                   if (e is Map) Map<String, dynamic>.from(e),
@@ -895,7 +997,14 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Search GIFs', style: TextStyle(color: cs.onSurface, fontWeight: FontWeight.w700, fontSize: 16)),
+                  Text(
+                    'Search GIFs',
+                    style: TextStyle(
+                      color: cs.onSurface,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: queryCtrl,
@@ -906,13 +1015,19 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: FilledButton(onPressed: loading ? null : search, child: const Text('Search')),
+                    child: FilledButton(
+                      onPressed: loading ? null : search,
+                      child: const Text('Search'),
+                    ),
                   ),
                   if (loading) const Center(child: CircularProgressIndicator()),
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(error!, style: TextStyle(color: cs.error, fontSize: 12)),
+                      child: Text(
+                        error!,
+                        style: TextStyle(color: cs.error, fontSize: 12),
+                      ),
                     ),
                   if (!loading && !configured)
                     Padding(
@@ -920,23 +1035,41 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                       child: OutlinedButton.icon(
                         icon: const Icon(LucideIcons.image),
                         label: const Text('Upload a GIF from your gallery'),
-                        onPressed: () => Navigator.of(sheetContext).pop({'__local__': true}),
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop({'__local__': true}),
                       ),
                     ),
                   if (results.isNotEmpty)
                     SizedBox(
                       height: 180,
                       child: GridView.builder(
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 6, mainAxisSpacing: 6),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 6,
+                              mainAxisSpacing: 6,
+                            ),
                         itemCount: results.length,
                         itemBuilder: (_, i) {
                           final r = results[i];
-                          final url = (r['url'] ?? r['gif_url'] ?? r['preview_url'] ?? '').toString();
+                          final url =
+                              (r['url'] ??
+                                      r['gif_url'] ??
+                                      r['preview_url'] ??
+                                      '')
+                                  .toString();
                           return GestureDetector(
-                            onTap: url.isEmpty ? null : () => Navigator.of(sheetContext).pop(r),
+                            onTap: url.isEmpty
+                                ? null
+                                : () => Navigator.of(sheetContext).pop(r),
                             child: url.isEmpty
                                 ? const ColoredBox(color: Colors.black12)
-                                : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black12)),
+                                : Image.network(
+                                    url,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const ColoredBox(color: Colors.black12),
+                                  ),
                           );
                         },
                       ),
@@ -954,22 +1087,45 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       await _pickLocalGif();
       return;
     }
-    final url = (picked['url'] ?? picked['gif_url'] ?? picked['preview_url'] ?? '').toString();
+    final url =
+        (picked['url'] ?? picked['gif_url'] ?? picked['preview_url'] ?? '')
+            .toString();
     if (url.isEmpty) return;
     setState(() {
-      _media.add(ComposerMedia(path: '', name: 'gif.gif', type: 'image', remoteUrl: url, studioItemId: const Uuid().v4(), editMeta: {'gif': true}));
+      _media.add(
+        ComposerMedia(
+          path: '',
+          name: 'gif.gif',
+          type: 'image',
+          remoteUrl: url,
+          studioItemId: const Uuid().v4(),
+          editMeta: {'gif': true},
+        ),
+      );
       if (_postType == 'text') _postType = 'photo';
     });
   }
 
   Future<void> _pickLocalGif() async {
-    final result = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['gif']);
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['gif'],
+    );
     final f = result.firstOrNull;
     if (f == null || !mounted) return;
     final bytes = f.path == null ? await f.xFile.readAsBytes() : null;
     if (!mounted) return;
     setState(() {
-      _media.add(ComposerMedia(path: f.path ?? '', name: f.name, type: 'image', bytes: bytes, studioItemId: const Uuid().v4(), editMeta: {'gif': true}));
+      _media.add(
+        ComposerMedia(
+          path: f.path ?? '',
+          name: f.name,
+          type: 'image',
+          bytes: bytes,
+          studioItemId: const Uuid().v4(),
+          editMeta: {'gif': true},
+        ),
+      );
       if (_postType == 'text') _postType = 'photo';
     });
   }
@@ -986,19 +1142,35 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       final data = result is Map ? result['data'] : null;
       final url = data is Map
           ? (data['media_url'] ?? data['url'] ?? '').toString()
-          : (result is Map ? (result['media_url'] ?? result['url'] ?? '').toString() : '');
+          : (result is Map
+                ? (result['media_url'] ?? result['url'] ?? '').toString()
+                : '');
       if (!mounted) return;
       if (url.isEmpty) {
         _snack('Could not create a sticker from that video.');
         return;
       }
       setState(() {
-        _media.add(ComposerMedia(path: '', name: 'sticker.webp', type: 'image', remoteUrl: url, studioItemId: const Uuid().v4(), editMeta: {'sticker': true}));
+        _media.add(
+          ComposerMedia(
+            path: '',
+            name: 'sticker.webp',
+            type: 'image',
+            remoteUrl: url,
+            studioItemId: const Uuid().v4(),
+            editMeta: {'sticker': true},
+          ),
+        );
         if (_postType == 'text') _postType = 'photo';
       });
     } catch (e) {
       if (mounted) {
-        _snack(apiErrorMessage(e, fallback: 'Could not create a sticker from that video.'));
+        _snack(
+          apiErrorMessage(
+            e,
+            fallback: 'Could not create a sticker from that video.',
+          ),
+        );
       }
     }
   }
@@ -1333,6 +1505,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
     };
     int publishedMediaCount = 0;
     String? publishedSoundId;
+    var queueLocalMedia = <ComposerMedia>[];
     if (_gymTag != null) {
       data['gym_tag'] = _gymTag;
       data['gym'] = _gymTag;
@@ -1386,6 +1559,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           )
           .toList();
       final localItems = _media.where((m) => !remoteItems.contains(m)).toList();
+      queueLocalMedia = localItems;
       final uploadable =
           localItems.isNotEmpty &&
           !localItems.any((m) => m.type == 'file' || m.type == 'document');
@@ -1433,17 +1607,29 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         if (_media.isNotEmpty) {
           mediaUrl = _media.first.path;
         }
-        await ref
+        final queued = await ref
             .read(communityFeedProvider(widget.communityId!).notifier)
             .createPost(
               body,
               mediaUrl: mediaUrl,
               isPersonalExperience: _personalExperience,
-              evidenceLinks:
-                  _evidenceUrl.trim().isEmpty ? const [] : [_evidenceUrl.trim()],
+              evidenceLinks: _evidenceUrl.trim().isEmpty
+                  ? const []
+                  : [_evidenceUrl.trim()],
             );
         widget.onPostCreated?.call();
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) {
+          if (queued) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Saved offline — your post will publish when you reconnect.',
+                ),
+              ),
+            );
+          }
+          Navigator.of(context).pop();
+        }
         return;
       }
 
@@ -1499,6 +1685,53 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       }
       await _showPublishSuccess(createdPostId ?? post.id);
     } catch (e) {
+      // Offline: park the post in the outbox (files copied to owned storage)
+      // and show it pending in the feed with a clock. The generic create
+      // path only — community posts and prepared share drafts post through
+      // their own endpoints and keep their inline errors.
+      if (_attachedDraftId != null &&
+          e is dio.DioException &&
+          isRetryableOutboxError(e) &&
+          await _queueShareOffline(body)) {
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+          _publishStage = '';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Saved offline — your post will publish when you reconnect.',
+            ),
+          ),
+        );
+        widget.onPostCreated?.call();
+        Navigator.of(context).pop();
+        return;
+      }
+      final genericPath =
+          (widget.communityId == null || widget.communityId!.isEmpty) &&
+          _attachedDraftId == null;
+      if (genericPath &&
+          e is dio.DioException &&
+          isRetryableOutboxError(e) &&
+          await _queuePostOffline(data, queueLocalMedia)) {
+        if (!mounted) return;
+        setState(() {
+          _isSubmitting = false;
+          _publishStage = '';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Saved offline — your post will publish when you reconnect.',
+            ),
+          ),
+        );
+        widget.onPostCreated?.call();
+        Navigator.of(context).pop();
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
@@ -1506,11 +1739,135 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            apiErrorMessage(e, fallback: 'Failed to create post.'),
-          ),
+          content: Text(apiErrorMessage(e, fallback: 'Failed to create post.')),
         ),
       );
+    }
+  }
+
+  /// Persist a failed-offline post to the outbox and insert its pending
+  /// (clock) copy at the top of the feed.
+  Future<bool> _queuePostOffline(
+    Map<String, dynamic> data,
+    List<ComposerMedia> localMedia,
+  ) async {
+    try {
+      return await _queuePostOfflineInner(data, localMedia);
+    } catch (_) {
+      // Storage refused too — fall back to the inline publish error.
+      return false;
+    }
+  }
+
+  Future<bool> _queuePostOfflineInner(
+    Map<String, dynamic> data,
+    List<ComposerMedia> localMedia,
+  ) async {
+    final ownerId = ref.read(authProvider).user?.id;
+    if (ownerId == null) return false;
+    _idempotencyKey ??= 'flutter-${DateTime.now().microsecondsSinceEpoch}';
+    final body = <String, dynamic>{
+      for (final entry in data.entries)
+        if (entry.key != 'media' || entry.value is String)
+          entry.key: entry.value,
+      'client_request_id': _idempotencyKey,
+    };
+    final mediaStore = ref.read(offlineMediaStoreProvider);
+    final paths = <String>[];
+    // Files only ride along on the legacy multipart path. When Cloudinary
+    // already uploaded them, the media JSON in the body carries the URLs.
+    final localToQueue = data['media'] is List
+        ? localMedia
+        : const <ComposerMedia>[];
+    for (final item in localToQueue) {
+      if (item.path.isNotEmpty) {
+        paths.add(await mediaStore.persist(item.path, filename: item.name));
+      } else if (item.bytes != null && item.bytes!.isNotEmpty) {
+        paths.add(await mediaStore.persistBytes(item.bytes!, item.name));
+      }
+    }
+    if (paths.isNotEmpty) body['_file_field'] = 'media';
+    await ref
+        .read(outboxStoreProvider)
+        .add(
+          ownerId: ownerId,
+          kind: 'post.create',
+          method: 'POST',
+          path: '/feed/create/',
+          body: body,
+          filePaths: paths,
+          dedupeKey: 'post.create:$_idempotencyKey',
+        );
+    await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+    _insertPendingPost(
+      key: _idempotencyKey!,
+      bodyText: '${body['body'] ?? ''}',
+      mediaUrls: [
+        if (body['media_urls'] is List)
+          for (final u in body['media_urls'] as List) '$u',
+      ],
+    );
+    return true;
+  }
+
+  /// Insert the pending (clock) copy of a queued post at the top of the feed.
+  void _insertPendingPost({
+    required String key,
+    required String bodyText,
+    List<String> mediaUrls = const [],
+  }) {
+    final auth = ref.read(authProvider);
+    final optimistic = Post.fromJson({
+      'id': 'client:$key',
+      'post_type': _postType,
+      'body': bodyText,
+      'author_data': {
+        'user_id': auth.user?.id ?? '',
+        'username': auth.profile?.username ?? '',
+        'display_name': auth.profile?.displayName ?? 'You',
+        'avatar_url': auth.profile?.avatarUrl ?? '',
+      },
+      'media_urls': mediaUrls,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    ref.read(feedProvider.notifier).addPostToTop(optimistic);
+  }
+
+  /// Queue a prepared share draft's publish (plus its draft cleanup) for
+  /// replay when connectivity returns.
+  Future<bool> _queueShareOffline(String body) async {
+    try {
+      final draftId = _attachedDraftId;
+      final ownerId = ref.read(authProvider).user?.id;
+      if (draftId == null || ownerId == null) return false;
+      final store = ref.read(outboxStoreProvider);
+      await store.add(
+        ownerId: ownerId,
+        kind: 'share.publish',
+        method: 'POST',
+        path: '/analytics/share/draft/$draftId/publish/',
+        body: {
+          'body': body,
+          'visibility': _visibility,
+          'gym_id': _gymTag ?? '',
+          'community_slug': _communitySlug ?? '',
+          'tags': const <String>[],
+        },
+        dedupeKey: 'share.publish:$draftId',
+      );
+      await store.add(
+        ownerId: ownerId,
+        kind: 'share.draft_delete',
+        method: 'DELETE',
+        path: '/feed/drafts/$draftId/',
+        dedupeKey: 'share.draft_delete:$draftId',
+      );
+      await ref.read(offlineSyncServiceProvider).refreshCount(ownerId);
+      _insertPendingPost(key: 'share-$draftId', bodyText: body);
+      _attachedDraftId = null;
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -1582,9 +1939,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
       for (final m in _media) {
         // Remote GIF/sticker items are appended by the caller as plain-url
         // media entries — never sent through the local uploader.
-        if (m.remoteUrl != null &&
-            m.remoteUrl!.isNotEmpty &&
-            m.path.isEmpty) {
+        if (m.remoteUrl != null && m.remoteUrl!.isNotEmpty && m.path.isEmpty) {
           continue;
         }
         final isVideo = m.type == 'video';
@@ -1834,9 +2189,8 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                     ? 'Personal experience: disclosed'
                     : 'Disclose personal experience',
                 _personalExperience ? LucideIcons.checkCircle : null,
-                () => setState(
-                  () => _personalExperience = !_personalExperience,
-                ),
+                () =>
+                    setState(() => _personalExperience = !_personalExperience),
               ),
               _buildOptionTile(
                 Icons.link,
@@ -1884,7 +2238,12 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                 for (var i = 0; i < labels.length; i++) ...[
                   if (i > 0)
                     Expanded(
-                      child: Container(height: 2, color: i <= currentStep ? BuddyColors.green : cs.outlineVariant),
+                      child: Container(
+                        height: 2,
+                        color: i <= currentStep
+                            ? BuddyColors.green
+                            : cs.outlineVariant,
+                      ),
                     ),
                   Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1899,14 +2258,28 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                               : i == currentStep
                               ? BuddyColors.green.withValues(alpha: 0.25)
                               : cs.surfaceContainerHighest,
-                          border: Border.all(color: i <= currentStep ? BuddyColors.green : cs.outlineVariant),
+                          border: Border.all(
+                            color: i <= currentStep
+                                ? BuddyColors.green
+                                : cs.outlineVariant,
+                          ),
                         ),
                         child: i < currentStep || (currentStep == 3 && i == 3)
-                            ? const Icon(LucideIcons.check, size: 14, color: Colors.white)
+                            ? const Icon(
+                                LucideIcons.check,
+                                size: 14,
+                                color: Colors.white,
+                              )
                             : Center(
                                 child: Text(
                                   '${i + 1}',
-                                  style: TextStyle(fontSize: 11, color: i == currentStep ? BuddyColors.green : cs.onSurfaceVariant, fontWeight: FontWeight.w700),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: i == currentStep
+                                        ? BuddyColors.green
+                                        : cs.onSurfaceVariant,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                       ),
@@ -1915,8 +2288,12 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                         labels[i],
                         style: TextStyle(
                           fontSize: 10,
-                          color: i == currentStep ? cs.onSurface : cs.onSurfaceVariant,
-                          fontWeight: i == currentStep ? FontWeight.w700 : FontWeight.w400,
+                          color: i == currentStep
+                              ? cs.onSurface
+                              : cs.onSurfaceVariant,
+                          fontWeight: i == currentStep
+                              ? FontWeight.w700
+                              : FontWeight.w400,
                         ),
                       ),
                     ],
@@ -1932,11 +2309,23 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                     Expanded(
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(value: _overallProgress, minHeight: 4, backgroundColor: cs.surfaceContainerHighest, color: BuddyColors.green),
+                        child: LinearProgressIndicator(
+                          value: _overallProgress,
+                          minHeight: 4,
+                          backgroundColor: cs.surfaceContainerHighest,
+                          color: BuddyColors.green,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text('${(_overallProgress * 100).round()}%', style: const TextStyle(color: BuddyColors.green, fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text(
+                      '${(_overallProgress * 100).round()}%',
+                      style: const TextStyle(
+                        color: BuddyColors.green,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1970,7 +2359,11 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           Expanded(
             child: Text(
               'Attached: ${_attachedLabel ?? _attachedKind ?? 'item'}',
-              style: TextStyle(color: cs.onSurface, fontSize: 13, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: cs.onSurface,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -2002,7 +2395,11 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
         children: [
           Text(
             'Suggested correction',
-            style: TextStyle(color: cs.onSurface, fontSize: 12, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              color: cs.onSurface,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -2036,7 +2433,10 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               ),
               const SizedBox(width: 8),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: BuddyColors.green, foregroundColor: cs.onPrimary),
+                style: FilledButton.styleFrom(
+                  backgroundColor: BuddyColors.green,
+                  foregroundColor: cs.onPrimary,
+                ),
                 onPressed: _applyCorrectedCaption,
                 child: const Text('Apply'),
               ),
@@ -2062,7 +2462,11 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
-              avatar: Icon(t.$2, size: 16, color: isActive ? Colors.white : t.$4),
+              avatar: Icon(
+                t.$2,
+                size: 16,
+                color: isActive ? Colors.white : t.$4,
+              ),
               label: Text(t.$3),
               selected: isActive,
               onSelected: (_) => setState(() {

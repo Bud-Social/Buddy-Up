@@ -84,19 +84,19 @@ class TrainerProfileScreen extends ConsumerWidget {
                   trainer.servingLabel != null ||
                   trainer.distanceLabel != null) ...[
                 if (trainer.isCertified)
-                  const Row(
+                  Row(
                     children: [
                       Icon(
                         LucideIcons.badgeCheck,
                         size: 18,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
                         'Certified',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                       ),
                     ],
@@ -121,10 +121,10 @@ class TrainerProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         LucideIcons.navigation,
                         size: 16,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
                       const SizedBox(width: 8),
                       Text(trainer.distanceLabel!),
@@ -222,10 +222,10 @@ class TrainerProfileScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           LucideIcons.badgeCheck,
                           size: 16,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                         const SizedBox(width: 8),
                         Text(c),
@@ -248,8 +248,8 @@ class TrainerProfileScreen extends ConsumerWidget {
                   if (trainer.hourlyRate > 0)
                     Text(
                       '\$${trainer.hourlyRate.toStringAsFixed(0)}/hr',
-                      style: const TextStyle(
-                        color: BuddyColors.green,
+                      style: TextStyle(
+                        color: buddyGreenText(context),
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -434,10 +434,10 @@ class _AvailabilityPreview extends ConsumerWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: BuddyColors.green.withValues(alpha: 0.1),
+                      color: buddyGreenText(context).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: BuddyColors.green.withValues(alpha: 0.4),
+                        color: buddyGreenText(context).withValues(alpha: 0.4),
                       ),
                     ),
                     child: Column(
@@ -558,10 +558,10 @@ class _PortfolioSection extends ConsumerWidget {
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.fitness_center,
                         size: 12,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -597,15 +597,15 @@ class _PortfolioSection extends ConsumerWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: BuddyColors.green.withValues(alpha: 0.1),
+                        color: buddyGreenText(context).withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         '${category['activity']} · ${category['sessions']}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                       ),
                     ),
@@ -632,10 +632,10 @@ class _PortfolioSection extends ConsumerWidget {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: BuddyColors.green,
+              color: buddyGreenText(context),
             ),
           ),
           Text(

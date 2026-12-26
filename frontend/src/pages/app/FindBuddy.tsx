@@ -371,7 +371,7 @@ export default function FindBuddy() {
         <div className="flex flex-wrap gap-2">
           {BUDDY_INTENTS.map((i) => (
             <button key={i} onClick={() => setIntent(intent === i ? null : i)}
-              className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${intent === i ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+              className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${intent === i ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
             >{i.replace('_', ' ')}</button>
           ))}
         </div>
@@ -389,15 +389,15 @@ export default function FindBuddy() {
         <div className="flex flex-wrap gap-2">
           {BUDDY_MODES.map((m) => (
             <button key={m} onClick={() => setMode(mode === m ? null : m)}
-              className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${mode === m ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+              className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${mode === m ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
             >{m.replace('_', ' ')}</button>
           ))}
           <button onClick={() => setNowOnly((v) => !v)}
-            className={`px-3 py-1.5 rounded-full text-xs transition-colors ${nowOnly ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+            className={`px-3 py-1.5 rounded-full text-xs transition-colors ${nowOnly ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
           >Available now</button>
           <button onClick={coords ? () => { setCoords(null); setGeo(null); } : locate}
             disabled={locStatus === 'locating'}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${coords ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${coords ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
           >
             {locStatus === 'locating' ? <Loader2 size={12} className="animate-spin" /> : <LocateFixed size={12} />}
             {coords ? 'Near me ✓' : locStatus === 'denied' ? 'GPS blocked — retry' : 'Near me'}
@@ -435,7 +435,7 @@ export default function FindBuddy() {
               <div className="flex flex-wrap gap-2">
                 {BUDDY_GOALS.map((g) => (
                   <button key={g} onClick={() => toggleGoal(g)}
-                    className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${goals.includes(g) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+                    className={`px-3 py-1.5 rounded-full text-xs capitalize transition-colors ${goals.includes(g) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
                   >{g.replace(/_/g, ' ')}</button>
                 ))}
               </div>
@@ -552,7 +552,7 @@ export default function FindBuddy() {
                     {distance ?? 'Nearby'}
                   </span>
                   {b.available_now && (
-                    <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-buddy-green px-1.5 py-0.5 text-[10px] font-bold text-buddy-black">
+                    <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-buddy-green px-1.5 py-0.5 text-[10px] font-bold text-[#04241A]">
                       Available now
                     </span>
                   )}

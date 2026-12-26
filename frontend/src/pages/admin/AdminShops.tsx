@@ -68,15 +68,15 @@ export default function AdminShops() {
   const boolOrUndef = (v: string) => (v === 'all' ? undefined : v === 'true');
 
   const shopFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, verification_status: verification, is_active: boolOrUndef(active) }),
+    () => ({  search: debouncedQuery.trim() || undefined, verification_status: verification, is_active: boolOrUndef(active) }),
     [debouncedQuery, verification, active],
   );
   const productFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, verification_status: verification, is_active: boolOrUndef(active) }),
+    () => ({  search: debouncedQuery.trim() || undefined, verification_status: verification, is_active: boolOrUndef(active) }),
     [debouncedQuery, verification, active],
   );
   const certFilters = useMemo(
-    () => ({ q: debouncedQuery.trim() || undefined, status: certStatus }),
+    () => ({  search: debouncedQuery.trim() || undefined, status: certStatus }),
     [debouncedQuery, certStatus],
   );
 
@@ -91,6 +91,27 @@ export default function AdminShops() {
   const certs = usePortalList<PortalShopCertification>(certFetcher, certFilters);
 
   const activeList = tab === 'shops' ? shops : tab === 'products' ? products : certs;
+
+  const [shopDetails, setShopDetails] = useState<Record<string, PortalShop>>({});
+
+  /** Open a shop row and refresh it from the single-shop endpoint. */
+  const toggleShop = useCallback(
+    async (shop: PortalShop, key: string) => {
+      if (expanded === key) {
+        setExpanded(null);
+        return;
+      }
+      setExpanded(key);
+      if (!shop.handle) return;
+      try {
+        const res = await adminPortalApi.getShop(shop.handle);
+        if (res?.data) setShopDetails((current) => ({ ...current, [key]: res.data }));
+      } catch {
+        // The list row already carries enough to act; keep the panel open.
+      }
+    },
+    [expanded],
+  );
 
   const toggleShopActive = useCallback(
     async (shop: PortalShop) => {
@@ -113,7 +134,7 @@ export default function AdminShops() {
       if (!id) return;
       const ok = await action.run(
         id,
-        () => adminPortalApi.reviewShopCertification(id, { status: decision, reason }),
+        () => adminPortalApi.reviewShopCertification(id, { status: decision, reviewer_notes: reason, rejection_reason: decision === 'rejected' ? reason : undefined }),
         { success: `Certification ${decision}.`, failure: 'Failed to review certification.' },
       );
       setReview(null);
@@ -190,6 +211,7 @@ export default function AdminShops() {
               const key = shop.id || shop.handle || `shop-${index}`;
               const isOpen = expanded === key;
               const busy = action.actingId === key;
+              const row = shopDetails[key] ?? shop;
               return (
                 <Card key={key} className="p-4">
                   <div className="flex flex-wrap items-start gap-3">
@@ -206,7 +228,7 @@ export default function AdminShops() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      <Button variant="ghost" size="sm" onClick={() => setExpanded(isOpen ? null : key)}>Details</Button>
+                      <Button variant="ghost" size="sm" onClick={() => void toggleShop(shop, key)}>Details</Button>
                       {shop.handle && (
                         <Button variant={shop.is_active === false ? 'outline' : 'destructive'} size="sm" disabled={busy} onClick={() => toggleShopActive(shop)}>
                           {shop.is_active === false ? 'Activate' : 'Deactivate'}
@@ -216,12 +238,14 @@ export default function AdminShops() {
                   </div>
                   {isOpen && (
                     <div className="mt-3 pt-3 border-t border-buddy-surface grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-                      <DataRow label="Category">{text(shop.category)}</DataRow>
-                      <DataRow label="Contact email">{text(shop.contact_email)}</DataRow>
-                      <DataRow label="Website">{text(shop.website_url)}</DataRow>
-                      <DataRow label="Orders">{typeof shop.order_count === 'number' ? shop.order_count : '—'}</DataRow>
-                      <DataRow label="Products">{typeof shop.product_count === 'number' ? shop.product_count : '—'}</DataRow>
-                      <DataRow label="Created">{formatDate(shop.created_at)}</DataRow>
+                      <DataRow label="Category">{text(row.category)}</DataRow>
+                      <DataRow label="Contact email">{text(row.contact_email)}</DataRow>
+                      <DataRow label="Website">{text(row.website_url)}</DataRow>
+                      <DataRow label="Orders">{typeof row.order_count === 'number' ? row.order_count : '—'}</DataRow>
+                      <DataRow label="Products">{typeof row.product_count === 'number' ? row.product_count : '—'}</DataRow>
+                      <DataRow label="Owner">{text(row.owner_display_name || row.owner)}</DataRow>
+                      <DataRow label="Rejection reason">{text(row.rejection_reason)}</DataRow>
+                      <DataRow label="Created">{formatDate(row.created_at)}</DataRow>
                     </div>
                   )}
                 </Card>

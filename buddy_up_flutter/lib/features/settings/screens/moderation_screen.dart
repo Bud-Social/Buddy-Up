@@ -263,7 +263,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
                     ? () => _openAppealSheet(context, notice.actionId)
                     : null,
                 style: TextButton.styleFrom(
-                  foregroundColor: BuddyColors.green,
+                  foregroundColor: buddyGreenText(context),
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: const Icon(Icons.balance_outlined, size: 14),
@@ -411,10 +411,10 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.workspace_premium_outlined,
                 size: 18,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -600,7 +600,7 @@ class _EmptyCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(icon, size: 26, color: BuddyColors.green.withValues(alpha: 0.5)),
+          Icon(icon, size: 26, color: buddyGreenText(context).withValues(alpha: 0.5)),
           const SizedBox(height: 10),
           Text(
             title,
@@ -675,15 +675,15 @@ class _NoticeCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.1),
+        color: buddyGreenText(context).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.25)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
       ),
       child: Text(
         message,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
-          color: BuddyColors.green,
+          color: buddyGreenText(context),
           height: 1.4,
         ),
       ),

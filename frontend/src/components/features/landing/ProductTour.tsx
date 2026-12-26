@@ -255,7 +255,7 @@ export function ProductTour({ stops = TOUR_STOPS }: { stops?: TourStop[] }) {
                   <span
                     className={`mt-0.5 w-5 h-5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center flex-shrink-0 ${
                       itemIndex === index
-                        ? 'bg-buddy-green text-buddy-black'
+                        ? 'bg-buddy-green text-[#04241A]'
                         : 'bg-buddy-surface-raised'
                     }`}
                   >

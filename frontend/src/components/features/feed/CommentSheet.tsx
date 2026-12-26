@@ -638,7 +638,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-buddy-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       
       {/* Sheet Content */}
       <div className="relative w-full h-[65dvh] bg-buddy-surface rounded-t-3xl flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-buddy-surface-raised animate-in slide-in-from-bottom duration-300">
@@ -662,7 +662,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         <div className="flex gap-2 px-4 py-2 border-b border-buddy-surface-raised">
           {(['newest', 'oldest', 'top'] as const).map((s) => (
             <button key={s} onClick={() => setSort(s)}
-              className={`text-xs px-3 py-1.5 rounded-full capitalize transition-colors ${sort === s ? 'bg-buddy-green text-buddy-black font-medium' : 'text-buddy-text-secondary hover:bg-buddy-surface-raised hover:text-buddy-text-primary'}`}
+              className={`text-xs px-3 py-1.5 rounded-full capitalize transition-colors ${sort === s ? 'bg-buddy-green text-[#04241A] font-medium' : 'text-buddy-text-secondary hover:bg-buddy-surface-raised hover:text-buddy-text-primary'}`}
             >{s}</button>
           ))}
         </div>

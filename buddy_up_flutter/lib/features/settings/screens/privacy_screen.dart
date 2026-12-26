@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/navigation/main_header.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/offline/local_notes.dart';
 import '../providers/settings_providers.dart';
 import '../../../data/models/profile.dart';
 import '../../../shared/widgets/button.dart';
@@ -25,6 +26,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
   String _buddyVisibility = 'public';
   bool _incognito = false;
   bool _autoRoutines = true;
+  bool _keepNotesLocal = false;
 
   @override
   void initState() {
@@ -37,6 +39,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       _autoRoutines = profile.autoRoutinesEnabled;
     }
     Future.microtask(_loadSearchVisibility);
+    keepNotesLocalEnabled().then((value) {
+      if (mounted) setState(() => _keepNotesLocal = value);
+    });
   }
 
   Future<void> _loadSearchVisibility() async {
@@ -74,6 +79,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
         'visibility': _buddyVisibility,
         'incognito': _incognito,
       });
+      await setKeepNotesLocalEnabled(_keepNotesLocal);
       await ref.read(authProvider.notifier).updateProfile(updated);
       if (mounted) setState(() => _privacySaved = true);
     } catch (e) {
@@ -203,6 +209,23 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     value: _incognito,
                     onChanged: (v) => setState(() => _incognito = v),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Keep notes on this device only',
+                      style: TextStyle(fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      'Routine, activity and countdown notes stay on this phone and never upload. '
+                      'Turning this off uploads notes again from then on.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: _keepNotesLocal,
+                    onChanged: (v) => setState(() => _keepNotesLocal = v),
+                  ),
                   const SizedBox(height: 4),
                   BuddyButton(
                     label: 'Save Privacy Settings',
@@ -213,9 +236,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                   ),
                   if (_privacySaved) ...[
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Privacy settings saved',
-                      style: TextStyle(color: BuddyColors.green, fontSize: 12),
+                      style: TextStyle(color: buddyGreenText(context), fontSize: 12),
                     ),
                   ],
                 ],

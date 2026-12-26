@@ -808,7 +808,7 @@ export default function ActivitiesPage() {
                   className={`flex-1 py-3 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 ${
                     !trackingTarget
                       ? 'bg-buddy-surface text-buddy-text-secondary border-buddy-border cursor-not-allowed'
-                      : 'bg-buddy-green text-buddy-black border-buddy-green hover:bg-buddy-green/90'
+                      : 'bg-buddy-green text-[#04241A] border-buddy-green hover:bg-buddy-green/90'
                   }`}
                 >
                   Start Tracking

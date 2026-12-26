@@ -206,7 +206,7 @@ export default function CreatorInsightsPage() {
             onClick={() => setSource(key)}
             className={`px-3 py-1.5 rounded-full text-xs transition-colors ${
               source === key
-                ? 'bg-buddy-green text-buddy-black font-semibold'
+                ? 'bg-buddy-green text-[#04241A] font-semibold'
                 : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >
@@ -355,7 +355,7 @@ export default function CreatorInsightsPage() {
                 type="button"
                 onClick={() => setSort(key)}
                 className={`px-2.5 py-1.5 rounded-full text-xs transition-colors ${
-                  sort === key ? 'bg-buddy-green text-buddy-black font-semibold' : 'bg-buddy-surface text-buddy-text-secondary'
+                  sort === key ? 'bg-buddy-green text-[#04241A] font-semibold' : 'bg-buddy-surface text-buddy-text-secondary'
                 }`}
               >
                 {label}

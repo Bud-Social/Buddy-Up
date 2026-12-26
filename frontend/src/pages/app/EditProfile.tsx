@@ -190,7 +190,7 @@ export default function EditProfile() {
           <div className="relative -mt-10 w-20 h-20 mb-3">
             <Avatar src={avatarUrl} alt={form.display_name} size="xl" className="ring-4 ring-buddy-black" />
             <button onClick={() => avatarInputRef.current?.click()}
-              className="absolute bottom-0 right-0 p-1.5 rounded-full bg-buddy-green text-buddy-black hover:bg-buddy-green-deep transition-colors z-10"
+              className="absolute bottom-0 right-0 p-1.5 rounded-full bg-buddy-green text-[#04241A] hover:bg-buddy-green-deep transition-colors z-10"
               disabled={uploadingAvatar}>
               {uploadingAvatar ? <Loader size={14} className="animate-spin" /> : <Camera size={14} />}
             </button>
@@ -228,7 +228,7 @@ export default function EditProfile() {
           <div className="flex flex-wrap gap-2">
             {GOALS.map((g) => (
               <button key={g} type="button" onClick={() => toggle(g, goals, setGoals)}
-                className={`px-3 py-1.5 rounded-full text-xs transition-colors ${goals.includes(g) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}>
+                className={`px-3 py-1.5 rounded-full text-xs transition-colors ${goals.includes(g) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}>
                 {GOAL_LABELS[g]}
               </button>
             ))}
@@ -239,7 +239,7 @@ export default function EditProfile() {
           <div className="flex flex-wrap gap-2">
             {WORKOUTS.map((w) => (
               <button key={w} type="button" onClick={() => toggle(w, workouts, setWorkouts)}
-                className={`px-3 py-1.5 rounded-full text-xs transition-colors ${workouts.includes(w) ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}>
+                className={`px-3 py-1.5 rounded-full text-xs transition-colors ${workouts.includes(w) ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'}`}>
                 {WORKOUT_LABELS[w]}
               </button>
             ))}

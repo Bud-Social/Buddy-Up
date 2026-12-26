@@ -1126,7 +1126,7 @@ export default function LiveRoom() {
           </span>
           {isPipSupported && connectionState === 'connected' && (
             <button onClick={togglePictureInPicture}
-              className={`p-2 rounded-lg transition-colors ${isPipActive ? 'bg-buddy-green text-buddy-black' : 'hover:bg-buddy-surface text-buddy-text-secondary'}`}
+              className={`p-2 rounded-lg transition-colors ${isPipActive ? 'bg-buddy-green text-[#04241A]' : 'hover:bg-buddy-surface text-buddy-text-secondary'}`}
               title={isPipActive ? 'Exit Picture-in-Picture' : 'Picture-in-Picture'}
             ><PictureInPicture2 size={18} /></button>
           )}
@@ -1182,7 +1182,7 @@ export default function LiveRoom() {
               showCohostToast(`Invited @${coHostUsername.trim()} to co-host`);
               setCoHostUsername('');
             } catch {}
-          }} className="text-xs bg-buddy-green text-buddy-black px-3 py-1.5 rounded-lg font-semibold">Invite</button>
+          }} className="text-xs bg-buddy-green text-[#04241A] px-3 py-1.5 rounded-lg font-semibold">Invite</button>
           <button onClick={() => setShowCoHostInput(false)} className="text-buddy-text-secondary p-1"><X size={16} /></button>
         </div>
       )}
@@ -1207,7 +1207,7 @@ export default function LiveRoom() {
                   sendCohostEvent('cohost_response', { username: req.username, display_name: req.display_name, action: 'approve' });
                   showCohostToast(`@${req.username} can now speak`);
                 } catch {}
-              }} className="text-[11px] bg-buddy-green text-buddy-black px-2.5 py-1 rounded-lg font-semibold">Approve</button>
+              }} className="text-[11px] bg-buddy-green text-[#04241A] px-2.5 py-1 rounded-lg font-semibold">Approve</button>
               <button onClick={async () => {
                 try {
                   await livesApi.respondToSpeakRequest(liveId!, req.username, 'deny');
@@ -1555,7 +1555,7 @@ export default function LiveRoom() {
             <div className="relative">
               <button onClick={() => setShowReactionPicker((v) => !v)}
                 title="Send a reaction"
-                className={`p-2.5 rounded-full transition-colors ${showReactionPicker ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-primary'}`}
+                className={`p-2.5 rounded-full transition-colors ${showReactionPicker ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary'}`}
               ><Flame size={16} /></button>
               {showReactionPicker && (
                 <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 bg-buddy-black/95 border border-buddy-surface rounded-2xl p-2 shadow-2xl grid grid-cols-4 gap-1.5">
@@ -1578,7 +1578,7 @@ export default function LiveRoom() {
                   title="Schedule a poll for the room"
                 ><BarChart3 size={16} /></button>
                 <button onClick={() => sendFeedbackPin(!feedbackPinned)}
-                  className={`p-2.5 rounded-full transition-colors ${feedbackPinned ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-primary hover:text-buddy-green'}`}
+                  className={`p-2.5 rounded-full transition-colors ${feedbackPinned ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary hover:text-buddy-green'}`}
                   title={feedbackPinned ? 'Unpin the feedback form' : 'Pin a feedback form on chat'}
                 ><Star size={16} /></button>
               </>
@@ -1593,7 +1593,7 @@ export default function LiveRoom() {
             )}
 
             <button onClick={() => setShowChat(!showChat)}
-              className={`p-2.5 rounded-full transition-colors ${showChat ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-primary'}`}
+              className={`p-2.5 rounded-full transition-colors ${showChat ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary'}`}
             >{showChat ? <MessageCircle size={16} /> : <MessageCircleOff size={16} />}</button>
 
             {isHost ? (
@@ -1617,7 +1617,7 @@ export default function LiveRoom() {
                   showCohostToast('Request sent to host');
                 } catch {}
               }}
-                className={`p-2.5 rounded-full transition-colors ${hasRequestedToSpeak ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-primary'}`}
+                className={`p-2.5 rounded-full transition-colors ${hasRequestedToSpeak ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary'}`}
                 title={hasRequestedToSpeak ? 'Request sent — waiting for host' : 'Request to speak'}
               >{hasRequestedToSpeak ? <Check size={16} /> : <UserPlus size={16} />}</button>
             )}
@@ -1680,7 +1680,7 @@ export default function LiveRoom() {
                         {msg.gift && <Gift size={10} className="text-buddy-green" />}
                       </p>
                       <div className={`rounded-xl px-3 py-1.5 text-sm ${
-                        msg.user_id === myUserId ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface text-buddy-text-primary'
+                        msg.user_id === myUserId ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary'
                       }`}>
                         {msg.reply_data && (
                           <div className="mb-1 text-[10px] opacity-70 bg-buddy-black/20 rounded px-1.5 py-0.5 truncate">
@@ -1717,7 +1717,7 @@ export default function LiveRoom() {
                 {unseenWhilePaused > 0 && (
                   <button
                     onClick={jumpToLatest}
-                    className="sticky bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-buddy-green text-buddy-black text-xs font-semibold rounded-full pl-3 pr-3.5 py-1.5 shadow-lg hover:bg-buddy-green-soft"
+                    className="sticky bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-buddy-green text-[#04241A] text-xs font-semibold rounded-full pl-3 pr-3.5 py-1.5 shadow-lg hover:bg-buddy-green-soft"
                   >
                     <ChevronDown size={13} /> Jump to latest{unseenWhilePaused > 1 ? ` (${unseenWhilePaused})` : ''}
                   </button>
@@ -1755,7 +1755,7 @@ export default function LiveRoom() {
                   className="flex-1 bg-buddy-surface rounded-xl px-3 py-2 text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/50 focus:outline-none focus:ring-2 focus:ring-buddy-green/30"
                 />
                 <button type="submit" disabled={!chatInput.trim() && !selectedGift}
-                  className="p-2 rounded-xl bg-buddy-green text-buddy-black disabled:opacity-30"
+                  className="p-2 rounded-xl bg-buddy-green text-[#04241A] disabled:opacity-30"
                 ><Send size={16} /></button>
               </form>
             </div>
@@ -1796,7 +1796,7 @@ export default function LiveRoom() {
                   <span className="text-[10px] text-buddy-text-secondary">Qty:</span>
                   {[1, 5, 10, 25].map((q) => (
                     <button key={q} onClick={() => setSelectedGift({ ...selectedGift, qty: q })}
-                      className={`px-2 py-0.5 rounded-lg text-xs font-semibold transition-colors ${selectedGift.qty === q ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-surface-raised text-buddy-text-secondary'}`}
+                      className={`px-2 py-0.5 rounded-lg text-xs font-semibold transition-colors ${selectedGift.qty === q ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface-raised text-buddy-text-secondary'}`}
                     >{q}</button>
                   ))}
                 </div>
@@ -1942,7 +1942,7 @@ export default function LiveRoom() {
                 <div className="mt-1 flex flex-wrap gap-1">
                   {[[120, '2m'], [300, '5m'], [600, '10m'], [1800, '30m']].map(([v, label]) => (
                     <button key={v} onClick={() => setPollShowAfter(v as number)}
-                      className={`text-xs rounded-lg px-2.5 py-1.5 ${pollShowAfter === v ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-black text-buddy-text-primary'}`}
+                      className={`text-xs rounded-lg px-2.5 py-1.5 ${pollShowAfter === v ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-black text-buddy-text-primary'}`}
                     >{label}</button>
                   ))}
                 </div>
@@ -1952,7 +1952,7 @@ export default function LiveRoom() {
                 <div className="mt-1 flex flex-wrap gap-1">
                   {[[30, '30s'], [60, '60s'], [120, '2m'], [180, '3m']].map(([v, label]) => (
                     <button key={v} onClick={() => setPollDuration(v as number)}
-                      className={`text-xs rounded-lg px-2.5 py-1.5 ${pollDuration === v ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-black text-buddy-text-primary'}`}
+                      className={`text-xs rounded-lg px-2.5 py-1.5 ${pollDuration === v ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-black text-buddy-text-primary'}`}
                     >{label}</button>
                   ))}
                 </div>

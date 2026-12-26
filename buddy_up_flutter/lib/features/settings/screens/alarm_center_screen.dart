@@ -522,9 +522,9 @@ class _SoundsCardState extends ConsumerState<_SoundsCard> {
                     for (final sound in mine)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(
+                        leading: Icon(
                           Icons.graphic_eq,
-                          color: BuddyColors.green,
+                          color: buddyGreenText(context),
                         ),
                         title: Text(
                           sound.name,

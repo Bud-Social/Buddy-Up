@@ -256,14 +256,14 @@ class _RoleBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.15),
+        color: buddyGreenText(context).withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.4)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.4)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: BuddyColors.green,
+        style: TextStyle(
+          color: buddyGreenText(context),
           fontSize: 11,
           fontWeight: FontWeight.w600,
         ),

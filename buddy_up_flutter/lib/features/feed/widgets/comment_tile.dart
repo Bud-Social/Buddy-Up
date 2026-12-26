@@ -125,6 +125,7 @@ class _CommentTileState extends State<CommentTile>
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final reacted = comment.userReaction != null;
     final likeCount = comment.reactionCounts['💪'] ?? 0;
     return Padding(
@@ -211,8 +212,8 @@ class _CommentTileState extends State<CommentTile>
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   comment.stickerPack!,
-                                  style: const TextStyle(
-                                    color: BuddyColors.textSecondary,
+                                  style: TextStyle(
+                                    color: cs.onSurfaceVariant,
                                     fontSize: 11,
                                     fontStyle: FontStyle.italic,
                                   ),
@@ -253,8 +254,8 @@ class _CommentTileState extends State<CommentTile>
                   children: [
                     Text(
                       _formatTime(comment.createdAt),
-                      style: const TextStyle(
-                        color: BuddyColors.textSecondary,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
                         fontSize: 11,
                       ),
                     ),
@@ -264,8 +265,8 @@ class _CommentTileState extends State<CommentTile>
                         onTap: () => widget.onViewReplies?.call(comment),
                         child: Text(
                           '${comment.replyCount} ${comment.replyCount == 1 ? 'reply' : 'replies'}',
-                          style: const TextStyle(
-                            color: BuddyColors.green,
+                          style: TextStyle(
+                            color: buddyGreenText(context),
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
                           ),
@@ -275,10 +276,10 @@ class _CommentTileState extends State<CommentTile>
                     const SizedBox(width: 12),
                     GestureDetector(
                       onTap: () => widget.onReply?.call(comment),
-                      child: const Text(
+                      child: Text(
                         'Reply',
                         style: TextStyle(
-                          color: BuddyColors.textSecondary,
+                          color: cs.onSurfaceVariant,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                         ),
@@ -351,8 +352,8 @@ class _CommentTileState extends State<CommentTile>
                             padding: const EdgeInsets.only(left: 4),
                             child: Text(
                               '${e.key} ${e.value}',
-                              style: const TextStyle(
-                                color: BuddyColors.textSecondary,
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
                                 fontSize: 11,
                               ),
                             ),
@@ -368,10 +369,10 @@ class _CommentTileState extends State<CommentTile>
                         minHeight: 32,
                       ),
                       onPressed: _report,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.flag_outlined,
                         size: 16,
-                        color: BuddyColors.textSecondary,
+                        color: cs.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -400,6 +401,7 @@ class _CommentTileState extends State<CommentTile>
   }
 
   Widget _buildMediaPreview(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final url = comment.mediaUrl;
     if (url == null || url.isEmpty) return const SizedBox.shrink();
 
@@ -415,12 +417,12 @@ class _CommentTileState extends State<CommentTile>
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: isSticker
               ? BuddyColors.green.withValues(alpha: 0.3)
-              : BuddyColors.border,
+              : cs.outlineVariant,
         ),
       ),
       child: ClipRRect(
@@ -431,11 +433,11 @@ class _CommentTileState extends State<CommentTile>
           height: size,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => Container(
-            color: BuddyColors.surfaceRaised,
+            color: cs.surfaceContainerHighest,
             child: Icon(
               isGif ? Icons.gif : LucideIcons.image,
               size: 20,
-              color: BuddyColors.textSecondary,
+              color: cs.onSurfaceVariant,
             ),
           ),
         ),
@@ -507,12 +509,13 @@ class _VoiceCommentPreviewState extends State<_VoiceCommentPreview> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: BuddyColors.surfaceRaised,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: BuddyColors.border),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -520,26 +523,26 @@ class _VoiceCommentPreviewState extends State<_VoiceCommentPreview> {
           GestureDetector(
             onTap: _toggle,
             child: _loading
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: BuddyColors.green,
+                      color: buddyGreenText(context),
                     ),
                   )
-                  : Icon(
-                      _playing
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_filled,
-                      size: 22,
-                      color: BuddyColors.green,
-                    ),
+                : Icon(
+                    _playing
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_filled,
+                    size: 22,
+                    color: buddyGreenText(context),
+                  ),
           ),
           const SizedBox(width: 6),
-          const Text(
+          Text(
             'Voice note',
-            style: TextStyle(color: BuddyColors.textPrimary, fontSize: 12),
+            style: TextStyle(color: cs.onSurface, fontSize: 12),
           ),
         ],
       ),

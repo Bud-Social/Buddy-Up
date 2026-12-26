@@ -314,10 +314,10 @@ class _NotificationPrefsScreenState
           ),
           IconButton(
             tooltip: 'Pick time',
-            icon: const Icon(
+            icon: Icon(
               Icons.access_time,
               size: 20,
-              color: BuddyColors.green,
+              color: buddyGreenText(context),
             ),
             onPressed: onPick,
           ),

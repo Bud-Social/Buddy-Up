@@ -81,7 +81,7 @@ export function CoverPicker({ videoUrl, durationMs, offsetSec, onChange }: Cover
       <div className="flex gap-2">
         <button
           onClick={() => { onChange(scrub); }}
-          className="flex-1 py-2.5 rounded-xl bg-buddy-green text-buddy-black text-sm font-bold hover:bg-buddy-green/90 transition-colors"
+          className="flex-1 py-2.5 rounded-xl bg-buddy-green text-[#04241A] text-sm font-bold hover:bg-buddy-green/90 transition-colors"
         >
           Use this frame
         </button>

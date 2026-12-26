@@ -197,7 +197,7 @@ export function LocationPicker({ initial, onPick, onClose }: LocationPickerProps
           <button
             onClick={() => onPick({ lat: marker?.lat ?? center[0], lng: marker?.lng ?? center[1], label })}
             disabled={!marker}
-            className="px-3 py-1.5 rounded-full bg-buddy-green text-buddy-black text-xs font-bold shrink-0 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-buddy-green/90 transition-colors"
+            className="px-3 py-1.5 rounded-full bg-buddy-green text-[#04241A] text-xs font-bold shrink-0 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-buddy-green/90 transition-colors"
           >
             Use location
           </button>

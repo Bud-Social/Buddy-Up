@@ -614,7 +614,7 @@ export default function UserProfile() {
               className={`flex-1 gap-1.5 transition-all duration-200 active:scale-95 ${
                 isFollowing
                   ? 'border-buddy-border text-buddy-text-secondary hover:text-buddy-text-primary'
-                  : 'bg-buddy-green text-buddy-black'
+                  : 'bg-buddy-green text-[#04241A]'
               }`}
               onClick={handleFollowToggle}
               isLoading={followLoading}

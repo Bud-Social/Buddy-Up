@@ -94,7 +94,7 @@ export default function DocumentPreview({ url, name, mime, onClose }: DocPreview
             <div className="h-full flex flex-col items-center justify-center gap-4 text-buddy-text-secondary">
               <FileText size={48} className="opacity-40" />
               <p className="text-sm">Failed to load preview</p>
-              <button onClick={handleDownload} className="px-4 py-2 bg-buddy-green text-buddy-black rounded-xl text-sm font-semibold hover:scale-105 transition-transform">
+              <button onClick={handleDownload} className="px-4 py-2 bg-buddy-green text-[#04241A] rounded-xl text-sm font-semibold hover:scale-105 transition-transform">
                 <Download size={16} className="inline mr-1.5 -mt-0.5" />Download Instead
               </button>
             </div>
@@ -113,7 +113,7 @@ export default function DocumentPreview({ url, name, mime, onClose }: DocPreview
               <Icon size={64} className="opacity-30" />
               <p className="text-sm font-medium">Preview not available for this file type</p>
               <p className="text-xs opacity-60">{mime || 'Unknown type'}</p>
-              <button onClick={handleDownload} className="px-5 py-2.5 bg-buddy-green text-buddy-black rounded-xl text-sm font-semibold hover:scale-105 transition-transform mt-2">
+              <button onClick={handleDownload} className="px-5 py-2.5 bg-buddy-green text-[#04241A] rounded-xl text-sm font-semibold hover:scale-105 transition-transform mt-2">
                 <Download size={16} className="inline mr-1.5 -mt-0.5" />Download
               </button>
             </div>

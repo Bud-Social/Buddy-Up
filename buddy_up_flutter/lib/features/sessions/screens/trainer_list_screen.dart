@@ -53,18 +53,18 @@ class TrainerCard extends StatelessWidget {
                         ),
                         if (t.isCertified) ...[
                           const SizedBox(width: 6),
-                          const Icon(
+                          Icon(
                             Icons.verified,
                             size: 16,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
                           const SizedBox(width: 3),
-                          const Text(
+                          Text(
                             'Certified',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                             ),
                           ),
                         ],
@@ -146,10 +146,10 @@ class TrainerCard extends StatelessWidget {
                         ),
                         if (t.distanceLabel != null) ...[
                           const SizedBox(width: 12),
-                          const Icon(
+                          Icon(
                             LucideIcons.navigation,
                             size: 13,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -165,8 +165,8 @@ class TrainerCard extends StatelessWidget {
               if (t.hourlyRate > 0)
                 Text(
                   '\$${t.hourlyRate.toStringAsFixed(0)}/hr',
-                  style: const TextStyle(
-                    color: BuddyColors.green,
+                  style: TextStyle(
+                    color: buddyGreenText(context),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -280,7 +280,7 @@ class _TrainerListScreenState extends ConsumerState<TrainerListScreen> {
               '/verification/apply?category=${state.tab.applicationCategory}',
             ),
             style: TextButton.styleFrom(
-              foregroundColor: BuddyColors.green,
+              foregroundColor: buddyGreenText(context),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               visualDensity: VisualDensity.compact,
             ),

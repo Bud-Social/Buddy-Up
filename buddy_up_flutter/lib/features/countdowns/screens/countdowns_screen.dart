@@ -150,14 +150,15 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
 
   /// Pick a future target date+time: from tomorrow for day countdowns, from
   /// the next hour for hour countdowns (the server revalidates either way).
-  Future<DateTime?> _pickTargetDateTime(BuildContext context, String unit) async {
+  Future<DateTime?> _pickTargetDateTime(
+    BuildContext context,
+    String unit,
+  ) async {
     final now = DateTime.now();
     final isDays = unit != 'hours';
     final today = DateTime(now.year, now.month, now.day);
     final firstDate = isDays ? today.add(const Duration(days: 1)) : today;
-    final initial = isDays
-        ? firstDate
-        : now.add(const Duration(hours: 1));
+    final initial = isDays ? firstDate : now.add(const Duration(hours: 1));
     final date = await showDatePicker(
       context: context,
       initialDate: initial.isBefore(firstDate) ? firstDate : initial,
@@ -193,8 +194,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     var selectedDirection = 'forward';
     var selectedTargetType = 'count';
     DateTime? selectedTargetDate;
-    List<({String key, String label})> knownSignals =
-        fallbackCountdownSignals;
+    List<({String key, String label})> knownSignals = fallbackCountdownSignals;
     final signalsFuture = ref.read(countdownsProvider.notifier).fetchSignals();
     signalsFuture.then((s) => knownSignals = s);
 
@@ -457,12 +457,11 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                 onSelectionChanged: (selection) =>
                                     setSheetState(() {
                                       selectedUnit = selection.first;
-                                      selectedSignal =
-                                          resolveCompatibleSignal(
-                                            allSignals,
-                                            selectedUnit,
-                                            selectedSignal,
-                                          );
+                                      selectedSignal = resolveCompatibleSignal(
+                                        allSignals,
+                                        selectedUnit,
+                                        selectedSignal,
+                                      );
                                     }),
                               ),
                               const SizedBox(height: 8),
@@ -552,8 +551,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         ),
                       ],
                       selected: {selectedDirection},
-                      onSelectionChanged: (selection) =>
-                          setSheetState(() => selectedDirection = selection.first),
+                      onSelectionChanged: (selection) => setSheetState(
+                        () => selectedDirection = selection.first,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Text(
@@ -574,78 +574,79 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                         ),
                       ],
                       selected: {selectedTargetType},
-                      onSelectionChanged: (selection) =>
-                          setSheetState(() => selectedTargetType = selection.first),
+                      onSelectionChanged: (selection) => setSheetState(
+                        () => selectedTargetType = selection.first,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     if (selectedTargetType == 'count')
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Target (optional)',
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                              fontSize: 14,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Target (optional)',
+                              style: TextStyle(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontSize: 14,
+                              ),
                             ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 100,
-                          child: TextField(
-                            controller: targetController,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              hintText: '0 = no target',
-                              hintStyle: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant
-                                    .withValues(alpha: 0.5),
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: Theme.of(
-                                    ctx,
-                                  ).colorScheme.outlineVariant,
+                          SizedBox(
+                            width: 100,
+                            child: TextField(
+                              controller: targetController,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                hintText: '0 = no target',
+                                hintStyle: TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant
+                                      .withValues(alpha: 0.5),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(
+                                      ctx,
+                                    ).colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(
+                                      ctx,
+                                    ).colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(ctx).colorScheme.primary,
+                                  ),
+                                ),
+                                fillColor: Theme.of(
+                                  ctx,
+                                ).colorScheme.surfaceContainerHighest,
+                                filled: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
                                 ),
                               ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: Theme.of(
-                                    ctx,
-                                  ).colorScheme.outlineVariant,
-                                ),
+                              style: TextStyle(
+                                color: Theme.of(ctx).colorScheme.onSurface,
                               ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: Theme.of(ctx).colorScheme.primary,
-                                ),
-                              ),
-                              fillColor: Theme.of(
-                                ctx,
-                              ).colorScheme.surfaceContainerHighest,
-                              filled: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
+                              onChanged: (v) {
+                                _targetCount = int.tryParse(v) ?? 0;
+                              },
                             ),
-                            style: TextStyle(
-                              color: Theme.of(ctx).colorScheme.onSurface,
-                            ),
-                            onChanged: (v) {
-                              _targetCount = int.tryParse(v) ?? 0;
-                            },
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     if (selectedTargetType == 'date') ...[
                       OutlinedButton.icon(
                         onPressed: () async {
@@ -681,7 +682,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                             DateTime.now(),
                           )!,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         )
@@ -850,12 +853,14 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                                               ? selectedTargetDate!
                                                     .toIso8601String()
                                               : null,
-                                          targetMode: selectedTargetType == 'date'
+                                          targetMode:
+                                              selectedTargetType == 'date'
                                               ? 'date'
                                               : (_targetCount > 0
                                                     ? 'count'
                                                     : 'none'),
-                                          targetCount: selectedTargetType == 'date'
+                                          targetCount:
+                                              selectedTargetType == 'date'
                                               ? 0
                                               : _targetCount,
                                           startDate: DateFormat(
@@ -1298,6 +1303,28 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        if (state.fromCache) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.cloud_off, size: 14, color: cs.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Offline — showing saved countdowns. Changes sync when you reconnect.',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (_filter == _CountdownFilter.all) ...[
           if (active.isNotEmpty) ...[
             sectionHeader('Active'),
@@ -1779,10 +1806,7 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     'Target: ${targetDatePreview(DateTime.parse(c.targetDate!), c.unit, DateTime.now())}',
-                    style: TextStyle(
-                      color: cs.onSurfaceVariant,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
                   ),
                 ),
             ], // expanded details
@@ -2357,11 +2381,20 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
 
   Future<void> _checkIn(UserCountdown c) async {
     final ok = await ref.read(countdownsProvider.notifier).checkIn(c.id);
-    if (!ok && mounted) {
+    if (!mounted) return;
+    final message = ref.read(countdownsProvider).error;
+    final offline = ok && (message?.startsWith('Saved offline') ?? false);
+    if (offline) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message!)));
+      return;
+    }
+    if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            ref.read(countdownsProvider).error ?? 'Check-in failed',
+            message ?? 'Check-in failed',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onErrorContainer,
             ),
@@ -2424,8 +2457,9 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
     var editUnit = c.unit == 'hours' ? 'hours' : 'days';
     var editDirection = c.direction == 'backward' ? 'backward' : 'forward';
     final parsedTargetDate = DateTime.tryParse(c.targetDate ?? '');
-    var editTargetType =
-        (c.targetMode == 'date' && parsedTargetDate != null) ? 'date' : 'count';
+    var editTargetType = (c.targetMode == 'date' && parsedTargetDate != null)
+        ? 'date'
+        : 'count';
     DateTime? editTargetDate = parsedTargetDate;
     List<({String key, String label})> editKnownSignals =
         fallbackCountdownSignals;
@@ -2708,67 +2742,69 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (editTargetType == 'count')
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Target',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 14,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Target',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(
-                      width: 100,
-                      child: TextField(
-                        controller: targetController,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          hintText: '0 = no target',
-                          hintStyle: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant
-                                .withValues(alpha: 0.5),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(
-                              color: Theme.of(ctx).colorScheme.outlineVariant,
+                      SizedBox(
+                        width: 100,
+                        child: TextField(
+                          controller: targetController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: '0 = no target',
+                            hintStyle: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant
+                                  .withValues(alpha: 0.5),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Theme.of(ctx).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Theme.of(ctx).colorScheme.outlineVariant,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Theme.of(ctx).colorScheme.primary,
+                              ),
+                            ),
+                            fillColor: Theme.of(
+                              ctx,
+                            ).colorScheme.surfaceContainerHighest,
+                            filled: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
                             ),
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(
-                              color: Theme.of(ctx).colorScheme.outlineVariant,
-                            ),
+                          style: TextStyle(
+                            color: Theme.of(ctx).colorScheme.onSurface,
                           ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: BorderSide(
-                              color: Theme.of(ctx).colorScheme.primary,
-                            ),
-                          ),
-                          fillColor: Theme.of(
-                            ctx,
-                          ).colorScheme.surfaceContainerHighest,
-                          filled: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
+                          onChanged: (v) {
+                            _targetCount = int.tryParse(v) ?? 0;
+                          },
                         ),
-                        style: TextStyle(
-                          color: Theme.of(ctx).colorScheme.onSurface,
-                        ),
-                        onChanged: (v) {
-                          _targetCount = int.tryParse(v) ?? 0;
-                        },
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 if (editTargetType == 'date') ...[
                   OutlinedButton.icon(
                     onPressed: () async {

@@ -309,8 +309,8 @@ class _StationApplicationScreenState
                                 fontSize: 15, fontWeight: FontWeight.w600)),
                       ),
                       if (shop.isCertified)
-                        const Icon(Icons.verified,
-                            size: 16, color: BuddyColors.green),
+                        Icon(Icons.verified,
+                            size: 16, color: buddyGreenText(context)),
                     ],
                   ),
                 ),
@@ -334,9 +334,9 @@ class _StationApplicationScreenState
         if (_gymId != null)
           Text(
             'Gym owner: ${_gymName ?? _gymId}',
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 12, fontWeight: FontWeight.w600,
-                color: BuddyColors.green),
+                color: buddyGreenText(context)),
           )
         else
           Text(
@@ -447,10 +447,10 @@ class _StationApplicationScreenState
           const SizedBox(height: 16),
           Text(
             'Application status: ${_application!.status.replaceAll('_', ' ')}',
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: BuddyColors.green),
+                color: buddyGreenText(context)),
           ),
           if (_application!.rejectionReason.isNotEmpty)
             Padding(

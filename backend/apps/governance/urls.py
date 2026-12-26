@@ -18,6 +18,7 @@ app_name = 'governance'
 
 urlpatterns = [
     # --- Staff roles ---
+    path('capabilities/', views.MyCapabilitiesView.as_view(), name='capabilities'),
     path('staff-roles/', views.StaffRoleListCreateView.as_view(), name='staff_roles'),
     path('staff-roles/<uuid:pk>/', views.StaffRoleDetailView.as_view(),
          name='staff_role_detail'),

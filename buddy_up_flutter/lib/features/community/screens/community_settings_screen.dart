@@ -171,10 +171,10 @@ class _CommunitySettingsScreenState
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text(
+                : Text(
                     'Save',
                     style: TextStyle(
-                      color: BuddyColors.green,
+                      color: buddyGreenText(context),
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -255,8 +255,8 @@ class _CommunitySettingsScreenState
                     right: 0,
                     child: Container(
                       padding: const EdgeInsets.all(6),
-                      decoration: const BoxDecoration(
-                        color: BuddyColors.green,
+                      decoration: BoxDecoration(
+                        color: buddyGreenText(context),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(

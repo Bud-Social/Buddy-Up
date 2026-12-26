@@ -191,15 +191,14 @@ describe('Messages — sending when the socket is not OPEN', () => {
     await typeAndSend('hello there');
 
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
-    expect(api.sendMessage).toHaveBeenCalledWith(CONVO_ID, {
+    expect(api.sendMessage).toHaveBeenCalledWith(CONVO_ID, expect.objectContaining({
       body: 'hello there',
       message_type: 'text',
       media_url: '',
       media_mime: '',
       file_name: '',
-      reply_to_id: undefined,
-      metadata: {},
-    });
+      metadata: expect.objectContaining({ client_temp_id: expect.any(String) }),
+    }));
     // The optimistic bubble is replaced by the server's copy — one, not two.
     await waitFor(() => expect(screen.getAllByText('hello there')).toHaveLength(1));
     expect(chat.sendMessage).toHaveBeenCalledTimes(1);
@@ -247,15 +246,14 @@ describe('Messages — sending over an OPEN socket', () => {
     await typeAndSend('hello there');
 
     await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(1));
-    expect(chat.sendMessage).toHaveBeenCalledWith({
+    expect(chat.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
       body: 'hello there',
       message_type: 'text',
       media_url: '',
       media_mime: '',
       file_name: '',
-      reply_to_id: undefined,
-      metadata: {},
-    });
+      metadata: expect.objectContaining({ client_temp_id: expect.any(String) }),
+    }));
     expect(api.sendMessage).not.toHaveBeenCalled();
     expect(screen.getAllByText('hello there')).toHaveLength(1);
   });

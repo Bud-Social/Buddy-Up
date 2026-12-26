@@ -187,7 +187,7 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
                       child: OutlinedButton(
                         onPressed: _prevStep,
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: BuddyColors.green),
+                          side: BorderSide(color: buddyGreenText(context)),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
@@ -387,13 +387,13 @@ class _CreateShopScreenState extends ConsumerState<CreateShopScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: BuddyColors.green.withValues(alpha: 0.1),
+              color: buddyGreenText(context).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: BuddyColors.green.withValues(alpha: 0.3)),
+              border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.3)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline, color: BuddyColors.green, size: 18),
+                Icon(Icons.info_outline, color: buddyGreenText(context), size: 18),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -548,7 +548,7 @@ class _ShopTypeOption extends StatelessWidget {
               ),
             ),
             if (isSelected)
-              const Icon(Icons.check_circle, color: BuddyColors.green, size: 22),
+              Icon(Icons.check_circle, color: buddyGreenText(context), size: 22),
           ],
         ),
       ),

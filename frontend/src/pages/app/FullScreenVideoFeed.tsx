@@ -585,7 +585,7 @@ export default function FullScreenVideoFeed() {
           <p className="text-sm">No videos yet — post one to get started!</p>
           <button
             onClick={() => navigate('/create')}
-            className="mt-2 px-4 py-2 rounded-full bg-buddy-green text-buddy-black text-sm font-semibold"
+            className="mt-2 px-4 py-2 rounded-full bg-buddy-green text-[#04241A] text-sm font-semibold"
           >Create a video</button>
         </div>
       )}

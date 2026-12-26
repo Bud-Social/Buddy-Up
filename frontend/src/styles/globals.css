@@ -148,6 +148,22 @@ html.ambient {
   color: #0A0A0A;
 }
 
+/* Light theme: the bright brand hues are illegible as small text on white
+   (green 2.2:1, gold 1.4:1, orange 2.8:1). Darken the text variants only;
+   fills and dark-theme rendering are unchanged. */
+html.light .text-buddy-green {
+  color: #0B7A5C;
+}
+html.light .text-buddy-gold {
+  color: #B45309;
+}
+html.light .fill-buddy-gold {
+  fill: #B45309;
+}
+html.light .text-buddy-orange {
+  color: #C2410C;
+}
+
 @layer utilities {
   .scrollbar-hide {
     -ms-overflow-style: none;

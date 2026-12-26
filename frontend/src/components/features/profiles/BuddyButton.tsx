@@ -109,7 +109,7 @@ export function BuddyButton({
       label: 'Accept Buddy',
       icon: <UserCheck size={16} className="text-buddy-black" />,
       variant: 'primary',
-      accentClass: 'bg-buddy-green text-buddy-black ring-2 ring-buddy-green/30 animate-pulse hover:animate-none active:scale-95 transition-all',
+      accentClass: 'bg-buddy-green text-[#04241A] ring-2 ring-buddy-green/30 animate-pulse hover:animate-none active:scale-95 transition-all',
     },
     confirmed: {
       label: 'Workout Buddies',

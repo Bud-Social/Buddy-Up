@@ -42,9 +42,9 @@ class _CommunityMembersScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.shield_outlined,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
               title: Text(
                 member.role == 'admin'
@@ -216,15 +216,15 @@ class _CommunityMembersScreenState
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: BuddyColors.green.withValues(
+                                      color: buddyGreenText(context).withValues(
                                         alpha: 0.2,
                                       ),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       'Admin',
                                       style: TextStyle(
-                                        color: BuddyColors.green,
+                                        color: buddyGreenText(context),
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),

@@ -162,7 +162,7 @@ class _GymComposerSheetState extends ConsumerState<GymComposerSheet> {
                           ? Icons.event_outlined
                           : Icons.sensors_outlined,
                       size: 36,
-                      color: BuddyColors.green,
+                      color: buddyGreenText(context),
                     ),
                     const SizedBox(height: 10),
                     Text(

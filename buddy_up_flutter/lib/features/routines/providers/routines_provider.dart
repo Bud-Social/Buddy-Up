@@ -5,10 +5,18 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_error.dart';
 import '../../../core/api/envelope.dart';
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/cache/cache_provider.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/local_notes.dart';
+import '../../../core/offline/log_sync.dart';
+import '../../../core/offline/offline_sync.dart';
+import '../../../core/offline/outbox.dart' show isPendingClientId;
 import '../../../data/models/routine.dart';
 import '../../../data/repositories/routine_repository.dart';
 import '../models/day_log.dart';
@@ -81,11 +89,90 @@ class RoutinesState {
 
 class RoutinesNotifier extends Notifier<RoutinesState> {
   static const _pendingKey = 'routines.pending_checkins.v1';
+  static const _uuid = Uuid();
 
   @override
   RoutinesState build() => const RoutinesState();
 
   RoutineRepository get _repo => ref.read(routineRepositoryProvider);
+
+  String? get _ownerId => ref.read(authProvider).user?.id;
+
+  String get _cacheKey => 'routines_${_ownerId ?? 'anon'}';
+
+  /// Persist the workspace so an offline cold start still shows it.
+  Future<void> _saveSnapshot() async {
+    try {
+      final cache = await ref.read(cacheServiceProvider.future);
+      await cache.set(_cacheKey, {
+        'routines': [for (final r in state.routines) r.toJson()],
+        'check_ins': {
+          for (final entry in state.checkIns.entries)
+            entry.key: [for (final c in entry.value) c.toJson()],
+        },
+      });
+    } catch (_) {
+      // Caching is an optimisation; a failure must not break the feature.
+    }
+  }
+
+  Future<bool> _restoreSnapshot() async {
+    try {
+      final cache = await ref.read(cacheServiceProvider.future);
+      final hit = await cache.get<Map<String, dynamic>>(_cacheKey);
+      if (hit == null) return false;
+      final routines = [
+        for (final row in (hit['routines'] as List? ?? const []))
+          if (row is Map) Routine.fromJson(Map<String, dynamic>.from(row)),
+      ];
+      final checkIns = <String, List<RoutineCheckIn>>{};
+      final rawCheckIns = hit['check_ins'];
+      if (rawCheckIns is Map) {
+        for (final entry in rawCheckIns.entries) {
+          final rows = entry.value;
+          if (rows is List) {
+            checkIns['${entry.key}'] = [
+              for (final row in rows)
+                if (row is Map)
+                  RoutineCheckIn.fromJson(Map<String, dynamic>.from(row)),
+            ];
+          }
+        }
+      }
+      state = RoutinesState(routines: routines, checkIns: checkIns);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _queue({
+    required String kind,
+    required String method,
+    required String path,
+    Map<String, dynamic> body = const {},
+    String? clientId,
+    String? tempId,
+    String dedupeKey = '',
+  }) async {
+    final owner = _ownerId;
+    if (owner == null) return;
+    await ref
+        .read(outboxStoreProvider)
+        .add(
+          ownerId: owner,
+          kind: kind,
+          method: method,
+          path: path,
+          body: body,
+          clientId: clientId,
+          tempId: tempId,
+          dedupeKey: dedupeKey,
+        );
+    await ref.read(offlineSyncServiceProvider).refreshCount(owner);
+  }
+
+  String get _todayKey => DateTime.now().toIso8601String().substring(0, 10);
 
   /// Parses a routines list payload (envelope, bare list, or DRF page).
   /// Malformed rows are skipped individually so one legacy record can never
@@ -230,7 +317,9 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       // (Re)schedule on-device reminders from the freshest routine list.
       // Best-effort inside the service — never breaks loading.
       await RoutinesReminderService.scheduleForRoutines(state.routines);
+      await _saveSnapshot();
     } catch (e) {
+      if (await _restoreSnapshot()) return;
       state = state.copyWith(
         isLoading: false,
         error: 'Could not load routines',
@@ -326,6 +415,10 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       await load();
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        await _queueRoutineSave(existingId: existingId, payload: payload);
+        return true;
+      }
       // Surface the server's friendly wording (e.g. the one-active-per-type
       // singleton rule) instead of flattening it.
       state = state.copyWith(
@@ -333,6 +426,53 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       );
       return false;
     }
+  }
+
+  /// Persist a routine save in the outbox and reflect it locally.
+  Future<void> _queueRoutineSave({
+    required String? existingId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final isNew = existingId == null;
+    final clientId = _uuid.v4();
+    final body = {...payload, 'client_id': clientId};
+    final tempId = isNew ? 'client:$clientId' : null;
+    await _queue(
+      kind: isNew ? 'routine.create' : 'routine.update',
+      method: isNew ? 'POST' : 'PATCH',
+      path: isNew
+          ? '/countdowns/routines/'
+          : '/countdowns/routines/$existingId/',
+      body: body,
+      clientId: clientId,
+      tempId: tempId,
+      dedupeKey: isNew ? '' : 'routine.update:$existingId',
+    );
+    if (isNew) {
+      final optimistic = Routine.fromJson({
+        ...body,
+        'id': tempId,
+        'display_name':
+            payload['custom_name'] is String &&
+                (payload['custom_name'] as String).isNotEmpty
+            ? payload['custom_name']
+            : (payload['name'] is String &&
+                      (payload['name'] as String).isNotEmpty
+                  ? payload['name']
+                  : 'New routine'),
+        'is_owner': true,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+      state = state.copyWith(
+        routines: [...state.routines, optimistic],
+        error: 'Saved offline — it will sync when you reconnect.',
+      );
+    } else {
+      state = state.copyWith(
+        error: 'Saved offline — it will sync when you reconnect.',
+      );
+    }
+    await _saveSnapshot();
   }
 
   /// Skip today's check-in for [id] (`POST …/checkin/ {skipped: true}`).
@@ -343,6 +483,22 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       await loadCheckIns(id);
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        final clientId = _uuid.v4();
+        await _queue(
+          kind: 'routine.checkin',
+          method: 'POST',
+          path: '/countdowns/routines/$id/checkin/',
+          body: {'skipped': true, 'client_id': clientId},
+          clientId: clientId,
+          dedupeKey: 'routine.checkin:$id:$_todayKey',
+        );
+        state = state.copyWith(
+          error: 'Saved offline — it will sync when you reconnect',
+        );
+        await _saveSnapshot();
+        return true;
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not skip that routine'),
       );
@@ -358,6 +514,26 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       await loadCheckIns(id);
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        await _queue(
+          kind: 'routine.uncheck',
+          method: 'DELETE',
+          path: '/countdowns/routines/$id/checkins/$checkinId/',
+          dedupeKey: 'routine.uncheck:$checkinId',
+        );
+        state = state.copyWith(
+          checkIns: {
+            ...state.checkIns,
+            id: [
+              for (final row in state.checkIns[id] ?? const <RoutineCheckIn>[])
+                if (row.id != checkinId) row,
+            ],
+          },
+          error: 'Saved offline — it will sync when you reconnect',
+        );
+        await _saveSnapshot();
+        return true;
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not undo that check-in'),
       );
@@ -431,14 +607,22 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     try {
       final raw = await _repo.getDayLog(routineIsoDate(date));
       final entries = parseDayLogEntries(raw);
+      final merged = await _mergeLocalDayLogs(entries, date);
       state = state.copyWith(
-        dayEntries: entries,
-        currentDayLog: entries.isEmpty ? null : entries.first,
-        clearDayLog: entries.isEmpty,
+        dayEntries: merged,
+        currentDayLog: merged.isEmpty ? null : merged.first,
+        clearDayLog: merged.isEmpty,
       );
-      return entries;
+      return merged;
     } catch (_) {
-      return const [];
+      // Offline: keep showing entries already loaded for this day (including
+      // ones created offline) instead of blanking the journal.
+      final key = routineIsoDate(date);
+      final cached = [
+        for (final entry in state.dayEntries)
+          if (entry.date == key) entry,
+      ];
+      return _mergeLocalDayLogs(cached, date);
     }
   }
 
@@ -474,6 +658,29 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     String? mood,
     String? text,
   }) async {
+    if (await keepNotesLocalEnabled() && _ownerId != null) {
+      final entry = DayLogEntry(
+        id: 'client:${_uuid.v4()}',
+        date: routineIsoDate(date),
+        mood: mood,
+        text: text ?? '',
+        createdAt: DateTime.now().toIso8601String(),
+      );
+      await ref.read(localNotesStoreProvider).saveDayLog(_ownerId!, {
+        'id': entry.id,
+        'date': entry.date,
+        'mood': entry.mood,
+        'text': entry.text,
+        'media': const [],
+        'created_at': entry.createdAt,
+      });
+      state = state.copyWith(
+        dayEntries: [...state.dayEntries, entry],
+        currentDayLog: entry,
+      );
+      await _saveSnapshot();
+      return entry;
+    }
     final knownIds = state.dayEntries.map((e) => e.id).toSet();
     try {
       final raw = await _repo.upsertDayLog({
@@ -499,6 +706,37 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       }
       return entry;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        final clientId = _uuid.v4();
+        final body = <String, dynamic>{
+          'date': routineIsoDate(date),
+          'mood': ?mood,
+          'text': ?text,
+          'client_id': clientId,
+        };
+        await _queue(
+          kind: 'daylog.create',
+          method: 'POST',
+          path: '/countdowns/day-logs/',
+          body: body,
+          clientId: clientId,
+          tempId: 'client:$clientId',
+        );
+        final optimistic = DayLogEntry(
+          id: 'client:$clientId',
+          date: routineIsoDate(date),
+          mood: mood,
+          text: text ?? '',
+          createdAt: DateTime.now().toIso8601String(),
+        );
+        state = state.copyWith(
+          dayEntries: [...state.dayEntries, optimistic],
+          currentDayLog: optimistic,
+          error: 'Saved offline — it will sync when you reconnect',
+        );
+        await _saveSnapshot();
+        return optimistic;
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not save your day log'),
       );
@@ -514,6 +752,74 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     String? text,
   }) => createDayLogEntry(date: date, mood: mood, text: text);
 
+  /// Notes kept only on this device for [date] (routine check-in notes
+  /// captured while the keep-local privacy choice is on).
+  Future<List<LocalNote>> localNotesForDate(DateTime date) async {
+    final owner = _ownerId;
+    if (owner == null) return const [];
+    final key = routineIsoDate(date);
+    final notes = await ref.read(localNotesStoreProvider).notesFor(owner);
+    return [
+      for (final note in notes)
+        if (note.targetType == 'routine' && note.date == key) note,
+    ];
+  }
+
+  /// Fold device-only day-log entries for [date] into [entries].
+  Future<List<DayLogEntry>> _mergeLocalDayLogs(
+    List<DayLogEntry> entries,
+    DateTime date,
+  ) async {
+    final owner = _ownerId;
+    if (owner == null) return entries;
+    final locals = await ref
+        .read(localNotesStoreProvider)
+        .dayLogsFor(owner, routineIsoDate(date));
+    if (locals.isEmpty) return entries;
+    final known = entries.map((e) => e.id).toSet();
+    final knownClientIds = {
+      for (final e in entries)
+        if (e.clientId.isNotEmpty) e.clientId,
+    };
+    return [
+      ...entries,
+      for (final row in locals)
+        if (!known.contains('${row['id']}') &&
+            !knownClientIds.contains('${row['client_id'] ?? ''}'))
+          DayLogEntry.fromJson(row),
+    ];
+  }
+
+  /// Attach a locally-kept media preview to the cached entry (and its
+  /// device-only copy) so the journal can review it offline.
+  Future<void> _attachLocalMediaPreview(String logId, DayMedia media) async {
+    final entries = [
+      for (final entry in state.dayEntries)
+        entry.id == logId
+            ? entry.copyWith(media: [...entry.media, media])
+            : entry,
+    ];
+    state = state.copyWith(
+      dayEntries: entries,
+      currentDayLog: state.currentDayLog?.id == logId
+          ? entries.where((e) => e.id == logId).firstOrNull
+          : state.currentDayLog,
+    );
+    final owner = _ownerId;
+    if (owner == null) return;
+    for (final entry in entries) {
+      if (entry.id == logId) {
+        await ref.read(localNotesStoreProvider).saveDayLog(owner, {
+          ...entry.toJson(),
+          if (entry.clientId.isEmpty && entry.id.startsWith('client:'))
+            'client_id': entry.id.substring('client:'.length),
+          'media': [for (final m in entry.media) m.toJson()],
+        });
+      }
+    }
+    await _saveSnapshot();
+  }
+
   Future<bool> uploadDayLogMedia({
     required String logId,
     required String filePath,
@@ -522,7 +828,42 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
     int? durationMs,
     DateTime? capturedAt,
     String? clientId,
+    LogSyncMode? syncMode,
   }) async {
+    final effectiveClientId =
+        clientId ?? 'mobile-${DateTime.now().microsecondsSinceEpoch}';
+    final mode = await resolveLogSyncMode(perItem: syncMode);
+    if (mode == LogSyncMode.offline && _ownerId != null) {
+      final record = await ref
+          .read(mediaOutboxQueuerProvider)
+          .saveLocalOnly(
+            ownerId: _ownerId!,
+            targetType: 'daylog_media',
+            targetId: logId,
+            kind: kind,
+            filePath: filePath,
+            clientId: effectiveClientId,
+            caption: caption,
+            durationMs: durationMs,
+            capturedAtIso: (capturedAt ?? DateTime.now().toUtc())
+                .toIso8601String(),
+          );
+      if (record != null) {
+        await _attachLocalMediaPreview(
+          logId,
+          DayMedia(
+            id: 'client:$effectiveClientId',
+            kind: kind,
+            fileUrl: record.filePath,
+            caption: caption,
+            durationMs: durationMs,
+            capturedAt: record.capturedAtIso,
+            clientId: effectiveClientId,
+          ),
+        );
+      }
+      return true;
+    }
     try {
       final file = await MultipartFile.fromFile(
         filePath,
@@ -535,15 +876,225 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
         caption,
         '${durationMs ?? 0}',
         (capturedAt ?? DateTime.now().toUtc()).toIso8601String(),
-        clientId ?? 'mobile-${DateTime.now().microsecondsSinceEpoch}',
+        effectiveClientId,
       );
       // Refresh the cached journal for the entry's date, preserving state.
       final entryDate = _entryDateFor(logId);
       if (entryDate != null) await getDayLogEntries(entryDate);
+      if (mode == LogSyncMode.hybrid && _ownerId != null) {
+        final record = await ref
+            .read(mediaOutboxQueuerProvider)
+            .saveLocalOnly(
+              ownerId: _ownerId!,
+              targetType: 'daylog_media',
+              targetId: logId,
+              kind: kind,
+              filePath: filePath,
+              clientId: effectiveClientId,
+              caption: caption,
+              durationMs: durationMs,
+              capturedAtIso: (capturedAt ?? DateTime.now().toUtc())
+                  .toIso8601String(),
+              mode: LogSyncMode.hybrid,
+            );
+        if (record != null) {
+          await _attachLocalMediaPreview(
+            logId,
+            DayMedia(
+              id: 'client:$effectiveClientId',
+              kind: kind,
+              fileUrl: record.filePath,
+              caption: caption,
+              durationMs: durationMs,
+              capturedAt: record.capturedAtIso,
+              clientId: effectiveClientId,
+            ),
+          );
+        }
+      }
       return true;
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        final queued = await ref
+            .read(mediaOutboxQueuerProvider)
+            .queue(
+              ownerId: _ownerId,
+              kind: 'daylog.media',
+              path: '/countdowns/day-logs/$logId/media/',
+              filePath: filePath,
+              fields: {
+                'kind': kind,
+                'caption': caption,
+                'duration_ms': '${durationMs ?? 0}',
+                'captured_at': (capturedAt ?? DateTime.now().toUtc())
+                    .toIso8601String(),
+                'client_id': effectiveClientId,
+              },
+              clientId: effectiveClientId,
+              mode: mode,
+              targetType: 'daylog_media',
+              targetId: logId,
+              caption: caption,
+              durationMs: durationMs,
+              capturedAtIso: (capturedAt ?? DateTime.now().toUtc())
+                  .toIso8601String(),
+            );
+        if (queued) {
+          state = state.copyWith(
+            error: 'Saved offline — it will upload when you reconnect',
+          );
+          await _saveSnapshot();
+          return true;
+        }
+      }
       state = state.copyWith(
         error: apiErrorMessage(e, fallback: 'Could not upload that media'),
+      );
+      return false;
+    }
+  }
+
+  /// Local (offline-only or hybrid-retained) highlights for [routineId],
+  /// merged into the studio list alongside server rows.
+  Future<List<RoutineHighlight>> localRoutineHighlights(
+    String routineId,
+  ) async {
+    final owner = _ownerId;
+    if (owner == null) return const [];
+    final idMap = await ref.read(outboxStoreProvider).idMap();
+    final records = await ref
+        .read(localMediaLogStoreProvider)
+        .recordsFor(owner, 'routine_highlight', routineId, idMap: idMap);
+    return [
+      for (final record in records)
+        RoutineHighlight(
+          id: record.serverId.isNotEmpty
+              ? record.serverId
+              : 'client:${record.clientId}',
+          routine: routineId,
+          kind: record.kind,
+          fileUrl: record.filePath,
+          caption: record.caption,
+          durationMs: record.durationMs,
+          clientId: record.clientId,
+          createdAt: record.createdAtMs > 0
+              ? DateTime.fromMillisecondsSinceEpoch(
+                  record.createdAtMs,
+                ).toIso8601String()
+              : '',
+        ),
+    ];
+  }
+
+  /// Upload one routine highlight, queueing it when offline.
+  ///
+  /// Returns true when the server accepted it or it is durably queued. The
+  /// queued case leaves [RoutinesState.error] carrying the offline message,
+  /// which the sheet shows instead of a generic failure.
+  Future<bool> uploadHighlight({
+    required String routineId,
+    required String filePath,
+    required String kind,
+    String caption = '',
+    int durationMs = 0,
+    String? filename,
+    LogSyncMode? syncMode,
+  }) async {
+    final clientId = _uuid.v4();
+    final mode = await resolveLogSyncMode(perItem: syncMode);
+    if (mode == LogSyncMode.offline && _ownerId != null) {
+      await ref
+          .read(mediaOutboxQueuerProvider)
+          .saveLocalOnly(
+            ownerId: _ownerId!,
+            targetType: 'routine_highlight',
+            targetId: routineId,
+            kind: kind,
+            filePath: filePath,
+            filename: filename,
+            clientId: clientId,
+            caption: caption,
+            durationMs: durationMs,
+          );
+      state = state.copyWith(
+        error: 'Saved on this device only — it never uploads',
+      );
+      await _saveSnapshot();
+      return true;
+    }
+    try {
+      final form = FormData.fromMap(<String, dynamic>{
+        'file': await MultipartFile.fromFile(
+          filePath,
+          filename: filename ?? File(filePath).uri.pathSegments.last,
+        ),
+        'kind': kind,
+        'caption': caption,
+        'duration_ms': '$durationMs',
+        'client_id': clientId,
+      });
+      final response = await ref
+          .read(routineApiClientProvider)
+          .dio
+          .post('/countdowns/routines/$routineId/highlights/', data: form);
+      if (mode == LogSyncMode.hybrid && _ownerId != null) {
+        await ref
+            .read(mediaOutboxQueuerProvider)
+            .saveLocalOnly(
+              ownerId: _ownerId!,
+              targetType: 'routine_highlight',
+              targetId: routineId,
+              kind: kind,
+              filePath: filePath,
+              filename: filename,
+              clientId: clientId,
+              caption: caption,
+              durationMs: durationMs,
+              mode: LogSyncMode.hybrid,
+            );
+        final data = response.data is Map
+            ? (response.data as Map)['data']
+            : null;
+        if (data is Map && data['id'] != null) {
+          await ref
+              .read(localMediaLogStoreProvider)
+              .markSynced(clientId, '${data['id']}');
+        }
+      }
+      return true;
+    } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        final queued = await ref
+            .read(mediaOutboxQueuerProvider)
+            .queue(
+              ownerId: _ownerId,
+              kind: 'routine.highlight',
+              path: '/countdowns/routines/$routineId/highlights/',
+              filePath: filePath,
+              filename: filename,
+              fields: {
+                'kind': kind,
+                'caption': caption,
+                'duration_ms': '$durationMs',
+                'client_id': clientId,
+              },
+              clientId: clientId,
+              mode: mode,
+              targetType: 'routine_highlight',
+              targetId: routineId,
+              caption: caption,
+              durationMs: durationMs,
+            );
+        if (queued) {
+          state = state.copyWith(
+            error: 'Saved offline — it will upload when you reconnect',
+          );
+          await _saveSnapshot();
+          return true;
+        }
+      }
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not upload that highlight'),
       );
       return false;
     }
@@ -624,14 +1175,53 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
   }
 
   Future<void> deleteRoutine(String id) async {
-    await _repo.deleteRoutine(id);
-    await load();
+    try {
+      await _repo.deleteRoutine(id);
+      await load();
+    } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        await _queue(
+          kind: 'routine.delete',
+          method: 'DELETE',
+          path: '/countdowns/routines/$id/',
+          tempId: isPendingClientId(id) ? id : null,
+          dedupeKey: 'routine.delete:$id',
+        );
+        state = state.copyWith(
+          routines: [
+            for (final routine in state.routines)
+              if (routine.id != id) routine,
+          ],
+          error: 'Deleted on this device — it will sync when you reconnect',
+        );
+        await _saveSnapshot();
+        return;
+      }
+      state = state.copyWith(
+        error: apiErrorMessage(e, fallback: 'Could not delete that routine'),
+      );
+    }
   }
 
   Future<RoutineCheckIn?> checkIn(String id, {int? value, String? note}) async {
+    // Privacy choice: the note stays on this device and never uploads; the
+    // check-in itself still syncs.
+    final keepLocal =
+        note != null && note.isNotEmpty && await keepNotesLocalEnabled();
+    if (keepLocal && _ownerId != null) {
+      await ref
+          .read(localNotesStoreProvider)
+          .addNote(
+            ownerId: _ownerId!,
+            targetType: 'routine',
+            targetId: id,
+            text: note,
+            date: _todayKey,
+          );
+    }
     final payload = <String, dynamic>{
       'value': ?value,
-      if (note != null && note.isNotEmpty) 'note': note,
+      if (note != null && note.isNotEmpty && !keepLocal) 'note': note,
     };
     try {
       final raw = await _repo.checkIn(id, payload);
@@ -648,12 +1238,32 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       }
       return null;
     } catch (_) {
-      await _queueCheckIn(id, payload);
+      final clientId = _uuid.v4();
+      await _queue(
+        kind: 'routine.checkin',
+        method: 'POST',
+        path: '/countdowns/routines/$id/checkin/',
+        body: {...payload, 'client_id': clientId},
+        clientId: clientId,
+        dedupeKey: 'routine.checkin:$id:$_todayKey',
+      );
       _markCompletedToday(id);
+      final optimistic = RoutineCheckIn(
+        id: 'client:${_uuid.v4()}',
+        routine: id,
+        value: value,
+        note: note ?? '',
+        occurredAt: DateTime.now().toIso8601String(),
+      );
       state = state.copyWith(
+        checkIns: {
+          ...state.checkIns,
+          id: [optimistic, ...(state.checkIns[id] ?? const [])],
+        },
         error: 'Saved offline — it will sync when you reconnect',
       );
-      return null;
+      await _saveSnapshot();
+      return optimistic;
     }
   }
 
@@ -664,26 +1274,6 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
           routine.id == id ? routine.copyWith(completedToday: true) : routine,
       ],
     );
-  }
-
-  Future<void> _queueCheckIn(String id, Map<String, dynamic> payload) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_pendingKey);
-    final rows = <Map<String, dynamic>>[];
-    if (raw != null) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          rows.addAll(
-            decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
-          );
-        }
-      } catch (_) {}
-    }
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    rows.removeWhere((row) => row['routine_id'] == id && row['day'] == today);
-    rows.add({'routine_id': id, 'day': today, 'payload': payload});
-    await prefs.setString(_pendingKey, jsonEncode(rows));
   }
 
   Future<void> _flushPendingCheckIns() async {
@@ -758,6 +1348,20 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       await _repo.reorder({'ordered_ids': sendIds});
       await load();
     } catch (e) {
+      if (isRetryableOutboxError(e) && _ownerId != null) {
+        await _queue(
+          kind: 'routine.reorder',
+          method: 'POST',
+          path: '/countdowns/routines/reorder/',
+          body: {'ordered_ids': sendIds},
+          dedupeKey: 'routine.reorder',
+        );
+        state = state.copyWith(
+          error: 'Saved offline — it will sync when you reconnect',
+        );
+        await _saveSnapshot();
+        return;
+      }
       final message = apiErrorMessage(
         e,
         fallback: 'Could not save the new order',

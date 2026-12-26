@@ -260,7 +260,7 @@ export default function SessionDetail() {
         {/* Start Session – Trainer only, confirmed */}
         {isTrainer && status === 'confirmed' && (
           <Button
-            className="w-full bg-buddy-green text-buddy-black font-bold flex items-center justify-center gap-2"
+            className="w-full bg-buddy-green text-[#04241A] font-bold flex items-center justify-center gap-2"
             onClick={() => doAction('start')}
             isLoading={actionLoading}
           >
@@ -272,7 +272,7 @@ export default function SessionDetail() {
         {/* Complete Session – Trainer only, in progress */}
         {isTrainer && status === 'in_progress' && (
           <Button
-            className="w-full bg-buddy-green text-buddy-black font-bold flex items-center justify-center gap-2"
+            className="w-full bg-buddy-green text-[#04241A] font-bold flex items-center justify-center gap-2"
             onClick={() => doAction('complete')}
             isLoading={actionLoading}
           >

@@ -117,7 +117,7 @@ export function VoiceNoteRecorder({ onSend, onCancel, viewOnce, onToggleViewOnce
           title={viewOnce ? 'View once — tap to turn off' : 'Send as view once'}
           aria-pressed={viewOnce}
           className={`flex items-center gap-0.5 rounded-full px-2 py-1 text-[9px] font-bold shrink-0 self-center ${
-            viewOnce ? 'bg-buddy-green text-buddy-black' : 'bg-buddy-black text-buddy-text-secondary border border-buddy-surface-raised'
+            viewOnce ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-black text-buddy-text-secondary border border-buddy-surface-raised'
           }`}
         >
           <Eye size={10} /> 1×
@@ -130,7 +130,7 @@ export function VoiceNoteRecorder({ onSend, onCancel, viewOnce, onToggleViewOnce
 
       <button
         onClick={handleSend}
-        className="p-2 bg-buddy-green text-buddy-black rounded-full hover:scale-105 transition-all shrink-0 self-center"
+        className="p-2 bg-buddy-green text-[#04241A] rounded-full hover:scale-105 transition-all shrink-0 self-center"
       >
         {state === 'recording' ? <Square size={16} /> : <Send size={16} />}
       </button>

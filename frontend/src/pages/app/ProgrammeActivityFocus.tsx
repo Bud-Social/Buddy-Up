@@ -160,7 +160,7 @@ export default function ProgrammeActivityFocus() {
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-buddy-black/95 backdrop-blur-xl border-t border-buddy-surface flex justify-center z-50">
         <div className="w-full max-w-xl">
           <Button 
-            className={`w-full h-14 text-lg font-bold shadow-lg transition-all ${isCompleted ? 'bg-buddy-surface border-2 border-buddy-green text-buddy-green shadow-[0_0_15px_rgba(23,248,154,0.3)]' : 'bg-buddy-electric text-buddy-black hover:bg-buddy-electric/90 shadow-[0_0_15px_rgba(23,154,248,0.3)]'}`}
+            className={`w-full h-14 text-lg font-bold shadow-lg transition-all ${isCompleted ? 'bg-buddy-surface border-2 border-buddy-green text-buddy-green shadow-[0_0_15px_rgba(23,248,154,0.3)]' : 'bg-buddy-electric text-[#04241A] hover:bg-buddy-electric/90 shadow-[0_0_15px_rgba(23,154,248,0.3)]'}`}
             onClick={toggleCompletion}
             isLoading={completing}
           >

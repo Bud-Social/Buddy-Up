@@ -131,6 +131,7 @@ _RoutineHighlight _$RoutineHighlightFromJson(Map<String, dynamic> json) =>
       thumbnailUrl: json['thumbnail_url'] as String? ?? '',
       caption: json['caption'] as String? ?? '',
       durationMs: (json['duration_ms'] as num?)?.toInt(),
+      clientId: json['client_id'] as String? ?? '',
       createdAt: json['created_at'] as String?,
     );
 
@@ -143,5 +144,6 @@ Map<String, dynamic> _$RoutineHighlightToJson(_RoutineHighlight instance) =>
       'thumbnail_url': instance.thumbnailUrl,
       'caption': instance.caption,
       'duration_ms': instance.durationMs,
+      'client_id': instance.clientId,
       'created_at': instance.createdAt,
     };

@@ -16,12 +16,12 @@ class PageLoader extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(
+        SizedBox(
           width: 32,
           height: 32,
           child: CircularProgressIndicator(
             strokeWidth: 3,
-            color: BuddyColors.green,
+            color: buddyGreenText(context),
           ),
         ),
         if (message != null) ...[
@@ -38,8 +38,8 @@ class PageLoader extends StatelessWidget {
     );
 
     if (fullScreen) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: BuddyColors.green)),
+      return Scaffold(
+        body: Center(child: CircularProgressIndicator(color: buddyGreenText(context))),
       );
     }
     return Center(child: content);

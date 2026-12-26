@@ -143,20 +143,20 @@ class ServicesScreen extends StatelessWidget {
       footer: InfoCard(
         child: Column(
           children: [
-            const Text(
+            Text(
               'Ready to move?',
               style: TextStyle(
-                color: BuddyColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Find a buddy near you and start your first session today.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: BuddyColors.textSecondary,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
                 height: 1.5,
               ),
@@ -199,8 +199,8 @@ class _ServiceCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   service.title,
-                  style: const TextStyle(
-                    color: BuddyColors.textPrimary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                   ),
@@ -211,8 +211,8 @@ class _ServiceCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             service.story,
-            style: const TextStyle(
-              color: BuddyColors.textSecondary,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 13,
               height: 1.55,
             ),

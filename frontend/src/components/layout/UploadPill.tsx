@@ -40,7 +40,7 @@ export function UploadPill() {
     return (
       <button
         onClick={() => { setDoneFlash(null); navigate('/feed/bud-press'); }}
-        className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 pl-3 pr-2 py-2 rounded-full bg-buddy-green text-buddy-black text-xs font-bold shadow-2xl"
+        className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 pl-3 pr-2 py-2 rounded-full bg-buddy-green text-[#04241A] text-xs font-bold shadow-2xl"
       >
         <Check size={15} /> Post published — view it
         <X size={13} className="opacity-60" onClick={(e) => { e.stopPropagation(); setDoneFlash(null); }} />

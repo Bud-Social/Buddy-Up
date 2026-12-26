@@ -154,7 +154,7 @@ class _AllCommunitiesFeed extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(allCommunityPostsProvider);
     return RefreshIndicator(
-      color: BuddyColors.green,
+      color: buddyGreenText(context),
       onRefresh: () async =>
           ref.invalidate(allCommunityPostsProvider),
       child: async.when(
@@ -317,7 +317,7 @@ class _CommunityFeedViewState extends ConsumerState<_CommunityFeedView> {
   Widget build(BuildContext context) {
     final async = ref.watch(communityFeedProvider(widget.communityId));
     return RefreshIndicator(
-      color: BuddyColors.green,
+      color: buddyGreenText(context),
       onRefresh: () async => ref
           .read(communityFeedProvider(widget.communityId).notifier)
           .loadPosts(),

@@ -5,12 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/repositories/analytics_repository.dart';
 import '../models/workout_session.dart';
 import '../providers/analytics_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../widgets/activity_capture_sheet.dart';
+import '../../../core/offline/log_sync.dart';
+import '../../../core/offline/offline_providers.dart';
+import '../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 
 /// Guided workout timer: walk a lineup block-by-block, set-by-set, with
 /// automatic rests, mid-session highlight capture and a single WorkoutLog
@@ -166,6 +170,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
         exercise: state.currentBlock?.title,
         setNumber: state.setIndex + 1,
         capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+        syncMode: captured.syncMode,
       ),
     );
   }
@@ -244,6 +249,34 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     final workoutId = '${created['id'] ?? ''}';
     final repo = ref.read(analyticsRepositoryProvider);
     for (final draft in finished.highlightDrafts) {
+      final ownerId = ref.read(authProvider).user?.id;
+      final parentRef = activityId != null && activityId.isNotEmpty
+          ? activityId
+          : workoutId.isNotEmpty
+          ? workoutId
+          : created['queued'] == true
+          ? 'client:${created['client_id']}'
+          : '';
+      if (draft.syncMode == LogSyncMode.offline) {
+        if (ownerId != null && parentRef.isNotEmpty) {
+          await ref
+              .read(mediaOutboxQueuerProvider)
+              .saveLocalOnly(
+                ownerId: ownerId,
+                targetType: activityId != null && activityId.isNotEmpty
+                    ? 'activity_highlight'
+                    : 'workout_highlight',
+                targetId: parentRef,
+                kind: draft.kind,
+                filePath: draft.filePath,
+                clientId: draft.clientId,
+                caption: draft.caption ?? '',
+                durationMs: draft.durationMs,
+                capturedAtIso: draft.capturedAtIso,
+              );
+        }
+        continue;
+      }
       try {
         if (activityId != null && activityId.isNotEmpty) {
           await repo.uploadActivityHighlight(
@@ -270,8 +303,71 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
             clientId: draft.clientId,
           );
         }
-      } catch (_) {
-        // Best-effort: the workout log is already saved.
+        if (draft.syncMode == LogSyncMode.hybrid &&
+            ownerId != null &&
+            parentRef.isNotEmpty) {
+          await ref
+              .read(mediaOutboxQueuerProvider)
+              .saveLocalOnly(
+                ownerId: ownerId,
+                targetType: activityId != null && activityId.isNotEmpty
+                    ? 'activity_highlight'
+                    : 'workout_highlight',
+                targetId: parentRef,
+                kind: draft.kind,
+                filePath: draft.filePath,
+                clientId: draft.clientId,
+                caption: draft.caption ?? '',
+                durationMs: draft.durationMs,
+                capturedAtIso: draft.capturedAtIso,
+              );
+        }
+      } catch (e) {
+        // Offline: queue the media instead of losing it. The workout (or
+        // its linked activity) already has a server id at this point.
+        if (isRetryableOutboxError(e)) {
+          final parentPath = activityId != null && activityId.isNotEmpty
+              ? '/analytics/activities/$activityId/highlights/'
+              : workoutId.isNotEmpty
+              ? '/analytics/workouts/$workoutId/highlights/'
+              : created['queued'] == true
+              ? '/analytics/workouts/client:${created['client_id']}/highlights/'
+              : null;
+          if (parentPath != null) {
+            await ref
+                .read(mediaOutboxQueuerProvider)
+                .queue(
+                  ownerId: ref.read(authProvider).user?.id,
+                  kind: activityId != null && activityId.isNotEmpty
+                      ? 'activity.highlight'
+                      : 'workout.highlight',
+                  path: parentPath,
+                  filePath: draft.filePath,
+                  fields: {
+                    'kind': draft.kind,
+                    if (draft.durationMs != null)
+                      'duration_ms': '${draft.durationMs}',
+                    'captured_at': draft.capturedAtIso,
+                    'elapsed_seconds': '${draft.elapsedSeconds}',
+                    if (draft.exercise != null) 'exercise': draft.exercise,
+                    if (draft.setNumber != null)
+                      'set_number': '${draft.setNumber}',
+                    if (draft.caption != null) 'caption': draft.caption,
+                    'client_id': draft.clientId,
+                  },
+                  clientId: draft.clientId,
+                  mode: draft.syncMode,
+                  targetType: activityId != null && activityId.isNotEmpty
+                      ? 'activity_highlight'
+                      : 'workout_highlight',
+                  targetId: parentRef,
+                  caption: draft.caption ?? '',
+                  durationMs: draft.durationMs,
+                  capturedAtIso: draft.capturedAtIso,
+                );
+          }
+        }
+        // Best-effort otherwise: the workout log is already saved.
       }
     }
     await clearWorkoutSessionCheckpoint();
@@ -316,7 +412,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
           IconButton(
             tooltip: 'Capture highlight',
             icon: const Icon(Icons.photo_camera_outlined),
-            onPressed: state.phase == WorkoutPhase.ready ||
+            onPressed:
+                state.phase == WorkoutPhase.ready ||
                     state.phase == WorkoutPhase.finished
                 ? null
                 : () => _captureHighlight(state),
@@ -404,7 +501,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                 ),
               ],
               if (state.phase == WorkoutPhase.resting ||
-                  (state.phase == WorkoutPhase.paused && state.pausedFromRest)) ...[
+                  (state.phase == WorkoutPhase.paused &&
+                      state.pausedFromRest)) ...[
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -565,7 +663,10 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
     );
   }
 
-  Widget _lineupList(WorkoutSessionState state, {required bool highlightCurrent}) {
+  Widget _lineupList(
+    WorkoutSessionState state, {
+    required bool highlightCurrent,
+  }) {
     final cs = Theme.of(context).colorScheme;
     final doneByBlock = <int, int>{};
     for (final r in state.results) {
@@ -596,7 +697,10 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                       ),
                       Text(
                         '${doneByBlock[b] ?? 0}/${state.lineup[b].sets.length} done',
-                        style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                        style: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -616,7 +720,8 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen> {
                             'Set ${s + 1} · ${state.lineup[b].sets[s].describe()}',
                             style: TextStyle(
                               color: cs.onSurface,
-                              fontWeight: highlightCurrent &&
+                              fontWeight:
+                                  highlightCurrent &&
                                       state.blockIndex == b &&
                                       state.setIndex == s &&
                                       state.phase != WorkoutPhase.ready

@@ -186,7 +186,7 @@ export const PipChatPanel: React.FC<PipChatPanelProps> = ({
           type="submit"
           size="sm"
           disabled={!inputText.trim()}
-          className="h-8 w-8 p-0 rounded-xl bg-buddy-green hover:bg-buddy-green-dark text-buddy-black flex items-center justify-center disabled:opacity-40"
+          className="h-8 w-8 p-0 rounded-xl bg-buddy-green hover:bg-buddy-green-dark text-[#04241A] flex items-center justify-center disabled:opacity-40"
         >
           <Send className="w-3.5 h-3.5" />
         </Button>

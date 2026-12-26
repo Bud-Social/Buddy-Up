@@ -242,14 +242,14 @@ class _ProgrammeActivityFocusScreenState
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                        color: BuddyColors.green.withValues(alpha: 0.15),
-                        child: const Row(
+                        color: buddyGreenText(context).withValues(alpha: 0.15),
+                        child: Row(
                           children: [
-                            Icon(Icons.check_circle, color: BuddyColors.green, size: 20),
-                            SizedBox(width: 8),
+                            Icon(Icons.check_circle, color: buddyGreenText(context), size: 20),
+                            const SizedBox(width: 8),
                             Text('Activity completed! Great work! 💪',
                                 style: TextStyle(
-                                    color: BuddyColors.green, fontWeight: FontWeight.w600)),
+                                    color: buddyGreenText(context), fontWeight: FontWeight.w600)),
                           ],
                         ),
                       ),
@@ -398,7 +398,7 @@ class _ProgrammeActivityFocusScreenState
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.play_circle_outline, size: 56, color: BuddyColors.green),
+                      Icon(Icons.play_circle_outline, size: 56, color: buddyGreenText(context)),
                       const SizedBox(height: 8),
                       Text('Tap to play video',
                           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),

@@ -155,7 +155,7 @@ export default function ProductDetail() {
 
       <div className="fixed bottom-0 left-0 right-0 p-4 bg-buddy-black/95 backdrop-blur-xl border-t border-buddy-surface flex justify-center z-50">
         <div className="w-full max-w-xl flex gap-3">
-          <Button className="flex-1 h-12 shadow-[0_0_15px_rgba(23,248,154,0.3)] bg-buddy-green text-buddy-black font-bold text-base hover:bg-buddy-green/90" onClick={handleAddToCart} isLoading={adding} disabled={adding || Boolean(product.stock_tracking_enabled && product.stock_quantity === 0)}>
+          <Button className="flex-1 h-12 shadow-[0_0_15px_rgba(23,248,154,0.3)] bg-buddy-green text-[#04241A] font-bold text-base hover:bg-buddy-green/90" onClick={handleAddToCart} isLoading={adding} disabled={adding || Boolean(product.stock_tracking_enabled && product.stock_quantity === 0)}>
             <ShoppingCart size={18} className="mr-2" /> {product.stock_tracking_enabled && product.stock_quantity === 0 ? 'Out of Stock' : 'Add to Cart'}
           </Button>
           {product.affiliate_url && (

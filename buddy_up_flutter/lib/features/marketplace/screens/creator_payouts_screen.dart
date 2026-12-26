@@ -63,7 +63,7 @@ class _CreatorPayoutsScreenState extends ConsumerState<CreatorPayoutsScreen> {
                             title: 'Total Balance',
                             amount: '\$${totalFiat.toStringAsFixed(2)}',
                             subtitle: 'All wallets combined',
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                             cardBg: cardBg,
                           ),
                         ),

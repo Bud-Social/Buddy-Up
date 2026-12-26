@@ -240,13 +240,13 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
         {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 z-20 p-1.5 rounded-full bg-buddy-black/70 text-white hover:bg-buddy-black transition-colors md:hidden"
+          className="absolute top-3 right-3 z-20 p-1.5 rounded-full bg-black/70 text-white hover:bg-black transition-colors md:hidden"
         >
           <X size={18} />
         </button>
         <button
           onClick={onClose}
-          className="absolute -top-10 right-0 z-20 p-1.5 rounded-full bg-buddy-black/70 text-white hover:bg-buddy-black transition-colors hidden md:flex items-center gap-1"
+          className="absolute -top-10 right-0 z-20 p-1.5 rounded-full bg-black/70 text-white hover:bg-black transition-colors hidden md:flex items-center gap-1"
         >
           <X size={18} />
         </button>

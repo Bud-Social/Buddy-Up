@@ -203,7 +203,7 @@ export function TeamTab({ members, currentRole, onChangeRole, onRemove, busyId, 
                   key={r}
                   onClick={() => setRole(r)}
                   aria-pressed={role === r}
-                  className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${role === r ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'}`}
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${role === r ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'}`}
                 >
                   {r === 'trainer' ? 'Trainer' : 'Moderator'}
                 </button>

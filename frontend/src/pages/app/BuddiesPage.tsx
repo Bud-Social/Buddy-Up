@@ -66,7 +66,7 @@ export default function BuddiesPage() {
             key={key}
             onClick={() => setTab(key)}
             className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5 ${
-              tab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+              tab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >
             <Icon size={14} />

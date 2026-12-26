@@ -8,6 +8,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/auth/auth_provider.dart';
+import '../../../../core/offline/log_sync.dart';
+import '../../../../core/offline/offline_providers.dart';
+import '../../../../core/offline/offline_sync.dart' show isRetryableOutboxError;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/analytics.dart';
 import '../../../../data/repositories/analytics_repository.dart';
@@ -96,6 +99,50 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
     _load();
   }
 
+  Future<List<ActivityHighlight>> _localHighlights(String activityId) async {
+    final ownerId = ref.read(authProvider).user?.id;
+    if (ownerId == null) return const [];
+    final idMap = await ref.read(outboxStoreProvider).idMap();
+    final records = await ref
+        .read(localMediaLogStoreProvider)
+        .recordsFor(
+          ownerId,
+          'activity_highlight',
+          activityId,
+          idMap: idMap,
+        );
+    return [
+      for (final record in records)
+        ActivityHighlight(
+          id: record.serverId.isNotEmpty
+              ? record.serverId
+              : 'client:${record.clientId}',
+          activityId: activityId,
+          kind: record.kind,
+          fileUrl: record.filePath,
+          caption: record.caption,
+          durationMs: record.durationMs,
+          capturedAt: record.capturedAtIso,
+          clientId: record.clientId,
+        ),
+    ];
+  }
+
+  List<ActivityHighlight> _mergeLocal(
+    List<ActivityHighlight> server,
+    List<ActivityHighlight> locals,
+  ) {
+    final serverClientIds = {
+      for (final h in server)
+        if (h.clientId.isNotEmpty) h.clientId,
+    };
+    final fresh = [
+      for (final h in locals)
+        if (!serverClientIds.contains(h.clientId)) h,
+    ];
+    return [...fresh, ...server];
+  }
+
   Future<void> _load() async {
     final id = widget.activity.id;
     if (id.isEmpty) {
@@ -107,16 +154,21 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
           .read(analyticsRepositoryProvider)
           .getActivityHighlights(id);
       if (!mounted) return;
+      final locals = await _localHighlights(id);
+      if (!mounted) return;
       setState(() {
-        _highlights = parseActivityHighlights(raw);
+        _highlights = _mergeLocal(parseActivityHighlights(raw), locals);
         _loading = false;
         _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+      final locals = await _localHighlights(id);
+      if (!mounted) return;
       setState(() {
+        _highlights = locals;
         _loading = false;
-        _error = 'Could not load highlights.';
+        _error = locals.isEmpty ? 'Could not load highlights.' : null;
       });
     }
   }
@@ -127,8 +179,47 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
     final captured = await showActivityCaptureSheet(context);
     if (captured == null || !mounted) return;
     setState(() => _busy = true);
+    final uploadClientId = const Uuid().v4();
+    final ownerId = ref.read(authProvider).user?.id;
+    if (captured.syncMode == LogSyncMode.offline && ownerId != null) {
+      final record = await ref
+          .read(mediaOutboxQueuerProvider)
+          .saveLocalOnly(
+            ownerId: ownerId,
+            targetType: 'activity_highlight',
+            targetId: id,
+            kind: captured.kind,
+            filePath: captured.filePath,
+            clientId: uploadClientId,
+            durationMs: captured.durationMs,
+            capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+          );
+      if (!mounted) return;
+      if (record != null) {
+        setState(() {
+          _highlights = [
+            ActivityHighlight(
+              id: 'client:$uploadClientId',
+              activityId: id,
+              kind: captured.kind,
+              fileUrl: record.filePath,
+              durationMs: captured.durationMs,
+              clientId: uploadClientId,
+            ),
+            ..._highlights,
+          ];
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved on this device only — it never uploads.'),
+          ),
+        );
+      }
+      setState(() => _busy = false);
+      return;
+    }
     try {
-      await ref
+      final raw = await ref
           .read(analyticsRepositoryProvider)
           .uploadActivityHighlight(
             id,
@@ -136,11 +227,75 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
             captured.kind,
             durationMs: captured.durationMs,
             capturedAt: DateTime.now().toUtc().toIso8601String(),
-            clientId: const Uuid().v4(),
+            clientId: uploadClientId,
           );
+      if (captured.syncMode == LogSyncMode.hybrid && ownerId != null) {
+        final record = await ref
+            .read(mediaOutboxQueuerProvider)
+            .saveLocalOnly(
+              ownerId: ownerId,
+              targetType: 'activity_highlight',
+              targetId: id,
+              kind: captured.kind,
+              filePath: captured.filePath,
+              clientId: uploadClientId,
+              durationMs: captured.durationMs,
+              capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+              mode: LogSyncMode.hybrid,
+            );
+        final data = raw is Map ? raw['data'] : null;
+        if (record != null && data is Map && data['id'] != null) {
+          await ref
+              .read(localMediaLogStoreProvider)
+              .markSynced(uploadClientId, '${data['id']}');
+        }
+      }
       await _load();
     } catch (e) {
-      if (mounted) {
+      if (mounted && isRetryableOutboxError(e)) {
+        final queued = await ref
+            .read(mediaOutboxQueuerProvider)
+            .queue(
+              ownerId: ref.read(authProvider).user?.id,
+              kind: 'activity.highlight',
+              path: '/analytics/activities/$id/highlights/',
+              filePath: captured.filePath,
+              fields: {
+                'kind': captured.kind,
+                'duration_ms': captured.durationMs?.toString(),
+                'captured_at': DateTime.now().toUtc().toIso8601String(),
+                'client_id': uploadClientId,
+              },
+              clientId: uploadClientId,
+              mode: captured.syncMode,
+              targetType: 'activity_highlight',
+              targetId: id,
+              durationMs: captured.durationMs,
+              capturedAtIso: DateTime.now().toUtc().toIso8601String(),
+            );
+        if (mounted && queued) {
+          setState(() {
+            _highlights = [
+              ActivityHighlight(
+                id: 'client:$uploadClientId',
+                activityId: id,
+                kind: captured.kind,
+                fileUrl: captured.filePath,
+                durationMs: captured.durationMs,
+                clientId: uploadClientId,
+              ),
+              ..._highlights,
+            ];
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Saved offline — it will upload when you reconnect.',
+              ),
+            ),
+          );
+        }
+      } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not save that highlight.')),
         );
@@ -289,7 +444,7 @@ class _ActivityDetailSheetState extends ConsumerState<ActivityDetailSheet> {
               children: [
                 Icon(
                   activityTypeIcon(a.activityType),
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -540,8 +695,19 @@ class _HighlightMedia extends StatelessWidget {
         if (highlight.fileUrl.isEmpty) {
           return const Center(child: Icon(Icons.image_not_supported_outlined));
         }
+        final url = highlight.displayUrl;
+        final isLocalPath =
+            url.startsWith('/') || url.startsWith('file://');
+        if (isLocalPath) {
+          return Image.file(
+            File(url.startsWith('file://') ? Uri.parse(url).toFilePath() : url),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) =>
+                const Center(child: Icon(Icons.broken_image_outlined)),
+          );
+        }
         return Image.network(
-          highlight.displayUrl,
+          url,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) =>
               const Center(child: Icon(Icons.broken_image_outlined)),
@@ -691,7 +857,7 @@ class _HighlightAudioState extends State<_HighlightAudio> {
               Icon(
                 _playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
                 size: 36,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
             if (_durationLabel.isNotEmpty)
               Text(_durationLabel, style: const TextStyle(fontSize: 10)),

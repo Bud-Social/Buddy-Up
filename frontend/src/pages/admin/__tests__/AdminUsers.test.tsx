@@ -153,7 +153,7 @@ describe('AdminUsers filter interaction', () => {
     expect(getUsers.mock.calls[1][0]).not.toHaveProperty('q', expect.anything());
   });
 
-  it('passes the debounced search term as q', async () => {
+  it('passes the debounced search term as search', async () => {
     renderPage();
     await waitFor(() => expect(getUsers).toHaveBeenCalledTimes(1));
 
@@ -162,7 +162,7 @@ describe('AdminUsers filter interaction', () => {
     await waitFor(
       () => {
         const last = getUsers.mock.calls[getUsers.mock.calls.length - 1][0];
-        expect(last.q).toBe('ada');
+        expect(last.search).toBe('ada');
       },
       { timeout: 3000 },
     );

@@ -376,7 +376,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
             onPressed: () => _save(looking: !(_mine?.availableNow == true)),
             child: Text(
               _mine?.availableNow == true ? 'Looking ✓' : 'I’m looking now',
-              style: const TextStyle(color: BuddyColors.green),
+              style: TextStyle(color: buddyGreenText(context)),
             ),
           ),
         ],
@@ -545,16 +545,16 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
               margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.1),
+                color: buddyGreenText(context).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: BuddyColors.green.withValues(alpha: 0.25),
+                  color: buddyGreenText(context).withValues(alpha: 0.25),
                 ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.place, size: 15, color: BuddyColors.green),
+                  Icon(Icons.place, size: 15, color: buddyGreenText(context)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -589,15 +589,15 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
               margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.1),
+                color: buddyGreenText(context).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: BuddyColors.green.withValues(alpha: 0.25),
+                  color: buddyGreenText(context).withValues(alpha: 0.25),
                 ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.group, size: 15, color: BuddyColors.green),
+                  Icon(Icons.group, size: 15, color: buddyGreenText(context)),
                   const SizedBox(width: 8),
                   Text(
                     '${state.matchCount} ${state.matchCount == 1 ? 'buddy' : 'buddies'} nearby',
@@ -718,9 +718,9 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                 ),
                 TextButton(
                   onPressed: () => setState(() => _editing = true),
-                  child: const Text(
+                  child: Text(
                     'Edit',
-                    style: TextStyle(color: BuddyColors.green),
+                    style: TextStyle(color: buddyGreenText(context)),
                   ),
                 ),
               ],
@@ -738,13 +738,13 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: BuddyColors.green.withValues(alpha: 0.15),
+                        color: buddyGreenText(context).withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         i.replaceAll('_', ' '),
-                        style: const TextStyle(
-                          color: BuddyColors.green,
+                        style: TextStyle(
+                          color: buddyGreenText(context),
                           fontSize: 11,
                         ),
                       ),
@@ -785,8 +785,8 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                   ),
                 Text(
                   mine.availableNow ? 'Looking now ✓' : 'Not looking',
-                  style: const TextStyle(
-                    color: BuddyColors.green,
+                  style: TextStyle(
+                    color: buddyGreenText(context),
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
@@ -794,8 +794,8 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                 if (mine.availableNow && until != null)
                   Text(
                     'Looking until $until',
-                    style: const TextStyle(
-                      color: BuddyColors.green,
+                    style: TextStyle(
+                      color: buddyGreenText(context),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -803,8 +803,8 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                 if (state.matchCount > 0)
                   Text(
                     '${state.matchCount} ${state.matchCount == 1 ? 'buddy' : 'buddies'} nearby',
-                    style: const TextStyle(
-                      color: BuddyColors.green,
+                    style: TextStyle(
+                      color: buddyGreenText(context),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),

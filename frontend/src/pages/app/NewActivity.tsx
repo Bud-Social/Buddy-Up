@@ -17,6 +17,7 @@ import {
 import { analyticsApi } from '@/api/analytics';
 import { track } from '@/lib/analytics';
 import { enqueueActivity, isRetryableActivityError, newActivityClientId, removeQueuedActivity } from '@/lib/offlineActivities';
+import { keepNotesLocalEnabled, logSyncMode, saveLocalNote } from '@/lib/offlineNotes';
 import { useAuthStore } from '@/store/authStore';
 import { ActivityQueueBanner } from '@/components/analytics/ActivityQueueBanner';
 import type { ActivityRecordInput } from '@/types/analytics';
@@ -177,11 +178,16 @@ export default function NewActivity() {
     setSaving(true);
     const ownerId = useAuthStore.getState().user?.id;
     const clientId = newActivityClientId();
+    const keepLocal = keepNotesLocalEnabled();
+    const mode = logSyncMode();
+    if (notes.trim() && (keepLocal || mode === 'hybrid')) {
+      saveLocalNote('activity', clientId, notes);
+    }
     const payload: ActivityRecordInput = {
       ...buildPayload(),
       started_at: startedAtRef.current,
       source_event_id: clientId,
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(notes.trim() && mode !== 'offline' ? { notes: notes.trim() } : {}),
     };
     try {
       const res = await analyticsApi.createActivity(payload);
@@ -368,7 +374,7 @@ export default function NewActivity() {
                 onClick={() => setType(key)}
                 className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors disabled:opacity-50 ${
                   active
-                    ? 'bg-buddy-green text-buddy-black border-buddy-green font-medium'
+                    ? 'bg-buddy-green text-[#04241A] border-buddy-green font-medium'
                     : 'bg-buddy-surface border-buddy-border text-buddy-text-secondary hover:border-buddy-green/50'
                 }`}
               >

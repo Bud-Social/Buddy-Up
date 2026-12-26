@@ -104,7 +104,9 @@ function StatCard({ label, value, sub }: { label: string; value: string | number
   );
 }
 
-export default function ModerationQueue() {
+export default function ModerationQueue({
+  initialTab = 'flags',
+}: { initialTab?: 'flags' | 'reports' | 'appeals' } = {}) {
   const [flags, setFlags] = useState<ContentFlag[]>([]);
   const [stats, setStats] = useState<ModerationStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -112,7 +114,7 @@ export default function ModerationQueue() {
   const [actingId, setActingId] = useState<string | null>(null);
   const [reasonFilter, setReasonFilter] = useState<'all' | ContentFlag['flag_reason']>('all');
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<'flags' | 'reports' | 'appeals'>('flags');
+  const [tab, setTab] = useState<'flags' | 'reports' | 'appeals'>(initialTab);
   const [reports, setReports] = useState<UserReport[]>([]);
   const [appeals, setAppeals] = useState<ModerationAppeal[]>([]);
   /**
@@ -270,7 +272,7 @@ export default function ModerationQueue() {
             key={t}
             onClick={() => setTab(t)}
             className={`text-xs px-3 py-1.5 rounded-lg capitalize font-medium transition-colors ${
-              tab === t ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:bg-buddy-surface-raised'
+              tab === t ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:bg-buddy-surface-raised'
             }`}
           >
             {t === 'flags' ? 'AI flags' : t === 'reports' ? 'User reports' : 'Appeals'}

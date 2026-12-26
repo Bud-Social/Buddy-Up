@@ -402,7 +402,7 @@ export default function Discover() {
               onClick={() => switchTab(tab.key)}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-full font-medium text-sm whitespace-nowrap transition-colors ${
                 isActive
-                  ? 'bg-buddy-green text-buddy-black'
+                  ? 'bg-buddy-green text-[#04241A]'
                   : 'bg-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary hover:bg-buddy-surface/50'
               }`}
             >

@@ -180,7 +180,7 @@ export default function OrderDetail() {
                 <div key={step.key} className="flex-1 flex items-center last:flex-none">
                   <div className="flex flex-col items-center gap-1">
                     <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 transition-colors ${
-                      done ? 'bg-buddy-green border-buddy-green text-buddy-black' : 'bg-buddy-surface-raised border-buddy-surface-raised text-transparent'
+                      done ? 'bg-buddy-green border-buddy-green text-[#04241A]' : 'bg-buddy-surface-raised border-buddy-surface-raised text-transparent'
                     }`}>
                       ✓
                     </div>

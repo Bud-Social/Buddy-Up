@@ -285,16 +285,16 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                                   price.entries
                                       .map((e) => '${e.value} ${e.key}')
                                       .join(', '),
-                                  style: const TextStyle(
-                                    color: BuddyColors.green,
+                                  style: TextStyle(
+                                    color: buddyGreenText(context),
                                     fontWeight: FontWeight.bold,
                                   ),
                                 )
                               else
-                                const Text(
+                                Text(
                                   'Free',
                                   style: TextStyle(
-                                    color: BuddyColors.green,
+                                    color: buddyGreenText(context),
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -324,16 +324,16 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                             width: 48,
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             decoration: BoxDecoration(
-                              color: BuddyColors.green.withValues(alpha: 0.15),
+                              color: buddyGreenText(context).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Center(
                               child: Text(
                                 '${item['time'] ?? ''}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: BuddyColors.green,
+                                  color: buddyGreenText(context),
                                 ),
                               ),
                             ),
@@ -499,7 +499,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: BuddyColors.green.withValues(alpha: 0.2)),
+        border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -864,8 +864,8 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
             if (spots != null)
               Text(
                 '$spots spots left',
-                style: const TextStyle(
-                  color: BuddyColors.green,
+                style: TextStyle(
+                  color: buddyGreenText(context),
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),

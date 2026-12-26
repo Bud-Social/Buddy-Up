@@ -218,7 +218,7 @@ class InfoTextField extends StatelessWidget {
           hintText: hint,
           alignLabelWithHint: maxLines > 1,
           filled: true,
-          fillColor: BuddyColors.surfaceRaised,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,
@@ -260,7 +260,7 @@ class InfoDropdown extends StatelessWidget {
         onChanged: (next) {
           if (next != null) onChanged(next);
         },
-        dropdownColor: BuddyColors.surfaceRaised,
+        dropdownColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         style: TextStyle(
           color: Theme.of(context).colorScheme.onSurface,
           fontSize: 14,
@@ -268,7 +268,7 @@ class InfoDropdown extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           filled: true,
-          fillColor: BuddyColors.surfaceRaised,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,

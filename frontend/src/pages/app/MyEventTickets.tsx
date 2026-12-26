@@ -92,7 +92,7 @@ export default function MyEventTickets() {
       <div className="flex rounded-xl bg-buddy-surface p-1 mb-5 overflow-x-auto">
         {STATUS_TABS.map(({ key, label }) => (
           <button key={key} onClick={() => setStatus(key)}
-            className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-lg transition-colors ${status === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
+            className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-lg transition-colors ${status === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
         ))}
       </div>
 

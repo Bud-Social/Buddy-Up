@@ -176,7 +176,7 @@ class _ConsoleTab extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
-                  color: BuddyColors.green,
+                  color: buddyGreenText(context),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text('$badge',
@@ -236,19 +236,19 @@ class _ShopCard extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: BuddyColors.green.withValues(alpha: 0.15),
+                              color: buddyGreenText(context).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.verified, size: 12, color: BuddyColors.green),
-                                SizedBox(width: 4),
+                                Icon(Icons.verified, size: 12, color: buddyGreenText(context)),
+                                const SizedBox(width: 4),
                                 Text('Certified',
                                     style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
-                                        color: BuddyColors.green)),
+                                        color: buddyGreenText(context))),
                               ],
                             ),
                           ),
@@ -301,10 +301,10 @@ class _EmptyShopsState extends StatelessWidget {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.1),
+                color: buddyGreenText(context).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.storefront_outlined, size: 48, color: BuddyColors.green),
+              child: Icon(Icons.storefront_outlined, size: 48, color: buddyGreenText(context)),
             ),
             const SizedBox(height: 24),
             const Text('No Shops Yet',
@@ -331,8 +331,8 @@ class _EmptyShopsState extends StatelessWidget {
             OutlinedButton(
               onPressed: onCreateTap,
               style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: BuddyColors.green),
-                foregroundColor: BuddyColors.green,
+                side: BorderSide(color: buddyGreenText(context)),
+                foregroundColor: buddyGreenText(context),
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),

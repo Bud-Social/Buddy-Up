@@ -4,6 +4,7 @@ import { wsManager } from '@/lib/wsManager';
 import type { User, Profile } from '@/types';
 
 import { API_BASE_URL } from '@/config/endpoints';
+import { clearAllSnapshots } from '@/lib/offlineSnapshots';
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -69,6 +70,9 @@ export const useAuthStore = create<AuthState>()(
           caches.delete('api-cache-v3');
           caches.delete('navigation-cache-v3');
         }
+        // Cached lists are copies of this account's data; the owner-scoped
+        // outbox is deliberately kept so unsynced work is never lost.
+        void clearAllSnapshots();
         set({ isAuthenticated: false, accessToken: null, refreshToken: null, user: null, profile: null, isLoading: false });
       },
       setLoading: (loading) => set({ isLoading: loading }),

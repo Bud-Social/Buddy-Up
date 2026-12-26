@@ -154,10 +154,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         actions: [
           TextButton(
             onPressed: _save,
-            child: const Text(
+            child: Text(
               'Save',
               style: TextStyle(
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -185,8 +185,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         right: 0,
                         child: Container(
                           padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: BuddyColors.green,
+                          decoration: BoxDecoration(
+                            color: buddyGreenText(context),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(

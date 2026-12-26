@@ -183,7 +183,7 @@ class _CreatorOrdersScreenState extends ConsumerState<CreatorOrdersScreen> {
                 onPressed: () => _exportCsv(ordersAsync.value ?? const <Order>[]),
                 icon: const Icon(Icons.file_download_outlined, size: 16),
                 label: const Text('CSV', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                style: TextButton.styleFrom(foregroundColor: BuddyColors.green),
+                style: TextButton.styleFrom(foregroundColor: buddyGreenText(context)),
               ),
             ],
           ),
@@ -231,9 +231,9 @@ class _CreatorOrdersScreenState extends ConsumerState<CreatorOrdersScreen> {
                         margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
-                          color: BuddyColors.green.withValues(alpha: 0.1),
+                          color: buddyGreenText(context).withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: BuddyColors.green.withValues(alpha: 0.4)),
+                          border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.4)),
                         ),
                         child: Row(
                           children: [
@@ -439,8 +439,8 @@ class _OrderCard extends StatelessWidget {
                       icon: const Icon(Icons.local_shipping, size: 16),
                       label: const Text('Manage'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: BuddyColors.green,
-                        side: const BorderSide(color: BuddyColors.green),
+                        foregroundColor: buddyGreenText(context),
+                        side: BorderSide(color: buddyGreenText(context)),
                         visualDensity: VisualDensity.compact,
                       ),
                     ),

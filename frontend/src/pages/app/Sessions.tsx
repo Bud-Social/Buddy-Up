@@ -165,7 +165,7 @@ export default function Sessions() {
       <div className="flex rounded-xl bg-buddy-surface p-1 mb-5 overflow-x-auto">
         {SECTIONS.map(({ key, label }) => (
           <button key={key} onClick={() => selectSection(key)}
-            className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-lg transition-colors ${section === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
+            className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-lg transition-colors ${section === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
         ))}
       </div>
 
@@ -183,7 +183,7 @@ export default function Sessions() {
             { key: 'trainer' as const, label: 'Trainer Sessions' },
           ].map(({ key, label }) => (
             <button key={key} onClick={() => setViewRole(key)}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${viewRole === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
+              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${viewRole === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
           ))}
         </div>
       )}
@@ -194,7 +194,7 @@ export default function Sessions() {
           { key: 'past' as const, label: 'Past' },
         ].map(({ key, label }) => (
           <button key={key} onClick={() => setTab(key)}
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${tab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
+            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${tab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}>{label}</button>
         ))}
       </div>
 

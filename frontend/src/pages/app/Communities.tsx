@@ -263,7 +263,7 @@ export default function Communities() {
             <button
               onClick={handleJoin}
               disabled={busy || !inviteCode.trim()}
-              className="w-full py-2.5 rounded-xl bg-buddy-green text-buddy-black font-semibold disabled:opacity-40"
+              className="w-full py-2.5 rounded-xl bg-buddy-green text-[#04241A] font-semibold disabled:opacity-40"
             >
               {busy ? 'Joining…' : 'Join'}
             </button>
@@ -319,7 +319,7 @@ export default function Communities() {
             <button
               onClick={handleCreate}
               disabled={busy || !createName.trim()}
-              className="w-full py-2.5 rounded-xl bg-buddy-green text-buddy-black font-semibold disabled:opacity-40"
+              className="w-full py-2.5 rounded-xl bg-buddy-green text-[#04241A] font-semibold disabled:opacity-40"
             >
               {busy ? 'Creating…' : 'Create'}
             </button>

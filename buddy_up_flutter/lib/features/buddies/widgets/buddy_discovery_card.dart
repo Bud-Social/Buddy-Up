@@ -279,7 +279,7 @@ class _LikedYouBadge extends StatelessWidget {
       key: ValueKey('buddy-card-liked-you-$username'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: BuddyColors.green,
+        color: buddyGreenText(context),
         borderRadius: BorderRadius.circular(999),
       ),
       child: const Text(
@@ -312,12 +312,12 @@ class _OverlayBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 11, color: BuddyColors.green),
+          Icon(icon, size: 11, color: buddyGreenText(context)),
           const SizedBox(width: 3),
           Text(
             label,
-            style: const TextStyle(
-              color: BuddyColors.green,
+            style: TextStyle(
+              color: buddyGreenText(context),
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -338,12 +338,12 @@ class _Chip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: BuddyColors.green.withValues(alpha: 0.15),
+        color: buddyGreenText(context).withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
-        style: const TextStyle(color: BuddyColors.green, fontSize: 10),
+        style: TextStyle(color: buddyGreenText(context), fontSize: 10),
       ),
     );
   }

@@ -67,7 +67,7 @@ class _OrganiserPrompt extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.event_available, color: BuddyColors.green),
+                Icon(Icons.event_available, color: buddyGreenText(context)),
                 const SizedBox(width: 8),
                 Text(
                   'Want to run events?',

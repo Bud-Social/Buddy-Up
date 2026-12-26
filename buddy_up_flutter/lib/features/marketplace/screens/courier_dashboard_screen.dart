@@ -104,11 +104,11 @@ class _NotRegistered extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.pedal_bike, color: BuddyColors.green, size: 22),
-                  SizedBox(width: 10),
-                  Text(
+                  Icon(Icons.pedal_bike, color: buddyGreenText(context), size: 22),
+                  const SizedBox(width: 10),
+                  const Text(
                     'You are not a courier yet',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
@@ -319,7 +319,7 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 _notice!,
-                style: const TextStyle(fontSize: 12, color: BuddyColors.green),
+                style: TextStyle(fontSize: 12, color: buddyGreenText(context)),
               ),
             ),
         ],

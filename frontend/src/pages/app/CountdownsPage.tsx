@@ -293,7 +293,7 @@ Progress: ${Math.round(pct)}%
         </div>
         <button
           onClick={() => setCreatingTemplateId(templates[0]?.id || 'custom')}
-          className="flex items-center gap-2 px-3 py-2 bg-buddy-green hover:bg-buddy-green/90 text-buddy-black rounded-lg text-sm font-medium transition-colors"
+          className="flex items-center gap-2 px-3 py-2 bg-buddy-green hover:bg-buddy-green/90 text-[#04241A] rounded-lg text-sm font-medium transition-colors"
         >
           <Plus size={16} /> New Countdown
         </button>
@@ -375,14 +375,14 @@ Progress: ${Math.round(pct)}%
                   </div>
                   {c.completed_at && (
                     <div className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-buddy-green flex items-center justify-center shadow-lg">
-                      <Clock size={14} className="text-buddy-black" />
+                      <Clock size={14} className="text-[#04241A]" />
                     </div>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h4 className="font-medium text-buddy-text-primary">{c.display_reason}</h4>
-                    <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${c.completed_at ? 'bg-buddy-green text-buddy-black' : tag.className}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${c.completed_at ? 'bg-buddy-green text-[#04241A]' : tag.className}`}>
                       {c.completed_at ? 'Completed' : tag.text}
                     </span>
                   </div>
@@ -482,7 +482,7 @@ Progress: ${Math.round(pct)}%
                       className={`flex-1 sm:w-full py-2 px-3 rounded-lg text-sm font-medium transition-colors shadow-md flex items-center justify-center gap-1.5 whitespace-nowrap ${
                         checkIn.locked
                           ? 'bg-buddy-surface text-buddy-text-secondary cursor-not-allowed shadow-none'
-                          : 'bg-buddy-green hover:bg-buddy-green/90 text-buddy-black'
+                          : 'bg-buddy-green hover:bg-buddy-green/90 text-[#04241A]'
                       }`}
                     >
                       <Play size={16} /> {checkIn.locked ? checkIn.label : 'Check in'}
@@ -492,7 +492,7 @@ Progress: ${Math.round(pct)}%
                   {showShare && (
                     <button
                       onClick={() => handleShareCountdown(c)}
-                      className="flex-1 sm:w-full sm:mt-2 py-2 px-3 bg-buddy-green hover:bg-buddy-green/90 text-buddy-black rounded-lg text-sm font-medium transition-colors shadow-md flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      className="flex-1 sm:w-full sm:mt-2 py-2 px-3 bg-buddy-green hover:bg-buddy-green/90 text-[#04241A] rounded-lg text-sm font-medium transition-colors shadow-md flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <Share2 size={16} /> Share
                     </button>
@@ -598,7 +598,7 @@ Progress: ${Math.round(pct)}%
               {[1, 2, 3].map((s) => (
                 <div key={s} className="flex items-center gap-2">
                   <div className={`w-6 h-6 rounded-full border flex items-center justify-center text-xs font-bold ${
-                    step >= s ? 'bg-buddy-green text-buddy-black border-buddy-green' : 'bg-buddy-surface text-buddy-text-secondary border-buddy-border'
+                    step >= s ? 'bg-buddy-green text-[#04241A] border-buddy-green' : 'bg-buddy-surface text-buddy-text-secondary border-buddy-border'
                   }`}>
                     {s}
                   </div>
@@ -946,7 +946,7 @@ Progress: ${Math.round(pct)}%
                 onClick={handleShareSubmit}
                 disabled={shareLoading}
                 className={`w-full py-3 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 ${
-                  shareLoading ? 'bg-buddy-surface text-buddy-text-secondary' : 'bg-buddy-green text-buddy-black hover:bg-buddy-green/90'
+                  shareLoading ? 'bg-buddy-surface text-buddy-text-secondary' : 'bg-buddy-green text-[#04241A] hover:bg-buddy-green/90'
                 }`}
               >
                 {shareLoading ? 'Preparing…' : 'Continue to composer'}

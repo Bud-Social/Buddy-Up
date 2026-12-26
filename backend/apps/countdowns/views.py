@@ -280,6 +280,19 @@ class UserCountdownListView(views.APIView):
         })
 
     def post(self, request):
+        # Offline replay: a queued create re-sent after a lost response must
+        # return the same row instead of creating a duplicate.
+        client_id = str(request.data.get('client_id') or '').strip()[:64]
+        if client_id:
+            existing = UserCountdown.objects.filter(
+                user=request.user.profile, client_id=client_id,
+            ).first()
+            if existing is not None:
+                return Response({
+                    'success': True,
+                    'data': UserCountdownSerializer(existing).data,
+                    'message': 'Countdown already created.', 'errors': None, 'pagination': None,
+                })
         serializer = UserCountdownSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         obj = serializer.save(user=request.user.profile)
@@ -806,6 +819,18 @@ class RoutineListView(views.APIView):
         })
 
     def post(self, request):
+        # Offline replay: same client_id returns the row already written.
+        client_id = str(request.data.get('client_id') or '').strip()[:64]
+        if client_id:
+            existing = Routine.objects.filter(
+                user=request.user.profile, client_id=client_id,
+            ).first()
+            if existing is not None:
+                return Response({
+                    'success': True,
+                    'data': RoutineSerializer(existing, context={'request': request}).data,
+                    'message': 'Routine already created.', 'errors': None, 'pagination': None,
+                })
         serializer = RoutineSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         serializer.save(user=request.user.profile)
@@ -954,6 +979,24 @@ class RoutineCheckInView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
         skipped = requested_status == 'skipped' or _truthy_flag(request.data.get('skipped'))
 
+        # Offline replay: a check-in re-sent after a lost response must not
+        # move the streak a second time.
+        client_id = str(request.data.get('client_id') or '').strip()[:64]
+        if client_id:
+            existing = RoutineCheckIn.objects.filter(
+                routine=routine, client_id=client_id,
+            ).first()
+            if existing is not None:
+                return Response({
+                    'success': True,
+                    'data': {
+                        'routine': RoutineSerializer(routine, context={'request': request}).data,
+                        'check_in': RoutineCheckInSerializer(existing).data,
+                    },
+                    'message': 'Check-in already recorded.',
+                    'errors': None, 'pagination': None,
+                })
+
         checkin = RoutineCheckIn.objects.create(
             routine=routine,
             logged_by=None if is_owner else request.user.profile,
@@ -962,6 +1005,7 @@ class RoutineCheckInView(views.APIView):
             status='skipped' if skipped else 'done',
             source='manual' if routine.tracking == 'manual' else 'app',
             occurred_at=occurred_at,
+            client_id=client_id,
         )
         if skipped:
             # A skip is recorded for honesty/analytics but moves nothing:
@@ -1167,6 +1211,18 @@ class RoutineHighlightListView(views.APIView):
 
     def post(self, request, pk):
         routine = get_object_or_404(Routine, id=pk, user=request.user.profile)
+        # Offline replay: same client_id returns the row already written.
+        client_id = str(request.data.get('client_id') or '').strip()
+        if client_id:
+            existing = RoutineHighlight.objects.filter(
+                routine=routine, client_id=client_id[:120],
+            ).first()
+            if existing is not None:
+                return Response({
+                    'success': True,
+                    'data': RoutineHighlightSerializer(existing).data,
+                    'message': 'Highlight already saved.', 'errors': None, 'pagination': None,
+                })
         kind = request.data.get('kind', 'photo')
         if kind not in ('photo', 'voice', 'video'):
             return Response({
@@ -1211,14 +1267,28 @@ class RoutineHighlightListView(views.APIView):
         except (TypeError, ValueError):
             duration_ms = None
 
-        highlight = RoutineHighlight.objects.create(
-            routine=routine,
-            kind=kind,
-            file_url=file_url,
-            thumbnail_url=(request.data.get('thumbnail_url') or '').strip()[:1000],
-            caption=(request.data.get('caption') or '').strip()[:200],
-            duration_ms=duration_ms or None,
-        )
+        try:
+            highlight = RoutineHighlight.objects.create(
+                routine=routine,
+                kind=kind,
+                file_url=file_url,
+                thumbnail_url=(request.data.get('thumbnail_url') or '').strip()[:1000],
+                caption=(request.data.get('caption') or '').strip()[:200],
+                duration_ms=duration_ms or None,
+                client_id=client_id[:120],
+            )
+        except IntegrityError:
+            if client_id:
+                existing = RoutineHighlight.objects.filter(
+                    routine=routine, client_id=client_id[:120],
+                ).first()
+                if existing is not None:
+                    return Response({
+                        'success': True,
+                        'data': RoutineHighlightSerializer(existing).data,
+                        'message': 'Highlight already saved.', 'errors': None, 'pagination': None,
+                    })
+            raise
         return Response({
             'success': True,
             'data': RoutineHighlightSerializer(highlight).data,
@@ -1445,6 +1515,16 @@ class DayLogListCreateView(views.APIView):
                 'success': False, 'data': None, 'message': 'A valid date is required.',
                 'errors': {'date': ['Use YYYY-MM-DD.']}, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
+        client_id = str(request.data.get('client_id') or '').strip()[:64]
+        if client_id:
+            existing = DayLog.objects.filter(
+                user=request.user.profile, client_id=client_id,
+            ).prefetch_related('media').first()
+            if existing is not None:
+                return Response({
+                    'success': True, 'data': DayLogSerializer(existing).data,
+                    'message': 'Day log already saved.', 'errors': None, 'pagination': None,
+                })
         serializer = DayLogSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         log = serializer.save(user=request.user.profile, date=parsed)

@@ -292,7 +292,7 @@ export function AttachmentMenu({ onFile, onLocation, onPoll, onEvent, onVoiceNot
 
             <button
               onClick={submitPoll}
-              className="w-full bg-buddy-green text-buddy-black font-bold py-3 rounded-2xl hover:bg-buddy-green-deep transition-colors"
+              className="w-full bg-buddy-green text-[#04241A] font-bold py-3 rounded-2xl hover:bg-buddy-green-deep transition-colors"
             >
               Send Poll
             </button>

@@ -6,6 +6,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { useAuthStore } from '@/store/authStore';
 import { profilesApi } from '@/api';
 import { BuddyVisibilityControls } from '@/components/profile/BuddyVisibilityControls';
+import { keepNotesLocalEnabled, setKeepNotesLocalEnabled, logSyncMode, setLogSyncMode, resolveLogSyncMode, LOG_SYNC_PREMIUM_ENABLED, type LogSyncMode } from '@/lib/offlineNotes';
 import type { ContentRating } from '@/types';
 import { SectionShell } from './SectionShell';
 
@@ -21,6 +22,8 @@ export default function Privacy() {
     is_anonymous_posting: profile?.is_anonymous_posting ?? false,
     content_rating: (profile?.content_rating || 'general') as ContentRating,
   });
+  const [keepNotesLocal, setKeepNotesLocal] = useState(() => keepNotesLocalEnabled());
+  const [syncMode, setSyncMode] = useState<LogSyncMode>(() => logSyncMode());
   const [privacySaving, setPrivacySaving] = useState(false);
   const [privacySaved, setPrivacySaved] = useState(false);
 
@@ -39,6 +42,8 @@ export default function Privacy() {
     try {
       const res = await profilesApi.updateProfile(privacyForm);
       setProfile(res.data);
+      setKeepNotesLocalEnabled(keepNotesLocal);
+      setLogSyncMode(resolveLogSyncMode(syncMode));
       setPrivacySaved(true);
       toast('success', 'Privacy settings saved');
       setTimeout(() => setPrivacySaved(false), 2000);
@@ -103,6 +108,43 @@ export default function Privacy() {
               Mature content is disabled for under-18 accounts. Verify your age from Verifications if this is incorrect.
             </p>
           )}
+          <div className="flex items-center justify-between gap-3">
+            <div><p className="text-sm font-medium">Keep notes on this device only</p><p className="text-xs text-buddy-text-secondary">Routine, activity and countdown notes stay on this device and never upload. Turning this off uploads notes again from then on.</p></div>
+            <Toggle
+              checked={syncMode === 'offline'}
+              onCheckedChange={(v) => { setKeepNotesLocal(v); setSyncMode(v ? 'offline' : 'online'); }}
+              label="Keep notes on this device only"
+            />
+          </div>
+          <div>
+            <p className="text-sm font-medium">Log sync</p>
+            <p className="text-xs text-buddy-text-secondary mb-2">
+              Highlights, routine logs, notes and media: sync online, keep on this device only, or both (uploads plus a device copy you can always review offline).
+            </p>
+            <div className="flex gap-1.5" role="radiogroup" aria-label="Log sync mode">
+              {([
+                { value: 'online' as LogSyncMode, label: 'Online' },
+                { value: 'offline' as LogSyncMode, label: 'This device' },
+                { value: 'hybrid' as LogSyncMode, label: LOG_SYNC_PREMIUM_ENABLED ? 'Both' : 'Both (premium)' },
+              ]).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={syncMode === option.value}
+                  disabled={option.value === 'hybrid' && !LOG_SYNC_PREMIUM_ENABLED}
+                  onClick={() => { setSyncMode(option.value); setKeepNotesLocal(option.value === 'offline'); }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${
+                    syncMode === option.value
+                      ? 'bg-buddy-green/15 text-buddy-green border-buddy-green/40'
+                      : 'bg-buddy-surface-raised text-buddy-text-secondary border-buddy-surface disabled:opacity-50'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <BuddyVisibilityControls />
         </Card>
         <Button variant="outline" className="w-full" size="sm" onClick={handlePrivacySave} isLoading={privacySaving}>Save Privacy Settings</Button>

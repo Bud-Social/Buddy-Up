@@ -365,7 +365,7 @@ export function GymDiscoursePost({ post: initialPost, isAdmin, gymName, onPin, o
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostReply(); } }}
             />
             <button onClick={handlePostReply} disabled={!replyText.trim() || actionLoading}
-              className="px-3 py-2 bg-buddy-green text-buddy-black text-xs font-bold rounded-xl disabled:opacity-40 hover:bg-buddy-green/90 transition-colors">
+              className="px-3 py-2 bg-buddy-green text-[#04241A] text-xs font-bold rounded-xl disabled:opacity-40 hover:bg-buddy-green/90 transition-colors">
               Reply
             </button>
           </div>

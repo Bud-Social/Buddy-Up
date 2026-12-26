@@ -65,7 +65,7 @@ export default function AdminGyms() {
 
   const filters = useMemo(
     () => ({
-      q: debouncedQuery.trim() || undefined,
+       search: debouncedQuery.trim() || undefined,
       access_type: access,
       category,
       is_verified: boolOrUndef(verified),

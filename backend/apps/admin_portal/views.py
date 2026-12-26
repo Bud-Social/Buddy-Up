@@ -224,6 +224,27 @@ class PortalView(views.APIView):
             'previous': paginator.get_previous_link(),
         })
 
+    def audit(self, request, *, action, summary, target_type='', target_id='',
+              before=None, after=None):
+        """Record one staff mutation in the governance audit trail.
+
+        The portal is the day-to-day act surface, so its writes belong in the
+        same trail as approvals and role grants. Imported lazily on purpose:
+        governance imports this app's permissions module, so a module-level
+        import here would close that cycle.
+        """
+        from apps.governance.services import record_admin_action
+        return record_admin_action(
+            actor=request.user,
+            action=action,
+            summary=summary,
+            target_type=target_type,
+            target_id=str(target_id or ''),
+            before=before,
+            after=after,
+            request=request,
+        )
+
     @staticmethod
     def reject_privilege_change(request):
         """Refuse, loudly, any attempt to write admin privileges through here.
@@ -324,6 +345,13 @@ class UserDetailView(PortalView):
 
         # accounts.User has no updated_at (TimestampedModel is on Profile), so
         # user and profile are saved separately with their own field lists.
+        before = {
+            'is_active': user.is_active,
+            'role': profile.role if profile is not None else None,
+            'verification_status': (
+                profile.verification_status if profile is not None else None
+            ),
+        }
         user_fields = []
         if 'is_active' in data:
             # Guard: only a superuser may switch another admin's account off/on.
@@ -352,6 +380,23 @@ class UserDetailView(PortalView):
 
         changed = user_fields + profile_fields
         user.refresh_from_db()
+        if changed:
+            after = {}
+            if 'is_active' in changed:
+                after['is_active'] = user.is_active
+            if 'role' in changed:
+                after['role'] = profile.role
+            if 'verification_status' in changed:
+                after['verification_status'] = profile.verification_status
+            self.audit(
+                request,
+                action='user.update',
+                summary=f'Updated {", ".join(changed)} for {user.email}.',
+                target_type='user',
+                target_id=user.pk,
+                before={key: before[key] for key in changed},
+                after=after,
+            )
         return view.ok(PortalUserSerializer(user).data,
                        message=f'Updated {", ".join(changed)}.')
 
@@ -388,6 +433,17 @@ class UserSuspendView(PortalView):
             return error
         user.is_active = False
         user.save(update_fields=['is_active'])
+        reason = str(request.data.get('reason') or '').strip()[:300]
+        note = str(request.data.get('note') or '').strip()[:300]
+        self.audit(
+            request,
+            action='user.suspend',
+            summary=f'Suspended {user.email}.' + (f' Reason: {reason}' if reason else ''),
+            target_type='user',
+            target_id=user.pk,
+            before={'is_active': True},
+            after={'is_active': False, 'reason': reason, 'note': note},
+        )
         return self.ok(PortalUserSerializer(user).data, message='Account suspended.')
 
 
@@ -402,6 +458,16 @@ class UserReinstateView(PortalView):
             return error
         user.is_active = True
         user.save(update_fields=['is_active'])
+        reason = str(request.data.get('reason') or '').strip()[:300]
+        self.audit(
+            request,
+            action='user.reinstate',
+            summary=f'Reinstated {user.email}.' + (f' Reason: {reason}' if reason else ''),
+            target_type='user',
+            target_id=user.pk,
+            before={'is_active': False},
+            after={'is_active': True, 'reason': reason},
+        )
         return self.ok(PortalUserSerializer(user).data, message='Account reinstated.')
 
 
@@ -451,6 +517,10 @@ class ShopDetailView(PortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        before = {
+            key: getattr(shop, key)
+            for key in ('is_active', 'rejection_reason', 'verification_status')
+        }
         fields = []
         if 'is_active' in data:
             shop.is_active = data['is_active']
@@ -468,6 +538,20 @@ class ShopDetailView(PortalView):
             shop.save(update_fields=fields + ['updated_at'])
 
         shop.refresh_from_db()
+        if fields:
+            self.audit(
+                request,
+                action='shop.update',
+                summary=f'Updated shop {shop.handle} ({", ".join(fields)}).',
+                target_type='shop',
+                target_id=shop.handle,
+                before={key: before[key] for key in before if key in fields},
+                after={
+                    key: getattr(shop, key)
+                    for key in ('is_active', 'rejection_reason', 'verification_status')
+                    if key in fields
+                },
+            )
         return self.ok(PortalShopSerializer(shop).data,
                        message=f'Shop updated ({", ".join(fields)}).')
 
@@ -558,6 +642,7 @@ class ShopCertificationDetailView(PortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         new_status = data['status']
+        previous_status = app.status
 
         app.status = new_status
         if 'reviewer_notes' in data:
@@ -604,6 +689,19 @@ class ShopCertificationDetailView(PortalView):
                                           'shop_cert_status', title, body, metadata)
 
         app.refresh_from_db()
+        self.audit(
+            request,
+            action='shop_certification.review',
+            summary=f'Reviewed certification {app.id} for {shop.handle}: {new_status}.',
+            target_type='shop_certification',
+            target_id=app.id,
+            before={'status': previous_status},
+            after={
+                'status': new_status,
+                'reviewer_notes': app.reviewer_notes,
+                'rejection_reason': app.rejection_reason,
+            },
+        )
         return self.ok(PortalShopCertificationSerializer(app).data,
                        message=f'Application reviewed: {new_status}.')
 
@@ -688,6 +786,7 @@ class OrderStatusView(PortalView):
         if not note:
             note = f'Status set to {new_status} by platform admin.'
 
+        previous_status = order.status
         # Reuse the seller path's transition helper when a fulfillment record
         # already exists, so status_history and the fulfillment timeline/milestones
         # stay in step. It never creates the row — fulfillment records belong to
@@ -702,6 +801,15 @@ class OrderStatusView(PortalView):
         order.refresh_from_db()
 
         message = f'Order {order.order_number} is now {new_status}.'
+        self.audit(
+            request,
+            action='order.status_change',
+            summary=f'Order {order.order_number}: {previous_status} -> {new_status}.',
+            target_type='order',
+            target_id=order.id,
+            before={'status': previous_status},
+            after={'status': new_status, 'note': note},
+        )
         create_notification.delay(
             str(order.buyer.user_id), 'new_purchase', 'Order update', message,
             {'order_id': str(order.id), 'order_number': order.order_number, 'status': new_status},
@@ -725,6 +833,14 @@ class OrderNoteView(PortalView):
         serializer.is_valid(raise_exception=True)
         order.set_status(order.status, note=serializer.validated_data['note'])
         order.refresh_from_db()
+        self.audit(
+            request,
+            action='order.note',
+            summary=f'Added a note to order {order.order_number}.',
+            target_type='order',
+            target_id=order.id,
+            after={'note': serializer.validated_data['note']},
+        )
         return self.ok(PortalOrderSerializer(order).data, message='Note recorded.')
 
 
@@ -763,6 +879,7 @@ class OrderCaseUpdateView(PortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        previous = {'status': case.status, 'resolution': case.resolution}
         case.status = data['status']
         if 'resolution' in data:
             case.resolution = data['resolution']
@@ -772,6 +889,15 @@ class OrderCaseUpdateView(PortalView):
             fields.append('resolved_at')
         case.save(update_fields=fields + ['updated_at'])
         case.refresh_from_db()
+        self.audit(
+            request,
+            action='order.case_update',
+            summary=f'Order case {case.id}: {previous["status"]} -> {case.status}.',
+            target_type='order_case',
+            target_id=case.id,
+            before=previous,
+            after={'status': case.status, 'resolution': case.resolution},
+        )
         return self.ok(
             PortalOrderCaseSerializer(case).data,
             message=(f'Case set to {case.status}. No ledger entry was created — '
@@ -800,6 +926,18 @@ class OrderCaseView(PortalView):
                 status_code=status.HTTP_409_CONFLICT,
             )
         case = serializer.save(order=order, requester=requester)
+        self.audit(
+            request,
+            action='order.case_create',
+            summary=f'Opened a {case.case_type} case on order {order.order_number}.',
+            target_type='order_case',
+            target_id=case.id,
+            after={
+                'order': str(order.id),
+                'case_type': case.case_type,
+                'reason': case.reason,
+            },
+        )
         return self.ok(PortalOrderCaseSerializer(case).data,
                        message='Case recorded. Recording it moves no money.',
                        status_code=status.HTTP_201_CREATED)
@@ -850,6 +988,10 @@ class GymDetailView(PortalView):
         data = serializer.validated_data
 
         fields = []
+        before = {
+            field: getattr(gym, field)
+            for field in ('is_verified', 'access_type', 'is_deleted')
+        }
         for field in ('is_verified', 'access_type', 'is_deleted'):
             if field in data:
                 setattr(gym, field, data[field])
@@ -860,6 +1002,20 @@ class GymDetailView(PortalView):
         if fields:
             gym.save(update_fields=fields + ['updated_at'])
         gym.refresh_from_db()
+        if fields:
+            self.audit(
+                request,
+                action='gym.update',
+                summary=f'Updated gym {gym.handle or gym.id} ({", ".join(fields)}).',
+                target_type='gym',
+                target_id=gym.id,
+                before={key: before[key] for key in before if key in fields},
+                after={
+                    key: getattr(gym, key)
+                    for key in ('is_verified', 'access_type', 'is_deleted')
+                    if key in fields
+                },
+            )
         return self.ok(PortalGymSerializer(gym).data,
                        message=f'Gym updated ({", ".join(fields)}).')
 
@@ -939,6 +1095,7 @@ class PickupStationDetailView(PortalView):
         data = serializer.validated_data
 
         fields = []
+        before = {field: getattr(station, field) for field in ('is_active', 'is_primary')}
         for field in ('is_active', 'is_primary'):
             if field in data:
                 setattr(station, field, data[field])
@@ -946,6 +1103,16 @@ class PickupStationDetailView(PortalView):
         if fields:
             station.save(update_fields=fields + ['updated_at'])
         station.refresh_from_db()
+        if fields:
+            self.audit(
+                request,
+                action='station.update',
+                summary=f'Updated pickup station {station.name} ({", ".join(fields)}).',
+                target_type='pickup_station',
+                target_id=station.id,
+                before={key: before[key] for key in fields},
+                after={key: getattr(station, key) for key in fields},
+            )
         return self.ok(PortalPickupStationSerializer(station).data,
                        message=f'Station updated ({", ".join(fields)}).')
 
@@ -976,9 +1143,22 @@ class DeliveryPersonnelDetailView(PortalView):
         person = get_object_or_404(DeliveryPersonnel, pk=personnel_id)
         serializer = DeliveryPersonnelActiveUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        was_active = person.is_active
         person.is_active = serializer.validated_data['is_active']
         person.save(update_fields=['is_active', 'updated_at'])
         person.refresh_from_db()
+        self.audit(
+            request,
+            action='delivery_personnel.update',
+            summary=(
+                f'Courier {person.profile.username}: '
+                f'{"activated" if person.is_active else "deactivated"}.'
+            ),
+            target_type='delivery_personnel',
+            target_id=person.id,
+            before={'is_active': was_active},
+            after={'is_active': person.is_active},
+        )
         return self.ok(PortalDeliveryPersonnelSerializer(person).data,
                        message='Courier updated.')
 
@@ -1093,6 +1273,19 @@ class StationApplicationReviewView(PortalView):
                 {'station_application_id': str(app.id), 'status': app.status})
 
         app.refresh_from_db()
+        self.audit(
+            request,
+            action='station_application.review',
+            summary=f'Station application {app.id}: {previous_status} -> {app.status}.',
+            target_type='station_application',
+            target_id=app.id,
+            before={'status': previous_status},
+            after={
+                'status': app.status,
+                'reviewer_notes': app.reviewer_notes,
+                'rejection_reason': app.rejection_reason,
+            },
+        )
         return self.ok(PortalStationApplicationSerializer(app).data,
                        message=f'Station application reviewed: {app.status}.')
 
@@ -1143,6 +1336,7 @@ class DeliveryPersonnelApplicationReviewView(PortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        previous_status = app.status
         app.status = data['status']
         if 'reviewer_notes' in data:
             app.reviewer_notes = data['reviewer_notes']
@@ -1164,6 +1358,19 @@ class DeliveryPersonnelApplicationReviewView(PortalView):
                 {'delivery_application_id': str(app.id), 'status': app.status})
 
         app.refresh_from_db()
+        self.audit(
+            request,
+            action='delivery_application.review',
+            summary=f'Delivery application {app.id}: {previous_status} -> {app.status}.',
+            target_type='delivery_application',
+            target_id=app.id,
+            before={'status': previous_status},
+            after={
+                'status': app.status,
+                'reviewer_notes': app.reviewer_notes,
+                'rejection_reason': app.rejection_reason,
+            },
+        )
         return self.ok(PortalDeliveryPersonnelApplicationSerializer(app).data,
                        message=f'Delivery application reviewed: {app.status}.')
 
@@ -1203,6 +1410,7 @@ class EventOrganiserApplicationReviewView(PortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        previous_status = app.status
         app.status = data['status']
         if 'reviewer_notes' in data:
             app.reviewer_notes = data['reviewer_notes']
@@ -1233,6 +1441,19 @@ class EventOrganiserApplicationReviewView(PortalView):
                 {'organiser_application_id': str(app.id), 'status': app.status})
 
         app.refresh_from_db()
+        self.audit(
+            request,
+            action='event_organiser_application.review',
+            summary=f'Organiser application {app.id}: {previous_status} -> {app.status}.',
+            target_type='event_organiser_application',
+            target_id=app.id,
+            before={'status': previous_status},
+            after={
+                'status': app.status,
+                'reviewer_notes': app.reviewer_notes,
+                'rejection_reason': app.rejection_reason,
+            },
+        )
         return self.ok(PortalEventOrganiserApplicationSerializer(app).data,
                        message=f'Organiser application reviewed: {app.status}.')
 
@@ -1271,6 +1492,7 @@ class GuardianVerificationReviewView(PortalView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        previous_status = verification.status
         verification.status = data['status']
         verification.reviewer_notes = data.get('reviewer_notes', '')
         verification.rejection_reason = data.get('rejection_reason', '')
@@ -1293,6 +1515,19 @@ class GuardianVerificationReviewView(PortalView):
                 {'verification_id': str(verification.id), 'status': verification.status})
 
         verification.refresh_from_db()
+        self.audit(
+            request,
+            action='guardian_verification.review',
+            summary=f'Guardian verification {verification.id}: {previous_status} -> {verification.status}.',
+            target_type='guardian_verification',
+            target_id=verification.id,
+            before={'status': previous_status},
+            after={
+                'status': verification.status,
+                'reviewer_notes': verification.reviewer_notes,
+                'rejection_reason': verification.rejection_reason,
+            },
+        )
         return self.ok(PortalGuardianVerificationSerializer(verification).data,
                        message=f'Guardian verification {verification.status}.')
 

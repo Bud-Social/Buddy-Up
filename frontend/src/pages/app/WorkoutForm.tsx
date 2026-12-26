@@ -346,7 +346,7 @@ export default function WorkoutForm() {
                 aria-pressed={session.type === key}
                 className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                   session.type === key
-                    ? 'bg-buddy-green text-buddy-black font-medium'
+                    ? 'bg-buddy-green text-[#04241A] font-medium'
                     : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                 }`}
               >
@@ -367,7 +367,7 @@ export default function WorkoutForm() {
                   aria-pressed={session.category === c.key}
                   className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                     session.category === c.key
-                      ? 'bg-buddy-green text-buddy-black font-medium'
+                      ? 'bg-buddy-green text-[#04241A] font-medium'
                       : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                   }`}
                 >
@@ -388,7 +388,7 @@ export default function WorkoutForm() {
                 aria-pressed={session.durationMin === m}
                 className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                   session.durationMin === m
-                    ? 'bg-buddy-green text-buddy-black font-medium'
+                    ? 'bg-buddy-green text-[#04241A] font-medium'
                     : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                 }`}
               >
@@ -428,7 +428,7 @@ export default function WorkoutForm() {
       <div className="flex rounded-xl bg-buddy-surface p-1">
         {(['photo', 'video', 'timer'] as const).map((m) => (
           <button key={m} onClick={() => { setQuick(false); stopTimerCountdown(); setMode(m); setFile(null); setImage(null); setResult(null); setTimerFinished(false); setTimerLogged(false); setTimerSecsLeft(null); }}
-            className={`flex-1 py-2 text-sm font-medium rounded-lg capitalize transition-colors ${mode === m ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+            className={`flex-1 py-2 text-sm font-medium rounded-lg capitalize transition-colors ${mode === m ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}
           >{m === 'photo' ? 'Photo frame' : m === 'video' ? 'Record set' : 'Timer-only'}</button>
         ))}
       </div>
@@ -450,7 +450,7 @@ export default function WorkoutForm() {
                 onClick={() => setExercise(ex)}
                 className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                   exercise === ex
-                    ? 'bg-buddy-green text-buddy-black font-medium'
+                    ? 'bg-buddy-green text-[#04241A] font-medium'
                     : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                 }`}
               >
@@ -471,7 +471,7 @@ export default function WorkoutForm() {
                   aria-pressed={timerPresetMin === m}
                   className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
                     timerPresetMin === m
-                      ? 'bg-buddy-green text-buddy-black font-medium'
+                      ? 'bg-buddy-green text-[#04241A] font-medium'
                       : 'border border-buddy-text-secondary/20 hover:border-buddy-green hover:text-buddy-green'
                   }`}
                 >
@@ -600,7 +600,7 @@ export default function WorkoutForm() {
             <div className="flex flex-wrap gap-1.5">
               {PLAYBACK_SPEEDS.map((s) => (
                 <button key={s} onClick={() => setSpeed(s)}
-                  className={`px-2.5 py-1 rounded-full text-xs transition-colors ${speed === s ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary'}`}
+                  className={`px-2.5 py-1 rounded-full text-xs transition-colors ${speed === s ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary'}`}
                 >{s}x</button>
               ))}
             </div>

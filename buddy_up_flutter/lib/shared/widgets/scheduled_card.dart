@@ -204,11 +204,11 @@ Future<int?> showReminderPicker(
             ListTile(
               leading: Icon(
                 minutes == 0 ? Icons.notifications_off_outlined : Icons.notifications_outlined,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
               title: Text(label),
               trailing: minutes == current
-                  ? const Icon(Icons.check, color: BuddyColors.green)
+                  ? Icon(Icons.check, color: buddyGreenText(context))
                   : null,
               onTap: () => Navigator.of(sheetCtx).pop(minutes),
             ),

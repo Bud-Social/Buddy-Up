@@ -242,12 +242,12 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                         ? detail.inviteCode
                         : 'BUDDY26',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 6,
                       fontFamily: 'monospace',
-                      color: BuddyColors.green,
+                      color: buddyGreenText(context),
                     ),
                   ),
                 ],
@@ -356,7 +356,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 ),
                 const SizedBox(width: 8),
                 IconButton(
-                  icon: const Icon(LucideIcons.send, color: BuddyColors.green),
+                  icon: Icon(LucideIcons.send, color: buddyGreenText(context)),
                   onPressed: () {
                     if (controller.text.trim().isNotEmpty) {
                       _addComment(communityId, post.id, controller.text.trim());
@@ -392,8 +392,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             )
           : null,
       body: asyncState.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: BuddyColors.green),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: buddyGreenText(context)),
         ),
         error: (e, _) => Center(
           child: Text(
@@ -421,10 +421,10 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 color: cs.surfaceContainerHighest,
                 child: detail.coverUrl.isNotEmpty
                     ? Image.network(detail.coverUrl, fit: BoxFit.cover)
-                    : const Icon(
+                    : Icon(
                         LucideIcons.usersRound,
                         size: 56,
-                        color: BuddyColors.green,
+                        color: buddyGreenText(context),
                       ),
               ),
               Padding(
@@ -488,9 +488,9 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                           ),
                           child: Text(
                             '${detail.memberCount} members · View All',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -503,14 +503,14 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: BuddyColors.green.withValues(alpha: 0.15),
+                              color: buddyGreenText(context).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               detail.myRole!.toUpperCase(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: BuddyColors.green,
+                                color: buddyGreenText(context),
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -521,24 +521,24 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                     Row(
                       children: [
                         ActionChip(
-                          avatar: const Icon(
+                          avatar: Icon(
                             LucideIcons.calendarDays,
                             size: 16,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                           ),
-                          label: const Text(
+                          label: Text(
                             'Activities',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                             ),
                           ),
                           backgroundColor: BuddyColors.green.withValues(
                             alpha: 0.15,
                           ),
                           side: BorderSide(
-                            color: BuddyColors.green.withValues(alpha: 0.4),
+                            color: buddyGreenText(context).withValues(alpha: 0.4),
                           ),
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(
@@ -745,8 +745,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     final cs = Theme.of(context).colorScheme;
     final async = ref.watch(communityGymRequestsProvider(widget.communityId));
     return async.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      loading: () => Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       ),
       error: (e, _) => _CommunityNotice(
         icon: LucideIcons.alertCircle,
@@ -833,8 +833,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   Widget _eventsTab(CommunityDetail detail, bool canManage) {
     final async = ref.watch(communityActivitiesProvider(widget.communityId));
     return async.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      loading: () => Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       ),
       error: (e, _) => _activityError(),
       data: (state) {
@@ -849,7 +849,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             for (final event in events)
               _ActivityTile(
                 icon: LucideIcons.calendarDays,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
                 title: event.title,
                 subtitle: [
                   _fmtWhen(event.startDatetime),
@@ -885,8 +885,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   Widget _schedulesTab(CommunityDetail detail, bool canManage) {
     final async = ref.watch(communityActivitiesProvider(widget.communityId));
     return async.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      loading: () => Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       ),
       error: (e, _) => _activityError(),
       data: (state) {
@@ -934,8 +934,8 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   Widget _livesTab(CommunityDetail detail, bool canManage) {
     final async = ref.watch(communityActivitiesProvider(widget.communityId));
     return async.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: BuddyColors.green),
+      loading: () => Center(
+        child: CircularProgressIndicator(color: buddyGreenText(context)),
       ),
       error: (e, _) => _activityError(),
       data: (state) {

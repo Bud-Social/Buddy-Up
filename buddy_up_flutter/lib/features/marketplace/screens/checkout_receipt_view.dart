@@ -71,10 +71,10 @@ class CheckoutReceiptView extends ConsumerWidget {
           icon: Icons.check_circle,
           title: 'Order placed',
           children: [
-            const Row(
+            Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.check_circle, color: BuddyColors.green, size: 44),
+                Icon(Icons.check_circle, color: buddyGreenText(context), size: 44),
               ],
             ),
             const SizedBox(height: 8),

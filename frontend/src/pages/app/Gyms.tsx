@@ -100,7 +100,7 @@ export default function Gyms() {
         ].map(({ key, label }) => (
           <button key={key} onClick={() => setTab(key)}
             className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${
-              tab === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+              tab === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >{label}</button>
         ))}
@@ -110,7 +110,7 @@ export default function Gyms() {
         {formats.map(({ key, label }) => (
           <button key={key} role="tab" aria-selected={format === key} onClick={() => setFormat(key)}
             className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${
-              format === key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+              format === key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
             }`}
           >{label}</button>
         ))}
@@ -147,7 +147,7 @@ export default function Gyms() {
           onClick={coords ? () => { setCoords(null); setLocStatus('idle'); setGeo(null); } : locate}
           disabled={locStatus === 'locating'}
           className={`flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors snap-start ${
-            coords ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
+            coords ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'
           }`}
         >
           {locStatus === 'locating' ? <Loader2 size={12} className="animate-spin" /> : <LocateFixed size={12} />}
@@ -164,17 +164,17 @@ export default function Gyms() {
           </select>
         )}
         <button onClick={() => setVerifiedOnly((v) => !v)}
-          className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors snap-start ${verifiedOnly ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+          className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors snap-start ${verifiedOnly ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
         >Verified only</button>
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-3 mb-2 scrollbar-hide snap-x snap-mandatory">
         <button onClick={() => setCategory('')}
-          className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors snap-start ${!category ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+          className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors snap-start ${!category ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
         >All</button>
         {categories.map((c) => (
           <button key={c} onClick={() => setCategory(c)}
-            className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs capitalize whitespace-nowrap transition-colors snap-start ${category === c ? 'bg-buddy-green text-buddy-black font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+            className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs capitalize whitespace-nowrap transition-colors snap-start ${category === c ? 'bg-buddy-green text-[#04241A] font-medium' : 'border border-buddy-surface text-buddy-text-secondary hover:text-buddy-text-primary'}`}
           >{c.replace('_', ' ')}</button>
         ))}
       </div>

@@ -50,7 +50,7 @@ export default function AnalyticsPage() {
               key={p.key}
               onClick={() => setPeriod(p.key)}
               className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${
-                period === p.key ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+                period === p.key ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
               }`}
             >
               {p.label}

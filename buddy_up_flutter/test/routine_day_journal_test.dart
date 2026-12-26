@@ -1,3 +1,4 @@
+import 'package:buddy_up_flutter/core/offline/log_sync.dart';
 import 'package:buddy_up_flutter/data/models/routine.dart';
 import 'package:buddy_up_flutter/features/routines/models/routine_schedule.dart';
 import 'package:buddy_up_flutter/features/routines/providers/routines_provider.dart';
@@ -53,6 +54,7 @@ class _FakeJournalNotifier extends RoutinesNotifier {
     int? durationMs,
     DateTime? capturedAt,
     String? clientId,
+    LogSyncMode? syncMode,
   }) async => true;
 }
 

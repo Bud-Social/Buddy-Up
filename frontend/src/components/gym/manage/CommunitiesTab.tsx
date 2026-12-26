@@ -226,7 +226,7 @@ export function CommunitiesTab({ slug }: CommunitiesTabProps) {
                       <button
                         onClick={() => joinLeave(community)}
                         disabled={busyId === community.id}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors ${community.is_member ? 'bg-buddy-surface text-buddy-text-primary' : 'bg-buddy-green text-buddy-black'}`}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-colors ${community.is_member ? 'bg-buddy-surface text-buddy-text-primary' : 'bg-buddy-green text-[#04241A]'}`}
                       >
                         {busyId === community.id ? '…' : community.is_member ? 'Leave' : 'Join'}
                       </button>
@@ -329,7 +329,7 @@ export function CommunitiesTab({ slug }: CommunitiesTabProps) {
                   <button
                     onClick={() => linkCommunity(community)}
                     disabled={busyId === community.id}
-                    className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-buddy-green text-buddy-black disabled:opacity-60"
+                    className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-buddy-green text-[#04241A] disabled:opacity-60"
                   >
                     {busyId === community.id ? <><Loader2 size={11} className="animate-spin" /> Linking…</> : <><Check size={11} /> Link to gym</>}
                   </button>

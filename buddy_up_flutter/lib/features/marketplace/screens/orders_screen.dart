@@ -165,9 +165,9 @@ class _OrderCard extends StatelessWidget {
                         _artifactDisplay(order.totalArtifacts).isNotEmpty
                             ? _artifactDisplay(order.totalArtifacts)
                             : '\$0',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13,
-                            color: BuddyColors.green,
+                            color: buddyGreenText(context),
                             fontWeight: FontWeight.w600),
                       ),
                     ],

@@ -1,25 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/offline/log_sync.dart';
 import '../../../features/messaging/widgets/voice_note_recorder.dart';
 
 /// Result of a successful capture: media [kind] (`photo` | `video` |
-/// `voice`), the local [filePath], and the recording length for
-/// [durationMs] when the capture mode reports one (voice notes / video).
-typedef ActivityCaptureResult =
-    ({String kind, String filePath, int? durationMs});
+/// `voice`), the local [filePath], the recording length for [durationMs]
+/// when the capture mode reports one (voice notes / video), and the chosen
+/// log sync [syncMode] for this item.
+typedef ActivityCaptureResult = ({
+  String kind,
+  String filePath,
+  int? durationMs,
+  LogSyncMode syncMode,
+});
 
 /// Camera/mic-only capture options for activity highlights.
 ///
 /// There is deliberately no gallery/photo-library entry: highlights must be
 /// moments captured during the activity, not picked after the fact.
-class ActivityCaptureSheet extends StatelessWidget {
+class ActivityCaptureSheet extends StatefulWidget {
   const ActivityCaptureSheet({super.key, this.picker});
 
   /// Injectable for tests; defaults to the platform [ImagePicker].
   final ImagePicker? picker;
 
-  ImagePicker get _picker => picker ?? ImagePicker();
+  @override
+  State<ActivityCaptureSheet> createState() => _ActivityCaptureSheetState();
+}
+
+class _ActivityCaptureSheetState extends State<ActivityCaptureSheet> {
+  LogSyncMode _syncMode = LogSyncMode.online;
+
+  @override
+  void initState() {
+    super.initState();
+    logSyncMode().then((mode) {
+      if (mounted) setState(() => _syncMode = mode);
+    });
+  }
+
+  ImagePicker get _picker => widget.picker ?? ImagePicker();
 
   Future<void> _takePhoto(BuildContext context) async {
     final navigator = Navigator.of(context);
@@ -31,7 +52,12 @@ class ActivityCaptureSheet extends StatelessWidget {
         _showMessage(context, 'Camera capture was cancelled.');
         return;
       }
-      navigator.pop((kind: 'photo', filePath: path, durationMs: null));
+      navigator.pop((
+        kind: 'photo',
+        filePath: path,
+        durationMs: null,
+        syncMode: _syncMode,
+      ));
     } catch (e) {
       if (!context.mounted) return;
       _showMessage(context, 'Could not take a photo. Check camera permission.');
@@ -51,7 +77,12 @@ class ActivityCaptureSheet extends StatelessWidget {
         _showMessage(context, 'Video recording was cancelled.');
         return;
       }
-      navigator.pop((kind: 'video', filePath: path, durationMs: null));
+      navigator.pop((
+        kind: 'video',
+        filePath: path,
+        durationMs: null,
+        syncMode: _syncMode,
+      ));
     } catch (e) {
       if (!context.mounted) return;
       _showMessage(
@@ -76,6 +107,7 @@ class ActivityCaptureSheet extends StatelessWidget {
             kind: 'voice',
             filePath: filePath,
             durationMs: durationMs,
+            syncMode: _syncMode,
           ));
         },
         onCancel: () => navigator.pop(null),
@@ -87,9 +119,9 @@ class ActivityCaptureSheet extends StatelessWidget {
   }
 
   void _showMessage(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -116,6 +148,54 @@ class ActivityCaptureSheet extends StatelessWidget {
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
             ),
             const SizedBox(height: 12),
+            SegmentedButton<LogSyncMode>(
+              segments: const [
+                ButtonSegment(
+                  value: LogSyncMode.online,
+                  icon: Icon(Icons.cloud_upload_outlined, size: 16),
+                  label: Text('Sync'),
+                ),
+                ButtonSegment(
+                  value: LogSyncMode.offline,
+                  icon: Icon(Icons.phone_android_outlined, size: 16),
+                  label: Text('This device'),
+                ),
+                ButtonSegment(
+                  value: LogSyncMode.hybrid,
+                  icon: Icon(
+                    logSyncPremiumEnabled
+                        ? Icons.cloud_done_outlined
+                        : Icons.lock_outlined,
+                    size: 16,
+                  ),
+                  label: Text('Both'),
+                ),
+              ],
+              selected: {_syncMode},
+              onSelectionChanged: (selection) {
+                final mode = selection.first;
+                if (mode == LogSyncMode.hybrid && !logSyncPremiumEnabled) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Both (online + device) is a premium option.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                setState(() => _syncMode = mode);
+              },
+            ),
+            const SizedBox(height: 4),
+            Text(switch (_syncMode) {
+              LogSyncMode.online => 'Uploads now, or when you reconnect.',
+              LogSyncMode.offline =>
+                'Stays on this device only — never uploaded.',
+              LogSyncMode.hybrid =>
+                'Uploads online and keeps a copy on this device.',
+            }, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)),
+            const SizedBox(height: 8),
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take photo'),

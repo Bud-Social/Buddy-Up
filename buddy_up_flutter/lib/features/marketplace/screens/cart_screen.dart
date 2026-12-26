@@ -137,19 +137,19 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               padding: const EdgeInsets.all(10),
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: BuddyColors.green.withValues(alpha: 0.1),
+                color: buddyGreenText(context).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: BuddyColors.green.withValues(alpha: 0.3)),
+                border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: BuddyColors.green, size: 18),
+                  Icon(Icons.check_circle, color: buddyGreenText(context), size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${cart.discountCode!.code}${cart.discountCode!.discountType == 'percentage' && cart.discountCode!.discountPct > 0 ? ' - ${cart.discountCode!.discountPct}% off' : cart.discountCode!.discountType == 'fixed_artifacts' ? ' - Fixed discount' : ''}',
-                      style: const TextStyle(
-                          color: BuddyColors.green,
+                      style: TextStyle(
+                          color: buddyGreenText(context),
                           fontWeight: FontWeight.w600,
                           fontSize: 13),
                     ),
@@ -366,9 +366,9 @@ class _CartItemCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     ...totalArt.entries.where((e) => e.value > 0).map((e) => Text(
                           '${e.value} ${e.key}',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12,
-                              color: BuddyColors.green,
+                              color: buddyGreenText(context),
                               fontWeight: FontWeight.w600),
                         )),
                     if (totalUsd > 0)

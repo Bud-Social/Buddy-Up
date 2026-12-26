@@ -105,10 +105,10 @@ class _BuddySearchCardState extends ConsumerState<BuddySearchCard> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.person_search,
                 size: 14,
-                color: BuddyColors.green,
+                color: buddyGreenText(context),
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -128,9 +128,9 @@ class _BuddySearchCardState extends ConsumerState<BuddySearchCard> {
               if (widget.username == null)
                 GestureDetector(
                   onTap: () => context.push('/buddies/nearby'),
-                  child: const Text(
+                  child: Text(
                     'Manage',
-                    style: TextStyle(color: BuddyColors.green, fontSize: 12),
+                    style: TextStyle(color: buddyGreenText(context), fontSize: 12),
                   ),
                 ),
             ],
@@ -165,12 +165,12 @@ class _BuddySearchCardState extends ConsumerState<BuddySearchCard> {
   Widget _chip(String label) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
-      color: BuddyColors.green.withValues(alpha: 0.15),
+      color: buddyGreenText(context).withValues(alpha: 0.15),
       borderRadius: BorderRadius.circular(999),
     ),
     child: Text(
       label,
-      style: const TextStyle(color: BuddyColors.green, fontSize: 11),
+      style: TextStyle(color: buddyGreenText(context), fontSize: 11),
     ),
   );
 }

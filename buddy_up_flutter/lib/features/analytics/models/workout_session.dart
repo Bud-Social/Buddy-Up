@@ -8,10 +8,17 @@
 /// shapes, and everything downstream speaks [LineupBlock] only.
 library;
 
+import '../../../core/offline/log_sync.dart';
+
 /// One set's prescription. Any subset may be known: a reps-based set has
 /// [reps], a timed set has [durationSec], both may be absent (freeform).
 class LineupSetTarget {
-  const LineupSetTarget({this.reps, this.durationSec, this.weightKg, this.restSec});
+  const LineupSetTarget({
+    this.reps,
+    this.durationSec,
+    this.weightKg,
+    this.restSec,
+  });
 
   final int? reps;
   final int? durationSec;
@@ -142,7 +149,9 @@ class WorkoutSetResult {
   factory WorkoutSetResult.fromJson(Map<String, dynamic> json) =>
       WorkoutSetResult(
         blockIndex: _asInt(json['block_index']) ?? 0,
-        setIndex: _asInt(json['set_index']) ?? ((_asInt(json['set_number']) ?? 1) - 1),
+        setIndex:
+            _asInt(json['set_index']) ??
+            ((_asInt(json['set_number']) ?? 1) - 1),
         blockTitle: (json['exercise'] ?? json['title'] ?? '').toString(),
         reps: _asInt(json['reps']),
         durationSec: _asInt(json['duration_sec']),
@@ -168,6 +177,7 @@ class HighlightDraft {
     this.exercise,
     this.setNumber,
     required this.capturedAtIso,
+    this.syncMode = LogSyncMode.online,
   });
 
   /// Idempotency key the backend dedupes highlight uploads on.
@@ -185,6 +195,9 @@ class HighlightDraft {
   final int? setNumber;
   final String capturedAtIso;
 
+  /// Per-item sync choice from the capture sheet (online default).
+  final LogSyncMode syncMode;
+
   Map<String, dynamic> toJson() => {
     'client_id': clientId,
     'kind': kind,
@@ -195,20 +208,21 @@ class HighlightDraft {
     if (exercise != null) 'exercise': exercise,
     if (setNumber != null) 'set_number': setNumber,
     'captured_at': capturedAtIso,
+    'sync_mode': syncMode.key,
   };
 
-  factory HighlightDraft.fromJson(Map<String, dynamic> json) =>
-      HighlightDraft(
-        clientId: (json['client_id'] ?? '').toString(),
-        kind: (json['kind'] ?? 'photo').toString(),
-        filePath: (json['file_path'] ?? json['path'] ?? '').toString(),
-        durationMs: _asInt(json['duration_ms']),
-        caption: json['caption']?.toString(),
-        elapsedSeconds: _asInt(json['elapsed_seconds']) ?? 0,
-        exercise: json['exercise']?.toString(),
-        setNumber: _asInt(json['set_number']),
-        capturedAtIso: (json['captured_at'] ?? '').toString(),
-      );
+  factory HighlightDraft.fromJson(Map<String, dynamic> json) => HighlightDraft(
+    clientId: (json['client_id'] ?? '').toString(),
+    kind: (json['kind'] ?? 'photo').toString(),
+    filePath: (json['file_path'] ?? json['path'] ?? '').toString(),
+    durationMs: _asInt(json['duration_ms']),
+    caption: json['caption']?.toString(),
+    elapsedSeconds: _asInt(json['elapsed_seconds']) ?? 0,
+    exercise: json['exercise']?.toString(),
+    setNumber: _asInt(json['set_number']),
+    capturedAtIso: (json['captured_at'] ?? '').toString(),
+    syncMode: LogSyncMode.fromKey(json['sync_mode'] as String?),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -218,8 +232,9 @@ class HighlightDraft {
 int? _asInt(dynamic v) =>
     v is num ? v.toInt() : (v == null ? null : int.tryParse(v.toString()));
 
-double? _asDouble(dynamic v) =>
-    v is num ? v.toDouble() : (v == null ? null : double.tryParse(v.toString()));
+double? _asDouble(dynamic v) => v is num
+    ? v.toDouble()
+    : (v == null ? null : double.tryParse(v.toString()));
 
 bool _listEquals(List<Object?> a, List<Object?> b) {
   if (a.length != b.length) return false;
@@ -244,9 +259,7 @@ LineupSetTarget _targetFromMap(Map<String, dynamic> m) {
     durationSec: durationSec,
     weightKg: _asDouble(m['weight_kg']),
     restSec:
-        _asInt(m['rest_sec']) ??
-        _asInt(m['rest_seconds']) ??
-        _asInt(m['rest']),
+        _asInt(m['rest_sec']) ?? _asInt(m['rest_seconds']) ?? _asInt(m['rest']),
   );
 }
 
@@ -293,12 +306,7 @@ List<LineupBlock> lineupFromProgrammeActivity(
     final blocks = <LineupBlock>[];
     for (final raw in exercises) {
       if (raw is String) {
-        blocks.add(
-          LineupBlock(
-            title: raw,
-            sets: const [LineupSetTarget()],
-          ),
-        );
+        blocks.add(LineupBlock(title: raw, sets: const [LineupSetTarget()]));
         continue;
       }
       if (raw is! Map) continue;
@@ -336,12 +344,15 @@ List<LineupBlock> lineupFromProgrammeActivity(
     durationSec =
         _asInt(activity['duration_sec']) ??
         _asInt(activity['duration_seconds']);
-    durationSec ??=
-        _asInt(activity['duration_minutes']) != null
-        ? (_asInt(activity['duration_minutes'])! * 60 / (setCount <= 0 ? 1 : setCount))
+    durationSec ??= _asInt(activity['duration_minutes']) != null
+        ? (_asInt(activity['duration_minutes'])! *
+                  60 /
+                  (setCount <= 0 ? 1 : setCount))
               .round()
         : (_asInt(activity['duration_mins']) != null
-              ? (_asInt(activity['duration_mins'])! * 60 / (setCount <= 0 ? 1 : setCount))
+              ? (_asInt(activity['duration_mins'])! *
+                        60 /
+                        (setCount <= 0 ? 1 : setCount))
                     .round()
               : null);
   }
@@ -376,14 +387,19 @@ LineupBlock lineupBlockFromRoutineFields({
   required String unit,
 }) {
   final u = unit.trim().toLowerCase();
-  final isMinutes = u == 'min' || u == 'mins' || u == 'minute' || u == 'minutes';
-  final isSeconds = u == 'sec' || u == 'secs' || u == 'second' || u == 'seconds' || u == 's';
+  final isMinutes =
+      u == 'min' || u == 'mins' || u == 'minute' || u == 'minutes';
+  final isSeconds =
+      u == 'sec' || u == 'secs' || u == 'second' || u == 'seconds' || u == 's';
   final targetSet = isMinutes
       ? LineupSetTarget(durationSec: target * 60)
       : isSeconds
       ? LineupSetTarget(durationSec: target)
       : LineupSetTarget(reps: target);
-  return LineupBlock(title: title.isEmpty ? 'Routine' : title, sets: [targetSet]);
+  return LineupBlock(
+    title: title.isEmpty ? 'Routine' : title,
+    sets: [targetSet],
+  );
 }
 
 /// Free workout setup (user-typed exercise + sets/reps/rest).
@@ -574,6 +590,7 @@ String programmeActivityKeyFor({
 }) {
   final embedded = (activity?['activity_key'] ?? '').toString();
   if (embedded.isNotEmpty) return embedded;
-  final dayToken = programmeDayNumber(day)?.toString() ?? day.trim().toLowerCase();
+  final dayToken =
+      programmeDayNumber(day)?.toString() ?? day.trim().toLowerCase();
   return 'w${weekIndex}_d${dayToken}_a$activityIndex';
 }

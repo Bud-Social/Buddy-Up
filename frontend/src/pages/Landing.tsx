@@ -637,7 +637,7 @@ export default function Landing() {
             <div key={step} className="text-center">
               <div className="w-16 h-16 rounded-2xl bg-buddy-green/10 flex items-center justify-center mx-auto mb-4 relative">
                 <Icon size={24} className="text-buddy-green" />
-                <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-buddy-green text-buddy-black font-mono font-bold text-xs flex items-center justify-center">
+                <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-buddy-green text-[#04241A] font-mono font-bold text-xs flex items-center justify-center">
                   {step}
                 </span>
               </div>
@@ -752,7 +752,7 @@ export default function Landing() {
                 aria-pressed={activeFeature === key}
                 className={`px-5 py-2.5 rounded-full text-sm font-medium whitespace-nowrap shrink-0 snap-start transition-colors flex items-center gap-2 ${
                   activeFeature === key
-                    ? 'bg-buddy-green text-buddy-black'
+                    ? 'bg-buddy-green text-[#04241A]'
                     : 'text-buddy-text-secondary hover:text-buddy-text-primary border border-buddy-surface'
                 }`}
               >
@@ -926,7 +926,7 @@ export default function Landing() {
               }`}
             >
               {plan.popular && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-buddy-green text-buddy-black text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wide">
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-buddy-green text-[#04241A] text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wide">
                   Early access
                 </div>
               )}
@@ -992,7 +992,7 @@ export default function Landing() {
                 {isInstalled ? (
                   <a
                     href={APP_URL}
-                    className="inline-flex items-center gap-3 bg-buddy-green text-buddy-black rounded-2xl px-6 py-4 hover:brightness-110 transition-all w-full justify-center font-heading font-semibold"
+                    className="inline-flex items-center gap-3 bg-buddy-green text-[#04241A] rounded-2xl px-6 py-4 hover:brightness-110 transition-all w-full justify-center font-heading font-semibold"
                   >
                     <Smartphone size={24} />
                     <div className="text-left">
@@ -1004,7 +1004,7 @@ export default function Landing() {
                   <button
                     type="button"
                     onClick={installPwa}
-                    className="inline-flex items-center gap-3 bg-buddy-green text-buddy-black rounded-2xl px-6 py-4 hover:brightness-110 transition-all w-full justify-center"
+                    className="inline-flex items-center gap-3 bg-buddy-green text-[#04241A] rounded-2xl px-6 py-4 hover:brightness-110 transition-all w-full justify-center"
                   >
                     <Download size={24} />
                     <div className="text-left">
@@ -1083,7 +1083,7 @@ export default function Landing() {
               <a
                 href={androidApkUrl}
                 download
-                className="inline-flex items-center gap-2 bg-buddy-green text-buddy-black rounded-2xl px-6 py-4 hover:brightness-110 transition-all"
+                className="inline-flex items-center gap-2 bg-buddy-green text-[#04241A] rounded-2xl px-6 py-4 hover:brightness-110 transition-all"
               >
                 <Download size={20} />
                 <span className="font-heading font-semibold">

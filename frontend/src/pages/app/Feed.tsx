@@ -16,6 +16,7 @@ import { track } from '@/lib/analytics';
 import type { FeedTab } from '@/api/feed';
 import type { Post } from '@/types';
 import { replacePostsById, mergePostsById } from '@/lib/feedMerge';
+import { OUTBOX_SYNCED } from '@/lib/offlineOutbox';
 
 export { replacePostsById, mergePostsById };
 
@@ -331,6 +332,18 @@ export default function Feed() {
     }
   }, [activeTab, fetchPosts]);
 
+  // Queued posts publish in the background; refresh once they land so the
+  // pending (clock) copy is replaced by the server post.
+  useEffect(() => {
+    const onSynced = () => {
+      if (activeTab !== 'communities') {
+        fetchPosts(activeTab === 'videos' ? 'for_you' : activeTab, true);
+      }
+    };
+    window.addEventListener(OUTBOX_SYNCED, onSynced);
+    return () => window.removeEventListener(OUTBOX_SYNCED, onSynced);
+  }, [activeTab, fetchPosts]);
+
   // Fetch community posts when sub-tab changes
   useEffect(() => {
     if (activeTab !== 'communities') return;
@@ -492,7 +505,7 @@ export default function Feed() {
               }}
               className={`flex items-center gap-2 px-3 py-2 rounded-full font-medium text-sm whitespace-nowrap transition-colors ${
                 activeTab === tab.key
-                  ? 'bg-buddy-green text-buddy-black'
+                  ? 'bg-buddy-green text-[#04241A]'
                   : 'text-buddy-text-secondary hover:text-buddy-text-primary hover:bg-buddy-surface/50'
               }`}
             >
@@ -515,7 +528,7 @@ export default function Feed() {
                 }}
                 className={`flex items-center gap-1.5 px-2 py-1.5 rounded-full font-medium text-xs whitespace-nowrap transition-colors ${
                   communitySubTab === 'all'
-                    ? 'bg-buddy-green text-buddy-black'
+                    ? 'bg-buddy-green text-[#04241A]'
                     : 'text-buddy-text-secondary hover:text-buddy-text-primary hover:bg-buddy-surface/50'
                 }`}
               >
@@ -530,7 +543,7 @@ export default function Feed() {
                   }}
                   className={`flex items-center gap-1.5 px-2 py-1.5 rounded-full font-medium text-sm whitespace-nowrap transition-colors ${
                     communitySubTab === c.id
-                      ? 'bg-buddy-green text-buddy-black'
+                      ? 'bg-buddy-green text-[#04241A]'
                       : 'text-buddy-text-secondary hover:text-buddy-text-primary hover:bg-buddy-surface/50'
                   }`}
                 >
@@ -679,7 +692,7 @@ export default function Feed() {
           <div className="flex items-center gap-2 mb-3">
             <button
               onClick={() => navigate('/create')}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-buddy-green text-buddy-black text-sm font-bold hover:bg-buddy-green/90 transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-buddy-green text-[#04241A] text-sm font-bold hover:bg-buddy-green/90 transition-colors"
               title="Create a video post"
             >
               <Plus size={16} strokeWidth={3} />
@@ -696,7 +709,7 @@ export default function Feed() {
               <button
                 onClick={() => setVideoVariant('fyp')}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  videoVariant === 'fyp' ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'
+                  videoVariant === 'fyp' ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'
                 }`}
                 title="For You Page — personalised video feed"
               >
@@ -705,7 +718,7 @@ export default function Feed() {
               <button
                 onClick={() => setVideoVariant('following')}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  videoVariant === 'following' ? 'bg-buddy-green text-buddy-black' : 'text-buddy-text-secondary'
+                  videoVariant === 'following' ? 'bg-buddy-green text-[#04241A]' : 'text-buddy-text-secondary'
                 }`}
                 title="Videos from people you follow"
               >
@@ -767,7 +780,7 @@ export default function Feed() {
             <div className="sticky top-[7.25rem] lg:top-[3.75rem] z-20 flex justify-center pointer-events-none">
               <button
                 onClick={showNewPosts}
-                className="pointer-events-auto -mt-2 mb-2 flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-buddy-green text-buddy-black text-xs font-bold shadow-lg shadow-buddy-green/30 hover:bg-buddy-green/90 transition-colors animate-in fade-in slide-in-from-top-2"
+                className="pointer-events-auto -mt-2 mb-2 flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-buddy-green text-[#04241A] text-xs font-bold shadow-lg shadow-buddy-green/30 hover:bg-buddy-green/90 transition-colors animate-in fade-in slide-in-from-top-2"
               >
                 <ArrowUp size={13} strokeWidth={3} />
                 {newPostsCount >= 10 ? '10+' : newPostsCount} new post{newPostsCount !== 1 ? 's' : ''}
@@ -822,7 +835,7 @@ export default function Feed() {
                 <button
                   onClick={() => fetchPosts(activeTab, true)}
                   disabled={isLoading}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-buddy-green/40 bg-buddy-green/10 text-buddy-green text-sm font-bold hover:bg-buddy-green hover:text-buddy-black transition-colors"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-buddy-green/40 bg-buddy-green/10 text-buddy-green text-sm font-bold hover:bg-buddy-green hover:text-[#04241A] transition-colors"
                 >
                   {isLoading ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={14} strokeWidth={3} />}
                   Load latest posts

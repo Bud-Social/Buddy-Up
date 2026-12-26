@@ -31,14 +31,8 @@ class _OtpInputState extends State<OtpInput> {
   @override
   void initState() {
     super.initState();
-    _controllers = List.generate(
-      widget.length,
-      (_) => TextEditingController(),
-    );
-    _focusNodes = List.generate(
-      widget.length,
-      (_) => FocusNode(),
-    );
+    _controllers = List.generate(widget.length, (_) => TextEditingController());
+    _focusNodes = List.generate(widget.length, (_) => FocusNode());
   }
 
   @override
@@ -93,6 +87,7 @@ class _OtpInputState extends State<OtpInput> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: List.generate(widget.length, (index) {
@@ -108,22 +103,25 @@ class _OtpInputState extends State<OtpInput> {
             // No maxLength: it truncates a pasted/autofilled code to one digit
             // before onChanged can spread it across the boxes.
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(
-              color: BuddyColors.textPrimary,
+            style: TextStyle(
+              color: cs.onSurface,
               fontSize: 20,
               fontWeight: FontWeight.w600,
             ),
             decoration: InputDecoration(
               counterText: '',
               filled: true,
-              fillColor: BuddyColors.surface,
+              fillColor: cs.surfaceContainerHighest,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: BuddyColors.green, width: 1.5),
+                borderSide: BorderSide(
+                  color: buddyGreenText(context),
+                  width: 1.5,
+                ),
               ),
             ),
             onChanged: (value) => _onChanged(index, value),

@@ -165,7 +165,7 @@ export function StoryCreateSheet({ isOpen, onClose, onStoryPosted }: StoryCreate
                         onClick={() => setVisibility(opt.id)}
                         aria-pressed={active}
                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[10px] font-medium transition-colors ${
-                          active ? 'bg-buddy-green text-buddy-black' : 'bg-white/10 text-white/80'
+                          active ? 'bg-buddy-green text-[#04241A]' : 'bg-white/10 text-white/80'
                         }`}
                       >
                         <Icon size={12} /> {opt.label}

@@ -80,7 +80,7 @@ class SectionHeader extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(icon, size: 18, color: BuddyColors.green),
+        Icon(icon, size: 18, color: buddyGreenText(context)),
         const SizedBox(width: 8),
         Text(
           title,
