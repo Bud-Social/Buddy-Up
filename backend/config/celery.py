@@ -97,15 +97,12 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-# Merge rather than replace: settings.CELERY_BEAT_SCHEDULE carries entries
-# such as wallet reconciliation, verification purge and visual-search
-# indexing that must keep running. Entries defined above take precedence.
-#
-# Plain assignment (app.conf.beat_schedule = {...}) is silently discarded by
-# celery's lazy configuration pipeline (PendingConfiguration) when the config
-# source is django.conf:settings, so mutate the resolved schedule dict
-# directly — the same mechanism celery's add_periodic_task() uses.
-app.conf.beat_schedule.update({
+# Merge the schedules on Django's settings object before Celery resolves its
+# lazy configuration. Accessing app.conf.beat_schedule here is not safe: with
+# the lazy Django config loader, that key may not exist until the loader reads
+# CELERY_BEAT_SCHEDULE from Django settings. Settings entries are preserved and
+# entries in this module take precedence when names collide.
+settings.CELERY_BEAT_SCHEDULE = {
     **getattr(settings, 'CELERY_BEAT_SCHEDULE', {}),
     **CELERY_BEAT_SCHEDULE,
-})
+}
