@@ -8,7 +8,7 @@
 <body style="margin:0;padding:0;background:#0A0A0A;-webkit-font-smoothing:antialiased;">
   <!-- Preheader: invisible summary text -->
   <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
-    {{ otp }} — your BuddyUp Fit verification code (expires in 10 minutes)
+    Your one-time verification code is: {{ otp }}. It expires in 10 minutes.
   </div>
 
   <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#0A0A0A;">
@@ -20,13 +20,11 @@
           <tr>
             <td align="center">
               {% if logo_url %}
-              <img src="{{ logo_url }}" width="56" height="56" alt="BuddyUp Fit"
-                   style="display:block;border-radius:14px;border:2px solid #00C89622;" />
+              <img src="{{ logo_url }}" width="220" alt="BuddyUp Fit"
+                   style="display:block;width:220px;max-width:100%;height:auto;border:0;" />
+              <p style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;font-weight:700;
+                        color:#00C896;letter-spacing:3px;margin:4px 0 0;">FIT</p>
               {% endif %}
-              <p style="font-family:'Syne','Segoe UI',Arial,sans-serif;font-size:24px;font-weight:800;
-                        color:#F8F8F8;letter-spacing:0.5px;margin:12px 0 0;">
-                Buddy<span style="color:#00C896;">Up</span>
-              </p>
             </td>
           </tr>
         </table>
@@ -46,21 +44,17 @@
             </td>
           </tr>
 
-          <!-- OTP block -->
+          <!-- Keep the full code together as one text node so Gmail can detect it. -->
           <tr>
             <td align="center" style="padding:28px 36px;">
-              <table cellpadding="0" cellspacing="0" role="presentation">
-                <tr>
-                  {% for digit in otp_digits %}
-                  <td align="center"
-                      style="background:#1E1E1E;border:1px solid #2E2E2E;border-radius:12px;
-                             width:52px;height:60px;padding-top:14px;margin-right:8px;
-                             font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
-                             font-size:30px;font-weight:700;color:#00C896;">{{ digit }}</td>
-                  <td width="8">&nbsp;</td>
-                  {% endfor %}
-                </tr>
-              </table>
+              <p style="color:#A0A0A0;font-size:13px;line-height:1.4;margin:0 0 8px;">
+                Your one-time verification code is:
+              </p>
+              <p style="display:inline-block;background:#1E1E1E;border:1px solid #2E2E2E;
+                        border-radius:12px;padding:12px 22px;margin:0;
+                        font-family:'JetBrains Mono','SF Mono',Consolas,monospace;
+                        font-size:34px;line-height:1.25;font-weight:700;letter-spacing:5px;
+                        color:#00C896;white-space:nowrap;">{{ otp }}</p>
             </td>
           </tr>
 

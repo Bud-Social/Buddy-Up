@@ -331,6 +331,9 @@ ANALYTICS_EXPORT_MAX_ROWS = int(os.environ.get('ANALYTICS_EXPORT_MAX_ROWS', '500
 # staging on a different domain.
 PUBLIC_FRONTEND_URL = os.environ.get('PUBLIC_FRONTEND_URL') or 'https://buddyup.app'
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL') or PUBLIC_FRONTEND_URL
+EMAIL_LOGO_URL = os.environ.get('EMAIL_LOGO_URL') or (
+    f"{PUBLIC_FRONTEND_URL.rstrip('/')}/logo-dark.png"
+)
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

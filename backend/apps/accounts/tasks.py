@@ -91,24 +91,27 @@ def send_otp_email(self, user_id: str, otp: str, purpose: str = 'registration'):
 
     username = user.email.split('@')[0]
     otp_subject = {
-        'registration': 'Verify your BuddyUp Fit email',
-        'login': 'Your BuddyUp Fit login code',
-        'password_reset': 'Reset your BuddyUp Fit password',
+        'registration': 'Your 6-digit verification code from BuddyUp Fit',
+        'login': 'Your 6-digit verification code from BuddyUp Fit',
+        'password_reset': 'Your BuddyUp Fit password reset code',
     }.get(purpose, 'Your BuddyUp Fit verification code')
 
     logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
         f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}"
-        "/icons/icon-512.png"
+        "/logo-dark.png"
     )
 
     html = render_to_string('emails/otp.html', {
         'username': username,
         'otp': otp,
-        'otp_digits': list(otp),
         'purpose': purpose,
         'logo_url': logo_url,
     })
-    plain = strip_tags(html)
+    plain = (
+        f"Your one-time verification code is: {otp}\n\n"
+        "Enter this code to continue. It expires in 10 minutes.\n"
+        "If you did not request it, you can safely ignore this email."
+    )
 
     try:
         _send_mail_with_fallback(
@@ -172,7 +175,7 @@ def send_activation_email(self, user_id: str, activation_token: str):
 
     logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
         f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}"
-        "/icons/icon-512.png"
+        "/logo-dark.png"
     )
 
     html = render_to_string('emails/activation.html', {
