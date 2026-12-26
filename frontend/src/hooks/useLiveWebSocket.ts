@@ -38,6 +38,7 @@ export interface CohostEvent {
   display_name?: string;
   avatar_url?: string;
   action?: string;
+  media_permission_updated?: boolean;
 }
 
 export interface LivePoll {

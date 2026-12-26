@@ -54,6 +54,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   // only tracks whether THIS screen has attached/joined it.
   bool _isUsingLiveKit = false;
   bool _joinStarted = false;
+  String? _joinError;
+  bool _joinMicEnabled = true;
+  bool _joinCameraEnabled = false;
+  bool _joinChoiceInitialized = false;
   bool _sessionAttached = false;
   bool _reattachScheduled = false;
   String? _lastMetaSignature;
@@ -138,7 +142,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             ? session.viewerCount
             : (_roomData?.viewerCount ?? 0),
         lastChatMessage: session.lastChatMessage,
-        isAudioOnly: _roomData?.liveType == 'audio',
+        isAudioOnly:
+            _roomData?.mediaMode == 'audio_only' ||
+            _roomData?.liveType == 'audio',
         isMuted: session.isMuted,
         videoTrack: session.primaryVideoTrack,
         // Hiding the card (✕) keeps the session running behind the mini
@@ -192,9 +198,41 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       return;
     }
     _joinStarted = true;
+    if (mounted) setState(() => _joinError = null);
     final creds = roomData.credentials;
-    if (creds.livekit.url.isNotEmpty && creds.livekit.room.isNotEmpty) {
+    final mediaChoice = liveJoinMediaChoices.remove(widget.liveId);
+    if (mediaChoice != null) {
+      _joinMicEnabled = mediaChoice.microphone;
+      _joinCameraEnabled = mediaChoice.camera;
+      _joinChoiceInitialized = true;
+    } else if (!_joinChoiceInitialized) {
+      _joinMicEnabled = true;
+      _joinCameraEnabled = _isHost && roomData.mediaMode != 'audio_only';
+      _joinChoiceInitialized = true;
+    }
+    if (creds.livekit.url.isEmpty ||
+        creds.livekit.room.isEmpty ||
+        creds.livekit.token.isEmpty) {
+      _joinStarted = false;
+      if (mounted) {
+        setState(
+          () => _joinError =
+              'The live media service did not return valid join credentials.',
+        );
+      }
+      return;
+    }
+    try {
       await _joinLiveKit(creds.livekit, roomData);
+    } catch (_) {
+      _joinStarted = false;
+      _sessionAttached = false;
+      if (mounted) {
+        setState(
+          () => _joinError =
+              'Could not connect to the live. Check your connection and try again.',
+        );
+      }
     }
   }
 
@@ -225,11 +263,28 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   ) async {
     final room = Room();
 
-    await room.connect(creds.url, creds.token);
+    try {
+      await room.connect(
+        creds.url,
+        creds.token,
+        connectOptions: const ConnectOptions(autoSubscribe: true),
+      );
+    } catch (_) {
+      await room.disconnect();
+      rethrow;
+    }
 
     if (creds.canPublish) {
-      await room.localParticipant?.setCameraEnabled(true);
-      await room.localParticipant?.setMicrophoneEnabled(true);
+      // A camera permission/device failure must not tear down a healthy audio
+      // connection. Audio-only rooms never request or publish camera media.
+      if (roomData.mediaMode != 'audio_only' && roomData.liveType != 'audio') {
+        try {
+          await room.localParticipant?.setCameraEnabled(_joinCameraEnabled);
+        } catch (_) {}
+      }
+      try {
+        await room.localParticipant?.setMicrophoneEnabled(_joinMicEnabled);
+      } catch (_) {}
     }
 
     // Hand ownership to the session provider: from here the room outlives
@@ -318,7 +373,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   }
 
   Future<void> _refreshSpeakerRequestCount() async {
-    if (!_isHost) return;
+    if (!_isHost && !_isCohostNow) return;
     try {
       final raw = await ref
           .read(liveRepositoryProvider)
@@ -337,7 +392,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             .toString();
     switch (event.type) {
       case 'live_cohost_request':
-        if (_isHost) {
+        if (_isHost || _isCohostNow) {
           _toast('$name requested to speak');
           _refreshSpeakerRequestCount();
         }
@@ -346,14 +401,22 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
         final target = (event.data['username'] ?? '').toString();
         if (target == myUsername) {
           _showInviteDialog();
-        } else if (_isHost) {
+        } else if (_isHost || _isCohostNow) {
           _toast('Invited @$target');
         }
       case 'live_cohost_response':
         final action = (event.data['action'] ?? '').toString();
-        if (action == 'approve') {
+        final targetUserId = (event.data['user_id'] ?? '').toString();
+        final myUserId = ref.read(authProvider).user?.id;
+        if (action == 'approve' && targetUserId == myUserId) {
+          _toast(
+            event.data['media_permission_updated'] == true
+                ? 'You can speak now. Turn on your mic when ready.'
+                : 'You were approved. Rejoin the live to enable media.',
+          );
+        } else if (action == 'approve' && (_isHost || _isCohostNow)) {
           _toast('$name can now speak');
-        } else if (action == 'deny') {
+        } else if (action == 'deny' && targetUserId == myUserId) {
           _toast('Speaker request denied');
         }
         // A new co-host changes the room roster — pull it fresh.
@@ -496,6 +559,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                 _roomData = roomData;
                 _joinWithCredentials(roomData);
                 _refreshSpeakerRequestCount();
+              } else {
+                _roomData = roomData;
+                if (mounted) setState(() {});
               }
             });
           });
@@ -567,6 +633,34 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                             _buildGiftTotals(),
                             _buildCoHostStrip(),
                             _buildRoomActions(),
+                            if (_joinError != null)
+                              Center(
+                                child: Card(
+                                  margin: const EdgeInsets.all(24),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _joinError!,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        FilledButton.icon(
+                                          onPressed: _roomData == null
+                                              ? null
+                                              : () => _joinWithCredentials(
+                                                  _roomData!,
+                                                ),
+                                          icon: const Icon(Icons.refresh),
+                                          label: const Text('Retry joining'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             if (ref.watch(
                                   liveSocketProvider(
                                     widget.liveId,
@@ -730,9 +824,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       await _joinWithCredentials(roomData);
     } catch (e) {
       if (mounted) {
-        _toast(
-          apiErrorMessage(e, fallback: friendlyLiveJoinMessage(e)),
-        );
+        _toast(apiErrorMessage(e, fallback: friendlyLiveJoinMessage(e)));
       }
     }
   }
@@ -2282,7 +2374,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     final roomData = ref.watch(liveRoomProvider(widget.liveId)).value;
     final myId = ref.watch(authProvider).user?.id;
     final isCohost = roomData?.coHosts.any((c) => c.userId == myId) ?? false;
-    final canAsk = !_isHost && !isCohost;
+    final canAsk =
+        !_isHost && !isCohost && _roomData?.mediaMode != 'everyone_av';
+    final session = ref.watch(liveSessionProvider);
+    final localTiles = session.tiles.where((tile) => tile.isLocal).toList();
+    final localTile = localTiles.isEmpty ? null : localTiles.first;
+    final canPublish =
+        _isHost || isCohost || roomData?.mediaMode == 'everyone_av';
+    final canPublishCamera =
+        _isHost ||
+        roomData?.mediaMode == 'speaker_stage' ||
+        roomData?.mediaMode == 'everyone_av';
 
     return Positioned(
       right: 10,
@@ -2290,6 +2392,58 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (canPublish) ...[
+            FloatingActionButton.small(
+              heroTag: 'live-local-mic',
+              backgroundColor: localTile?.isAudioEnabled == true
+                  ? BuddyColors.green
+                  : BuddyColors.black.withValues(alpha: 0.55),
+              foregroundColor: Colors.white,
+              onPressed: () =>
+                  ref.read(liveSessionProvider.notifier).toggleMute(),
+              tooltip: localTile?.isAudioEnabled == true
+                  ? 'Mute microphone'
+                  : 'Turn microphone on',
+              child: Icon(
+                localTile?.isAudioEnabled == true
+                    ? Icons.mic
+                    : Icons.mic_off_outlined,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (canPublishCamera &&
+                roomData?.mediaMode != 'audio_only' &&
+                roomData?.liveType != 'audio')
+              FloatingActionButton.small(
+                heroTag: 'live-local-camera',
+                backgroundColor: localTile?.isVideoEnabled == true
+                    ? BuddyColors.green
+                    : BuddyColors.black.withValues(alpha: 0.55),
+                foregroundColor: Colors.white,
+                onPressed: () =>
+                    ref.read(liveSessionProvider.notifier).toggleCamera(),
+                tooltip: localTile?.isVideoEnabled == true
+                    ? 'Turn camera off'
+                    : 'Turn camera on',
+                child: Icon(
+                  localTile?.isVideoEnabled == true
+                      ? Icons.videocam
+                      : Icons.videocam_off_outlined,
+                ),
+              ),
+            const SizedBox(height: 10),
+          ],
+          if (_isHost) ...[
+            FloatingActionButton.small(
+              heroTag: 'live-participants-moderate',
+              backgroundColor: BuddyColors.black.withValues(alpha: 0.55),
+              foregroundColor: Colors.white,
+              onPressed: _showLiveParticipants,
+              tooltip: 'Manage participants',
+              child: const Icon(Icons.people_alt_outlined),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (_isHost || isCohost) ...[
             FloatingActionButton.small(
               heroTag: 'snap',
@@ -2333,7 +2487,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             ),
             const SizedBox(height: 10),
           ],
-          if (_isHost) ...[
+          if (_isHost || _isCohostNow) ...[
             _CrownFab(count: _speakerRequestCount, onTap: _showCoHostPanel),
             const SizedBox(height: 10),
           ] else if (canAsk) ...[
@@ -2387,6 +2541,155 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
             child: const Icon(Icons.card_giftcard),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showLiveParticipants() {
+    final hostId = _roomData?.hostUserId ?? '';
+    final tiles = ref
+        .read(liveSessionProvider)
+        .tiles
+        .where((tile) => !tile.isLocal && tile.identity != hostId)
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Live participants',
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              if (tiles.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text('No other connected participants yet.'),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: tiles.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final tile = tiles[index];
+                      return ListTile(
+                        leading: CircleAvatar(
+                          child: Text(
+                            tile.name.isEmpty
+                                ? '?'
+                                : tile.name[0].toUpperCase(),
+                          ),
+                        ),
+                        title: Text(
+                          tile.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          tile.isAudioEnabled ? 'Microphone on' : 'Listening',
+                        ),
+                        trailing: Wrap(
+                          spacing: 4,
+                          children: [
+                            IconButton(
+                              tooltip: tile.isAudioEnabled
+                                  ? 'Mute participant'
+                                  : 'Unmute participant',
+                              icon: Icon(
+                                tile.isAudioEnabled
+                                    ? Icons.mic_off_outlined
+                                    : Icons.mic_none_outlined,
+                              ),
+                              onPressed: () async {
+                                try {
+                                  await ref
+                                      .read(liveRepositoryProvider)
+                                      .moderateParticipant(widget.liveId, {
+                                        'user_id': tile.identity,
+                                        'action': tile.isAudioEnabled
+                                            ? 'mute'
+                                            : 'unmute',
+                                      });
+                                  if (sheetContext.mounted) {
+                                    ScaffoldMessenger.of(
+                                      sheetContext,
+                                    ).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          tile.isAudioEnabled
+                                              ? 'Participant muted.'
+                                              : 'Participant unmuted.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } catch (_) {
+                                  if (sheetContext.mounted) {
+                                    ScaffoldMessenger.of(
+                                      sheetContext,
+                                    ).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Could not change this participant’s microphone.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'Remove participant',
+                              icon: const Icon(
+                                Icons.person_remove_outlined,
+                                color: Colors.redAccent,
+                              ),
+                              onPressed: () async {
+                                try {
+                                  await ref
+                                      .read(liveRepositoryProvider)
+                                      .moderateParticipant(widget.liveId, {
+                                        'user_id': tile.identity,
+                                        'action': 'remove',
+                                      });
+                                  if (sheetContext.mounted) {
+                                    Navigator.of(sheetContext).pop();
+                                  }
+                                } catch (_) {
+                                  if (sheetContext.mounted) {
+                                    ScaffoldMessenger.of(
+                                      sheetContext,
+                                    ).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Could not remove this participant.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

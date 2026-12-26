@@ -4,7 +4,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../data/models/live.dart';
 import '../providers/live_provider.dart';
-import '../services/live_socket.dart';
 
 /// Crown + avatars strip of the current co-hosts, shown above the chat like
 /// the web's roster row. Renders nothing when nobody has joined as a co-host.
@@ -116,10 +115,6 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
       await ref.read(liveRepositoryProvider).inviteCohost(widget.liveId, {
         'username': username,
       });
-      ref.read(liveSocketProvider(widget.liveId).notifier).sendCohostEvent(
-        'cohost_invite',
-        {'username': username, 'display_name': username},
-      );
       _inviteController.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -141,15 +136,10 @@ class _CoHostRequestsSheetState extends ConsumerState<CoHostRequestsSheet> {
 
   Future<void> _respond(Map<String, dynamic> request, String action) async {
     final username = (request['username'] ?? '') as String;
-    final displayName = (request['display_name'] ?? username) as String;
     try {
       await ref.read(liveRepositoryProvider).respondToSpeakRequest(
         widget.liveId,
         {'username': username, 'action': action},
-      );
-      ref.read(liveSocketProvider(widget.liveId).notifier).sendCohostEvent(
-        'cohost_response',
-        {'username': username, 'display_name': displayName, 'action': action},
       );
       setState(
         () => _requests = _requests

@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AgoraCredentials {
 
- String get appId; String get channel; String? get token;
+@JsonKey(name: 'app_id') String get appId; String get channel; String? get token;
 /// Create a copy of AgoraCredentials
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -48,7 +48,7 @@ abstract mixin class $AgoraCredentialsCopyWith<$Res>  {
   factory $AgoraCredentialsCopyWith(AgoraCredentials value, $Res Function(AgoraCredentials) _then) = _$AgoraCredentialsCopyWithImpl;
 @useResult
 $Res call({
- String appId, String channel, String? token
+@JsonKey(name: 'app_id') String appId, String channel, String? token
 });
 
 
@@ -155,7 +155,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String appId,  String channel,  String? token)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'app_id')  String appId,  String channel,  String? token)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AgoraCredentials() when $default != null:
 return $default(_that.appId,_that.channel,_that.token);case _:
@@ -176,7 +176,7 @@ return $default(_that.appId,_that.channel,_that.token);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String appId,  String channel,  String? token)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'app_id')  String appId,  String channel,  String? token)  $default,) {final _that = this;
 switch (_that) {
 case _AgoraCredentials():
 return $default(_that.appId,_that.channel,_that.token);case _:
@@ -196,7 +196,7 @@ return $default(_that.appId,_that.channel,_that.token);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String appId,  String channel,  String? token)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'app_id')  String appId,  String channel,  String? token)?  $default,) {final _that = this;
 switch (_that) {
 case _AgoraCredentials() when $default != null:
 return $default(_that.appId,_that.channel,_that.token);case _:
@@ -211,10 +211,10 @@ return $default(_that.appId,_that.channel,_that.token);case _:
 @JsonSerializable()
 
 class _AgoraCredentials implements AgoraCredentials {
-  const _AgoraCredentials({required this.appId, required this.channel, this.token});
+  const _AgoraCredentials({@JsonKey(name: 'app_id') required this.appId, required this.channel, this.token});
   factory _AgoraCredentials.fromJson(Map<String, dynamic> json) => _$AgoraCredentialsFromJson(json);
 
-@override final  String appId;
+@override@JsonKey(name: 'app_id') final  String appId;
 @override final  String channel;
 @override final  String? token;
 
@@ -251,7 +251,7 @@ abstract mixin class _$AgoraCredentialsCopyWith<$Res> implements $AgoraCredentia
   factory _$AgoraCredentialsCopyWith(_AgoraCredentials value, $Res Function(_AgoraCredentials) _then) = __$AgoraCredentialsCopyWithImpl;
 @override @useResult
 $Res call({
- String appId, String channel, String? token
+@JsonKey(name: 'app_id') String appId, String channel, String? token
 });
 
 
@@ -284,7 +284,7 @@ as String?,
 /// @nodoc
 mixin _$LiveKitCredentials {
 
- String get url; String get room; String get token; bool get canPublish;
+ String get url; String get room; String get token;@JsonKey(name: 'can_publish') bool get canPublish;
 /// Create a copy of LiveKitCredentials
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -317,7 +317,7 @@ abstract mixin class $LiveKitCredentialsCopyWith<$Res>  {
   factory $LiveKitCredentialsCopyWith(LiveKitCredentials value, $Res Function(LiveKitCredentials) _then) = _$LiveKitCredentialsCopyWithImpl;
 @useResult
 $Res call({
- String url, String room, String token, bool canPublish
+ String url, String room, String token,@JsonKey(name: 'can_publish') bool canPublish
 });
 
 
@@ -425,7 +425,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String url,  String room,  String token,  bool canPublish)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String url,  String room,  String token, @JsonKey(name: 'can_publish')  bool canPublish)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _LiveKitCredentials() when $default != null:
 return $default(_that.url,_that.room,_that.token,_that.canPublish);case _:
@@ -446,7 +446,7 @@ return $default(_that.url,_that.room,_that.token,_that.canPublish);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String url,  String room,  String token,  bool canPublish)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String url,  String room,  String token, @JsonKey(name: 'can_publish')  bool canPublish)  $default,) {final _that = this;
 switch (_that) {
 case _LiveKitCredentials():
 return $default(_that.url,_that.room,_that.token,_that.canPublish);case _:
@@ -466,7 +466,7 @@ return $default(_that.url,_that.room,_that.token,_that.canPublish);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String url,  String room,  String token,  bool canPublish)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String url,  String room,  String token, @JsonKey(name: 'can_publish')  bool canPublish)?  $default,) {final _that = this;
 switch (_that) {
 case _LiveKitCredentials() when $default != null:
 return $default(_that.url,_that.room,_that.token,_that.canPublish);case _:
@@ -481,13 +481,13 @@ return $default(_that.url,_that.room,_that.token,_that.canPublish);case _:
 @JsonSerializable()
 
 class _LiveKitCredentials implements LiveKitCredentials {
-  const _LiveKitCredentials({required this.url, required this.room, required this.token, this.canPublish = true});
+  const _LiveKitCredentials({required this.url, required this.room, required this.token, @JsonKey(name: 'can_publish') this.canPublish = false});
   factory _LiveKitCredentials.fromJson(Map<String, dynamic> json) => _$LiveKitCredentialsFromJson(json);
 
 @override final  String url;
 @override final  String room;
 @override final  String token;
-@override@JsonKey() final  bool canPublish;
+@override@JsonKey(name: 'can_publish') final  bool canPublish;
 
 /// Create a copy of LiveKitCredentials
 /// with the given fields replaced by the non-null parameter values.
@@ -522,7 +522,7 @@ abstract mixin class _$LiveKitCredentialsCopyWith<$Res> implements $LiveKitCrede
   factory _$LiveKitCredentialsCopyWith(_LiveKitCredentials value, $Res Function(_LiveKitCredentials) _then) = __$LiveKitCredentialsCopyWithImpl;
 @override @useResult
 $Res call({
- String url, String room, String token, bool canPublish
+ String url, String room, String token,@JsonKey(name: 'can_publish') bool canPublish
 });
 
 
@@ -1402,7 +1402,7 @@ as String,
 /// @nodoc
 mixin _$BuddyLive {
 
- String get id; BuddyLiveHost get host; String get title;@JsonKey(name: 'audience_note') String get audienceNote;@JsonKey(name: 'live_type') String get liveType; String get category;@JsonKey(name: 'content_rating') String get contentRating; String get access; String get status;@JsonKey(name: 'started_at') String? get startedAt;@JsonKey(name: 'ended_at') String? get endedAt;@JsonKey(name: 'viewer_peak') int get viewerPeak;@JsonKey(name: 'viewer_count') int get viewerCount;@JsonKey(name: 'replay_url') String get replayUrl;@JsonKey(name: 'replay_saved') bool get replaySaved;@JsonKey(name: 'mux_playback_id') String? get muxPlaybackId;@JsonKey(name: 'scheduled_for') String? get scheduledFor;@JsonKey(name: 'is_recurring') bool get isRecurring;@JsonKey(name: 'equipment_list') List<String> get equipmentList;@JsonKey(name: 'has_rsvped') bool get hasRsvped;@JsonKey(name: 'rsvp_count') int get rsvpCount;@JsonKey(name: 'rsvp_reminder_minutes') int? get rsvpReminderMinutes;@JsonKey(name: 'artifact_fee') Map<String, dynamic>? get artifactFee;@JsonKey(name: 'recording_consent') String? get recordingConsent;@JsonKey(name: 'recording_status') String get recordingStatus;@JsonKey(name: 'mux_status') String get muxStatus;@JsonKey(name: 'watermarked_replay_url') String get watermarkedReplayUrl;@JsonKey(name: 'watermark_status') String get watermarkStatus;@JsonKey(name: 'gym_id') String? get gymId;@JsonKey(name: 'created_at') String get createdAt;
+ String get id; BuddyLiveHost get host; String get title;@JsonKey(name: 'audience_note') String get audienceNote;@JsonKey(name: 'live_type') String get liveType;@JsonKey(name: 'media_mode') String get mediaMode; String get category;@JsonKey(name: 'content_rating') String get contentRating; String get access; String get status;@JsonKey(name: 'started_at') String? get startedAt;@JsonKey(name: 'ended_at') String? get endedAt;@JsonKey(name: 'viewer_peak') int get viewerPeak;@JsonKey(name: 'viewer_count') int get viewerCount;@JsonKey(name: 'replay_url') String get replayUrl;@JsonKey(name: 'replay_saved') bool get replaySaved;@JsonKey(name: 'mux_playback_id') String? get muxPlaybackId;@JsonKey(name: 'scheduled_for') String? get scheduledFor;@JsonKey(name: 'is_recurring') bool get isRecurring;@JsonKey(name: 'equipment_list') List<String> get equipmentList;@JsonKey(name: 'has_rsvped') bool get hasRsvped;@JsonKey(name: 'rsvp_count') int get rsvpCount;@JsonKey(name: 'rsvp_reminder_minutes') int? get rsvpReminderMinutes;@JsonKey(name: 'artifact_fee') Map<String, dynamic>? get artifactFee;@JsonKey(name: 'recording_consent') String? get recordingConsent;@JsonKey(name: 'recording_status') String get recordingStatus;@JsonKey(name: 'mux_status') String get muxStatus;@JsonKey(name: 'watermarked_replay_url') String get watermarkedReplayUrl;@JsonKey(name: 'watermark_status') String get watermarkStatus;@JsonKey(name: 'gym_id') String? get gymId;@JsonKey(name: 'created_at') String get createdAt;
 /// Create a copy of BuddyLive
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1415,16 +1415,16 @@ $BuddyLiveCopyWith<BuddyLive> get copyWith => _$BuddyLiveCopyWithImpl<BuddyLive>
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BuddyLive&&(identical(other.id, id) || other.id == id)&&(identical(other.host, host) || other.host == host)&&(identical(other.title, title) || other.title == title)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.status, status) || other.status == status)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.viewerPeak, viewerPeak) || other.viewerPeak == viewerPeak)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.replayUrl, replayUrl) || other.replayUrl == replayUrl)&&(identical(other.replaySaved, replaySaved) || other.replaySaved == replaySaved)&&(identical(other.muxPlaybackId, muxPlaybackId) || other.muxPlaybackId == muxPlaybackId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other.equipmentList, equipmentList)&&(identical(other.hasRsvped, hasRsvped) || other.hasRsvped == hasRsvped)&&(identical(other.rsvpCount, rsvpCount) || other.rsvpCount == rsvpCount)&&(identical(other.rsvpReminderMinutes, rsvpReminderMinutes) || other.rsvpReminderMinutes == rsvpReminderMinutes)&&const DeepCollectionEquality().equals(other.artifactFee, artifactFee)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&(identical(other.muxStatus, muxStatus) || other.muxStatus == muxStatus)&&(identical(other.watermarkedReplayUrl, watermarkedReplayUrl) || other.watermarkedReplayUrl == watermarkedReplayUrl)&&(identical(other.watermarkStatus, watermarkStatus) || other.watermarkStatus == watermarkStatus)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BuddyLive&&(identical(other.id, id) || other.id == id)&&(identical(other.host, host) || other.host == host)&&(identical(other.title, title) || other.title == title)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.mediaMode, mediaMode) || other.mediaMode == mediaMode)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.status, status) || other.status == status)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.viewerPeak, viewerPeak) || other.viewerPeak == viewerPeak)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.replayUrl, replayUrl) || other.replayUrl == replayUrl)&&(identical(other.replaySaved, replaySaved) || other.replaySaved == replaySaved)&&(identical(other.muxPlaybackId, muxPlaybackId) || other.muxPlaybackId == muxPlaybackId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other.equipmentList, equipmentList)&&(identical(other.hasRsvped, hasRsvped) || other.hasRsvped == hasRsvped)&&(identical(other.rsvpCount, rsvpCount) || other.rsvpCount == rsvpCount)&&(identical(other.rsvpReminderMinutes, rsvpReminderMinutes) || other.rsvpReminderMinutes == rsvpReminderMinutes)&&const DeepCollectionEquality().equals(other.artifactFee, artifactFee)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&(identical(other.muxStatus, muxStatus) || other.muxStatus == muxStatus)&&(identical(other.watermarkedReplayUrl, watermarkedReplayUrl) || other.watermarkedReplayUrl == watermarkedReplayUrl)&&(identical(other.watermarkStatus, watermarkStatus) || other.watermarkStatus == watermarkStatus)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,host,title,audienceNote,liveType,category,contentRating,access,status,startedAt,endedAt,viewerPeak,viewerCount,replayUrl,replaySaved,muxPlaybackId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(equipmentList),hasRsvped,rsvpCount,rsvpReminderMinutes,const DeepCollectionEquality().hash(artifactFee),recordingConsent,recordingStatus,muxStatus,watermarkedReplayUrl,watermarkStatus,gymId,createdAt]);
+int get hashCode => Object.hashAll([runtimeType,id,host,title,audienceNote,liveType,mediaMode,category,contentRating,access,status,startedAt,endedAt,viewerPeak,viewerCount,replayUrl,replaySaved,muxPlaybackId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(equipmentList),hasRsvped,rsvpCount,rsvpReminderMinutes,const DeepCollectionEquality().hash(artifactFee),recordingConsent,recordingStatus,muxStatus,watermarkedReplayUrl,watermarkStatus,gymId,createdAt]);
 
 @override
 String toString() {
-  return 'BuddyLive(id: $id, host: $host, title: $title, audienceNote: $audienceNote, liveType: $liveType, category: $category, contentRating: $contentRating, access: $access, status: $status, startedAt: $startedAt, endedAt: $endedAt, viewerPeak: $viewerPeak, viewerCount: $viewerCount, replayUrl: $replayUrl, replaySaved: $replaySaved, muxPlaybackId: $muxPlaybackId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, hasRsvped: $hasRsvped, rsvpCount: $rsvpCount, rsvpReminderMinutes: $rsvpReminderMinutes, artifactFee: $artifactFee, recordingConsent: $recordingConsent, recordingStatus: $recordingStatus, muxStatus: $muxStatus, watermarkedReplayUrl: $watermarkedReplayUrl, watermarkStatus: $watermarkStatus, gymId: $gymId, createdAt: $createdAt)';
+  return 'BuddyLive(id: $id, host: $host, title: $title, audienceNote: $audienceNote, liveType: $liveType, mediaMode: $mediaMode, category: $category, contentRating: $contentRating, access: $access, status: $status, startedAt: $startedAt, endedAt: $endedAt, viewerPeak: $viewerPeak, viewerCount: $viewerCount, replayUrl: $replayUrl, replaySaved: $replaySaved, muxPlaybackId: $muxPlaybackId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, hasRsvped: $hasRsvped, rsvpCount: $rsvpCount, rsvpReminderMinutes: $rsvpReminderMinutes, artifactFee: $artifactFee, recordingConsent: $recordingConsent, recordingStatus: $recordingStatus, muxStatus: $muxStatus, watermarkedReplayUrl: $watermarkedReplayUrl, watermarkStatus: $watermarkStatus, gymId: $gymId, createdAt: $createdAt)';
 }
 
 
@@ -1435,7 +1435,7 @@ abstract mixin class $BuddyLiveCopyWith<$Res>  {
   factory $BuddyLiveCopyWith(BuddyLive value, $Res Function(BuddyLive) _then) = _$BuddyLiveCopyWithImpl;
 @useResult
 $Res call({
- String id, BuddyLiveHost host, String title,@JsonKey(name: 'audience_note') String audienceNote,@JsonKey(name: 'live_type') String liveType, String category,@JsonKey(name: 'content_rating') String contentRating, String access, String status,@JsonKey(name: 'started_at') String? startedAt,@JsonKey(name: 'ended_at') String? endedAt,@JsonKey(name: 'viewer_peak') int viewerPeak,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'replay_url') String replayUrl,@JsonKey(name: 'replay_saved') bool replaySaved,@JsonKey(name: 'mux_playback_id') String? muxPlaybackId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'has_rsvped') bool hasRsvped,@JsonKey(name: 'rsvp_count') int rsvpCount,@JsonKey(name: 'rsvp_reminder_minutes') int? rsvpReminderMinutes,@JsonKey(name: 'artifact_fee') Map<String, dynamic>? artifactFee,@JsonKey(name: 'recording_consent') String? recordingConsent,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'mux_status') String muxStatus,@JsonKey(name: 'watermarked_replay_url') String watermarkedReplayUrl,@JsonKey(name: 'watermark_status') String watermarkStatus,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'created_at') String createdAt
+ String id, BuddyLiveHost host, String title,@JsonKey(name: 'audience_note') String audienceNote,@JsonKey(name: 'live_type') String liveType,@JsonKey(name: 'media_mode') String mediaMode, String category,@JsonKey(name: 'content_rating') String contentRating, String access, String status,@JsonKey(name: 'started_at') String? startedAt,@JsonKey(name: 'ended_at') String? endedAt,@JsonKey(name: 'viewer_peak') int viewerPeak,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'replay_url') String replayUrl,@JsonKey(name: 'replay_saved') bool replaySaved,@JsonKey(name: 'mux_playback_id') String? muxPlaybackId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'has_rsvped') bool hasRsvped,@JsonKey(name: 'rsvp_count') int rsvpCount,@JsonKey(name: 'rsvp_reminder_minutes') int? rsvpReminderMinutes,@JsonKey(name: 'artifact_fee') Map<String, dynamic>? artifactFee,@JsonKey(name: 'recording_consent') String? recordingConsent,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'mux_status') String muxStatus,@JsonKey(name: 'watermarked_replay_url') String watermarkedReplayUrl,@JsonKey(name: 'watermark_status') String watermarkStatus,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'created_at') String createdAt
 });
 
 
@@ -1452,13 +1452,14 @@ class _$BuddyLiveCopyWithImpl<$Res>
 
 /// Create a copy of BuddyLive
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? host = null,Object? title = null,Object? audienceNote = null,Object? liveType = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? status = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? viewerPeak = null,Object? viewerCount = null,Object? replayUrl = null,Object? replaySaved = null,Object? muxPlaybackId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? hasRsvped = null,Object? rsvpCount = null,Object? rsvpReminderMinutes = freezed,Object? artifactFee = freezed,Object? recordingConsent = freezed,Object? recordingStatus = null,Object? muxStatus = null,Object? watermarkedReplayUrl = null,Object? watermarkStatus = null,Object? gymId = freezed,Object? createdAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? host = null,Object? title = null,Object? audienceNote = null,Object? liveType = null,Object? mediaMode = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? status = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? viewerPeak = null,Object? viewerCount = null,Object? replayUrl = null,Object? replaySaved = null,Object? muxPlaybackId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? hasRsvped = null,Object? rsvpCount = null,Object? rsvpReminderMinutes = freezed,Object? artifactFee = freezed,Object? recordingConsent = freezed,Object? recordingStatus = null,Object? muxStatus = null,Object? watermarkedReplayUrl = null,Object? watermarkStatus = null,Object? gymId = freezed,Object? createdAt = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,host: null == host ? _self.host : host // ignore: cast_nullable_to_non_nullable
 as BuddyLiveHost,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,audienceNote: null == audienceNote ? _self.audienceNote : audienceNote // ignore: cast_nullable_to_non_nullable
 as String,liveType: null == liveType ? _self.liveType : liveType // ignore: cast_nullable_to_non_nullable
+as String,mediaMode: null == mediaMode ? _self.mediaMode : mediaMode // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,contentRating: null == contentRating ? _self.contentRating : contentRating // ignore: cast_nullable_to_non_nullable
 as String,access: null == access ? _self.access : access // ignore: cast_nullable_to_non_nullable
@@ -1578,10 +1579,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  BuddyLiveHost host,  String title, @JsonKey(name: 'audience_note')  String audienceNote, @JsonKey(name: 'live_type')  String liveType,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access,  String status, @JsonKey(name: 'started_at')  String? startedAt, @JsonKey(name: 'ended_at')  String? endedAt, @JsonKey(name: 'viewer_peak')  int viewerPeak, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'replay_url')  String replayUrl, @JsonKey(name: 'replay_saved')  bool replaySaved, @JsonKey(name: 'mux_playback_id')  String? muxPlaybackId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'has_rsvped')  bool hasRsvped, @JsonKey(name: 'rsvp_count')  int rsvpCount, @JsonKey(name: 'rsvp_reminder_minutes')  int? rsvpReminderMinutes, @JsonKey(name: 'artifact_fee')  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent')  String? recordingConsent, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'mux_status')  String muxStatus, @JsonKey(name: 'watermarked_replay_url')  String watermarkedReplayUrl, @JsonKey(name: 'watermark_status')  String watermarkStatus, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'created_at')  String createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  BuddyLiveHost host,  String title, @JsonKey(name: 'audience_note')  String audienceNote, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access,  String status, @JsonKey(name: 'started_at')  String? startedAt, @JsonKey(name: 'ended_at')  String? endedAt, @JsonKey(name: 'viewer_peak')  int viewerPeak, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'replay_url')  String replayUrl, @JsonKey(name: 'replay_saved')  bool replaySaved, @JsonKey(name: 'mux_playback_id')  String? muxPlaybackId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'has_rsvped')  bool hasRsvped, @JsonKey(name: 'rsvp_count')  int rsvpCount, @JsonKey(name: 'rsvp_reminder_minutes')  int? rsvpReminderMinutes, @JsonKey(name: 'artifact_fee')  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent')  String? recordingConsent, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'mux_status')  String muxStatus, @JsonKey(name: 'watermarked_replay_url')  String watermarkedReplayUrl, @JsonKey(name: 'watermark_status')  String watermarkStatus, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'created_at')  String createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BuddyLive() when $default != null:
-return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveType,_that.category,_that.contentRating,_that.access,_that.status,_that.startedAt,_that.endedAt,_that.viewerPeak,_that.viewerCount,_that.replayUrl,_that.replaySaved,_that.muxPlaybackId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.hasRsvped,_that.rsvpCount,_that.rsvpReminderMinutes,_that.artifactFee,_that.recordingConsent,_that.recordingStatus,_that.muxStatus,_that.watermarkedReplayUrl,_that.watermarkStatus,_that.gymId,_that.createdAt);case _:
+return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveType,_that.mediaMode,_that.category,_that.contentRating,_that.access,_that.status,_that.startedAt,_that.endedAt,_that.viewerPeak,_that.viewerCount,_that.replayUrl,_that.replaySaved,_that.muxPlaybackId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.hasRsvped,_that.rsvpCount,_that.rsvpReminderMinutes,_that.artifactFee,_that.recordingConsent,_that.recordingStatus,_that.muxStatus,_that.watermarkedReplayUrl,_that.watermarkStatus,_that.gymId,_that.createdAt);case _:
   return orElse();
 
 }
@@ -1599,10 +1600,10 @@ return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveTyp
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  BuddyLiveHost host,  String title, @JsonKey(name: 'audience_note')  String audienceNote, @JsonKey(name: 'live_type')  String liveType,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access,  String status, @JsonKey(name: 'started_at')  String? startedAt, @JsonKey(name: 'ended_at')  String? endedAt, @JsonKey(name: 'viewer_peak')  int viewerPeak, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'replay_url')  String replayUrl, @JsonKey(name: 'replay_saved')  bool replaySaved, @JsonKey(name: 'mux_playback_id')  String? muxPlaybackId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'has_rsvped')  bool hasRsvped, @JsonKey(name: 'rsvp_count')  int rsvpCount, @JsonKey(name: 'rsvp_reminder_minutes')  int? rsvpReminderMinutes, @JsonKey(name: 'artifact_fee')  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent')  String? recordingConsent, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'mux_status')  String muxStatus, @JsonKey(name: 'watermarked_replay_url')  String watermarkedReplayUrl, @JsonKey(name: 'watermark_status')  String watermarkStatus, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'created_at')  String createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  BuddyLiveHost host,  String title, @JsonKey(name: 'audience_note')  String audienceNote, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access,  String status, @JsonKey(name: 'started_at')  String? startedAt, @JsonKey(name: 'ended_at')  String? endedAt, @JsonKey(name: 'viewer_peak')  int viewerPeak, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'replay_url')  String replayUrl, @JsonKey(name: 'replay_saved')  bool replaySaved, @JsonKey(name: 'mux_playback_id')  String? muxPlaybackId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'has_rsvped')  bool hasRsvped, @JsonKey(name: 'rsvp_count')  int rsvpCount, @JsonKey(name: 'rsvp_reminder_minutes')  int? rsvpReminderMinutes, @JsonKey(name: 'artifact_fee')  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent')  String? recordingConsent, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'mux_status')  String muxStatus, @JsonKey(name: 'watermarked_replay_url')  String watermarkedReplayUrl, @JsonKey(name: 'watermark_status')  String watermarkStatus, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'created_at')  String createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _BuddyLive():
-return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveType,_that.category,_that.contentRating,_that.access,_that.status,_that.startedAt,_that.endedAt,_that.viewerPeak,_that.viewerCount,_that.replayUrl,_that.replaySaved,_that.muxPlaybackId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.hasRsvped,_that.rsvpCount,_that.rsvpReminderMinutes,_that.artifactFee,_that.recordingConsent,_that.recordingStatus,_that.muxStatus,_that.watermarkedReplayUrl,_that.watermarkStatus,_that.gymId,_that.createdAt);case _:
+return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveType,_that.mediaMode,_that.category,_that.contentRating,_that.access,_that.status,_that.startedAt,_that.endedAt,_that.viewerPeak,_that.viewerCount,_that.replayUrl,_that.replaySaved,_that.muxPlaybackId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.hasRsvped,_that.rsvpCount,_that.rsvpReminderMinutes,_that.artifactFee,_that.recordingConsent,_that.recordingStatus,_that.muxStatus,_that.watermarkedReplayUrl,_that.watermarkStatus,_that.gymId,_that.createdAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1619,10 +1620,10 @@ return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveTyp
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  BuddyLiveHost host,  String title, @JsonKey(name: 'audience_note')  String audienceNote, @JsonKey(name: 'live_type')  String liveType,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access,  String status, @JsonKey(name: 'started_at')  String? startedAt, @JsonKey(name: 'ended_at')  String? endedAt, @JsonKey(name: 'viewer_peak')  int viewerPeak, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'replay_url')  String replayUrl, @JsonKey(name: 'replay_saved')  bool replaySaved, @JsonKey(name: 'mux_playback_id')  String? muxPlaybackId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'has_rsvped')  bool hasRsvped, @JsonKey(name: 'rsvp_count')  int rsvpCount, @JsonKey(name: 'rsvp_reminder_minutes')  int? rsvpReminderMinutes, @JsonKey(name: 'artifact_fee')  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent')  String? recordingConsent, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'mux_status')  String muxStatus, @JsonKey(name: 'watermarked_replay_url')  String watermarkedReplayUrl, @JsonKey(name: 'watermark_status')  String watermarkStatus, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'created_at')  String createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  BuddyLiveHost host,  String title, @JsonKey(name: 'audience_note')  String audienceNote, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access,  String status, @JsonKey(name: 'started_at')  String? startedAt, @JsonKey(name: 'ended_at')  String? endedAt, @JsonKey(name: 'viewer_peak')  int viewerPeak, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'replay_url')  String replayUrl, @JsonKey(name: 'replay_saved')  bool replaySaved, @JsonKey(name: 'mux_playback_id')  String? muxPlaybackId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'has_rsvped')  bool hasRsvped, @JsonKey(name: 'rsvp_count')  int rsvpCount, @JsonKey(name: 'rsvp_reminder_minutes')  int? rsvpReminderMinutes, @JsonKey(name: 'artifact_fee')  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent')  String? recordingConsent, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'mux_status')  String muxStatus, @JsonKey(name: 'watermarked_replay_url')  String watermarkedReplayUrl, @JsonKey(name: 'watermark_status')  String watermarkStatus, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'created_at')  String createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _BuddyLive() when $default != null:
-return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveType,_that.category,_that.contentRating,_that.access,_that.status,_that.startedAt,_that.endedAt,_that.viewerPeak,_that.viewerCount,_that.replayUrl,_that.replaySaved,_that.muxPlaybackId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.hasRsvped,_that.rsvpCount,_that.rsvpReminderMinutes,_that.artifactFee,_that.recordingConsent,_that.recordingStatus,_that.muxStatus,_that.watermarkedReplayUrl,_that.watermarkStatus,_that.gymId,_that.createdAt);case _:
+return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveType,_that.mediaMode,_that.category,_that.contentRating,_that.access,_that.status,_that.startedAt,_that.endedAt,_that.viewerPeak,_that.viewerCount,_that.replayUrl,_that.replaySaved,_that.muxPlaybackId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.hasRsvped,_that.rsvpCount,_that.rsvpReminderMinutes,_that.artifactFee,_that.recordingConsent,_that.recordingStatus,_that.muxStatus,_that.watermarkedReplayUrl,_that.watermarkStatus,_that.gymId,_that.createdAt);case _:
   return null;
 
 }
@@ -1634,7 +1635,7 @@ return $default(_that.id,_that.host,_that.title,_that.audienceNote,_that.liveTyp
 @JsonSerializable()
 
 class _BuddyLive implements BuddyLive {
-  const _BuddyLive({required this.id, required this.host, this.title = '', @JsonKey(name: 'audience_note') this.audienceNote = '', @JsonKey(name: 'live_type') this.liveType = 'open_sweat', this.category = '', @JsonKey(name: 'content_rating') this.contentRating = 'general', this.access = 'public', this.status = 'scheduled', @JsonKey(name: 'started_at') this.startedAt, @JsonKey(name: 'ended_at') this.endedAt, @JsonKey(name: 'viewer_peak') this.viewerPeak = 0, @JsonKey(name: 'viewer_count') this.viewerCount = 0, @JsonKey(name: 'replay_url') this.replayUrl = '', @JsonKey(name: 'replay_saved') this.replaySaved = false, @JsonKey(name: 'mux_playback_id') this.muxPlaybackId, @JsonKey(name: 'scheduled_for') this.scheduledFor, @JsonKey(name: 'is_recurring') this.isRecurring = false, @JsonKey(name: 'equipment_list') final  List<String> equipmentList = const <String>[], @JsonKey(name: 'has_rsvped') this.hasRsvped = false, @JsonKey(name: 'rsvp_count') this.rsvpCount = 0, @JsonKey(name: 'rsvp_reminder_minutes') this.rsvpReminderMinutes, @JsonKey(name: 'artifact_fee') final  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent') this.recordingConsent, @JsonKey(name: 'recording_status') this.recordingStatus = '', @JsonKey(name: 'mux_status') this.muxStatus = '', @JsonKey(name: 'watermarked_replay_url') this.watermarkedReplayUrl = '', @JsonKey(name: 'watermark_status') this.watermarkStatus = '', @JsonKey(name: 'gym_id') this.gymId, @JsonKey(name: 'created_at') this.createdAt = ''}): _equipmentList = equipmentList,_artifactFee = artifactFee;
+  const _BuddyLive({required this.id, required this.host, this.title = '', @JsonKey(name: 'audience_note') this.audienceNote = '', @JsonKey(name: 'live_type') this.liveType = 'open_sweat', @JsonKey(name: 'media_mode') this.mediaMode = 'host_video', this.category = '', @JsonKey(name: 'content_rating') this.contentRating = 'general', this.access = 'public', this.status = 'scheduled', @JsonKey(name: 'started_at') this.startedAt, @JsonKey(name: 'ended_at') this.endedAt, @JsonKey(name: 'viewer_peak') this.viewerPeak = 0, @JsonKey(name: 'viewer_count') this.viewerCount = 0, @JsonKey(name: 'replay_url') this.replayUrl = '', @JsonKey(name: 'replay_saved') this.replaySaved = false, @JsonKey(name: 'mux_playback_id') this.muxPlaybackId, @JsonKey(name: 'scheduled_for') this.scheduledFor, @JsonKey(name: 'is_recurring') this.isRecurring = false, @JsonKey(name: 'equipment_list') final  List<String> equipmentList = const <String>[], @JsonKey(name: 'has_rsvped') this.hasRsvped = false, @JsonKey(name: 'rsvp_count') this.rsvpCount = 0, @JsonKey(name: 'rsvp_reminder_minutes') this.rsvpReminderMinutes, @JsonKey(name: 'artifact_fee') final  Map<String, dynamic>? artifactFee, @JsonKey(name: 'recording_consent') this.recordingConsent, @JsonKey(name: 'recording_status') this.recordingStatus = '', @JsonKey(name: 'mux_status') this.muxStatus = '', @JsonKey(name: 'watermarked_replay_url') this.watermarkedReplayUrl = '', @JsonKey(name: 'watermark_status') this.watermarkStatus = '', @JsonKey(name: 'gym_id') this.gymId, @JsonKey(name: 'created_at') this.createdAt = ''}): _equipmentList = equipmentList,_artifactFee = artifactFee;
   factory _BuddyLive.fromJson(Map<String, dynamic> json) => _$BuddyLiveFromJson(json);
 
 @override final  String id;
@@ -1642,6 +1643,7 @@ class _BuddyLive implements BuddyLive {
 @override@JsonKey() final  String title;
 @override@JsonKey(name: 'audience_note') final  String audienceNote;
 @override@JsonKey(name: 'live_type') final  String liveType;
+@override@JsonKey(name: 'media_mode') final  String mediaMode;
 @override@JsonKey() final  String category;
 @override@JsonKey(name: 'content_rating') final  String contentRating;
 @override@JsonKey() final  String access;
@@ -1695,16 +1697,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BuddyLive&&(identical(other.id, id) || other.id == id)&&(identical(other.host, host) || other.host == host)&&(identical(other.title, title) || other.title == title)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.status, status) || other.status == status)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.viewerPeak, viewerPeak) || other.viewerPeak == viewerPeak)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.replayUrl, replayUrl) || other.replayUrl == replayUrl)&&(identical(other.replaySaved, replaySaved) || other.replaySaved == replaySaved)&&(identical(other.muxPlaybackId, muxPlaybackId) || other.muxPlaybackId == muxPlaybackId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other._equipmentList, _equipmentList)&&(identical(other.hasRsvped, hasRsvped) || other.hasRsvped == hasRsvped)&&(identical(other.rsvpCount, rsvpCount) || other.rsvpCount == rsvpCount)&&(identical(other.rsvpReminderMinutes, rsvpReminderMinutes) || other.rsvpReminderMinutes == rsvpReminderMinutes)&&const DeepCollectionEquality().equals(other._artifactFee, _artifactFee)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&(identical(other.muxStatus, muxStatus) || other.muxStatus == muxStatus)&&(identical(other.watermarkedReplayUrl, watermarkedReplayUrl) || other.watermarkedReplayUrl == watermarkedReplayUrl)&&(identical(other.watermarkStatus, watermarkStatus) || other.watermarkStatus == watermarkStatus)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _BuddyLive&&(identical(other.id, id) || other.id == id)&&(identical(other.host, host) || other.host == host)&&(identical(other.title, title) || other.title == title)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.mediaMode, mediaMode) || other.mediaMode == mediaMode)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.status, status) || other.status == status)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.viewerPeak, viewerPeak) || other.viewerPeak == viewerPeak)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.replayUrl, replayUrl) || other.replayUrl == replayUrl)&&(identical(other.replaySaved, replaySaved) || other.replaySaved == replaySaved)&&(identical(other.muxPlaybackId, muxPlaybackId) || other.muxPlaybackId == muxPlaybackId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other._equipmentList, _equipmentList)&&(identical(other.hasRsvped, hasRsvped) || other.hasRsvped == hasRsvped)&&(identical(other.rsvpCount, rsvpCount) || other.rsvpCount == rsvpCount)&&(identical(other.rsvpReminderMinutes, rsvpReminderMinutes) || other.rsvpReminderMinutes == rsvpReminderMinutes)&&const DeepCollectionEquality().equals(other._artifactFee, _artifactFee)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&(identical(other.muxStatus, muxStatus) || other.muxStatus == muxStatus)&&(identical(other.watermarkedReplayUrl, watermarkedReplayUrl) || other.watermarkedReplayUrl == watermarkedReplayUrl)&&(identical(other.watermarkStatus, watermarkStatus) || other.watermarkStatus == watermarkStatus)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,id,host,title,audienceNote,liveType,category,contentRating,access,status,startedAt,endedAt,viewerPeak,viewerCount,replayUrl,replaySaved,muxPlaybackId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(_equipmentList),hasRsvped,rsvpCount,rsvpReminderMinutes,const DeepCollectionEquality().hash(_artifactFee),recordingConsent,recordingStatus,muxStatus,watermarkedReplayUrl,watermarkStatus,gymId,createdAt]);
+int get hashCode => Object.hashAll([runtimeType,id,host,title,audienceNote,liveType,mediaMode,category,contentRating,access,status,startedAt,endedAt,viewerPeak,viewerCount,replayUrl,replaySaved,muxPlaybackId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(_equipmentList),hasRsvped,rsvpCount,rsvpReminderMinutes,const DeepCollectionEquality().hash(_artifactFee),recordingConsent,recordingStatus,muxStatus,watermarkedReplayUrl,watermarkStatus,gymId,createdAt]);
 
 @override
 String toString() {
-  return 'BuddyLive(id: $id, host: $host, title: $title, audienceNote: $audienceNote, liveType: $liveType, category: $category, contentRating: $contentRating, access: $access, status: $status, startedAt: $startedAt, endedAt: $endedAt, viewerPeak: $viewerPeak, viewerCount: $viewerCount, replayUrl: $replayUrl, replaySaved: $replaySaved, muxPlaybackId: $muxPlaybackId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, hasRsvped: $hasRsvped, rsvpCount: $rsvpCount, rsvpReminderMinutes: $rsvpReminderMinutes, artifactFee: $artifactFee, recordingConsent: $recordingConsent, recordingStatus: $recordingStatus, muxStatus: $muxStatus, watermarkedReplayUrl: $watermarkedReplayUrl, watermarkStatus: $watermarkStatus, gymId: $gymId, createdAt: $createdAt)';
+  return 'BuddyLive(id: $id, host: $host, title: $title, audienceNote: $audienceNote, liveType: $liveType, mediaMode: $mediaMode, category: $category, contentRating: $contentRating, access: $access, status: $status, startedAt: $startedAt, endedAt: $endedAt, viewerPeak: $viewerPeak, viewerCount: $viewerCount, replayUrl: $replayUrl, replaySaved: $replaySaved, muxPlaybackId: $muxPlaybackId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, hasRsvped: $hasRsvped, rsvpCount: $rsvpCount, rsvpReminderMinutes: $rsvpReminderMinutes, artifactFee: $artifactFee, recordingConsent: $recordingConsent, recordingStatus: $recordingStatus, muxStatus: $muxStatus, watermarkedReplayUrl: $watermarkedReplayUrl, watermarkStatus: $watermarkStatus, gymId: $gymId, createdAt: $createdAt)';
 }
 
 
@@ -1715,7 +1717,7 @@ abstract mixin class _$BuddyLiveCopyWith<$Res> implements $BuddyLiveCopyWith<$Re
   factory _$BuddyLiveCopyWith(_BuddyLive value, $Res Function(_BuddyLive) _then) = __$BuddyLiveCopyWithImpl;
 @override @useResult
 $Res call({
- String id, BuddyLiveHost host, String title,@JsonKey(name: 'audience_note') String audienceNote,@JsonKey(name: 'live_type') String liveType, String category,@JsonKey(name: 'content_rating') String contentRating, String access, String status,@JsonKey(name: 'started_at') String? startedAt,@JsonKey(name: 'ended_at') String? endedAt,@JsonKey(name: 'viewer_peak') int viewerPeak,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'replay_url') String replayUrl,@JsonKey(name: 'replay_saved') bool replaySaved,@JsonKey(name: 'mux_playback_id') String? muxPlaybackId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'has_rsvped') bool hasRsvped,@JsonKey(name: 'rsvp_count') int rsvpCount,@JsonKey(name: 'rsvp_reminder_minutes') int? rsvpReminderMinutes,@JsonKey(name: 'artifact_fee') Map<String, dynamic>? artifactFee,@JsonKey(name: 'recording_consent') String? recordingConsent,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'mux_status') String muxStatus,@JsonKey(name: 'watermarked_replay_url') String watermarkedReplayUrl,@JsonKey(name: 'watermark_status') String watermarkStatus,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'created_at') String createdAt
+ String id, BuddyLiveHost host, String title,@JsonKey(name: 'audience_note') String audienceNote,@JsonKey(name: 'live_type') String liveType,@JsonKey(name: 'media_mode') String mediaMode, String category,@JsonKey(name: 'content_rating') String contentRating, String access, String status,@JsonKey(name: 'started_at') String? startedAt,@JsonKey(name: 'ended_at') String? endedAt,@JsonKey(name: 'viewer_peak') int viewerPeak,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'replay_url') String replayUrl,@JsonKey(name: 'replay_saved') bool replaySaved,@JsonKey(name: 'mux_playback_id') String? muxPlaybackId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'has_rsvped') bool hasRsvped,@JsonKey(name: 'rsvp_count') int rsvpCount,@JsonKey(name: 'rsvp_reminder_minutes') int? rsvpReminderMinutes,@JsonKey(name: 'artifact_fee') Map<String, dynamic>? artifactFee,@JsonKey(name: 'recording_consent') String? recordingConsent,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'mux_status') String muxStatus,@JsonKey(name: 'watermarked_replay_url') String watermarkedReplayUrl,@JsonKey(name: 'watermark_status') String watermarkStatus,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'created_at') String createdAt
 });
 
 
@@ -1732,13 +1734,14 @@ class __$BuddyLiveCopyWithImpl<$Res>
 
 /// Create a copy of BuddyLive
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? host = null,Object? title = null,Object? audienceNote = null,Object? liveType = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? status = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? viewerPeak = null,Object? viewerCount = null,Object? replayUrl = null,Object? replaySaved = null,Object? muxPlaybackId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? hasRsvped = null,Object? rsvpCount = null,Object? rsvpReminderMinutes = freezed,Object? artifactFee = freezed,Object? recordingConsent = freezed,Object? recordingStatus = null,Object? muxStatus = null,Object? watermarkedReplayUrl = null,Object? watermarkStatus = null,Object? gymId = freezed,Object? createdAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? host = null,Object? title = null,Object? audienceNote = null,Object? liveType = null,Object? mediaMode = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? status = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? viewerPeak = null,Object? viewerCount = null,Object? replayUrl = null,Object? replaySaved = null,Object? muxPlaybackId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? hasRsvped = null,Object? rsvpCount = null,Object? rsvpReminderMinutes = freezed,Object? artifactFee = freezed,Object? recordingConsent = freezed,Object? recordingStatus = null,Object? muxStatus = null,Object? watermarkedReplayUrl = null,Object? watermarkStatus = null,Object? gymId = freezed,Object? createdAt = null,}) {
   return _then(_BuddyLive(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,host: null == host ? _self.host : host // ignore: cast_nullable_to_non_nullable
 as BuddyLiveHost,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,audienceNote: null == audienceNote ? _self.audienceNote : audienceNote // ignore: cast_nullable_to_non_nullable
 as String,liveType: null == liveType ? _self.liveType : liveType // ignore: cast_nullable_to_non_nullable
+as String,mediaMode: null == mediaMode ? _self.mediaMode : mediaMode // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,contentRating: null == contentRating ? _self.contentRating : contentRating // ignore: cast_nullable_to_non_nullable
 as String,access: null == access ? _self.access : access // ignore: cast_nullable_to_non_nullable
@@ -2615,7 +2618,7 @@ as double,
 /// @nodoc
 mixin _$LiveRoomData {
 
- LiveCredentials get credentials;@JsonKey(name: 'live_type') String get liveType; String get title;@JsonKey(name: 'host_name') String get hostName;@JsonKey(name: 'host_user_id') String get hostUserId;@JsonKey(name: 'host_avatar') String get hostAvatar; String get status;@JsonKey(name: 'viewer_count') int get viewerCount;@JsonKey(name: 'recording_status') String get recordingStatus;@JsonKey(name: 'co_hosts') List<CoHost> get coHosts;
+ LiveCredentials get credentials;@JsonKey(name: 'live_type') String get liveType;@JsonKey(name: 'media_mode') String get mediaMode;@JsonKey(name: 'audience_note') String get audienceNote; String get title;@JsonKey(name: 'host_name') String get hostName;@JsonKey(name: 'host_user_id') String get hostUserId;@JsonKey(name: 'host_avatar') String get hostAvatar; String get status;@JsonKey(name: 'viewer_count') int get viewerCount;@JsonKey(name: 'recording_status') String get recordingStatus;@JsonKey(name: 'co_hosts') List<CoHost> get coHosts;
 /// Create a copy of LiveRoomData
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2628,16 +2631,16 @@ $LiveRoomDataCopyWith<LiveRoomData> get copyWith => _$LiveRoomDataCopyWithImpl<L
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is LiveRoomData&&(identical(other.credentials, credentials) || other.credentials == credentials)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.title, title) || other.title == title)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.hostUserId, hostUserId) || other.hostUserId == hostUserId)&&(identical(other.hostAvatar, hostAvatar) || other.hostAvatar == hostAvatar)&&(identical(other.status, status) || other.status == status)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&const DeepCollectionEquality().equals(other.coHosts, coHosts));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is LiveRoomData&&(identical(other.credentials, credentials) || other.credentials == credentials)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.mediaMode, mediaMode) || other.mediaMode == mediaMode)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.title, title) || other.title == title)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.hostUserId, hostUserId) || other.hostUserId == hostUserId)&&(identical(other.hostAvatar, hostAvatar) || other.hostAvatar == hostAvatar)&&(identical(other.status, status) || other.status == status)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&const DeepCollectionEquality().equals(other.coHosts, coHosts));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,credentials,liveType,title,hostName,hostUserId,hostAvatar,status,viewerCount,recordingStatus,const DeepCollectionEquality().hash(coHosts));
+int get hashCode => Object.hash(runtimeType,credentials,liveType,mediaMode,audienceNote,title,hostName,hostUserId,hostAvatar,status,viewerCount,recordingStatus,const DeepCollectionEquality().hash(coHosts));
 
 @override
 String toString() {
-  return 'LiveRoomData(credentials: $credentials, liveType: $liveType, title: $title, hostName: $hostName, hostUserId: $hostUserId, hostAvatar: $hostAvatar, status: $status, viewerCount: $viewerCount, recordingStatus: $recordingStatus, coHosts: $coHosts)';
+  return 'LiveRoomData(credentials: $credentials, liveType: $liveType, mediaMode: $mediaMode, audienceNote: $audienceNote, title: $title, hostName: $hostName, hostUserId: $hostUserId, hostAvatar: $hostAvatar, status: $status, viewerCount: $viewerCount, recordingStatus: $recordingStatus, coHosts: $coHosts)';
 }
 
 
@@ -2648,7 +2651,7 @@ abstract mixin class $LiveRoomDataCopyWith<$Res>  {
   factory $LiveRoomDataCopyWith(LiveRoomData value, $Res Function(LiveRoomData) _then) = _$LiveRoomDataCopyWithImpl;
 @useResult
 $Res call({
- LiveCredentials credentials,@JsonKey(name: 'live_type') String liveType, String title,@JsonKey(name: 'host_name') String hostName,@JsonKey(name: 'host_user_id') String hostUserId,@JsonKey(name: 'host_avatar') String hostAvatar, String status,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'co_hosts') List<CoHost> coHosts
+ LiveCredentials credentials,@JsonKey(name: 'live_type') String liveType,@JsonKey(name: 'media_mode') String mediaMode,@JsonKey(name: 'audience_note') String audienceNote, String title,@JsonKey(name: 'host_name') String hostName,@JsonKey(name: 'host_user_id') String hostUserId,@JsonKey(name: 'host_avatar') String hostAvatar, String status,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'co_hosts') List<CoHost> coHosts
 });
 
 
@@ -2665,10 +2668,12 @@ class _$LiveRoomDataCopyWithImpl<$Res>
 
 /// Create a copy of LiveRoomData
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? credentials = null,Object? liveType = null,Object? title = null,Object? hostName = null,Object? hostUserId = null,Object? hostAvatar = null,Object? status = null,Object? viewerCount = null,Object? recordingStatus = null,Object? coHosts = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? credentials = null,Object? liveType = null,Object? mediaMode = null,Object? audienceNote = null,Object? title = null,Object? hostName = null,Object? hostUserId = null,Object? hostAvatar = null,Object? status = null,Object? viewerCount = null,Object? recordingStatus = null,Object? coHosts = null,}) {
   return _then(_self.copyWith(
 credentials: null == credentials ? _self.credentials : credentials // ignore: cast_nullable_to_non_nullable
 as LiveCredentials,liveType: null == liveType ? _self.liveType : liveType // ignore: cast_nullable_to_non_nullable
+as String,mediaMode: null == mediaMode ? _self.mediaMode : mediaMode // ignore: cast_nullable_to_non_nullable
+as String,audienceNote: null == audienceNote ? _self.audienceNote : audienceNote // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,hostName: null == hostName ? _self.hostName : hostName // ignore: cast_nullable_to_non_nullable
 as String,hostUserId: null == hostUserId ? _self.hostUserId : hostUserId // ignore: cast_nullable_to_non_nullable
@@ -2771,10 +2776,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( LiveCredentials credentials, @JsonKey(name: 'live_type')  String liveType,  String title, @JsonKey(name: 'host_name')  String hostName, @JsonKey(name: 'host_user_id')  String hostUserId, @JsonKey(name: 'host_avatar')  String hostAvatar,  String status, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'co_hosts')  List<CoHost> coHosts)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( LiveCredentials credentials, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode, @JsonKey(name: 'audience_note')  String audienceNote,  String title, @JsonKey(name: 'host_name')  String hostName, @JsonKey(name: 'host_user_id')  String hostUserId, @JsonKey(name: 'host_avatar')  String hostAvatar,  String status, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'co_hosts')  List<CoHost> coHosts)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _LiveRoomData() when $default != null:
-return $default(_that.credentials,_that.liveType,_that.title,_that.hostName,_that.hostUserId,_that.hostAvatar,_that.status,_that.viewerCount,_that.recordingStatus,_that.coHosts);case _:
+return $default(_that.credentials,_that.liveType,_that.mediaMode,_that.audienceNote,_that.title,_that.hostName,_that.hostUserId,_that.hostAvatar,_that.status,_that.viewerCount,_that.recordingStatus,_that.coHosts);case _:
   return orElse();
 
 }
@@ -2792,10 +2797,10 @@ return $default(_that.credentials,_that.liveType,_that.title,_that.hostName,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( LiveCredentials credentials, @JsonKey(name: 'live_type')  String liveType,  String title, @JsonKey(name: 'host_name')  String hostName, @JsonKey(name: 'host_user_id')  String hostUserId, @JsonKey(name: 'host_avatar')  String hostAvatar,  String status, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'co_hosts')  List<CoHost> coHosts)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( LiveCredentials credentials, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode, @JsonKey(name: 'audience_note')  String audienceNote,  String title, @JsonKey(name: 'host_name')  String hostName, @JsonKey(name: 'host_user_id')  String hostUserId, @JsonKey(name: 'host_avatar')  String hostAvatar,  String status, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'co_hosts')  List<CoHost> coHosts)  $default,) {final _that = this;
 switch (_that) {
 case _LiveRoomData():
-return $default(_that.credentials,_that.liveType,_that.title,_that.hostName,_that.hostUserId,_that.hostAvatar,_that.status,_that.viewerCount,_that.recordingStatus,_that.coHosts);case _:
+return $default(_that.credentials,_that.liveType,_that.mediaMode,_that.audienceNote,_that.title,_that.hostName,_that.hostUserId,_that.hostAvatar,_that.status,_that.viewerCount,_that.recordingStatus,_that.coHosts);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2812,10 +2817,10 @@ return $default(_that.credentials,_that.liveType,_that.title,_that.hostName,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( LiveCredentials credentials, @JsonKey(name: 'live_type')  String liveType,  String title, @JsonKey(name: 'host_name')  String hostName, @JsonKey(name: 'host_user_id')  String hostUserId, @JsonKey(name: 'host_avatar')  String hostAvatar,  String status, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'co_hosts')  List<CoHost> coHosts)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( LiveCredentials credentials, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode, @JsonKey(name: 'audience_note')  String audienceNote,  String title, @JsonKey(name: 'host_name')  String hostName, @JsonKey(name: 'host_user_id')  String hostUserId, @JsonKey(name: 'host_avatar')  String hostAvatar,  String status, @JsonKey(name: 'viewer_count')  int viewerCount, @JsonKey(name: 'recording_status')  String recordingStatus, @JsonKey(name: 'co_hosts')  List<CoHost> coHosts)?  $default,) {final _that = this;
 switch (_that) {
 case _LiveRoomData() when $default != null:
-return $default(_that.credentials,_that.liveType,_that.title,_that.hostName,_that.hostUserId,_that.hostAvatar,_that.status,_that.viewerCount,_that.recordingStatus,_that.coHosts);case _:
+return $default(_that.credentials,_that.liveType,_that.mediaMode,_that.audienceNote,_that.title,_that.hostName,_that.hostUserId,_that.hostAvatar,_that.status,_that.viewerCount,_that.recordingStatus,_that.coHosts);case _:
   return null;
 
 }
@@ -2827,11 +2832,13 @@ return $default(_that.credentials,_that.liveType,_that.title,_that.hostName,_tha
 @JsonSerializable()
 
 class _LiveRoomData implements LiveRoomData {
-  const _LiveRoomData({required this.credentials, @JsonKey(name: 'live_type') this.liveType = '', this.title = '', @JsonKey(name: 'host_name') this.hostName = '', @JsonKey(name: 'host_user_id') this.hostUserId = '', @JsonKey(name: 'host_avatar') this.hostAvatar = '', this.status = '', @JsonKey(name: 'viewer_count') this.viewerCount = 0, @JsonKey(name: 'recording_status') this.recordingStatus = '', @JsonKey(name: 'co_hosts') final  List<CoHost> coHosts = const <CoHost>[]}): _coHosts = coHosts;
+  const _LiveRoomData({required this.credentials, @JsonKey(name: 'live_type') this.liveType = '', @JsonKey(name: 'media_mode') this.mediaMode = 'host_video', @JsonKey(name: 'audience_note') this.audienceNote = '', this.title = '', @JsonKey(name: 'host_name') this.hostName = '', @JsonKey(name: 'host_user_id') this.hostUserId = '', @JsonKey(name: 'host_avatar') this.hostAvatar = '', this.status = '', @JsonKey(name: 'viewer_count') this.viewerCount = 0, @JsonKey(name: 'recording_status') this.recordingStatus = '', @JsonKey(name: 'co_hosts') final  List<CoHost> coHosts = const <CoHost>[]}): _coHosts = coHosts;
   factory _LiveRoomData.fromJson(Map<String, dynamic> json) => _$LiveRoomDataFromJson(json);
 
 @override final  LiveCredentials credentials;
 @override@JsonKey(name: 'live_type') final  String liveType;
+@override@JsonKey(name: 'media_mode') final  String mediaMode;
+@override@JsonKey(name: 'audience_note') final  String audienceNote;
 @override@JsonKey() final  String title;
 @override@JsonKey(name: 'host_name') final  String hostName;
 @override@JsonKey(name: 'host_user_id') final  String hostUserId;
@@ -2860,16 +2867,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _LiveRoomData&&(identical(other.credentials, credentials) || other.credentials == credentials)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.title, title) || other.title == title)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.hostUserId, hostUserId) || other.hostUserId == hostUserId)&&(identical(other.hostAvatar, hostAvatar) || other.hostAvatar == hostAvatar)&&(identical(other.status, status) || other.status == status)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&const DeepCollectionEquality().equals(other._coHosts, _coHosts));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _LiveRoomData&&(identical(other.credentials, credentials) || other.credentials == credentials)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.mediaMode, mediaMode) || other.mediaMode == mediaMode)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.title, title) || other.title == title)&&(identical(other.hostName, hostName) || other.hostName == hostName)&&(identical(other.hostUserId, hostUserId) || other.hostUserId == hostUserId)&&(identical(other.hostAvatar, hostAvatar) || other.hostAvatar == hostAvatar)&&(identical(other.status, status) || other.status == status)&&(identical(other.viewerCount, viewerCount) || other.viewerCount == viewerCount)&&(identical(other.recordingStatus, recordingStatus) || other.recordingStatus == recordingStatus)&&const DeepCollectionEquality().equals(other._coHosts, _coHosts));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,credentials,liveType,title,hostName,hostUserId,hostAvatar,status,viewerCount,recordingStatus,const DeepCollectionEquality().hash(_coHosts));
+int get hashCode => Object.hash(runtimeType,credentials,liveType,mediaMode,audienceNote,title,hostName,hostUserId,hostAvatar,status,viewerCount,recordingStatus,const DeepCollectionEquality().hash(_coHosts));
 
 @override
 String toString() {
-  return 'LiveRoomData(credentials: $credentials, liveType: $liveType, title: $title, hostName: $hostName, hostUserId: $hostUserId, hostAvatar: $hostAvatar, status: $status, viewerCount: $viewerCount, recordingStatus: $recordingStatus, coHosts: $coHosts)';
+  return 'LiveRoomData(credentials: $credentials, liveType: $liveType, mediaMode: $mediaMode, audienceNote: $audienceNote, title: $title, hostName: $hostName, hostUserId: $hostUserId, hostAvatar: $hostAvatar, status: $status, viewerCount: $viewerCount, recordingStatus: $recordingStatus, coHosts: $coHosts)';
 }
 
 
@@ -2880,7 +2887,7 @@ abstract mixin class _$LiveRoomDataCopyWith<$Res> implements $LiveRoomDataCopyWi
   factory _$LiveRoomDataCopyWith(_LiveRoomData value, $Res Function(_LiveRoomData) _then) = __$LiveRoomDataCopyWithImpl;
 @override @useResult
 $Res call({
- LiveCredentials credentials,@JsonKey(name: 'live_type') String liveType, String title,@JsonKey(name: 'host_name') String hostName,@JsonKey(name: 'host_user_id') String hostUserId,@JsonKey(name: 'host_avatar') String hostAvatar, String status,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'co_hosts') List<CoHost> coHosts
+ LiveCredentials credentials,@JsonKey(name: 'live_type') String liveType,@JsonKey(name: 'media_mode') String mediaMode,@JsonKey(name: 'audience_note') String audienceNote, String title,@JsonKey(name: 'host_name') String hostName,@JsonKey(name: 'host_user_id') String hostUserId,@JsonKey(name: 'host_avatar') String hostAvatar, String status,@JsonKey(name: 'viewer_count') int viewerCount,@JsonKey(name: 'recording_status') String recordingStatus,@JsonKey(name: 'co_hosts') List<CoHost> coHosts
 });
 
 
@@ -2897,10 +2904,12 @@ class __$LiveRoomDataCopyWithImpl<$Res>
 
 /// Create a copy of LiveRoomData
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? credentials = null,Object? liveType = null,Object? title = null,Object? hostName = null,Object? hostUserId = null,Object? hostAvatar = null,Object? status = null,Object? viewerCount = null,Object? recordingStatus = null,Object? coHosts = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? credentials = null,Object? liveType = null,Object? mediaMode = null,Object? audienceNote = null,Object? title = null,Object? hostName = null,Object? hostUserId = null,Object? hostAvatar = null,Object? status = null,Object? viewerCount = null,Object? recordingStatus = null,Object? coHosts = null,}) {
   return _then(_LiveRoomData(
 credentials: null == credentials ? _self.credentials : credentials // ignore: cast_nullable_to_non_nullable
 as LiveCredentials,liveType: null == liveType ? _self.liveType : liveType // ignore: cast_nullable_to_non_nullable
+as String,mediaMode: null == mediaMode ? _self.mediaMode : mediaMode // ignore: cast_nullable_to_non_nullable
+as String,audienceNote: null == audienceNote ? _self.audienceNote : audienceNote // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,hostName: null == hostName ? _self.hostName : hostName // ignore: cast_nullable_to_non_nullable
 as String,hostUserId: null == hostUserId ? _self.hostUserId : hostUserId // ignore: cast_nullable_to_non_nullable
@@ -2929,7 +2938,7 @@ $LiveCredentialsCopyWith<$Res> get credentials {
 /// @nodoc
 mixin _$StartLivePayload {
 
- String get title;@JsonKey(name: 'live_type') String get liveType; String get category;@JsonKey(name: 'content_rating') String get contentRating; String get access;@JsonKey(name: 'gym_id') String? get gymId;@JsonKey(name: 'scheduled_for') String? get scheduledFor;@JsonKey(name: 'is_recurring') bool get isRecurring;@JsonKey(name: 'equipment_list') List<String> get equipmentList;@JsonKey(name: 'co_hosts') List<String> get coHosts;@JsonKey(name: 'recording_consent') String? get recordingConsent;
+ String get title;@JsonKey(name: 'live_type') String get liveType;@JsonKey(name: 'media_mode') String get mediaMode;@JsonKey(name: 'audience_note') String get audienceNote; String get category;@JsonKey(name: 'content_rating') String get contentRating; String get access;@JsonKey(name: 'gym_id') String? get gymId;@JsonKey(name: 'scheduled_for') String? get scheduledFor;@JsonKey(name: 'is_recurring') bool get isRecurring;@JsonKey(name: 'equipment_list') List<String> get equipmentList;@JsonKey(name: 'co_hosts') List<String> get coHosts;@JsonKey(name: 'recording_consent') String? get recordingConsent;
 /// Create a copy of StartLivePayload
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2942,16 +2951,16 @@ $StartLivePayloadCopyWith<StartLivePayload> get copyWith => _$StartLivePayloadCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is StartLivePayload&&(identical(other.title, title) || other.title == title)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other.equipmentList, equipmentList)&&const DeepCollectionEquality().equals(other.coHosts, coHosts)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is StartLivePayload&&(identical(other.title, title) || other.title == title)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.mediaMode, mediaMode) || other.mediaMode == mediaMode)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other.equipmentList, equipmentList)&&const DeepCollectionEquality().equals(other.coHosts, coHosts)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,title,liveType,category,contentRating,access,gymId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(equipmentList),const DeepCollectionEquality().hash(coHosts),recordingConsent);
+int get hashCode => Object.hash(runtimeType,title,liveType,mediaMode,audienceNote,category,contentRating,access,gymId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(equipmentList),const DeepCollectionEquality().hash(coHosts),recordingConsent);
 
 @override
 String toString() {
-  return 'StartLivePayload(title: $title, liveType: $liveType, category: $category, contentRating: $contentRating, access: $access, gymId: $gymId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, coHosts: $coHosts, recordingConsent: $recordingConsent)';
+  return 'StartLivePayload(title: $title, liveType: $liveType, mediaMode: $mediaMode, audienceNote: $audienceNote, category: $category, contentRating: $contentRating, access: $access, gymId: $gymId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, coHosts: $coHosts, recordingConsent: $recordingConsent)';
 }
 
 
@@ -2962,7 +2971,7 @@ abstract mixin class $StartLivePayloadCopyWith<$Res>  {
   factory $StartLivePayloadCopyWith(StartLivePayload value, $Res Function(StartLivePayload) _then) = _$StartLivePayloadCopyWithImpl;
 @useResult
 $Res call({
- String title,@JsonKey(name: 'live_type') String liveType, String category,@JsonKey(name: 'content_rating') String contentRating, String access,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'co_hosts') List<String> coHosts,@JsonKey(name: 'recording_consent') String? recordingConsent
+ String title,@JsonKey(name: 'live_type') String liveType,@JsonKey(name: 'media_mode') String mediaMode,@JsonKey(name: 'audience_note') String audienceNote, String category,@JsonKey(name: 'content_rating') String contentRating, String access,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'co_hosts') List<String> coHosts,@JsonKey(name: 'recording_consent') String? recordingConsent
 });
 
 
@@ -2979,10 +2988,12 @@ class _$StartLivePayloadCopyWithImpl<$Res>
 
 /// Create a copy of StartLivePayload
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? title = null,Object? liveType = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? gymId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? coHosts = null,Object? recordingConsent = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? title = null,Object? liveType = null,Object? mediaMode = null,Object? audienceNote = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? gymId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? coHosts = null,Object? recordingConsent = freezed,}) {
   return _then(_self.copyWith(
 title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,liveType: null == liveType ? _self.liveType : liveType // ignore: cast_nullable_to_non_nullable
+as String,mediaMode: null == mediaMode ? _self.mediaMode : mediaMode // ignore: cast_nullable_to_non_nullable
+as String,audienceNote: null == audienceNote ? _self.audienceNote : audienceNote // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,contentRating: null == contentRating ? _self.contentRating : contentRating // ignore: cast_nullable_to_non_nullable
 as String,access: null == access ? _self.access : access // ignore: cast_nullable_to_non_nullable
@@ -3077,10 +3088,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String title, @JsonKey(name: 'live_type')  String liveType,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'co_hosts')  List<String> coHosts, @JsonKey(name: 'recording_consent')  String? recordingConsent)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String title, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode, @JsonKey(name: 'audience_note')  String audienceNote,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'co_hosts')  List<String> coHosts, @JsonKey(name: 'recording_consent')  String? recordingConsent)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _StartLivePayload() when $default != null:
-return $default(_that.title,_that.liveType,_that.category,_that.contentRating,_that.access,_that.gymId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.coHosts,_that.recordingConsent);case _:
+return $default(_that.title,_that.liveType,_that.mediaMode,_that.audienceNote,_that.category,_that.contentRating,_that.access,_that.gymId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.coHosts,_that.recordingConsent);case _:
   return orElse();
 
 }
@@ -3098,10 +3109,10 @@ return $default(_that.title,_that.liveType,_that.category,_that.contentRating,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String title, @JsonKey(name: 'live_type')  String liveType,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'co_hosts')  List<String> coHosts, @JsonKey(name: 'recording_consent')  String? recordingConsent)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String title, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode, @JsonKey(name: 'audience_note')  String audienceNote,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'co_hosts')  List<String> coHosts, @JsonKey(name: 'recording_consent')  String? recordingConsent)  $default,) {final _that = this;
 switch (_that) {
 case _StartLivePayload():
-return $default(_that.title,_that.liveType,_that.category,_that.contentRating,_that.access,_that.gymId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.coHosts,_that.recordingConsent);case _:
+return $default(_that.title,_that.liveType,_that.mediaMode,_that.audienceNote,_that.category,_that.contentRating,_that.access,_that.gymId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.coHosts,_that.recordingConsent);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3118,10 +3129,10 @@ return $default(_that.title,_that.liveType,_that.category,_that.contentRating,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String title, @JsonKey(name: 'live_type')  String liveType,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'co_hosts')  List<String> coHosts, @JsonKey(name: 'recording_consent')  String? recordingConsent)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String title, @JsonKey(name: 'live_type')  String liveType, @JsonKey(name: 'media_mode')  String mediaMode, @JsonKey(name: 'audience_note')  String audienceNote,  String category, @JsonKey(name: 'content_rating')  String contentRating,  String access, @JsonKey(name: 'gym_id')  String? gymId, @JsonKey(name: 'scheduled_for')  String? scheduledFor, @JsonKey(name: 'is_recurring')  bool isRecurring, @JsonKey(name: 'equipment_list')  List<String> equipmentList, @JsonKey(name: 'co_hosts')  List<String> coHosts, @JsonKey(name: 'recording_consent')  String? recordingConsent)?  $default,) {final _that = this;
 switch (_that) {
 case _StartLivePayload() when $default != null:
-return $default(_that.title,_that.liveType,_that.category,_that.contentRating,_that.access,_that.gymId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.coHosts,_that.recordingConsent);case _:
+return $default(_that.title,_that.liveType,_that.mediaMode,_that.audienceNote,_that.category,_that.contentRating,_that.access,_that.gymId,_that.scheduledFor,_that.isRecurring,_that.equipmentList,_that.coHosts,_that.recordingConsent);case _:
   return null;
 
 }
@@ -3133,11 +3144,13 @@ return $default(_that.title,_that.liveType,_that.category,_that.contentRating,_t
 @JsonSerializable()
 
 class _StartLivePayload implements StartLivePayload {
-  const _StartLivePayload({this.title = '', @JsonKey(name: 'live_type') this.liveType = 'open_sweat', this.category = 'strength', @JsonKey(name: 'content_rating') this.contentRating = 'general', this.access = 'public', @JsonKey(name: 'gym_id') this.gymId, @JsonKey(name: 'scheduled_for') this.scheduledFor, @JsonKey(name: 'is_recurring') this.isRecurring = false, @JsonKey(name: 'equipment_list') final  List<String> equipmentList = const <String>[], @JsonKey(name: 'co_hosts') final  List<String> coHosts = const <String>[], @JsonKey(name: 'recording_consent') this.recordingConsent}): _equipmentList = equipmentList,_coHosts = coHosts;
+  const _StartLivePayload({this.title = '', @JsonKey(name: 'live_type') this.liveType = 'open_sweat', @JsonKey(name: 'media_mode') this.mediaMode = 'host_video', @JsonKey(name: 'audience_note') this.audienceNote = '', this.category = 'strength', @JsonKey(name: 'content_rating') this.contentRating = 'general', this.access = 'public', @JsonKey(name: 'gym_id') this.gymId, @JsonKey(name: 'scheduled_for') this.scheduledFor, @JsonKey(name: 'is_recurring') this.isRecurring = false, @JsonKey(name: 'equipment_list') final  List<String> equipmentList = const <String>[], @JsonKey(name: 'co_hosts') final  List<String> coHosts = const <String>[], @JsonKey(name: 'recording_consent') this.recordingConsent}): _equipmentList = equipmentList,_coHosts = coHosts;
   factory _StartLivePayload.fromJson(Map<String, dynamic> json) => _$StartLivePayloadFromJson(json);
 
 @override@JsonKey() final  String title;
 @override@JsonKey(name: 'live_type') final  String liveType;
+@override@JsonKey(name: 'media_mode') final  String mediaMode;
+@override@JsonKey(name: 'audience_note') final  String audienceNote;
 @override@JsonKey() final  String category;
 @override@JsonKey(name: 'content_rating') final  String contentRating;
 @override@JsonKey() final  String access;
@@ -3173,16 +3186,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _StartLivePayload&&(identical(other.title, title) || other.title == title)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other._equipmentList, _equipmentList)&&const DeepCollectionEquality().equals(other._coHosts, _coHosts)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _StartLivePayload&&(identical(other.title, title) || other.title == title)&&(identical(other.liveType, liveType) || other.liveType == liveType)&&(identical(other.mediaMode, mediaMode) || other.mediaMode == mediaMode)&&(identical(other.audienceNote, audienceNote) || other.audienceNote == audienceNote)&&(identical(other.category, category) || other.category == category)&&(identical(other.contentRating, contentRating) || other.contentRating == contentRating)&&(identical(other.access, access) || other.access == access)&&(identical(other.gymId, gymId) || other.gymId == gymId)&&(identical(other.scheduledFor, scheduledFor) || other.scheduledFor == scheduledFor)&&(identical(other.isRecurring, isRecurring) || other.isRecurring == isRecurring)&&const DeepCollectionEquality().equals(other._equipmentList, _equipmentList)&&const DeepCollectionEquality().equals(other._coHosts, _coHosts)&&(identical(other.recordingConsent, recordingConsent) || other.recordingConsent == recordingConsent));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,title,liveType,category,contentRating,access,gymId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(_equipmentList),const DeepCollectionEquality().hash(_coHosts),recordingConsent);
+int get hashCode => Object.hash(runtimeType,title,liveType,mediaMode,audienceNote,category,contentRating,access,gymId,scheduledFor,isRecurring,const DeepCollectionEquality().hash(_equipmentList),const DeepCollectionEquality().hash(_coHosts),recordingConsent);
 
 @override
 String toString() {
-  return 'StartLivePayload(title: $title, liveType: $liveType, category: $category, contentRating: $contentRating, access: $access, gymId: $gymId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, coHosts: $coHosts, recordingConsent: $recordingConsent)';
+  return 'StartLivePayload(title: $title, liveType: $liveType, mediaMode: $mediaMode, audienceNote: $audienceNote, category: $category, contentRating: $contentRating, access: $access, gymId: $gymId, scheduledFor: $scheduledFor, isRecurring: $isRecurring, equipmentList: $equipmentList, coHosts: $coHosts, recordingConsent: $recordingConsent)';
 }
 
 
@@ -3193,7 +3206,7 @@ abstract mixin class _$StartLivePayloadCopyWith<$Res> implements $StartLivePaylo
   factory _$StartLivePayloadCopyWith(_StartLivePayload value, $Res Function(_StartLivePayload) _then) = __$StartLivePayloadCopyWithImpl;
 @override @useResult
 $Res call({
- String title,@JsonKey(name: 'live_type') String liveType, String category,@JsonKey(name: 'content_rating') String contentRating, String access,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'co_hosts') List<String> coHosts,@JsonKey(name: 'recording_consent') String? recordingConsent
+ String title,@JsonKey(name: 'live_type') String liveType,@JsonKey(name: 'media_mode') String mediaMode,@JsonKey(name: 'audience_note') String audienceNote, String category,@JsonKey(name: 'content_rating') String contentRating, String access,@JsonKey(name: 'gym_id') String? gymId,@JsonKey(name: 'scheduled_for') String? scheduledFor,@JsonKey(name: 'is_recurring') bool isRecurring,@JsonKey(name: 'equipment_list') List<String> equipmentList,@JsonKey(name: 'co_hosts') List<String> coHosts,@JsonKey(name: 'recording_consent') String? recordingConsent
 });
 
 
@@ -3210,10 +3223,12 @@ class __$StartLivePayloadCopyWithImpl<$Res>
 
 /// Create a copy of StartLivePayload
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? title = null,Object? liveType = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? gymId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? coHosts = null,Object? recordingConsent = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? title = null,Object? liveType = null,Object? mediaMode = null,Object? audienceNote = null,Object? category = null,Object? contentRating = null,Object? access = null,Object? gymId = freezed,Object? scheduledFor = freezed,Object? isRecurring = null,Object? equipmentList = null,Object? coHosts = null,Object? recordingConsent = freezed,}) {
   return _then(_StartLivePayload(
 title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,liveType: null == liveType ? _self.liveType : liveType // ignore: cast_nullable_to_non_nullable
+as String,mediaMode: null == mediaMode ? _self.mediaMode : mediaMode // ignore: cast_nullable_to_non_nullable
+as String,audienceNote: null == audienceNote ? _self.audienceNote : audienceNote // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,contentRating: null == contentRating ? _self.contentRating : contentRating // ignore: cast_nullable_to_non_nullable
 as String,access: null == access ? _self.access : access // ignore: cast_nullable_to_non_nullable

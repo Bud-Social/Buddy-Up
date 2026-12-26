@@ -24,6 +24,8 @@ export interface LiveBrowserParams {
 export interface StartLivePayload {
   title: string;
   live_type: string;
+  media_mode?: 'audio_only' | 'host_video' | 'speaker_stage' | 'everyone_av';
+  audience_note?: string;
   category: string;
   access?: string;
   artifact_fee?: Record<string, number>;
@@ -132,6 +134,9 @@ export const livesApi = {
 
   respondToSpeakRequest: (liveId: string, username: string, action: 'approve' | 'deny') =>
     apiClient.post<ApiResponse<null>>(`/lives/${liveId}/co-host/respond-request/`, { username, action }).then((r) => r.data),
+
+  moderateParticipant: (liveId: string, userId: string, action: 'mute' | 'unmute' | 'remove') =>
+    apiClient.post<ApiResponse<null>>(`/lives/${liveId}/participants/moderate/`, { user_id: userId, action }).then((r) => r.data),
 
   updateVisibility: (liveId: string, access: 'public' | 'buddies' | 'gym_members' | 'private') =>
     apiClient.patch<ApiResponse<{ access: string }>>(`/lives/${liveId}/visibility/`, { access }).then((r) => r.data),

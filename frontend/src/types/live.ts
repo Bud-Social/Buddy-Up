@@ -1,5 +1,6 @@
 export type LiveType = 'open_sweat' | 'buddy_circle' | 'gym_live' | 'pt_session_live' | 'random_drop' | 'practitioner_live' | 'audio';
 export type PipShape = 'circle' | 'rounded' | 'square' | 'rectangle' | 'fit' | 'fill';
+export type LiveMediaMode = 'audio_only' | 'host_video' | 'speaker_stage' | 'everyone_av';
 export type LiveStatus = 'scheduled' | 'live' | 'ended';
 
 export interface AgoraCredentials {
@@ -32,6 +33,9 @@ export interface BuddyLive {
   };
   title: string;
   live_type: LiveType;
+  media_mode?: LiveMediaMode;
+  can_publish_media?: boolean;
+  audience_note?: string;
   category: string;
   access: string;
   artifact_fee: Record<string, number> | null;
@@ -94,6 +98,8 @@ export interface AttendeeInfo {
 export interface LiveRoomData {
   credentials: LiveCredentials;
   live_type: string;
+  media_mode?: LiveMediaMode;
+  audience_note?: string;
   title: string;
   host_name: string;
   host_user_id: string;

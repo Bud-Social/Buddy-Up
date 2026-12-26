@@ -38,6 +38,12 @@ abstract class LiveRepository {
     @Body() Map<String, dynamic> body,
   );
 
+  @POST('/lives/{id}/participants/moderate/')
+  Future<dynamic> moderateParticipant(
+    @Path('id') String liveId,
+    @Body() Map<String, dynamic> body,
+  );
+
   @POST('/lives/{id}/join/')
   Future<dynamic> joinLive(@Path('id') String liveId);
 

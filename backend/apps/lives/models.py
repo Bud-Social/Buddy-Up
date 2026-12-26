@@ -22,6 +22,12 @@ LIVE_CATEGORIES = [
 
 
 class BuddyLive(TimestampedModel):
+    MEDIA_MODE_CHOICES = [
+        ('audio_only', 'Audio only'),
+        ('host_video', 'Host video; audience listens or requests to speak'),
+        ('speaker_stage', 'Host video; approved speakers may use audio or video'),
+        ('everyone_av', 'Video and audio available to everyone'),
+    ]
     LIVE_TYPES = [
         ('open_sweat', 'Open Sweat'),
         ('buddy_circle', 'Buddy Circle'),
@@ -55,6 +61,9 @@ class BuddyLive(TimestampedModel):
         help_text='Optional prompt or short overlay shown to the live audience.',
     )
     live_type = models.CharField(max_length=20, choices=LIVE_TYPES)
+    media_mode = models.CharField(
+        max_length=20, choices=MEDIA_MODE_CHOICES, default='host_video',
+    )
     category = models.CharField(max_length=50)
     content_rating = models.CharField(
         max_length=10, choices=CONTENT_RATING_CHOICES, default=CONTENT_RATING_DEFAULT,
@@ -198,6 +207,7 @@ class LiveAttendee(TimestampedModel):
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='attendee')
     joined_at = models.DateTimeField(auto_now_add=True)
     left_at = models.DateTimeField(null=True, blank=True)
+    is_removed = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'lives_attendee'

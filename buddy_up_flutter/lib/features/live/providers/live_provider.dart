@@ -12,6 +12,16 @@ import 'live_parse.dart';
 
 export 'live_parse.dart';
 
+/// A participant's explicit pre-join media choice. The LiveKit token remains
+/// authoritative for whether either track may be published.
+class LiveJoinMediaChoice {
+  final bool microphone;
+  final bool camera;
+  const LiveJoinMediaChoice({required this.microphone, required this.camera});
+}
+
+final Map<String, LiveJoinMediaChoice> liveJoinMediaChoices = {};
+
 final liveRepositoryProvider = Provider<LiveRepository>((ref) {
   final dio = ref.watch(apiClientProvider3).dio;
   return LiveRepository(dio);
@@ -290,7 +300,8 @@ final gymScheduleLivesProvider = FutureProvider.family<List<BuddyLive>, String>(
 /// paid gym live may 400 with an insufficient-balance message — callers
 /// surface [message] verbatim. Following refreshes the gym schedule and
 /// the live detail/browser lists.
-Future<({bool reminded, int? reminderMinutes, String? message})> rsvpLiveWithReminder(
+Future<({bool reminded, int? reminderMinutes, String? message})>
+rsvpLiveWithReminder(
   WidgetRef ref,
   BuddyLive live, {
   int? reminderMinutes,
@@ -303,9 +314,14 @@ Future<({bool reminded, int? reminderMinutes, String? message})> rsvpLiveWithRem
   try {
     await repo.rsvp(live.id, body: body);
   } on DioException catch (e) {
-    final msg = (e.response?.data is Map ? (e.response!.data as Map)['message'] : null)
-        ?.toString();
-    return (reminded: live.hasRsvped, reminderMinutes: live.rsvpReminderMinutes, message: msg);
+    final msg =
+        (e.response?.data is Map ? (e.response!.data as Map)['message'] : null)
+            ?.toString();
+    return (
+      reminded: live.hasRsvped,
+      reminderMinutes: live.rsvpReminderMinutes,
+      message: msg,
+    );
   }
   if (gymId != null) ref.invalidate(gymScheduleLivesProvider(gymId));
   ref.invalidate(liveDetailProvider(live.id));

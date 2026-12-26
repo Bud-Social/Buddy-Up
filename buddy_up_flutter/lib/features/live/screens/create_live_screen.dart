@@ -21,6 +21,7 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
   final _audienceNoteController = TextEditingController();
   final _feeController = TextEditingController();
   String _liveType = 'open_sweat';
+  String _mediaMode = 'host_video';
   String _category = 'strength';
   String _access = 'public';
   String _recordingConsent = 'auto_record';
@@ -132,17 +133,9 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
             ],
             const SizedBox(height: 16),
             BuddyInput(
-              label: 'Title (optional)',
+              label: 'Live title',
               controller: _titleController,
-              hint: 'Leave blank — Instant Live',
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Leave it blank and we will label this “Instant Live”.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 11,
-              ),
+              hint: 'e.g. Evening strength session',
             ),
             const SizedBox(height: 12),
             BuddyInput(
@@ -150,6 +143,33 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
               controller: _audienceNoteController,
               hint: 'e.g. Ask questions in the chat or follow along…',
               maxLines: 2,
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Audio and video',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final mode in const {
+                  'audio_only': 'Audio only',
+                  'host_video': 'Host video',
+                  'speaker_stage': 'Approved speakers can use mic or camera',
+                  'everyone_av': 'Everyone can use mic and camera',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(mode.value),
+                    selected: _mediaMode == mode.key,
+                    onSelected: (_) => setState(() => _mediaMode = mode.key),
+                  ),
+              ],
             ),
             const SizedBox(height: 20),
             Text(
@@ -367,7 +387,12 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
   }
 
   Future<void> _submit() async {
-    // Title is optional: a blank title is an Instant Live (server default).
+    if (_titleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a title before starting your live.')),
+      );
+      return;
+    }
     DateTime? scheduledFor;
     if (_scheduled) {
       if (_scheduleDate == null || _scheduleTime == null) {
@@ -401,10 +426,12 @@ class _CreateLiveScreenState extends ConsumerState<CreateLiveScreen> {
         if (_audienceNoteController.text.trim().isNotEmpty)
           'audience_note': _audienceNoteController.text.trim(),
         'live_type': _liveType,
+        'media_mode': _liveType == 'audio' ? 'audio_only' : _mediaMode,
         'category': _category,
         'access': _access,
         'recording_consent': _recordingConsent,
-        if (widget.gymId != null && widget.gymId!.isNotEmpty) 'gym_id': widget.gymId,
+        if (widget.gymId != null && widget.gymId!.isNotEmpty)
+          'gym_id': widget.gymId,
         if (fee > 0) 'artifact_fee': {'dumbbell': fee},
         if (scheduledFor != null)
           'scheduled_for': scheduledFor.toUtc().toIso8601String(),

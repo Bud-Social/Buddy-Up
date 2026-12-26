@@ -95,14 +95,7 @@ export default function Lives() {
 
   useEffect(() => { fetchLives(tab); }, [tab, fetchLives]);
 
-  const handleInstantLive = async () => {
-    try {
-      const res = await livesApi.startLive({ title: '', live_type: 'open_sweat', category: 'other', access: 'public' });
-      navigate(`/live/${res.data.live.id}`);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to start live. Check your connection.');
-    }
-  };
+  const handleInstantLive = () => setShowStartLive(true);
 
   const tabs: { key: Tab; label: string; icon: typeof Radio }[] = [
     { key: 'live', label: 'Live Now', icon: Radio },
@@ -118,8 +111,8 @@ export default function Lives() {
           <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setShowRandomDrop(true)}>
             <Flame size={14} /> Drop In
           </Button>
-          <Button size="sm" variant="secondary" className="gap-1.5" onClick={handleInstantLive} title="Go live instantly — no setup">
-            <Zap size={14} /> Instant
+          <Button size="sm" variant="secondary" className="gap-1.5" onClick={handleInstantLive} title="Start a live with quick setup">
+            <Zap size={14} /> Quick Live
           </Button>
           <Button size="sm" className="gap-1.5" onClick={() => setShowStartLive(true)}>
             <Radio size={14} /> Go Live
@@ -217,8 +210,15 @@ export default function Lives() {
                   style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
                 >
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <Video size={46} className="text-white/30" />
+                    {live.host?.avatar_url ? (
+                      <Avatar src={live.host.avatar_url} alt={live.host.display_name || 'Live host'} size="xl" className="ring-4 ring-white/25 shadow-2xl" />
+                    ) : <Video size={46} className="text-white/30" />}
                   </div>
+                  {live.audience_note && (
+                    <div className="absolute inset-x-16 bottom-3 rounded-xl bg-black/45 px-3 py-2 text-center text-xs text-white/90 line-clamp-2 backdrop-blur-sm">
+                      {live.audience_note}
+                    </div>
+                  )}
                   <span
                     className={`absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold text-white ${
                       isLive ? 'bg-buddy-red' : 'bg-black/55'
@@ -390,6 +390,8 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('strength');
   const [liveType, setLiveType] = useState('open_sweat');
+  const [mediaMode, setMediaMode] = useState<'audio_only' | 'host_video' | 'speaker_stage' | 'everyone_av'>('host_video');
+  const [audienceNote, setAudienceNote] = useState('');
   const [access, setAccess] = useState('public');
   const [equipment, setEquipment] = useState<string[]>([]);
   const [scheduledFor, setScheduledFor] = useState('');
@@ -441,13 +443,15 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
   };
 
   const handleStart = async () => {
-    if (!title.trim() && liveType !== 'audio') return;
+    if (!title.trim()) { setSubmitError('Add a title before starting your live.'); return; }
     setIsSubmitting(true);
     setSubmitError('');
     try {
       const payload: import('@/api/lives').StartLivePayload = {
-        title: title.trim() || (liveType === 'audio' ? 'Audio Live' : ''),
+        title: title.trim(),
         live_type: liveType,
+        media_mode: liveType === 'audio' ? 'audio_only' : mediaMode,
+        audience_note: audienceNote.trim() || undefined,
         category,
         access,
         equipment_list: equipment,
@@ -473,10 +477,15 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
   };
 
   const handleInstantStart = async () => {
+    if (!title.trim()) { setSubmitError('Add a title before starting your live.'); return; }
     setIsSubmitting(true);
     setSubmitError('');
     try {
-      const res = await livesApi.startLive({ title: '', live_type: 'open_sweat', category: 'other', access: 'public' });
+      const res = await livesApi.startLive({
+        title: title.trim(), live_type: liveType, media_mode: liveType === 'audio' ? 'audio_only' : mediaMode,
+        audience_note: audienceNote.trim() || undefined, category, access,
+        recording_consent: recordingConsent,
+      });
       onClose();
       navigate(`/live/${res.data.live.id}`);
     } catch (err: any) {
@@ -504,6 +513,29 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
           <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80}
             placeholder="e.g., Monday Morning HIIT"
             className="w-full bg-buddy-surface rounded-xl px-4 py-3 text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/50 focus:outline-none focus:ring-2 focus:ring-buddy-green/30" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-buddy-text-secondary mb-1.5">Prompt for the live discussion (optional)</label>
+          <textarea value={audienceNote} onChange={(e) => setAudienceNote(e.target.value)} maxLength={240}
+            placeholder="What should people discuss or respond to?"
+            className="w-full min-h-20 resize-y bg-buddy-surface rounded-xl px-4 py-3 text-sm text-buddy-text-primary placeholder:text-buddy-text-secondary/50 focus:outline-none focus:ring-2 focus:ring-buddy-green/30" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Audio and video setup</label>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {([
+              ['audio_only', 'Audio only', 'Host and approved speakers use audio; everyone else listens.'],
+              ['host_video', 'Host video', 'Audience listens; people can request to speak.'],
+              ['speaker_stage', 'Speaker stage', 'Approved speakers can join with a mic or camera.'],
+              ['everyone_av', 'Video + audio for everyone', 'Everyone may publish audio and video when joining.'],
+            ] as const).map(([value, label, desc]) => (
+              <button key={value} type="button" onClick={() => setMediaMode(value)}
+                className={`rounded-xl border-2 p-3 text-left ${mediaMode === value ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>
+                <span className="block text-sm font-semibold">{label}</span>
+                <span className="mt-1 block text-xs text-buddy-text-secondary">{desc}</span>
+              </button>
+            ))}
+          </div>
         </div>
         <div>
           <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Category</label>
@@ -648,7 +680,7 @@ function StartLiveSheet({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="p-4 border-t border-buddy-surface shrink-0">
-        <Button className="w-full" size="lg" onClick={handleStart} isLoading={isSubmitting} disabled={!title.trim() && liveType !== 'audio'}>
+        <Button className="w-full" size="lg" onClick={handleStart} isLoading={isSubmitting} disabled={!title.trim()}>
           <Radio size={18} className="mr-2" /> Go Live
         </Button>
       </div>

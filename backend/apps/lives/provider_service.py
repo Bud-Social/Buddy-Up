@@ -91,7 +91,10 @@ def generate_agora_token(channel_name, uid=0, role='publisher', token_expire_sec
     return '007' + base64.b64encode(compressed).decode('utf-8')
 
 
-def generate_livekit_token(room_name, identity, display_name='', avatar_url='', metadata='', can_publish=False, token_expire_sec=None):
+def generate_livekit_token(
+    room_name, identity, display_name='', avatar_url='', metadata='',
+    can_publish=False, can_publish_sources=None, token_expire_sec=None,
+):
     api_key = getattr(settings, 'LIVEKIT_API_KEY', '')
     api_secret = getattr(settings, 'LIVEKIT_API_SECRET', '')
 
@@ -104,18 +107,21 @@ def generate_livekit_token(room_name, identity, display_name='', avatar_url='', 
 
     from livekit import api as livekit_api
 
-    token = livekit_api.AccessToken(api_key, api_secret) \
-        .with_identity(identity) \
-        .with_name(display_name or identity) \
+    token = (
+        livekit_api.AccessToken(api_key, api_secret)
+        .with_identity(identity)
+        .with_name(display_name or identity)
         .with_grants(
             livekit_api.VideoGrants(
-            room_join=True,
-            room=room_name,
-            can_publish=can_publish,
-            can_subscribe=True,
+                room_join=True,
+                room=room_name,
+                can_publish=can_publish,
+                can_subscribe=True,
+                can_publish_sources=can_publish_sources if can_publish else [],
             )
-        ) \
+        )
         .with_ttl(datetime.timedelta(seconds=token_expire_sec))
+    )
 
     if avatar_url:
         token.with_metadata(avatar_url)
@@ -141,6 +147,7 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
     avatar_url = ''
     if uid:
         identity = str(uid)
+        profile = None
     elif request and request.user.is_authenticated:
         profile = request.user.profile
         identity = str(profile.user_id)
@@ -148,12 +155,23 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
         avatar_url = profile.avatar_url
     else:
         identity = f"anon_{secrets.token_hex(4)}"
+        profile = None
+
+    publish_sources = []
+    if can_publish:
+        from livekit import api as livekit_api
+
+        publish_sources = [livekit_api.TrackSource.MICROPHONE]
+        is_host = profile is not None and profile.pk == live.host_id
+        if is_host or live.media_mode in ('speaker_stage', 'everyone_av'):
+            publish_sources.append(livekit_api.TrackSource.CAMERA)
 
     # Agora is deliberately no longer issued to clients. LiveKit is the
     # self-hosted WebRTC transport for all new rooms.
     livekit_token = generate_livekit_token(
         livekit_room, identity=identity, display_name=display_name,
         avatar_url=avatar_url, can_publish=can_publish,
+        can_publish_sources=publish_sources,
         token_expire_sec=int(getattr(settings, 'REALTIME_TOKEN_TTL', 900)),
     )
 

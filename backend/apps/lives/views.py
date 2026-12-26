@@ -4,6 +4,7 @@ from django.db import IntegrityError, models as db_models, transaction
 from django.utils import timezone
 from django.core.cache import cache
 import json
+import logging
 
 from rest_framework import views, permissions, status
 from rest_framework.response import Response
@@ -28,12 +29,49 @@ from .access import (
 from apps.profiles.models import Profile
 from apps.wallet.models import ArtifactTransaction
 
+logger = logging.getLogger(__name__)
+
 
 def get_live_viewer_count(live_id):
     try:
         return cache.scard(f'live_viewers:{live_id}')
     except (AttributeError, TypeError):
         return 0
+
+
+def grant_livekit_speaker_permission(live, profile):
+    """Update an already-connected speaker after a host approval."""
+    if live.status != 'live':
+        return False
+    try:
+        from asgiref.sync import async_to_sync
+        from livekit import api as lk_api
+
+        async def grant():
+            url = getattr(settings, 'LIVEKIT_URL', '').replace('wss://', 'https://').replace('ws://', 'http://')
+            lk = lk_api.LiveKitAPI(url, getattr(settings, 'LIVEKIT_API_KEY', ''), getattr(settings, 'LIVEKIT_API_SECRET', ''))
+            try:
+                sources = [lk_api.TrackSource.MICROPHONE]
+                if live.media_mode in ('speaker_stage', 'everyone_av'):
+                    sources.append(lk_api.TrackSource.CAMERA)
+                await lk.room.update_participant(lk_api.UpdateParticipantRequest(
+                    room=str(live.id),
+                    identity=str(profile.user_id),
+                    permission=lk_api.ParticipantPermission(
+                        can_subscribe=True,
+                        can_publish=True,
+                        can_publish_data=True,
+                        can_publish_sources=sources,
+                    ),
+                ))
+            finally:
+                await lk.aclose()
+
+        async_to_sync(grant)()
+        return True
+    except Exception:  # noqa: BLE001 - rejoining issues a fresh scoped token
+        logger.exception('Could not update LiveKit speaker permission for live %s', live.id)
+        return False
 
 
 class LiveCategoriesView(views.APIView):
@@ -135,9 +173,11 @@ class LiveDetailView(views.APIView):
             }, status=status.HTTP_404_NOT_FOUND)
         live.viewer_count_cache = get_live_viewer_count(str(live.id))
         serializer = BuddyLiveSerializer(live, context={'request': request})
+        data = dict(serializer.data)
+        data['can_publish_media'] = may_publish_media(live, request.user.profile)
         return Response({
             'success': True,
-            'data': serializer.data,
+            'data': data,
             'message': 'OK',
             'errors': None,
             'pagination': None,
@@ -180,7 +220,9 @@ class StartLiveView(views.APIView):
         live = BuddyLive.objects.create(
             host=request.user.profile,
             title=title,
+            audience_note=data.get('audience_note', ''),
             live_type=data.get('live_type', 'open_sweat'),
+            media_mode='audio_only' if data.get('live_type') == 'audio' else data.get('media_mode', 'host_video'),
             category=data.get('category', 'other'),
             access=data.get('access', 'public'),
             artifact_fee=data.get('artifact_fee'),
@@ -350,6 +392,8 @@ class JoinLiveView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         user = request.user.profile
+        if live.attendees.filter(user=user, is_removed=True).exists():
+            return Response({'success': False, 'data': None, 'message': 'You were removed from this live.', 'errors': None, 'pagination': None}, status=status.HTTP_403_FORBIDDEN)
         if not can_access_live(live, user):
             return Response({
                 'success': False, 'data': None,
@@ -430,6 +474,8 @@ class JoinLiveView(views.APIView):
                 'live_id': str(live.id),
                 'credentials': credentials,
                 'live_type': live.live_type,
+                'media_mode': live.media_mode,
+                'audience_note': live.audience_note,
                 'host_name': live.host.display_name,
                 'host_user_id': str(live.host.user_id),
             },
@@ -843,6 +889,21 @@ class CohostInviteView(views.APIView):
         send_cohost_invite_notification.delay(
             str(request.user.profile.user_id), str(profile.user_id), str(live.id),
         )
+        try:
+            from asgiref.sync import async_to_sync
+            from channels.layers import get_channel_layer
+            async_to_sync(get_channel_layer().group_send)(f'live_{live.id}', {
+                'type': 'live_cohost_invite',
+                'data': {
+                    'type': 'live_cohost_invite',
+                    'user_id': str(profile.user_id),
+                    'username': profile.username,
+                    'display_name': profile.display_name,
+                    'avatar_url': profile.avatar_url,
+                },
+            })
+        except Exception:  # noqa: BLE001 - push notification is also queued above
+            logger.exception('Could not broadcast co-host invite for live %s', live.id)
 
         return Response({
             'success': True, 'data': None,
@@ -901,6 +962,17 @@ class RespondCohostInviteView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        if live.attendees.filter(user=profile, is_removed=True).exists():
+            try:
+                cache.srem(f'live_cohost_invites:{live_id}', str(profile.user_id))
+            except (AttributeError, TypeError):
+                pass
+            return Response({
+                'success': False, 'data': None,
+                'message': 'You were removed from this live and cannot accept an invite.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+
         try:
             cache.srem(f'live_cohost_invites:{live_id}', str(profile.user_id))
         except (AttributeError, TypeError):
@@ -909,6 +981,24 @@ class RespondCohostInviteView(views.APIView):
         if action == 'accept':
             live.co_hosts.add(profile)
             live.attendees.filter(user=profile).update(role='co_host')
+            media_permission_updated = grant_livekit_speaker_permission(live, profile)
+            try:
+                from asgiref.sync import async_to_sync
+                from channels.layers import get_channel_layer
+                async_to_sync(get_channel_layer().group_send)(f'live_{live.id}', {
+                    'type': 'live_cohost_response',
+                    'data': {
+                        'type': 'live_cohost_response',
+                        'user_id': str(profile.user_id),
+                        'username': profile.username,
+                        'display_name': profile.display_name,
+                        'avatar_url': profile.avatar_url,
+                        'action': 'approve',
+                        'media_permission_updated': media_permission_updated,
+                    },
+                })
+            except Exception:  # noqa: BLE001 - notification delivery is best-effort
+                logger.exception('Could not broadcast co-host acceptance for live %s', live.id)
 
         return Response({
             'success': True, 'data': None,
@@ -925,6 +1015,19 @@ class RequestToSpeakView(views.APIView):
     def post(self, request, live_id):
         live = get_object_or_404(BuddyLive, id=live_id)
         profile = request.user.profile
+
+        if live.status != 'live' or not has_live_admission(live, profile):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Join the live before requesting to speak.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        if live.media_mode == 'everyone_av':
+            return Response({
+                'success': False, 'data': None,
+                'message': 'This live already allows everyone to speak.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         if live.host == profile:
             return Response({
@@ -967,10 +1070,10 @@ class CohostRequestsView(views.APIView):
 
     def get(self, request, live_id):
         live = get_object_or_404(BuddyLive, id=live_id)
-        if live.host != request.user.profile:
+        if live.host != request.user.profile and not live.co_hosts.filter(pk=request.user.profile.pk).exists():
             return Response({
                 'success': False, 'data': [],
-                'message': 'Only the host can view speaker requests.',
+                'message': 'Only hosts and co-hosts can view speaker requests.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
 
@@ -1006,7 +1109,7 @@ class RespondToSpeakRequestView(views.APIView):
 
     def post(self, request, live_id):
         live = get_object_or_404(BuddyLive, id=live_id)
-        if live.host != request.user.profile:
+        if live.host != request.user.profile and not live.co_hosts.filter(pk=request.user.profile.pk).exists():
             return Response({
                 'success': False, 'data': None,
                 'message': 'Only the host can respond to speaker requests.',
@@ -1033,12 +1136,87 @@ class RespondToSpeakRequestView(views.APIView):
             live.co_hosts.add(profile)
             live.attendees.filter(user=profile).update(role='co_host')
 
+        media_permission_updated = (
+            grant_livekit_speaker_permission(live, profile)
+            if action == 'approve' else False
+        )
+
+        try:
+            from asgiref.sync import async_to_sync
+            from channels.layers import get_channel_layer
+            async_to_sync(get_channel_layer().group_send)(f'live_{live.id}', {
+                'type': 'live_cohost_response',
+                'data': {
+                    'type': 'live_cohost_response',
+                    'user_id': str(profile.user_id),
+                    'username': profile.username,
+                    'display_name': profile.display_name,
+                    'avatar_url': profile.avatar_url,
+                    'action': action,
+                    'media_permission_updated': media_permission_updated,
+                },
+            })
+        except Exception:  # noqa: BLE001 - notification delivery is best-effort
+            logger.exception('Could not broadcast speaker response for live %s', live.id)
+
         return Response({
             'success': True, 'data': None,
             'message': f'@{profile.username} can now speak.' if action == 'approve'
                        else f'@{profile.username}\'s request was denied.',
             'errors': None, 'pagination': None,
         })
+
+
+class LiveParticipantModerationView(views.APIView):
+    """Host-only media moderation backed by LiveKit's room service."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, live_id):
+        live = get_object_or_404(BuddyLive, id=live_id)
+        if live.host_id != request.user.profile.pk:
+            return Response({'success': False, 'data': None, 'message': 'Only the host can moderate participants.', 'errors': None, 'pagination': None}, status=status.HTTP_403_FORBIDDEN)
+        identity = str(request.data.get('user_id', '')).strip()
+        action = request.data.get('action')
+        if action not in ('mute', 'unmute', 'remove') or not identity:
+            return Response({'success': False, 'data': None, 'message': 'A participant and valid moderation action are required.', 'errors': None, 'pagination': None}, status=status.HTTP_400_BAD_REQUEST)
+        if identity == str(live.host.user_id):
+            return Response({'success': False, 'data': None, 'message': 'The host cannot moderate themselves.', 'errors': None, 'pagination': None}, status=status.HTTP_400_BAD_REQUEST)
+
+        from asgiref.sync import async_to_sync
+        from django.conf import settings
+        from livekit import api as lk_api
+
+        async def moderate():
+            url = getattr(settings, 'LIVEKIT_URL', '').replace('wss://', 'https://').replace('ws://', 'http://')
+            lk = lk_api.LiveKitAPI(url, getattr(settings, 'LIVEKIT_API_KEY', ''), getattr(settings, 'LIVEKIT_API_SECRET', ''))
+            try:
+                if action == 'remove':
+                    await lk.room.remove_participant(lk_api.RoomParticipantIdentity(room=str(live.id), identity=identity))
+                else:
+                    result = await lk.room.list_participants(lk_api.ListParticipantsRequest(room=str(live.id)))
+                    participant = next((p for p in result.participants if p.identity == identity), None)
+                    if participant is None:
+                        raise ValueError('Participant is no longer connected.')
+                    audio_tracks = [track.sid for track in participant.tracks if track.type == lk_api.TrackType.AUDIO]
+                    if not audio_tracks:
+                        raise ValueError('Participant has no published microphone track.')
+                    for sid in audio_tracks:
+                        await lk.room.mute_published_track(lk_api.MuteRoomTrackRequest(room=str(live.id), identity=identity, track_sid=sid, muted=(action == 'mute')))
+            finally:
+                await lk.aclose()
+
+        try:
+            async_to_sync(moderate)()
+        except ValueError as exc:
+            return Response({'success': False, 'data': None, 'message': str(exc), 'errors': None, 'pagination': None}, status=status.HTTP_409_CONFLICT)
+        except Exception:  # noqa: BLE001 - provider failures should not leak secrets
+            logger.exception('LiveKit moderation failed for live %s', live.id)
+            return Response({'success': False, 'data': None, 'message': 'LiveKit could not apply that moderation action.', 'errors': None, 'pagination': None}, status=status.HTTP_502_BAD_GATEWAY)
+
+        if action == 'remove':
+            LiveAttendee.objects.filter(live=live, user__user_id=identity).update(is_removed=True, left_at=timezone.now())
+            live.co_hosts.filter(user_id=identity).delete()
+        return Response({'success': True, 'data': None, 'message': f'Participant {action} applied.', 'errors': None, 'pagination': None})
 
 
 class LiveCredentialsView(views.APIView):
@@ -1062,6 +1240,7 @@ class LiveCredentialsView(views.APIView):
             'data': {
                 'credentials': credentials,
                 'live_type': live.live_type,
+                'media_mode': live.media_mode,
                 'title': live.title,
                 'host_name': live.host.display_name,
                 'host_user_id': live.host.user_id,

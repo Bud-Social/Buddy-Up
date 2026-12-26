@@ -8,14 +8,14 @@ part of 'live.dart';
 
 _AgoraCredentials _$AgoraCredentialsFromJson(Map<String, dynamic> json) =>
     _AgoraCredentials(
-      appId: json['appId'] as String,
+      appId: json['app_id'] as String,
       channel: json['channel'] as String,
       token: json['token'] as String?,
     );
 
 Map<String, dynamic> _$AgoraCredentialsToJson(_AgoraCredentials instance) =>
     <String, dynamic>{
-      'appId': instance.appId,
+      'app_id': instance.appId,
       'channel': instance.channel,
       'token': instance.token,
     };
@@ -25,7 +25,7 @@ _LiveKitCredentials _$LiveKitCredentialsFromJson(Map<String, dynamic> json) =>
       url: json['url'] as String,
       room: json['room'] as String,
       token: json['token'] as String,
-      canPublish: json['canPublish'] as bool? ?? true,
+      canPublish: json['can_publish'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$LiveKitCredentialsToJson(_LiveKitCredentials instance) =>
@@ -33,7 +33,7 @@ Map<String, dynamic> _$LiveKitCredentialsToJson(_LiveKitCredentials instance) =>
       'url': instance.url,
       'room': instance.room,
       'token': instance.token,
-      'canPublish': instance.canPublish,
+      'can_publish': instance.canPublish,
     };
 
 _LiveCredentials _$LiveCredentialsFromJson(Map<String, dynamic> json) =>
@@ -85,6 +85,7 @@ _BuddyLive _$BuddyLiveFromJson(Map<String, dynamic> json) => _BuddyLive(
   title: json['title'] as String? ?? '',
   audienceNote: json['audience_note'] as String? ?? '',
   liveType: json['live_type'] as String? ?? 'open_sweat',
+  mediaMode: json['media_mode'] as String? ?? 'host_video',
   category: json['category'] as String? ?? '',
   contentRating: json['content_rating'] as String? ?? 'general',
   access: json['access'] as String? ?? 'public',
@@ -123,6 +124,7 @@ Map<String, dynamic> _$BuddyLiveToJson(_BuddyLive instance) =>
       'title': instance.title,
       'audience_note': instance.audienceNote,
       'live_type': instance.liveType,
+      'media_mode': instance.mediaMode,
       'category': instance.category,
       'content_rating': instance.contentRating,
       'access': instance.access,
@@ -210,6 +212,8 @@ _LiveRoomData _$LiveRoomDataFromJson(Map<String, dynamic> json) =>
         json['credentials'] as Map<String, dynamic>,
       ),
       liveType: json['live_type'] as String? ?? '',
+      mediaMode: json['media_mode'] as String? ?? 'host_video',
+      audienceNote: json['audience_note'] as String? ?? '',
       title: json['title'] as String? ?? '',
       hostName: json['host_name'] as String? ?? '',
       hostUserId: json['host_user_id'] as String? ?? '',
@@ -228,6 +232,8 @@ Map<String, dynamic> _$LiveRoomDataToJson(_LiveRoomData instance) =>
     <String, dynamic>{
       'credentials': instance.credentials,
       'live_type': instance.liveType,
+      'media_mode': instance.mediaMode,
+      'audience_note': instance.audienceNote,
       'title': instance.title,
       'host_name': instance.hostName,
       'host_user_id': instance.hostUserId,
@@ -242,6 +248,8 @@ _StartLivePayload _$StartLivePayloadFromJson(Map<String, dynamic> json) =>
     _StartLivePayload(
       title: json['title'] as String? ?? '',
       liveType: json['live_type'] as String? ?? 'open_sweat',
+      mediaMode: json['media_mode'] as String? ?? 'host_video',
+      audienceNote: json['audience_note'] as String? ?? '',
       category: json['category'] as String? ?? 'strength',
       contentRating: json['content_rating'] as String? ?? 'general',
       access: json['access'] as String? ?? 'public',
@@ -265,6 +273,8 @@ Map<String, dynamic> _$StartLivePayloadToJson(_StartLivePayload instance) =>
     <String, dynamic>{
       'title': instance.title,
       'live_type': instance.liveType,
+      'media_mode': instance.mediaMode,
+      'audience_note': instance.audienceNote,
       'category': instance.category,
       'content_rating': instance.contentRating,
       'access': instance.access,

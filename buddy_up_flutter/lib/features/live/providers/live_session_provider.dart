@@ -276,6 +276,19 @@ class LiveSessionController extends Notifier<LiveSessionState> {
     state = state.copyWith(isMuted: !next, tiles: buildLiveTiles(state.room));
   }
 
+  Future<void> toggleCamera() async {
+    final room = state.room;
+    final local = room?.localParticipant;
+    if (local == null) return;
+    final next = !local.isCameraEnabled();
+    try {
+      await local.setCameraEnabled(next);
+    } catch (_) {
+      return;
+    }
+    state = state.copyWith(tiles: buildLiveTiles(room));
+  }
+
   /// Explicit end/leave: disconnects the room and clears the session.
   /// This is the ONLY path (besides provider disposal) that disconnects.
   Future<void> endSession() async {
@@ -302,9 +315,7 @@ class LiveSessionController extends Notifier<LiveSessionState> {
   /// the repository error when neither join nor credentials succeeds, so
   /// callers can map it with `apiErrorMessage`.
   Future<LiveRoomData?> rejoin(String liveId) async {
-    if (state.hasSession &&
-        state.liveId == liveId &&
-        state.room != null) {
+    if (state.hasSession && state.liveId == liveId && state.room != null) {
       return null;
     }
     final repo = ref.read(liveRepositoryProvider);

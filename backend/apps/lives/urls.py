@@ -21,6 +21,7 @@ urlpatterns = [
     path('<uuid:live_id>/co-host/request/', views.RequestToSpeakView.as_view(), name='co_host_request'),
     path('<uuid:live_id>/co-host/requests/', views.CohostRequestsView.as_view(), name='co_host_requests'),
     path('<uuid:live_id>/co-host/respond-request/', views.RespondToSpeakRequestView.as_view(), name='co_host_respond_request'),
+    path('<uuid:live_id>/participants/moderate/', views.LiveParticipantModerationView.as_view(), name='participant_moderate'),
     path('<uuid:live_id>/recording/init/', views.InitiateClientRecordingView.as_view(), name='recording_init'),
     path('<uuid:live_id>/recording/upload/', views.UploadReplayChunkView.as_view(), name='recording_upload'),
     path('<uuid:live_id>/recording/complete/', views.CompleteClientReplayView.as_view(), name='recording_complete'),

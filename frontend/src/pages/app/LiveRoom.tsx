@@ -23,7 +23,7 @@ import { useArtifactStore } from '@/store/artifactStore';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import useSimulatedAttendees from '@/hooks/useSimulatedAttendees';
 import VoiceIndicator from '@/components/live/VoiceIndicator';
-import type { LiveCredentials, LiveRoomData, CoHost, AttendeeInfo, PipShape } from '@/types/live';
+import type { LiveCredentials, LiveRoomData, BuddyLive, CoHost, AttendeeInfo, PipShape } from '@/types/live';
 import type { ChatMessage } from '@/hooks/useLiveWebSocket';
 
 type Provider = 'agora' | 'livekit' | null;
@@ -52,13 +52,31 @@ export default function LiveRoom() {
   const myUserId = profile?.user_id || '';
 
   const [roomData, setRoomData] = useState<LiveRoomData | null>(null);
+  const [livePreview, setLivePreview] = useState<BuddyLive | null>(null);
+  const [hasLocalSpeakerApproval, setHasLocalSpeakerApproval] = useState(false);
   const isHost = roomData?.host_user_id === myUserId;
+  const isCohost = hasLocalSpeakerApproval || !!roomData?.co_hosts?.some((cohost) => cohost.user_id === myUserId);
+  const canPublishFromPreview = !!livePreview && (
+    livePreview.can_publish_media ?? (
+      livePreview.host.user_id === myUserId ||
+      livePreview.media_mode === 'everyone_av'
+    )
+  );
+  const canPublishCameraFromPreview = canPublishFromPreview && !!livePreview && (
+    livePreview.host.user_id === myUserId ||
+    livePreview.media_mode === 'speaker_stage' ||
+    livePreview.media_mode === 'everyone_av'
+  );
   const [provider, setProvider] = useState<Provider>(null);
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
   const [error, setError] = useState('');
-  const [isMicOn, setIsMicOn] = useState(true);
-  const [isCamOn, setIsCamOn] = useState(true);
+  const [isMicOn, setIsMicOn] = useState(false);
+  const [isCamOn, setIsCamOn] = useState(false);
+  const [joinConfirmed, setJoinConfirmed] = useState(false);
+  const [joinMicChoice, setJoinMicChoice] = useState(true);
+  const [joinCamChoice, setJoinCamChoice] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const handledCohostEventRef = useRef<unknown>(null);
   const [copied, setCopied] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -152,7 +170,10 @@ export default function LiveRoom() {
   const [coHostUsername, setCoHostUsername] = useState('');
   const [coHosts] = useState<CoHost[]>([]);
 
-  const isAudioLive = roomData?.live_type === 'audio';
+  const isAudioLive = roomData?.media_mode === 'audio_only' || (!roomData?.media_mode && roomData?.live_type === 'audio');
+  const canPublishCamera = !!roomData && (
+    isHost || roomData.media_mode === 'speaker_stage' || roomData.media_mode === 'everyone_av'
+  );
   const [speakerRequests, setSpeakerRequests] = useState<{ user_id: string; username: string; display_name: string; avatar_url: string }[]>([]);
   const [hasRequestedToSpeak, setHasRequestedToSpeak] = useState(false);
   const [cohostToast, setCohostToast] = useState('');
@@ -187,21 +208,13 @@ export default function LiveRoom() {
     }).catch(() => {});
   }, [liveId, feedbackPinned, isHost]);
 
-  // Chat auto-scroll: pinned to latest unless the user scrolled away.
-  // Scrolling back to the bottom (or hitting Jump to latest) re-engages it.
+  // Keep the live chat pinned to the newest message as the room updates.
   useEffect(() => {
     const el = chatScrollRef.current;
     if (!el) return;
-    if (prevChatLenRef.current === 0) {
-      el.scrollTop = el.scrollHeight;
-    } else if (chatMessages.length > prevChatLenRef.current) {
-      const delta = chatMessages.length - prevChatLenRef.current;
-      if (nearBottomRef.current) {
-        el.scrollTop = el.scrollHeight;
-      } else {
-        setUnseenWhilePaused((n) => n + delta);
-      }
-    }
+    el.scrollTop = el.scrollHeight;
+    nearBottomRef.current = true;
+    setUnseenWhilePaused(0);
     prevChatLenRef.current = chatMessages.length;
   }, [chatMessages]);
 
@@ -554,34 +567,61 @@ export default function LiveRoom() {
   const fetchRoomData = useCallback(async () => {
     if (!liveId) return;
     try {
-      // Admission performs access and payment checks before a media token is issued.
+      const res = await livesApi.getLive(liveId);
+      setLivePreview(res.data);
+      const isHostUser = res.data.host.user_id === myUserId;
+      const canPublish = res.data.can_publish_media ?? (
+        isHostUser || res.data.media_mode === 'everyone_av' || res.data.media_mode === 'speaker_stage'
+      );
+      setJoinMicChoice(canPublish);
+      setJoinCamChoice(canPublish && isHostUser && res.data.media_mode !== 'audio_only');
+      setJoinConfirmed(false);
+    } catch {
+      setConnectionState('failed');
+      setError('Failed to load live details.');
+    }
+  }, [liveId, myUserId]);
+
+  const admitAndConnect = useCallback(async () => {
+    if (!liveId || !livePreview || connectionState === 'connecting') return;
+    setError('');
+    setConnectionState('connecting');
+    try {
+      // Admission and any entry fee happen only after the attendee confirms
+      // their mic/camera choice.
       await livesApi.joinLive(liveId);
       track('live.joined', { object_type: 'live', object_id: liveId, surface: 'live_room' });
       const res = await livesApi.getLiveCredentials(liveId);
       setRoomData(res.data);
-    } catch {
-      setError('Failed to load live session.');
+      setJoinConfirmed(true);
+    } catch (err: any) {
+      setConnectionState('disconnected');
+      setError(err?.response?.data?.message || 'Failed to join this live.');
     }
-  }, [liveId]);
+  }, [liveId, livePreview, connectionState]);
 
   useEffect(() => {
     fetchRoomData();
   }, [fetchRoomData]);
 
-  // Refresh pending speaker requests whenever the cohost panel opens
+  // Keep pending speaker requests visible to the host while the room is open.
   useEffect(() => {
-    if (showCoHostInput && isHost && liveId) {
-      livesApi.getCohostRequests(liveId).then((res) => setSpeakerRequests(res.data || [])).catch(() => {});
-    }
-  }, [showCoHostInput, isHost, liveId]);
+    if ((!isHost && !isCohost) || !liveId) return;
+    const refresh = () => livesApi.getCohostRequests(liveId).then((res) => setSpeakerRequests(res.data || [])).catch(() => {});
+    refresh();
+    const timer = window.setInterval(refresh, 10000);
+    return () => window.clearInterval(timer);
+  }, [isHost, isCohost, liveId]);
 
   // React to realtime cohost events broadcast through the room socket
   useEffect(() => {
     if (cohostEvents.length === 0) return;
     const last = cohostEvents[cohostEvents.length - 1];
     if (!last?.display_name) return;
+    if (handledCohostEventRef.current === last) return;
+    handledCohostEventRef.current = last;
     if (last.action === 'request') {
-      if (isHost) {
+      if (isHost || isCohost) {
         showCohostToast(`${last.display_name} requested to speak`);
         livesApi.getCohostRequests(liveId!).then((res) => setSpeakerRequests(res.data || [])).catch(() => {});
       }
@@ -591,10 +631,15 @@ export default function LiveRoom() {
       }
     } else if (last.action === 'response') {
       if (last.user_id === myUserId) {
-        showCohostToast(last.action === 'response' && last.username ? `You're a co-host now!` : 'Cohost update');
+        if (last.media_permission_updated) {
+          setHasLocalSpeakerApproval(true);
+          showCohostToast('You can speak now. Turn on your mic or camera when ready.');
+        } else {
+          showCohostToast('You were approved. Rejoin the live to enable media.');
+        }
       }
     }
-  }, [cohostEvents, isHost, myUserId, liveId, showCohostToast]);
+  }, [cohostEvents, isHost, isCohost, myUserId, liveId, showCohostToast]);
 
   const joinLiveKit = useCallback(async (creds: LiveCredentials['livekit'], attempt: number) => {
     if (!creds.url || !creds.token) {
@@ -658,23 +703,22 @@ export default function LiveRoom() {
 
       let camOk = false;
       let micOk = false;
-      if (creds.can_publish) try {
-        if (isAudioLive) {
-          // Audio-only live — publish just the microphone
-          await room.localParticipant.setMicrophoneEnabled(true);
-          camOk = false;
-          micOk = true;
-        } else {
-          await room.localParticipant.enableCameraAndMicrophone();
-          camOk = true;
-          micOk = true;
+      if (creds.can_publish) {
+        if (joinMicChoice) {
+          try {
+            await room.localParticipant.setMicrophoneEnabled(true);
+            micOk = true;
+          } catch {
+            // Continue connecting even when the selected microphone is unavailable.
+          }
         }
-      } catch {
-        try {
-          await room.localParticipant.setMicrophoneEnabled(true);
-          micOk = true;
-        } catch {
-          // listening only — neither camera nor mic available
+        if (joinCamChoice && !isAudioLive) {
+          try {
+            await room.localParticipant.setCameraEnabled(true);
+            camOk = true;
+          } catch {
+            // Keep audio or listener access if the camera cannot start.
+          }
         }
       }
       setIsCamOn(camOk);
@@ -756,10 +800,10 @@ export default function LiveRoom() {
       setError('Could not connect to live session.');
       return false;
     }
-  }, [sortAttendees, handleSpeakerChange, profile, isAudioLive]);
+  }, [sortAttendees, handleSpeakerChange, profile, isAudioLive, joinMicChoice, joinCamChoice]);
 
   const connect = useCallback(async () => {
-    if (!roomData) return;
+    if (!roomData || !joinConfirmed) return;
     const creds = roomData.credentials;
     const attempt = ++connectAttemptRef.current;
     setConnectionState('connecting');
@@ -773,10 +817,10 @@ export default function LiveRoom() {
 
     setConnectionState('failed');
     setError('The self-hosted video service is unavailable.');
-  }, [roomData, joinLiveKit]);
+  }, [roomData, joinConfirmed, joinLiveKit]);
 
   useEffect(() => {
-    if (roomData && roomData.status !== 'ended') connect();
+    if (roomData && roomData.status !== 'ended' && joinConfirmed) connect();
     return () => {
       connectAttemptRef.current++;
       pipCleanupRef.current?.();
@@ -784,7 +828,7 @@ export default function LiveRoom() {
       stopClientRecording();
       leaveRoom();
     };
-  }, [roomData]);
+  }, [roomData, joinConfirmed, connect]);
 
   const toggleMic = async () => {
     const tracks = localTracksRef.current as Array<{ setEnabled: (v: boolean) => void; muted: boolean }>;
@@ -1116,7 +1160,7 @@ export default function LiveRoom() {
           <button onClick={handleCopyLink} className="p-2 rounded-lg hover:bg-buddy-surface text-buddy-text-secondary">
             {copied ? <Check size={18} /> : <Copy size={18} />}
           </button>
-          {isHost && (
+          {(isHost || isCohost) && (
             <button onClick={() => setShowCoHostInput(!showCoHostInput)} className="p-2 rounded-lg hover:bg-buddy-surface text-buddy-text-secondary" title="Manage co-hosts">
               <Crown size={18} />
             </button>
@@ -1178,7 +1222,6 @@ export default function LiveRoom() {
             if (!coHostUsername.trim() || !liveId) return;
             try {
               await livesApi.inviteCohost(liveId, coHostUsername.trim());
-              sendCohostEvent('cohost_invite', { username: coHostUsername.trim(), display_name: coHostUsername.trim() });
               showCohostToast(`Invited @${coHostUsername.trim()} to co-host`);
               setCoHostUsername('');
             } catch {}
@@ -1188,7 +1231,7 @@ export default function LiveRoom() {
       )}
 
       {/* SPEAKER REQUESTS — host panel */}
-      {showCoHostInput && isHost && speakerRequests.length > 0 && (
+      {(isHost || isCohost) && speakerRequests.length > 0 && (
         <div className="bg-buddy-surface/60 px-4 py-2 border-b border-buddy-surface-raised shrink-0 space-y-1.5">
           <p className="text-xs font-semibold text-buddy-text-secondary flex items-center gap-1.5">
             <Headphones size={12} /> Speaker requests ({speakerRequests.length})
@@ -1204,7 +1247,6 @@ export default function LiveRoom() {
                 try {
                   await livesApi.respondToSpeakRequest(liveId!, req.username, 'approve');
                   setSpeakerRequests((prev) => prev.filter((r) => r.user_id !== req.user_id));
-                  sendCohostEvent('cohost_response', { username: req.username, display_name: req.display_name, action: 'approve' });
                   showCohostToast(`@${req.username} can now speak`);
                 } catch {}
               }} className="text-[11px] bg-buddy-green text-[#04241A] px-2.5 py-1 rounded-lg font-semibold">Approve</button>
@@ -1266,7 +1308,7 @@ export default function LiveRoom() {
               <VideoOff size={48} className="mx-auto text-buddy-red" />
               <p className="text-buddy-text-secondary">{error || 'Connection failed.'}</p>
               <div className="flex gap-2 justify-center">
-                <Button onClick={() => fetchRoomData()}>Retry</Button>
+                <Button onClick={() => livePreview ? admitAndConnect() : fetchRoomData()}>Retry</Button>
                 <Button variant="outline" onClick={handleLeave}>Leave</Button>
               </div>
             </div>
@@ -1275,6 +1317,48 @@ export default function LiveRoom() {
 
         {/* VIDEO AREA */}
         <div className="absolute inset-0">
+          {livePreview && !joinConfirmed && connectionState !== 'connecting' && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-buddy-black/85 px-4 py-8 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-2xl border border-buddy-surface-raised bg-buddy-surface p-5 shadow-2xl">
+                <p className="text-xs font-bold uppercase tracking-wider text-buddy-green">Before you join</p>
+                <h2 className="mt-1 text-xl font-bold text-buddy-text-primary">{livePreview.title}</h2>
+                <p className="mt-1 text-sm text-buddy-text-secondary">Hosted by {livePreview.host.display_name}</p>
+                <div className="mt-4 rounded-xl bg-buddy-black/50 p-3 text-sm text-buddy-text-secondary">
+                  {livePreview.media_mode === 'audio_only' ? 'Audio only · the camera stays off for everyone.' :
+                    livePreview.media_mode === 'speaker_stage' ? 'Host video · approved speakers can choose their mic and camera.' :
+                    livePreview.media_mode === 'everyone_av' ? 'Everyone may join with a mic, camera, or both.' :
+                    'Host video · audience members listen and can request to speak.'}
+                </div>
+                <p className="mt-4 text-sm font-semibold text-buddy-text-primary">Choose what to turn on when you join</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" disabled={!canPublishFromPreview}
+                    onClick={() => setJoinMicChoice((value) => !value)}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${joinMicChoice ? 'border-buddy-green bg-buddy-green/15 text-buddy-green' : 'border-buddy-surface-raised text-buddy-text-secondary'}`}>
+                    {joinMicChoice ? <Mic size={17} /> : <MicOff size={17} />} Microphone
+                  </button>
+                  <button type="button" disabled={!canPublishCameraFromPreview || livePreview.media_mode === 'audio_only'}
+                    onClick={() => setJoinCamChoice((value) => !value)}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${joinCamChoice ? 'border-buddy-green bg-buddy-green/15 text-buddy-green' : 'border-buddy-surface-raised text-buddy-text-secondary'}`}>
+                    {joinCamChoice ? <Video size={17} /> : <VideoOff size={17} />} Camera
+                  </button>
+                </div>
+                {livePreview.media_mode === 'host_video' && livePreview.host.user_id !== myUserId && (
+                  <p className="mt-2 text-xs text-buddy-text-secondary">You’ll join as a listener. Use “Request to speak” in the room if you’d like to join the stage.</p>
+                )}
+                {error && <p className="mt-3 text-sm text-buddy-red">{error}</p>}
+                <div className="mt-5 flex gap-2">
+                  <Button variant="outline" className="flex-1" onClick={handleLeave}>Leave</Button>
+                  <Button className="flex-1" onClick={admitAndConnect}>Join live</Button>
+                </div>
+              </div>
+            </div>
+          )}
+          {roomData?.audience_note?.trim() && (
+            <div className="absolute z-20 top-16 left-1/2 -translate-x-1/2 max-w-[min(90vw,36rem)] rounded-xl border border-white/10 bg-buddy-black/75 px-4 py-2.5 text-center shadow-xl backdrop-blur">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-buddy-green">Discussion prompt</p>
+              <p className="mt-0.5 text-sm text-white">{roomData.audience_note}</p>
+            </div>
+          )}
           {/* Focused speaker background */}
           <div ref={remoteContainerRef} className="absolute inset-0" />
 
@@ -1405,7 +1489,7 @@ export default function LiveRoom() {
           {/* GALLERY GRID — scrollable vertically, below host row */}
           {connectionState === 'connected' && !isAudioLive && (
             <div className={`absolute inset-0 z-10 overflow-y-auto scrollbar-hide ${hostRowPinned && allAttendees.length > 3 ? 'pt-14' : 'pt-0'} pb-36`}>
-              <div className="grid grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-1.5 p-1.5 pl-12 auto-rows-[minmax(80px,1fr)]">
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-1.5 p-1.5 pl-12 auto-rows-[minmax(100px,1fr)]">
                 {/* Screen share block (2×2, pinned top-left) */}
                 {isSharingScreen && (
                   <div className="col-span-2 row-span-2 rounded-lg overflow-hidden bg-buddy-surface border border-buddy-red/30 flex items-center justify-center text-buddy-text-secondary text-xs">
@@ -1424,7 +1508,7 @@ export default function LiveRoom() {
                 )}
 
                 {/* Attendee tiles */}
-                {allAttendees.filter((a) => !a.isLocal).map((att) => (
+                {allAttendees.slice(0, 4).filter((a) => !a.isLocal).map((att) => (
                   <div key={att.id} onClick={() => setFocusedSpeakerId(att.id)}
                     className={`relative rounded-lg overflow-hidden bg-buddy-surface border transition-all cursor-pointer ${
                       att.isSpeaking ? 'border-buddy-green ring-1 ring-buddy-green/30' : 'border-buddy-surface-raised hover:border-white/20'
@@ -1464,6 +1548,18 @@ export default function LiveRoom() {
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-buddy-black/80 to-transparent px-1.5 py-1">
                       <span className="text-[9px] text-white/80 truncate block">{att.displayName}</span>
                     </div>
+                    {isHost && !hosts.some((host) => host.id === att.id) && (
+                      <div className="absolute top-1 right-1 flex gap-1">
+                        <button title="Mute participant" aria-label={`Mute ${att.displayName}`} onClick={async (event) => {
+                          event.stopPropagation();
+                          try { await livesApi.moderateParticipant(liveId!, att.id, 'mute'); showCohostToast(`${att.displayName} muted`); } catch { showCohostToast('Could not mute participant'); }
+                        }} className="rounded-md bg-black/70 p-1.5 text-white hover:bg-black"><MicOff size={13} /></button>
+                        <button title="Remove participant" aria-label={`Remove ${att.displayName}`} onClick={async (event) => {
+                          event.stopPropagation();
+                          try { await livesApi.moderateParticipant(liveId!, att.id, 'remove'); showCohostToast(`${att.displayName} removed`); } catch { showCohostToast('Could not remove participant'); }
+                        }} className="rounded-md bg-black/70 p-1.5 text-white hover:bg-red-700"><LogOut size={13} /></button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1607,9 +1703,9 @@ export default function LiveRoom() {
             )}
 
             {/* Request to speak (attendees) */}
-            {!isHost && !roomData?.co_hosts?.some((ch) => ch.user_id === myUserId) && (
+            {!isHost && !isCohost && roomData?.media_mode !== 'everyone_av' && (
               <button onClick={async () => {
-                if (!liveId || hasRequestedToSpeak) return;
+                if (!liveId || hasRequestedToSpeak || isMicOn) return;
                 try {
                   await livesApi.requestToSpeak(liveId);
                   setHasRequestedToSpeak(true);
@@ -1617,12 +1713,13 @@ export default function LiveRoom() {
                   showCohostToast('Request sent to host');
                 } catch {}
               }}
-                className={`p-2.5 rounded-full transition-colors ${hasRequestedToSpeak ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary'}`}
+                disabled={hasRequestedToSpeak || isMicOn}
+                className={`p-2.5 rounded-full transition-colors ${hasRequestedToSpeak ? 'bg-buddy-green text-[#04241A]' : 'bg-buddy-surface text-buddy-text-primary'} disabled:opacity-50`}
                 title={hasRequestedToSpeak ? 'Request sent — waiting for host' : 'Request to speak'}
               >{hasRequestedToSpeak ? <Check size={16} /> : <UserPlus size={16} />}</button>
             )}
 
-            {!isAudioLive && (
+            {!isAudioLive && canPublishCamera && (
             <button onClick={toggleCam}
               className={`p-2.5 rounded-full transition-colors ${isCamOn ? 'bg-buddy-surface text-buddy-text-primary' : 'bg-buddy-red text-white'}`}
             >{isCamOn ? <Video size={16} /> : <VideoOff size={16} />}</button>

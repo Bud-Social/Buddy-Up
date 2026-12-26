@@ -6,7 +6,7 @@ part 'live.g.dart';
 @freezed
 abstract class AgoraCredentials with _$AgoraCredentials {
   const factory AgoraCredentials({
-    required String appId,
+    @JsonKey(name: 'app_id') required String appId,
     required String channel,
     String? token,
   }) = _AgoraCredentials;
@@ -21,7 +21,7 @@ abstract class LiveKitCredentials with _$LiveKitCredentials {
     required String url,
     required String room,
     required String token,
-    @Default(true) bool canPublish,
+    @JsonKey(name: 'can_publish') @Default(false) bool canPublish,
   }) = _LiveKitCredentials;
 
   factory LiveKitCredentials.fromJson(Map<String, dynamic> json) =>
@@ -74,6 +74,7 @@ abstract class BuddyLive with _$BuddyLive {
     @Default('') String title,
     @JsonKey(name: 'audience_note') @Default('') String audienceNote,
     @JsonKey(name: 'live_type') @Default('open_sweat') String liveType,
+    @JsonKey(name: 'media_mode') @Default('host_video') String mediaMode,
     @Default('') String category,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
     @Default('public') String access,
@@ -157,6 +158,8 @@ abstract class LiveRoomData with _$LiveRoomData {
   const factory LiveRoomData({
     required LiveCredentials credentials,
     @JsonKey(name: 'live_type') @Default('') String liveType,
+    @JsonKey(name: 'media_mode') @Default('host_video') String mediaMode,
+    @JsonKey(name: 'audience_note') @Default('') String audienceNote,
     @Default('') String title,
     @JsonKey(name: 'host_name') @Default('') String hostName,
     @JsonKey(name: 'host_user_id') @Default('') String hostUserId,
@@ -176,6 +179,8 @@ abstract class StartLivePayload with _$StartLivePayload {
   const factory StartLivePayload({
     @Default('') String title,
     @JsonKey(name: 'live_type') @Default('open_sweat') String liveType,
+    @JsonKey(name: 'media_mode') @Default('host_video') String mediaMode,
+    @JsonKey(name: 'audience_note') @Default('') String audienceNote,
     @Default('strength') String category,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
     @Default('public') String access,

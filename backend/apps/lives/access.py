@@ -100,8 +100,8 @@ def muted_host_ids(profile):
 
 
 def may_publish_media(live, profile):
-    """Public lives are broadcast-only; small circles and random drops are interactive."""
-    return is_host_or_cohost(live, profile) or live.live_type in INTERACTIVE_LIVE_TYPES
+    """Publisher grants follow the host's explicit room mode."""
+    return is_host_or_cohost(live, profile) or live.media_mode == 'everyone_av'
 
 
 def has_live_admission(live, profile):
@@ -110,4 +110,4 @@ def has_live_admission(live, profile):
         return True
     # Admission is permanent for a paid live; leaving only ends the current
     # media presence and must not charge the user again on rejoin.
-    return live.attendees.filter(user=profile).exists()
+    return live.attendees.filter(user=profile, is_removed=False).exists()

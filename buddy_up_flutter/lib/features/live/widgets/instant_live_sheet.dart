@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../core/auth/auth_provider.dart';
 import '../providers/live_provider.dart';
 import 'start_live_error.dart';
 
@@ -43,6 +42,7 @@ class _InstantLiveSheetState extends ConsumerState<InstantLiveSheet> {
   PermissionStatus? _microphone;
   String _quality = 'Auto';
   String? _category;
+  String _mediaMode = 'host_video';
   String _access = 'public';
   String _recordingConsent = 'auto_record';
   bool _submitting = false;
@@ -110,27 +110,21 @@ class _InstantLiveSheetState extends ConsumerState<InstantLiveSheet> {
     }
   }
 
-  String get _hostLabel {
-    final profile = ref.read(authProvider).profile;
-    final name = profile?.displayName.trim() ?? '';
-    if (name.isNotEmpty) return name;
-    final username = profile?.username.trim() ?? '';
-    if (username.isNotEmpty) return '@$username';
-    return 'You';
-  }
-
-  /// Auto label previewed under the title field while it stays blank.
-  String get _autoLabel => 'Instant Live with $_hostLabel';
-
   Future<void> _submit() async {
     if (_submitting) return;
+    if (_titleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a title before starting your live.')),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     try {
       final repo = ref.read(liveRepositoryProvider);
       final data = <String, dynamic>{
-        // Blank is allowed: the server defaults the title to Instant Live.
         'title': _titleController.text.trim(),
         'live_type': 'open_sweat',
+        'media_mode': _mediaMode,
         'category': _category ?? 'strength',
         'access': _access,
         'recording_consent': _recordingConsent,
@@ -224,20 +218,42 @@ class _InstantLiveSheetState extends ConsumerState<InstantLiveSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            _sectionLabel('Title (optional)'),
+            _sectionLabel('Live title'),
             const SizedBox(height: 8),
             TextField(
               controller: _titleController,
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
-                hintText: 'Leave blank — Instant Live',
+                hintText: 'e.g. Evening strength session',
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              blankTitle ? _autoLabel : 'Your title replaces the auto label.',
+              blankTitle
+                  ? 'Give your live a clear title.'
+                  : 'This title appears on the live card.',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+            ),
+            const SizedBox(height: 16),
+            _sectionLabel('Audio and video'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final mode in const {
+                  'audio_only': 'Audio only',
+                  'host_video': 'Host video',
+                  'speaker_stage': 'Approved speakers can speak',
+                  'everyone_av': 'Everyone audio + video',
+                }.entries)
+                  _chip(
+                    label: mode.value,
+                    selected: _mediaMode == mode.key,
+                    onSelected: () => setState(() => _mediaMode = mode.key),
+                  ),
+              ],
             ),
             const SizedBox(height: 16),
             _sectionLabel('Category'),

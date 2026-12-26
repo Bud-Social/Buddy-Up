@@ -891,6 +891,12 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
             return 'cohost'
         return 'viewer'
 
+    def _has_pending_cohost_request(self):
+        try:
+            return cache.sismember(f'live_cohost_requests:{self.live_id}', self.user_id)
+        except Exception:  # noqa: BLE001
+            return False
+
     async def receive_json(self, content, **kwargs):
         event_type = content.get('type', 'chat')
         if event_type not in self.ALLOWED_EVENT_TYPES:
@@ -930,7 +936,11 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
             if not self._limiter.allow('live_cohost'):
                 return
             role = await database_sync_to_async(self._load_live_role)()
-            if role == 'viewer' or (
+            pending_request = (
+                event_type == 'cohost_request'
+                and await database_sync_to_async(self._has_pending_cohost_request)()
+            )
+            if (role == 'viewer' and not pending_request) or (
                 event_type in self.HOST_ONLY_EVENT_TYPES and role != 'host'
             ):
                 logger.warning('Dropped cohost event %r from user=%s role=%s live=%s',

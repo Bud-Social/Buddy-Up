@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../data/models/live.dart';
+import '../providers/live_provider.dart';
 import '../../../shared/widgets/avatar.dart';
 import 'live_card.dart';
 
@@ -38,6 +39,8 @@ class _LivePreJoinSheet extends StatefulWidget {
 class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
   PermissionStatus? _camera;
   PermissionStatus? _microphone;
+  bool _joinMic = true;
+  bool _joinCamera = false;
 
   BuddyLive get live => widget.live;
 
@@ -80,6 +83,10 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
   }
 
   void _join() {
+    liveJoinMediaChoices[live.id] = LiveJoinMediaChoice(
+      microphone: _joinMic,
+      camera: _joinCamera && live.mediaMode != 'audio_only',
+    );
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
     if (widget.onJoin != null) {
@@ -99,6 +106,7 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final canSelectMedia = live.mediaMode == 'everyone_av';
     final scheduledAt = DateTime.tryParse(live.scheduledFor ?? '');
     final gradient = liveCategoryGradient(
       live.category.isNotEmpty ? live.category : live.liveType,
@@ -174,6 +182,12 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
                 if (live.category.isNotEmpty)
                   _metaChip(cs, live.category.replaceAll('_', ' ')),
                 _metaChip(cs, live.liveType.replaceAll('_', ' ')),
+                _metaChip(cs, switch (live.mediaMode) {
+                  'audio_only' => 'Audio only',
+                  'speaker_stage' => 'Host video · approved speakers may join',
+                  'everyone_av' => 'Everyone may use mic + camera',
+                  _ => 'Host video · audience listens or requests to speak',
+                }),
                 if (live.status == 'live' && live.viewerCount > 0)
                   _metaChip(cs, '${live.viewerCount} watching'),
                 if (live.status == 'scheduled' && scheduledAt != null)
@@ -209,6 +223,48 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
               permission: Permission.microphone,
             ),
             const SizedBox(height: 18),
+            Text(
+              'Join with',
+              style: TextStyle(
+                color: cs.onSurface,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              live.mediaMode == 'audio_only'
+                  ? 'Audio only for this live.'
+                  : live.mediaMode == 'everyone_av'
+                  ? 'Choose whether to publish your mic or camera.'
+                  : live.mediaMode == 'speaker_stage'
+                  ? 'Join as a listener. Approved speakers can turn on their mic or camera.'
+                  : 'Join as a listener. Request to speak if you want to join the audio stage.',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Microphone'),
+              subtitle: const Text('Start with your mic on'),
+              value: _joinMic,
+              onChanged: canSelectMedia
+                  ? (value) => setState(() => _joinMic = value)
+                  : null,
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Camera'),
+              subtitle: Text(
+                live.mediaMode == 'audio_only'
+                    ? 'Camera is off for this live'
+                    : 'Start with your camera on',
+              ),
+              value: _joinCamera && live.mediaMode != 'audio_only',
+              onChanged: !canSelectMedia || live.mediaMode == 'audio_only'
+                  ? null
+                  : (value) => setState(() => _joinCamera = value),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
