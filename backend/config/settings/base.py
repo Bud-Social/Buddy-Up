@@ -222,9 +222,12 @@ CELERY_TASK_ROUTES = {
 # Memory management: recycling workers prevents long-running memory leaks
 CELERY_WORKER_MAX_MEMORY_PER_CHILD = 10000
 
-# Beat entries: merged with config/celery.py's CELERY_BEAT_SCHEDULE by
-# config.celery (module entries win on key collisions).
+# Beat entries: merged with the module entries from config/celery.py
+# (module entries win on key collisions).
 from celery.schedules import crontab  # noqa: E402
+from common.celery_schedule import (  # noqa: E402
+    CELERY_BEAT_SCHEDULE as _MODULE_CELERY_BEAT_SCHEDULE,
+)
 
 CELERY_BEAT_SCHEDULE = {
     # Daily 03:15 UTC sweep: hard-deletes accounts whose scheduled deletion
@@ -293,6 +296,13 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.analytics.tasks.purge_expired_analytics_events',
         'schedule': crontab(hour='4', minute='40'),
     },
+}
+
+# Merge here, while Django is loading settings, so Celery's django.conf source
+# reads the complete schedule regardless of which module imported config first.
+CELERY_BEAT_SCHEDULE = {
+    **CELERY_BEAT_SCHEDULE,
+    **_MODULE_CELERY_BEAT_SCHEDULE,
 }
 
 # ---------------------------------------------------------------------------
