@@ -354,13 +354,31 @@ export function useLiveKitCall(conversationId: string | null) {
     roomRef.current = room;
 
     const onChange = () => rebuildTiles(room);
+    // Phase machine (mirrors Flutter): outgoing stays `calling` while alone in
+    // the room (ringing). It only moves to `connecting` once a remote joins, and
+    // to `in_call` once our transport is up with someone present or remote media
+    // flows. Incoming accepts start at `connecting` and promote to `in_call`
+    // when connected with a remote / when a remote track arrives.
+    const maybeInCall = () => {
+      if (attempt !== attemptRef.current) return;
+      const hasRemote = room.remoteParticipants.size > 0;
+      setCallState((s) => {
+        if (s === 'connecting' && hasRemote) return 'in_call';
+        if (s === 'calling' && hasRemote) return 'in_call';
+        return s;
+      });
+    };
     const onParticipantConnected = () => {
       onChange();
-      // A remote participant joining the room means our outgoing call was
-      // accepted: calling → connecting (in_call follows once connected).
-      if (attempt === attemptRef.current) {
-        setCallState((s) => (s === 'calling' ? 'connecting' : s));
-      }
+      if (attempt !== attemptRef.current) return;
+      setCallState((s) => (s === 'calling' ? 'connecting' : s));
+      maybeInCall();
+    };
+    const onTrackSubscribed = () => {
+      onChange();
+      if (attempt !== attemptRef.current) return;
+      setCallState((s) => (s === 'connecting' ? 'in_call' : s));
+      maybeInCall();
     };
     const onLocalTrackPublished = (publication: LocalTrackPublicationLike) => {
       onChange();
@@ -374,7 +392,7 @@ export function useLiveKitCall(conversationId: string | null) {
     room
       .on('participantConnected', onParticipantConnected)
       .on('participantDisconnected', onChange)
-      .on('trackSubscribed', onChange)
+      .on('trackSubscribed', onTrackSubscribed)
       .on('trackUnsubscribed', onChange)
       .on('trackPublished', onChange)
       .on('localTrackPublished', onLocalTrackPublished)
@@ -388,6 +406,18 @@ export function useLiveKitCall(conversationId: string | null) {
           if (event) setRemoteCallEvent(event);
         } catch { /* not a call event — ignore */ }
       })
+      .on('connected', () => {
+        // Connected to the SFU. An outgoing caller with no one else in the room
+        // is still ringing — stay in `calling` until a remote joins/subscribes.
+        if (attempt !== attemptRef.current) return;
+        onChange();
+        const hasRemote = room.remoteParticipants.size > 0;
+        setCallState((s) => {
+          if (s === 'connecting' && hasRemote) return 'in_call';
+          // Outgoing (calling) + no remote yet => keep ringing.
+          return s;
+        });
+      })
       .on('connectionStateChanged', (state: string) => {
         if (state === 'disconnected') {
           if (attempt === attemptRef.current) {
@@ -397,9 +427,6 @@ export function useLiveKitCall(conversationId: string | null) {
         }
       });
 
-    // Joining the SFU room now: show the connecting phase until media is
-    // published and we flip to in_call below.
-    setCallState((s) => (s === 'calling' ? 'connecting' : s));
     try {
       await room.connect(creds.livekit.url, creds.livekit.token);
     } catch {
@@ -443,7 +470,13 @@ export function useLiveKitCall(conversationId: string | null) {
 
     rebuildTiles(room);
     void camOk; void micOk;
-    setCallState('in_call');
+    // Do NOT force in_call: an outgoing caller with no remote participant is
+    // still ringing. Promote only when someone is already in the room (e.g.
+    // accepting into an active call / rejoin). Otherwise the room events above
+    // (participantConnected / trackSubscribed / connected) advance the phase.
+    if (room.remoteParticipants.size > 0) {
+      setCallState((s) => (s === 'calling' || s === 'connecting' ? 'in_call' : s));
+    }
 
     // Others already in the room see us immediately; ring state resolves there.
     return true;
@@ -561,7 +594,7 @@ export function useLiveKitCall(conversationId: string | null) {
 
   /** Accept an invite that arrived while this conversation wasn't open yet. */
   const acceptRinging = useCallback(async (type: 'audio' | 'video') => {
-    await join(type);
+    await join(type, { isIncoming: true });
   }, [join]);
 
   /** Publish a call event (on-screen text / captions) to everyone in the room. */

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../../core/audio/ringtone.dart';
 import '../../../data/repositories/messaging_repository.dart';
 import 'messaging_provider.dart';
 
@@ -294,7 +295,12 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
       event,
       hasRemoteParticipant: hasRemoteParticipant,
     );
-    if (next != state.phase) state = state.copyWith(phase: next);
+    if (next != state.phase) {
+      if (state.phase == LkCallPhase.calling && next != LkCallPhase.calling) {
+        unawaited(Ringtone.stop('ringback'));
+      }
+      state = state.copyWith(phase: next);
+    }
   }
 
   /// Start or join this conversation's call. Returns true when the room
@@ -320,6 +326,9 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
       videoSwitchPending: false,
       clearVideoSwitchRequest: true,
     );
+    if (!isIncoming) {
+      unawaited(Ringtone.playLoop('ringback', 'assets/ringtones/ringback.wav'));
+    }
 
     Map<String, dynamic> creds;
     try {
@@ -556,6 +565,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   }
 
   void _resetToIdle() {
+    unawaited(Ringtone.stop('ringback'));
     state = LiveKitCallState(
       callType: state.callType,
       conversationId: state.conversationId,
@@ -563,6 +573,7 @@ class LiveKitCallController extends Notifier<LiveKitCallState> {
   }
 
   void _markEnded() {
+    unawaited(Ringtone.stop('ringback'));
     state = state.copyWith(
       phase: nextLkCallPhase(state.phase, LkCallEvent.disconnected),
     );

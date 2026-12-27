@@ -17,7 +17,7 @@ import {
   ArrowLeft, Send, Phone, Video, MoreVertical, Check, CheckCheck,
   X, FileText, Plus, MapPin, BarChart2, Smile, Mic, Search, Calendar, Clock, Download, Forward,
   ChevronLeft, ChevronRight, Palette, Menu, UserCheck, Eye, EyeOff,
-  ArrowUpRight, ArrowDownLeft, Camera, Globe, BellOff, Archive, Ban, Flag,
+  ArrowUpRight, ArrowDownLeft, Camera, Globe, BellOff, Archive, Ban, Flag, CornerUpLeft,
 } from 'lucide-react';
 
 import { Avatar } from '@/components/ui/Avatar';
@@ -736,7 +736,9 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     if (convoId !== activeConvo.id) return;
     const type = normalized?.call_type ?? acceptedInvite.call_type;
     setAcceptedInvite(null);
-    void joinCall(type);
+    // Incoming accept: join as the callee (connecting) rather than starting a
+    // fresh outgoing ring, so we don't re-ring or flash the caller state.
+    void joinCall(type, { isIncoming: true });
   }, [acceptedInvite, activeConvo, joinCall, setAcceptedInvite]);
 
   // The hook owns the pending timeout; mirror its clear into the screen's
@@ -2229,13 +2231,18 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
                       {/* Reply context */}
                       {msg.reply_data && (
-                        <div className={`text-[10px] px-2.5 py-1 mb-1 rounded-lg max-w-[85%] border-l-2 ${
-                          isMine ? 'bg-buddy-black/10 border-buddy-black/30 text-buddy-black' : 'bg-buddy-surface-raised border-buddy-text-secondary/20 text-buddy-text-secondary'
+                        <div className={`mb-2 max-w-[85%] rounded-tl-[10px] rounded-tr-[10px] rounded-br-[10px] rounded-bl-[3px] border-l-[3px] px-2.5 py-2 ${
+                          isMine ? 'bg-buddy-black/10 border-buddy-black/30 text-buddy-black' : 'bg-buddy-surface-raised border-buddy-green/40 text-buddy-text-secondary'
                         }`}>
-                          <span className="font-bold block truncate leading-tight">
-                            {msg.reply_data.sender_name === profile?.display_name ? 'You' : msg.reply_data.sender_name}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <CornerUpLeft size={12} className={isMine ? 'text-buddy-black/80 shrink-0' : 'text-buddy-green shrink-0'} />
+                            <span className={`block truncate text-[11px] font-bold leading-tight ${isMine ? 'text-buddy-black' : 'text-buddy-green'}`}>
+                              {msg.reply_data.sender_name === profile?.display_name ? 'You' : msg.reply_data.sender_name}
+                            </span>
+                          </div>
+                          <span className={`mt-[3px] block text-[12px] leading-snug line-clamp-2 whitespace-pre-wrap break-words ${isMine ? 'text-buddy-black/80' : 'text-buddy-text-secondary'}`}>
+                            {msg.reply_data.body || '📎 Attachment'}
                           </span>
-                          <span className="truncate block opacity-80 mt-0.5 leading-snug">{msg.reply_data.body || '📎 Attachment'}</span>
                         </div>
                       )}
 
