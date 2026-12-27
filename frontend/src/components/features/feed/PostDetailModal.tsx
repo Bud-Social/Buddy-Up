@@ -9,7 +9,6 @@ import { feedApi } from '@/api';
 import { formatPostDate } from '@/utils/formatDate';
 import type { Post, Comment } from '@/types';
 import EmojiPicker, { Theme, EmojiStyle } from 'emoji-picker-react';
-import { EmojiImg } from '@/utils/emojiUtils';
 import { RichText } from '@/components/ui/RichText';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
@@ -130,7 +129,6 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
 
   const totalReactions = Object.values(reactionCounts).reduce((a, b) => a + b, 0);
   const reactionsArr = Object.entries(reactionCounts).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
-  const topReactions = reactionsArr.slice(0, 3);
   const remainingCount = reactionsArr.slice(3).reduce((s, [, c]) => s + c, 0);
 
   const displayPost = post;
@@ -384,14 +382,12 @@ export function PostDetailModal({ post: initialPost, onClose }: PostDetailModalP
               </button>
             </div>
 
-            {/* Reactions summary */}
+            {/* Reactions summary — the post detail shows the love/heart
+                icon with the total; per-type emoji glyphs are for the
+                pickers only. */}
             {totalReactions > 0 && (
               <div className="px-4 pb-2 flex items-center gap-1.5">
-                <div className="flex -space-x-1">
-                  {topReactions.map(([emoji]) => (
-                    <EmojiImg key={emoji} emoji={emoji} size={18} className="z-10 rounded-full" />
-                  ))}
-                </div>
+                <Heart size={14} className="text-buddy-green" />
                 <span className="text-xs font-medium text-buddy-text-secondary">
                   {totalReactions} reaction{totalReactions !== 1 ? 's' : ''}
                   {remainingCount > 0 && ` (+${remainingCount} more)`}

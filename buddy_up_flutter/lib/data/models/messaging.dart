@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'json_ids.dart';
+
 part 'messaging.freezed.dart';
 part 'messaging.g.dart';
 
@@ -121,8 +123,12 @@ abstract class CommunityPostComment with _$CommunityPostComment {
     @JsonKey(name: 'created_at') @Default('') String createdAt,
   }) = _CommunityPostComment;
 
+  // Community comment ids / `reply_to_id` / `post_id` arrive as ints while
+  // the model types them as String — coerce before the generated parse.
   factory CommunityPostComment.fromJson(Map<String, dynamic> json) =>
-      _$CommunityPostCommentFromJson(json);
+      _$CommunityPostCommentFromJson(
+        coerceIdFields(json, const ['id', 'post_id', 'reply_to_id']),
+      );
 }
 
 /// The `author_data` of a community post or comment. The post serializer also

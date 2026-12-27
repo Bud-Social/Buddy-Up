@@ -1103,7 +1103,9 @@ export default function LiveRoom() {
   }
 
   return (
-    <div className="h-screen bg-buddy-black flex flex-col">
+    // 100dvh (not h-screen) so the room fits the visible viewport on mobile
+    // with the URL bar visible — h-screen overflows and forces scrolling.
+    <div className="h-dvh bg-buddy-black flex flex-col">
       {/* HEADER */}
       <header className="flex items-center justify-between px-4 py-3 bg-buddy-black/80 backdrop-blur z-20 shrink-0">
         <div className="flex items-center gap-3">

@@ -92,6 +92,16 @@ export const feedApi = {
   getComments: (postId: string) =>
     apiClient.get<ApiResponse<Comment[]>>(`/feed/${postId}/comments/`).then((r) => r.data),
 
+  /**
+   * Replies under one comment. The backend route
+   * `GET /feed/{post}/comments/{comment}/replies/` was missing until now, so
+   * threads could never be loaded from the web client either.
+   */
+  getCommentReplies: (postId: string, commentId: string) =>
+    apiClient
+      .get<ApiResponse<Comment[]>>(`/feed/${postId}/comments/${commentId}/replies/`)
+      .then((r) => r.data?.data ?? []),
+
   comment: (postId: string, payload: { body: string; parent_id?: string; media_type?: string; media_url?: string; sticker_pack?: string }) =>
     apiClient.post<ApiResponse<Comment>>(`/feed/${postId}/comments/`, payload).then((r) => r.data),
 

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -27,6 +29,22 @@ class ServingVenueOption {
     this.city = '',
   });
 }
+
+// Document types the upload endpoint accepts (canonical names; the server
+// still maps the legacy 'certification' and 'id_document' names).
+const List<({String value, String label})> kApplicationDocumentTypes = [
+  (value: 'id_card', label: 'ID Card'),
+  (value: 'passport', label: 'Passport'),
+  (value: 'drivers_license', label: "Driver's License"),
+  (value: 'certificate', label: 'Certificate'),
+  (value: 'practitioner_id', label: 'Practitioner ID'),
+  (value: 'credential', label: 'Credential'),
+  (value: 'proof_of_address', label: 'Proof of Address'),
+  (value: 'selfie', label: 'Selfie'),
+  (value: 'other', label: 'Other'),
+  (value: 'professional_license', label: 'Professional License'),
+  (value: 'insurance', label: 'Insurance'),
+];
 
 /// Category choices shown on the form: the model's
 /// `kCategoryApplicationChoices` plus the directory's `coach`/`therapist`
@@ -255,6 +273,72 @@ class _CategoryApplicationScreenState
       return GoRouterState.of(context).uri.queryParameters['category'];
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Upload a brand-new document right on this form and auto-select it.
+  /// The document picker above only lists documents already on file, so
+  /// without this an applicant with no documents could never attach any.
+  Future<void> _uploadNewDocument() async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (picked.isEmpty) return;
+    final file = picked.first;
+    if (await file.length() > 50 * 1024 * 1024) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Verification files must be 50 MB or smaller.'),
+      ));
+      return;
+    }
+    if (!mounted) return;
+    final type = await showModalBottomSheet<({String value, String label})>(
+      context: context,
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Document type'),
+              ),
+              for (final option in kApplicationDocumentTypes)
+                ListTile(
+                  title: Text(option.label),
+                  onTap: () => Navigator.of(ctx).pop(option),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (type == null) return;
+    try {
+      final repo = ref.read(verificationRepositoryProvider);
+      final bytes = await file.readAsBytes();
+      final uploadRaw = await repo.uploadCredentialFile({
+        'document_type': type.value,
+        'file': MultipartFile.fromBytes(bytes, filename: file.name),
+      });
+      final uploadData = uploadRaw is Map ? uploadRaw['data'] : uploadRaw;
+      if (uploadData is Map) {
+        final id = uploadData['id'];
+        if (id != null) {
+          setState(() {
+            _selectedDocumentIds.add('$id');
+          });
+          ref.invalidate(attachableDocumentsProvider);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(apiErrorMessage(e, fallback: 'Upload failed.'))),
+        );
+      }
     }
   }
 
@@ -1107,11 +1191,21 @@ class _CategoryApplicationScreenState
               ],
               data: (docs) => [
                 if (docs.isEmpty)
-                  const Text(
-                    'You have no undecided documents on file. Upload one on '
-                    'the Verification screen first — an application without '
-                    'evidence is refused by the server.',
-                    style: TextStyle(fontSize: 11, height: 1.4),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'You have no undecided documents on file. You can '
+                        'upload one here, or on the Verification screen — an '
+                        'application without evidence is refused.',
+                        style: TextStyle(fontSize: 11, height: 1.4),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _uploadNewDocument,
+                        child: const Text('Upload a document'),
+                      ),
+                    ],
                   )
                 else
                   for (final document in docs)

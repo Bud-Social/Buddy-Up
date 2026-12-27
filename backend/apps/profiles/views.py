@@ -2069,6 +2069,22 @@ class ProfileRecommendationsView(views.APIView):
         ]
         ordered_profiles = _interleave(ordered_profiles)[:limit]
 
+        # Fill the tail with popularity-ranked public profiles. Without this a
+        # brand-new profile (no AI embedding match yet) never appears in the
+        # recommendations, so Discover only ever showed matched users.
+        if len(ordered_profiles) < limit:
+            from django.db.models import Count
+            matched_pks = [p.pk for p in ordered_profiles]
+            fill_qs = base_qs.exclude(pk__in=matched_pks)
+            fill = list(
+                fill_qs.annotate(
+                    follower_total=Count('followers', distinct=True),
+                    post_total=Count('posts', distinct=True),
+                ).order_by('-follower_total', '-post_total')[:60]
+            )
+            fill = _interleave(fill)[: limit - len(ordered_profiles)]
+            ordered_profiles = _interleave([*ordered_profiles, *fill])[:limit]
+
         self._record_exposures(request, ordered_profiles, source='ai')
 
         return Response({

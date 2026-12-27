@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'json_ids.dart';
+
 part 'post.freezed.dart';
 part 'post.g.dart';
 
@@ -315,8 +317,10 @@ abstract class Comment with _$Comment {
     @JsonKey(name: 'updated_at') String? updatedAt,
   }) = _Comment;
 
+  // Comment ids arrive as ints (auto pk) and `parent_id` as an int self-FK;
+  // coerce before the generated `as String` parse or the whole list throws.
   factory Comment.fromJson(Map<String, dynamic> json) =>
-      _$CommentFromJson(json);
+      _$CommentFromJson(coerceIdFields(json, const ['id', 'post_id', 'parent_id']));
 }
 
 @freezed

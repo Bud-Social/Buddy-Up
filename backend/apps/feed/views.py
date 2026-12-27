@@ -1519,6 +1519,33 @@ class PollVoteView(views.APIView):
         return Response({'success': True, 'data': serializer.data, 'message': 'Vote recorded.', 'errors': None, 'pagination': None})
 
 
+def _visible_comment_rows(request, comments):
+    """Serialize comments for a list response, honouring takedowns.
+
+    Shared by the top-level comment list and the replies list so a taken-down
+    or private-author comment is gated identically on both surfaces.
+    """
+    viewer = request.user if request.user.is_authenticated else None
+    comments = list(comments)
+    takedowns = takedown_map('feed.comment', [c.id for c in comments])
+
+    rows = []
+    for comment in comments:
+        takedown = takedowns.get(str(comment.id))
+        visibility = visibility_for(viewer=viewer, creator=comment.author, takedown=takedown)
+        if visibility == VIS_HIDDEN:
+            continue
+        data = CommentSerializer(comment, context={'request': request}).data
+        if visibility == VIS_TOMBSTONE:
+            data['body'] = ''
+            data['is_taken_down'] = True
+            data['tombstone'] = tombstone_payload(takedown)
+        else:
+            data['tombstone'] = tombstone_payload(takedown) if takedown else None
+        rows.append(data)
+    return rows
+
+
 class CommentsView(views.APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -1544,23 +1571,7 @@ class CommentsView(views.APIView):
         # A takedown on a comment hides it. Previously a taken-down comment was
         # deleted outright, so there was nothing left to gate -- now there is, and
         # it has to be honoured here or the takedown is cosmetic.
-        viewer = request.user if request.user.is_authenticated else None
-        takedowns = takedown_map('feed.comment', [c.id for c in comments])
-
-        rows = []
-        for comment in comments:
-            takedown = takedowns.get(str(comment.id))
-            visibility = visibility_for(viewer=viewer, creator=comment.author, takedown=takedown)
-            if visibility == VIS_HIDDEN:
-                continue
-            data = CommentSerializer(comment, context={'request': request}).data
-            if visibility == VIS_TOMBSTONE:
-                data['body'] = ''
-                data['is_taken_down'] = True
-                data['tombstone'] = tombstone_payload(takedown)
-            else:
-                data['tombstone'] = tombstone_payload(takedown) if takedown else None
-            rows.append(data)
+        rows = _visible_comment_rows(request, comments)
 
         return Response({
             'success': True,
@@ -1619,6 +1630,41 @@ class CommentsView(views.APIView):
             'errors': None,
             'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+class CommentRepliesView(views.APIView):
+    """Replies under one comment: GET /feed/<post_id>/comments/<comment_id>/replies/.
+
+    The Flutter client has always called this route; it did not exist, so
+    expanding a thread 404'd and "View replies" never loaded anything. Only
+    direct children of the given root comment are returned (reply-to-reply is
+    flattened onto the root by every client), oldest first so threads read in
+    order.
+    """
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, post_id, comment_id):
+        post = get_object_or_404(Post, id=post_id)
+        viewer_profile = request.user.profile if request.user.is_authenticated else None
+        if not _can_view_post(post, viewer_profile):
+            return Response({
+                'success': False, 'data': None, 'message': 'Not found.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        root = get_object_or_404(
+            Comment, id=comment_id, post=post, parent__isnull=True,
+        )
+        replies = post.comments.filter(parent=root).select_related('author').order_by('created_at')
+
+        return Response({
+            'success': True,
+            'data': _visible_comment_rows(request, replies),
+            'message': 'OK',
+            'errors': None,
+            'pagination': None,
+        })
 
 
 class CommentMediaUploadView(views.APIView):

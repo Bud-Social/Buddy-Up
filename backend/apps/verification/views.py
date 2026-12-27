@@ -18,6 +18,7 @@ from common.upload_security import inspect_upload
 
 from .models import (
     VerificationDocument, VerificationDocumentAccess, VerificationSubmission,
+    all_document_types, normalize_document_type,
 )
 from .decisions import (
     CATEGORY_APPLICATION_TYPES, DIRECTORY_VERIFICATION_TYPES, DecisionError,
@@ -180,8 +181,10 @@ class VerificationDocumentUploadView(views.APIView):
         if not safe:
             return Response({'detail': reason, 'upload_flag': 'unsafe_file'}, status=status.HTTP_400_BAD_REQUEST)
 
-        document_type = (request.data.get('document_type') or '').strip()
-        allowed = ID_DOC_TYPES | CREDENTIAL_DOC_TYPES | GYM_DOC_TYPES
+        document_type = normalize_document_type(
+            (request.data.get('document_type') or '').strip()
+        )
+        allowed = all_document_types()
         if document_type not in allowed:
             return Response(
                 {'detail': f'Invalid document type. Must be one of: {sorted(allowed)}.'},

@@ -24,12 +24,17 @@ import '../../../shared/navigation/main_header.dart';
 /// Read from the model's own choice list on the server, so this is a mirror
 /// rather than a source — a type added there shows up here without a release.
 const List<({String value, String label})> kEvidenceDocumentTypes = [
+  (value: 'id_card', label: 'ID Card'),
+  (value: 'passport', label: 'Passport'),
+  (value: 'drivers_license', label: "Driver's License"),
   (value: 'certificate', label: 'Certificate'),
-  (value: 'professional_license', label: 'Professional licence'),
-  (value: 'id_document', label: 'ID document'),
+  (value: 'practitioner_id', label: 'Practitioner ID'),
+  (value: 'credential', label: 'Credential'),
   (value: 'proof_of_address', label: 'Proof of address'),
+  (value: 'selfie', label: 'Selfie'),
+  (value: 'other', label: 'Other'),
+  (value: 'professional_license', label: 'Professional Licence'),
   (value: 'insurance', label: 'Insurance'),
-  (value: 'bank_statement', label: 'Bank statement'),
 ];
 
 /// Settings → Verification: this account's applications and how to make one.

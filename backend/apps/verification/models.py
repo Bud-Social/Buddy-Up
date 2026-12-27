@@ -7,15 +7,33 @@ from common.models import TimestampedModel
 
 
 class VerificationDocument(TimestampedModel):
+    # Canonical document types accepted by the upload endpoint. Earlier
+    # clients (Flutter's id_document / professional_license, web's
+    # "certification") sent legacy names; normalize_document_type maps
+    # them onto these before the value is validated.
     DOCUMENT_TYPES = [
         ('id_card', 'ID Card'),
         ('passport', 'Passport'),
         ('drivers_license', "Driver's License"),
-        ('certification', 'Professional Certification'),
+        ('certificate', 'Certificate'),
+        ('practitioner_id', 'Practitioner ID'),
+        ('credential', 'Credential'),
         ('proof_of_address', 'Proof of Address'),
         ('selfie', 'Selfie'),
         ('other', 'Other'),
+        ('professional_license', 'Professional License'),
+        ('insurance', 'Insurance'),
+        ('gym_business_registration', 'Gym Business Registration'),
+        ('gym_proof_of_address', 'Gym Proof of Address'),
+        ('gym_other', 'Gym Other'),
     ]
+
+    #: Legacy wire names the upload endpoint and clients accept.
+    DOCUMENT_TYPE_ALIASES = {
+        'certification': 'certificate',
+        'id_document': 'id_card',
+    }
+
     STATUS_CHOICES = [
         ('pending', 'Pending'),
         ('approved', 'Approved'),
@@ -55,6 +73,23 @@ class VerificationDocument(TimestampedModel):
 
     def __str__(self):
         return f'{self.document_type} — {self.status}'
+
+
+def normalize_document_type(value):
+    """Map legacy document type names onto the canonical choices.
+
+    Older clients sent 'certification' and 'id_document'; the canonical
+    choices are 'certificate' and 'id_card'. Unknown values pass through
+    unchanged so validation rejects them.
+    """
+    if not value:
+        return value
+    return VerificationDocument.DOCUMENT_TYPE_ALIASES.get(value, value)
+
+
+def all_document_types():
+    """Every canonical document type, as a set of keys."""
+    return {choice[0] for choice in VerificationDocument.DOCUMENT_TYPES}
 
 
 class VerificationDocumentAccess(TimestampedModel):

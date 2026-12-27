@@ -80,11 +80,11 @@ const attachDocument = async () => {
   // The supporting document is a real file input now: jsdom only allows
   // programmatically setting `files` (never `value`), so define the file
   // list directly and fire change for React's onChange.
-  const input = screen.getByLabelText('Supporting document');
+  const input = screen.getByLabelText('Supporting documents');
   const file = new File(['cert-pdf-bytes'], 'cert.pdf', { type: 'application/pdf' });
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
   fireEvent.change(input);
-  await fireEvent.click(screen.getByRole('button', { name: /Upload/i }));
+  await fireEvent.click(screen.getByRole('button', { name: /Attach selected/i }));
 };
 
 beforeEach(() => {

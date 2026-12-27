@@ -95,6 +95,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   /// server copy on success and removed on failure.
   final List<Comment> _pendingComments = [];
 
+  /// Temp ids of optimistic comments still in flight. Their row renders
+  /// "Sending…" until the server copy lands.
+  final Set<String> _sendingCommentIds = {};
+
   /// Optimistically inserted replies, keyed by thread root id, merged into
   /// the expanded thread view until the server copy replaces them.
   final Map<String, List<Comment>> _pendingReplies = {};
@@ -152,11 +156,21 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                         ),
                         data: (comments) {
                           final serverIds = comments.map((c) => c.id).toSet();
+                          // Drop a pending row once the server copy is in:
+                          // by id normally, or by body+parent for an
+                          // optimistic row whose create response never
+                          // parsed into a Comment.
+                          bool served(Comment p) =>
+                              serverIds.contains(p.id) ||
+                              (p.body.isNotEmpty &&
+                                  comments.any(
+                                    (s) =>
+                                        s.parentId == p.parentId &&
+                                        s.body == p.body,
+                                  ));
                           final visible = [
                             ...comments,
-                            ..._pendingComments.where(
-                              (c) => !serverIds.contains(c.id),
-                            ),
+                            ..._pendingComments.where((c) => !served(c)),
                           ];
                           if (visible.isEmpty) {
                             return Center(
@@ -194,14 +208,22 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   : null;
                               final pendingReplies = _pendingReplies[c.id]
                                   ?.where(
-                                    (p) => !(serverReplies?.any(
-                                      (s) => s.id == p.id,
-                                    ) ??
-                                        false),
+                                    (p) =>
+                                        !(serverReplies?.any(
+                                              (s) => s.id == p.id,
+                                            ) ??
+                                            false) &&
+                                        !(serverReplies?.any(
+                                              (s) =>
+                                                  s.body == p.body &&
+                                                  p.body.isNotEmpty,
+                                            ) ??
+                                            false),
                                   )
                                   .toList();
                               return CommentTile(
                                 comment: c,
+                                isSending: _sendingCommentIds.contains(c.id),
                                 onReply: (comment) => setState(() {
                                   // Flatten: reply target is the thread root.
                                   _replyToCommentId = comment.rootId;
@@ -222,6 +244,18 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   }
                                 }),
                                 isRepliesExpanded: isExpanded,
+                                repliesLoading:
+                                    isExpanded &&
+                                    (repliesAsync?.isLoading ?? false),
+                                repliesFailed:
+                                    isExpanded &&
+                                    (repliesAsync?.hasError ?? false),
+                                onRetryReplies: () => ref.invalidate(
+                                  commentRepliesProvider((
+                                    widget.postId,
+                                    c.id,
+                                  )),
+                                ),
                                 replies: (serverReplies == null &&
                                         pendingReplies == null)
                                     ? null
@@ -553,6 +587,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   String _addOptimistic(Comment comment) {
     if (!mounted) return comment.id;
     setState(() {
+      _sendingCommentIds.add(comment.id);
       final root = comment.parentId;
       if (root == null) {
         _pendingComments.add(comment);
@@ -567,17 +602,23 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   void _replaceOptimistic(String tempId, Comment? server) {
     if (!mounted) return;
     setState(() {
+      _sendingCommentIds.remove(tempId);
+      if (server == null) {
+        // The create call succeeded but the response did not parse into a
+        // Comment. Keep the optimistic row (now marked posted) instead of
+        // deleting what the user just typed — the refreshed list carries the
+        // server copy, and the body/parent dedupe drops this row then.
+        return;
+      }
       _pendingComments.removeWhere((c) => c.id == tempId);
       for (final list in _pendingReplies.values) {
         list.removeWhere((c) => c.id == tempId);
       }
-      if (server != null) {
-        final root = server.parentId;
-        if (root == null) {
-          _pendingComments.add(server);
-        } else {
-          (_pendingReplies[root] ??= []).add(server);
-        }
+      final root = server.parentId;
+      if (root == null) {
+        _pendingComments.add(server);
+      } else {
+        (_pendingReplies[root] ??= []).add(server);
       }
     });
   }
@@ -585,6 +626,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   void _removeOptimistic(String tempId) {
     if (!mounted) return;
     setState(() {
+      _sendingCommentIds.remove(tempId);
       _pendingComments.removeWhere((c) => c.id == tempId);
       for (final list in _pendingReplies.values) {
         list.removeWhere((c) => c.id == tempId);
@@ -633,11 +675,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       return;
     }
     // _replyToCommentId already holds the thread ROOT (flattened in
-    // onReply); optimistic insert routes top-level vs reply thread.
+    // onReply); optimistic insert routes top-level vs reply thread. The
+    // composer clears immediately so the comment sends instantly — the row
+    // shows "Sending…" until the server copy replaces it.
     final parentRootId = _replyToCommentId;
     final tempId = _addOptimistic(
       _tempComment(body: body, mediaType: 'text', parentId: parentRootId),
     );
+    _commentController.clear();
     final repo = ref.read(feedRepositoryProvider);
     try {
       final raw = await createComment(
@@ -647,13 +692,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         parentRootId: parentRootId,
       );
       _replaceOptimistic(tempId, _parseCreatedComment(raw));
-      _commentController.clear();
       _finishReplySubmit(parentRootId);
       ref.invalidate(commentsProvider(widget.postId));
       ref.invalidate(postDetailProvider(widget.postId));
     } catch (e) {
       _removeOptimistic(tempId);
       if (mounted) {
+        // Hand the draft back so a failed send never loses the text.
+        _commentController.text = body;
         showToast(context, _serverMessage(e, 'Could not post your comment'));
       }
     }
@@ -1104,41 +1150,18 @@ class _TopReactions extends StatelessWidget {
     if (sorted.isEmpty) return const SizedBox.shrink();
 
     final total = sorted.fold<int>(0, (sum, e) => sum + e.value);
-    final top = sorted.take(3).toList();
     final remaining = sorted.skip(3).fold<int>(0, (sum, e) => sum + e.value);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
-          SizedBox(
-            width: 22 + (top.length - 1) * 12.0,
-            height: 20,
-            child: Stack(
-              children: [
-                for (var i = 0; i < top.length; i++)
-                  Positioned(
-                    left: i * 12.0,
-                    child: Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: BuddyColors.surfaceRaised,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: BuddyColors.surface,
-                          width: 1.5,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        top[i].key,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          // Reactions are summarized as the love/heart icon; the per-type
+          // emoji glyphs used to sit in a bubble stack.
+          Icon(
+            LucideIcons.heart,
+            size: 14,
+            color: Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(width: 8),
           Expanded(

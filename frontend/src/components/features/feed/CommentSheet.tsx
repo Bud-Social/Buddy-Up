@@ -18,6 +18,7 @@ import { isProfanityFilterEnabled, maskProfanity } from '@/lib/profanity';
 import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
 import { CustomAudioPlayer } from '@/components/chat/CustomAudioPlayer';
 import { useAuthStore } from '@/store/authStore';
+import { formatPostDate } from '@/utils/formatDate';
 import type { GifSearchResult } from '@/api/feed';
 import type { Comment } from '@/types';
 
@@ -80,6 +81,14 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
   const [gifLoading, setGifLoading] = useState(false);
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [reportFor, setReportFor] = useState<string | null>(null);
+  // List load state: the sheet used to render "No comments yet" while the
+  // first fetch was still in flight, and offered no retry when it failed.
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  // Thread replies, keyed by thread-root comment id.
+  const [repliesByRoot, setRepliesByRoot] = useState<Record<string, Comment[]>>({});
+  const [repliesStatus, setRepliesStatus] = useState<Record<string, 'loading' | 'error' | 'ready'>>({});
+  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
   const { toast } = useToast();
   const replyFileRef = useRef<HTMLInputElement>(null);
   const replyFileType = useRef<'image' | 'video' | 'gif'>('image');
@@ -92,27 +101,28 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
   const topVoice = useVoiceRecorder();
   const replyVoice = useVoiceRecorder();
 
-  const fetchComments = useCallback(() => {
-    if (gymSlug && communityId) {
-      // Gym identity — comments are listed through the gym endpoint so the
-      // acting member's staffed-gym likes are reflected in user_reaction.
-      gymFeedApi.listCommunityComments(gymSlug, communityId, postId).then((rows) => {
-        const list = (rows ?? []) as unknown as Comment[];
-        setComments(list);
-        setLikedComments(new Set(list.filter((c) => c.user_reaction).map((c) => c.id)));
-      }).catch(() => setCommentError('Could not load comments.'));
-    } else if (communityId) {
-      messagingApi.getPostComments(communityId, postId).then((res) => {
-        const rows = res as unknown as Comment[];
-        setComments(rows);
-        setLikedComments(new Set(rows.filter((c) => c.user_reaction).map((c) => c.id)));
-      }).catch(() => setCommentError('Could not load comments.'));
-    } else {
-      feedApi.getComments(postId).then((res) => {
-        const rows = res.data || [];
-        setComments(rows);
-        setLikedComments(new Set(rows.filter((c) => c.user_reaction).map((c) => c.id)));
-      }).catch(() => setCommentError('Could not load comments.'));
+  const fetchComments = useCallback(async () => {
+    setCommentsLoading(true);
+    setListError(null);
+    try {
+      let rows: Comment[] = [];
+      if (gymSlug && communityId) {
+        // Gym identity — comments are listed through the gym endpoint so the
+        // acting member's staffed-gym likes are reflected in user_reaction.
+        rows = ((await gymFeedApi.listCommunityComments(gymSlug, communityId, postId)) ??
+          []) as unknown as Comment[];
+      } else if (communityId) {
+        rows = (await messagingApi.getPostComments(communityId, postId)) as unknown as Comment[];
+      } else {
+        const res = await feedApi.getComments(postId);
+        rows = res.data || [];
+      }
+      setComments(rows);
+      setLikedComments(new Set(rows.filter((c) => c.user_reaction).map((c) => c.id)));
+    } catch {
+      setListError('Could not load comments.');
+    } finally {
+      setCommentsLoading(false);
     }
   }, [communityId, gymSlug, postId]);
 
@@ -120,6 +130,116 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     if (!isOpen) return;
     fetchComments();
   }, [isOpen, postId, communityId, fetchComments]);
+
+  // ── Thread replies ─────────────────────────────────────────────────────
+  // Community/gym-community listings already return replies inline (flat,
+  // with their reply target), so those threads are grouped locally. The feed
+  // lists only top-level rows and needs the replies endpoint.
+  const threadsAreInline = Boolean(communityId);
+
+  const threadParentId = (c: Comment): string | null =>
+    c.parent_id ??
+    ((c as Comment & { reply_to_id?: string | null }).reply_to_id ?? null);
+
+  const loadReplies = useCallback(
+    async (rootId: string) => {
+      if (threadsAreInline) {
+        setRepliesStatus((prev) => ({ ...prev, [rootId]: 'ready' }));
+        return;
+      }
+      setRepliesStatus((prev) => ({ ...prev, [rootId]: 'loading' }));
+      try {
+        const rows = await feedApi.getCommentReplies(postId, rootId);
+        setRepliesByRoot((prev) => ({ ...prev, [rootId]: rows || [] }));
+        setRepliesStatus((prev) => ({ ...prev, [rootId]: 'ready' }));
+      } catch {
+        setRepliesStatus((prev) => ({ ...prev, [rootId]: 'error' }));
+      }
+    },
+    [postId, threadsAreInline],
+  );
+
+  const toggleThread = (rootId: string) => {
+    const opening = !expandedThreads.has(rootId);
+    setExpandedThreads((prev) => {
+      const next = new Set(prev);
+      if (opening) next.add(rootId);
+      else next.delete(rootId);
+      return next;
+    });
+    if (opening && repliesStatus[rootId] !== 'ready') void loadReplies(rootId);
+  };
+
+  const repliesFor = (rootId: string): Comment[] => {
+    const remote = repliesByRoot[rootId] ?? [];
+    const inline = comments.filter((c) => threadParentId(c) === rootId);
+    return [...remote, ...inline.filter((r) => !remote.some((s) => s.id === r.id))];
+  };
+
+  /// Compact row for a reply inside an expanded thread.
+  const renderReplyRow = (r: Comment, rootId: string) => (
+    <div key={r.id} className="flex gap-2 relative">
+      <Avatar src={r.author_data?.avatar_url} alt={r.author_data?.display_name || 'User'} size="sm" verificationStatus={r.author_data?.verification_status} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm">
+          <span className="font-medium">{r.author_data?.display_name}</span>
+          <span className="text-buddy-text-secondary text-xs ml-1">@{r.author_data?.username}</span>
+        </p>
+        <p className={`text-sm mt-0.5 cursor-pointer select-text ${r.media_type === 'sticker' ? 'text-2xl leading-tight' : ''}`}
+          onDoubleClick={() => toggleCommentLike(r.id)}
+        >
+          <RichText text={isProfanityFilterEnabled() ? maskProfanity(r.body) : r.body} />
+        </p>
+        {r.media_url && r.media_type === 'voice' && (
+          <div className="mt-2 max-w-xs">
+            <CustomAudioPlayer src={r.media_url} isMine={Boolean(profile?.user_id && r.author_id === profile.user_id)} />
+          </div>
+        )}
+        {r.media_url && r.media_type === 'video' && (
+          <video src={r.media_url} controls className="mt-2 max-h-60 w-full rounded-lg bg-black" />
+        )}
+        {r.media_url && r.media_type !== 'video' && r.media_type !== 'voice' && (
+          <img src={r.media_url} alt={r.media_type === 'gif' ? 'GIF' : r.media_type === 'sticker' ? 'Sticker' : 'Comment attachment'}
+            className="mt-2 max-h-60 rounded-lg object-cover" loading="lazy" />
+        )}
+        <div className="flex items-center gap-3 mt-1">
+          <span className="text-xs text-buddy-text-secondary">{formatPostDate(r.created_at)}</span>
+          <button
+            onClick={(e) => toggleCommentLike(r.id, e)}
+            className={`flex items-center gap-1 text-xs transition-colors ${
+              likedComments.has(r.id) ? 'text-buddy-electric' : 'text-buddy-text-secondary hover:text-buddy-electric'
+            }`}
+            title={likedComments.has(r.id) ? 'Unlike' : 'Like'}
+          >
+            <Heart size={12} className={`${likedComments.has(r.id) ? 'fill-buddy-electric' : ''}`} />
+            <span className="ml-0.5">{likeCount(r)}</span>
+          </button>
+          <button
+            onClick={() => setReplyingTo(rootId)}
+            className="text-xs text-buddy-text-secondary hover:text-buddy-text-primary"
+          >
+            Reply
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Apply a patch to one comment wherever it lives — the top-level list or
+  // any loaded reply thread — so likes on a reply render immediately.
+  const patchCommentRow = (id: string, patch: (c: Comment) => Comment) => {
+    setComments((prev) => prev.map((c) => (c.id === id ? patch(c) : c)));
+    setRepliesByRoot((prev) => {
+      let changed = false;
+      const next: Record<string, Comment[]> = {};
+      for (const [key, list] of Object.entries(prev)) {
+        const mapped = list.map((c) => (c.id === id ? patch(c) : c));
+        if (mapped.some((c, i) => c !== list[i])) changed = true;
+        next[key] = mapped;
+      }
+      return changed ? next : prev;
+    });
+  };
 
   // Lock background scroll while the sheet is open
   useEffect(() => {
@@ -233,9 +353,16 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
       const updated = prev.map((c) => (c.id === rootId ? { ...c, reply_count: (c.reply_count || 0) + 1 } : c));
       // The community endpoint returns replies inline, so show the new
       // reply immediately. Feed comments only list top-level rows — there
-      // the optimistic change is the parent reply count.
+      // the optimistic reply is parked in the thread replies state.
       return showsInline ? [optimistic, ...updated] : updated;
     });
+    if (!showsInline) {
+      // Park the optimistic reply in the thread's replies and open the
+      // thread so the row appears without waiting for the fetch.
+      setRepliesByRoot((prev) => ({ ...prev, [rootId]: [optimistic, ...(prev[rootId] ?? [])] }));
+      setRepliesStatus((prev) => ({ ...prev, [rootId]: 'ready' }));
+      setExpandedThreads((prev) => new Set(prev).add(rootId));
+    }
     setReplyBody('');
     setReplyMedia(null);
     setReplyingTo(null);
@@ -262,9 +389,16 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         }) as unknown as Parameters<typeof feedApi.comment>[1]);
         newComment = ((res as unknown as { data?: Comment })?.data ?? (res as unknown as Comment)) as Comment;
       }
-      if (newComment && (newComment as Comment).id && showsInline) {
+      if (newComment && (newComment as Comment).id) {
         const saved = newComment as Comment;
-        setComments((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
+        if (showsInline) {
+          setComments((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
+        } else {
+          setRepliesByRoot((prev) => ({
+            ...prev,
+            [rootId]: (prev[rootId] ?? []).map((c) => (c.id === tempId ? saved : c)),
+          }));
+        }
       }
     } catch (err: any) {
       // Roll back the optimistic reply/count and restore the draft.
@@ -274,6 +408,12 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
           c.id === rootId ? { ...c, reply_count: Math.max(0, (c.reply_count || 1) - 1) } : c,
         );
       });
+      if (!showsInline) {
+        setRepliesByRoot((prev) => ({
+          ...prev,
+          [rootId]: (prev[rootId] ?? []).filter((c) => c.id !== tempId),
+        }));
+      }
       setReplyBody(userText);
       setReplyMedia(media);
       setReplyingTo(commentId);
@@ -439,19 +579,18 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
       if (wasLiked) next.delete(commentId); else next.add(commentId);
       return next;
     });
-    // Optimistic like count update
-    setComments((prev) => prev.map((c) => {
+    // Optimistic like count update (applies to top-level rows and any
+    // loaded reply thread).
+    patchCommentRow(commentId, (c) => {
       if (c.id !== commentId) return c;
       const currentLikes = c.reaction_counts?.[LIKE_REACTION] || 0;
       return { ...c, reaction_counts: { ...c.reaction_counts, [LIKE_REACTION]: wasLiked ? Math.max(0, currentLikes - 1) : currentLikes + 1 } };
-    }));
+    });
 
     try {
       if (gymSlug && communityId) {
         const res = await gymFeedApi.toggleCommunityCommentLike(gymSlug, communityId, postId, commentId);
-        setComments((prev) => prev.map((c) => c.id === commentId
-          ? { ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }
-          : c));
+        patchCommentRow(commentId, (c) => ({ ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }));
         setLikedComments((prev) => {
           const next = new Set(prev);
           if (res.is_liked) next.add(commentId); else next.delete(commentId);
@@ -459,9 +598,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         });
       } else if (gymSlug) {
         const res = await gymFeedApi.toggleCommentLike(gymSlug, postId, commentId);
-        setComments((prev) => prev.map((c) => c.id === commentId
-          ? { ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }
-          : c));
+        patchCommentRow(commentId, (c) => ({ ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }));
         setLikedComments((prev) => {
           const next = new Set(prev);
           if (res.is_liked) next.add(commentId); else next.delete(commentId);
@@ -471,12 +608,31 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         // Community comments like through the community endpoint (the feed
         // react endpoint 404s for community post ids).
         const res = await messagingApi.toggleCommunityCommentLike(communityId, postId, commentId);
-        setComments((prev) => prev.map((c) => c.id === commentId
-          ? { ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }
-          : c));
+        patchCommentRow(commentId, (c) => ({ ...c, reaction_counts: res.reaction_counts, user_reaction: res.user_reaction }));
         setLikedComments((prev) => {
           const next = new Set(prev);
           if (res.is_liked) next.add(commentId); else next.delete(commentId);
+          return next;
+        });
+      } else {
+        // Plain feed comments like through the comment react endpoint.
+        const res = wasLiked
+          ? await feedApi.unreactComment(postId, commentId)
+          : await feedApi.reactComment(postId, commentId, LIKE_REACTION);
+        const counts: Record<string, number> = ((res as any)?.data ??
+          {}) as Record<string, number>;
+        patchCommentRow(commentId, (c) => {
+          const merged = { ...(c.reaction_counts || {}) };
+          for (const [key, value] of Object.entries(counts)) merged[key] = value;
+          return {
+            ...c,
+            reaction_counts: merged,
+            user_reaction: wasLiked ? null : LIKE_REACTION,
+          };
+        });
+        setLikedComments((prev) => {
+          const next = new Set(prev);
+          if (wasLiked) next.delete(commentId); else next.add(commentId);
           return next;
         });
       }
@@ -633,6 +789,9 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
     );
   };
 
+  // Top-level rows only; replies are threaded under their root.
+  const topLevelComments = [...comments].filter((c) => !threadParentId(c));
+
   if (!isOpen) return null;
 
   return (
@@ -668,10 +827,27 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4" ref={scrollRef}>
-          {comments.length === 0 ? (
+          {commentsLoading && comments.length === 0 ? (
+            <div className="space-y-4" aria-label="Loading comments">
+              {[0, 1].map((i) => (
+                <div key={i} className="flex gap-3">
+                  <Avatar src="" alt="" size="sm" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-24 rounded bg-buddy-surface animate-pulse" />
+                    <div className="h-3 w-48 rounded bg-buddy-surface animate-pulse" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : listError ? (
+            <div className="text-center py-12 space-y-2">
+              <p className="text-buddy-red text-sm">{listError}</p>
+              <Button size="sm" onClick={() => void fetchComments()}>Retry</Button>
+            </div>
+          ) : topLevelComments.length === 0 ? (
             <div className="text-center py-12 text-buddy-text-secondary">No comments yet. Be the first!</div>
           ) : (
-            [...comments]
+            [...topLevelComments]
               .sort((a, b) => {
                 if (sort === 'oldest') return a.created_at.localeCompare(b.created_at);
                 if (sort === 'top') return likeCount(b) - likeCount(a);
@@ -714,7 +890,7 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                   )}
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-3">
-                      <span className="text-xs text-buddy-text-secondary">{new Date(c.created_at).toLocaleDateString()}</span>
+                      <span className="text-xs text-buddy-text-secondary">{formatPostDate(c.created_at)}</span>
                       {/* Like button — right side of comment text */}
                       <button
                         onClick={(e) => toggleCommentLike(c.id, e)}
@@ -792,6 +968,35 @@ export function CommentSheet({ postId, communityId, isOpen, onClose, gymSlug, gy
                       </div>
                     </div>
                   </div>
+
+                  {/* Thread replies: "View N replies" toggles the thread. */}
+                  {(c.reply_count || 0) > 0 && (
+                    <button
+                      onClick={() => toggleThread(c.id)}
+                      className="mt-1.5 text-xs text-buddy-green hover:underline"
+                    >
+                      {expandedThreads.has(c.id)
+                        ? 'Hide replies'
+                        : `View ${c.reply_count} ${c.reply_count === 1 ? 'reply' : 'replies'}`}
+                    </button>
+                  )}
+                  {expandedThreads.has(c.id) && (
+                    <div className="mt-2 space-y-3 border-l border-buddy-surface-raised pl-1">
+                      {repliesStatus[c.id] === 'loading' && (
+                        <div className="flex items-center gap-2 text-xs text-buddy-text-secondary py-1">
+                          <span className="h-3 w-3 rounded-full border-2 border-buddy-green border-t-transparent animate-spin" />
+                          Loading replies…
+                        </div>
+                      )}
+                      {repliesStatus[c.id] === 'error' && (
+                        <div className="flex items-center gap-2 text-xs text-buddy-red py-1">
+                          Could not load replies.
+                          <button onClick={() => void loadReplies(c.id)} className="underline">Retry</button>
+                        </div>
+                      )}
+                      {repliesFor(c.id).map((r) => renderReplyRow(r, c.id))}
+                    </div>
+                  )}
 
                   {/* Reply input */}
                   {replyingTo === c.id && (

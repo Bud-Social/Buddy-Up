@@ -69,6 +69,17 @@ class CommentTile extends StatefulWidget {
   final bool isRepliesExpanded;
   final void Function(Comment)? onViewReplies;
 
+  /// True while an optimistic comment is still in flight: the timestamp row
+  /// shows "Sending…" instead of a time so the row reads as pending, posted.
+  final bool isSending;
+
+  /// Reply-thread load states for the expanded thread (the parent watches
+  /// `commentRepliesProvider`): a bare expanded row with no spinner looked
+  /// broken whenever the fetch was slow or failed.
+  final bool repliesLoading;
+  final bool repliesFailed;
+  final VoidCallback? onRetryReplies;
+
   const CommentTile({
     super.key,
     required this.comment,
@@ -80,6 +91,10 @@ class CommentTile extends StatefulWidget {
     this.replies,
     this.isRepliesExpanded = false,
     this.onViewReplies,
+    this.isSending = false,
+    this.repliesLoading = false,
+    this.repliesFailed = false,
+    this.onRetryReplies,
   });
 
   @override
@@ -108,7 +123,9 @@ class _CommentTileState extends State<CommentTile>
   }
 
   void _toggleLike() {
-    final next = comment.userReaction != null ? '' : '💪';
+    // `''` unreacts (the endpoint deletes the viewer's row); any non-empty
+    // value is a reaction glyph. The like is the heart on every client.
+    final next = comment.userReaction != null ? '' : '❤️';
     widget.onReact?.call(comment, next);
   }
 
@@ -127,7 +144,11 @@ class _CommentTileState extends State<CommentTile>
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final reacted = comment.userReaction != null;
-    final likeCount = comment.reactionCounts['💪'] ?? 0;
+    // The like is rendered as a heart everywhere; older rows still carry the
+    // legacy 💪 key, so both count towards the same total until they age out.
+    final likeCount =
+        (comment.reactionCounts['❤️'] ?? 0) +
+        (comment.reactionCounts['💪'] ?? 0);
     return Padding(
       padding: EdgeInsets.only(left: widget.isThreaded ? 16 : 0),
       child: Row(
@@ -223,7 +244,7 @@ class _CommentTileState extends State<CommentTile>
                         ),
                       ),
                     ),
-                    // Double-tap 💪 burst over the bubble's top-right.
+                    // Double-tap heart burst over the bubble's top-right.
                     Positioned(
                       top: -14,
                       right: 6,
@@ -241,7 +262,7 @@ class _CommentTileState extends State<CommentTile>
                           );
                         },
                         child: const Text(
-                          '💪',
+                          '❤️',
                           key: ValueKey('comment-like-burst'),
                           style: TextStyle(fontSize: 26),
                         ),
@@ -253,10 +274,17 @@ class _CommentTileState extends State<CommentTile>
                 Row(
                   children: [
                     Text(
-                      _formatTime(comment.createdAt),
+                      // An in-flight optimistic comment has no server time
+                      // yet; say so instead of flashing a bogus timestamp.
+                      widget.isSending
+                          ? 'Sending…'
+                          : _formatTime(comment.createdAt),
                       style: TextStyle(
                         color: cs.onSurfaceVariant,
                         fontSize: 11,
+                        fontStyle: widget.isSending
+                            ? FontStyle.italic
+                            : FontStyle.normal,
                       ),
                     ),
                     if (comment.replyCount > 0) ...[
@@ -285,8 +313,8 @@ class _CommentTileState extends State<CommentTile>
                         ),
                       ),
                     ),
-                    // Always-visible 💪 like: green-tinted pill when the
-                    // viewer has reacted, with the 💪 count when present.
+                    // Always-visible heart like: green-tinted pill when the
+                    // viewer has reacted, with the count when present.
                     IconButton(
                       key: const ValueKey('comment-like-button'),
                       tooltip: 'Like comment',
@@ -316,14 +344,12 @@ class _CommentTileState extends State<CommentTile>
                                     : Colors.transparent,
                               ),
                             ),
-                            child: Text(
-                              '💪',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: reacted
-                                    ? BuddyColors.green
-                                    : BuddyColors.textSecondary,
-                              ),
+                            child: Icon(
+                              LucideIcons.heart,
+                              size: 14,
+                              color: reacted
+                                  ? BuddyColors.green
+                                  : BuddyColors.textSecondary,
                             ),
                           ),
                           if (likeCount > 0) ...[
@@ -344,9 +370,15 @@ class _CommentTileState extends State<CommentTile>
                         ],
                       ),
                     ),
-                    // Other (non-💪) reaction counts stay readable.
+                    // Other (non-like) reaction counts stay readable; the
+                    // like keys are folded into the heart pill above.
                     ...comment.reactionCounts.entries
-                        .where((e) => e.key != '💪' && e.value > 0)
+                        .where(
+                          (e) =>
+                              e.key != '❤️' &&
+                              e.key != '💪' &&
+                              e.value > 0,
+                        )
                         .map(
                           (e) => Padding(
                             padding: const EdgeInsets.only(left: 4),
@@ -377,19 +409,73 @@ class _CommentTileState extends State<CommentTile>
                     ),
                   ],
                 ),
-                // Inline threaded replies.
-                if (widget.isRepliesExpanded && widget.replies != null) ...[
+                // Inline threaded replies, with explicit load states: an
+                // expanded thread used to render nothing at all while the
+                // fetch was in flight (or after it failed).
+                if (widget.isRepliesExpanded) ...[
                   const SizedBox(height: 4),
-                  for (final r in widget.replies!)
-                    CommentTile(
-                      comment: r,
-                      isThreaded: true,
-                      onReply: widget.onReply,
-                      onReact: widget.onReact,
-                      onReport: widget.onReport,
-                      onDelete: widget.onDelete,
-                      key: ValueKey(r.id),
+                  if (widget.repliesLoading)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, bottom: 4),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Loading replies…',
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (widget.repliesFailed)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, bottom: 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Could not load replies.',
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            key: const ValueKey('replies-retry'),
+                            onTap: widget.onRetryReplies,
+                            child: Text(
+                              'Retry',
+                              style: TextStyle(
+                                color: buddyGreenText(context),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  if (widget.replies != null)
+                    for (final r in widget.replies!)
+                      CommentTile(
+                        comment: r,
+                        isThreaded: true,
+                        onReply: widget.onReply,
+                        onReact: widget.onReact,
+                        onReport: widget.onReport,
+                        onDelete: widget.onDelete,
+                        key: ValueKey(r.id),
+                      ),
                 ],
                 const SizedBox(height: 8),
               ],
@@ -450,7 +536,8 @@ class _CommentTileState extends State<CommentTile>
     if (dt == null) return '';
     final now = DateTime.now();
     final diff = now.difference(dt);
-    if (diff.inMinutes < 1) return 'now';
+    // A fresh comment should read as fresh: "just now", not "now".
+    if (diff.inMinutes < 1) return 'just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes}m';
     if (diff.inHours < 24) return '${diff.inHours}h';
     if (diff.inDays < 7) return '${diff.inDays}d';

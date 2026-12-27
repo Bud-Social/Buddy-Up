@@ -163,12 +163,6 @@ export default function Discover() {
       .catch(() => {});
   }, []);
 
-  // The user's own city, so "near me" is a real place.
-  useEffect(() => {
-    const city = useAuthStore.getState().profile?.location_city;
-    if (city) setCityFilter(city);
-  }, []);
-
   useEffect(() => {
     track('discover.tab_view', { properties: { tab: activeTab } });
   }, [activeTab]);
@@ -190,11 +184,12 @@ export default function Discover() {
           onPick: () => { setRoleFilter(r.role); setQuery(''); },
         });
       }
-      if (cityFilter) {
+      const profileCity = useAuthStore.getState().profile?.location_city;
+      if (profileCity) {
         out.push({
-          label: `Near ${cityFilter}`,
+          label: `Near ${profileCity}`,
           icon: MapPin,
-          onPick: () => { setCityFilter(cityFilter); setQuery(''); },
+          onPick: () => { setCityFilter(profileCity); setQuery(''); },
         });
       }
     }
@@ -208,11 +203,12 @@ export default function Discover() {
           onPick: () => { setGymCategory(c.name); setQuery(''); },
         });
       }
-      if (cityFilter) {
+      const profileCity = useAuthStore.getState().profile?.location_city;
+      if (profileCity) {
         out.push({
-          label: `Gyms near ${cityFilter}`,
+          label: `Gyms near ${profileCity}`,
           icon: MapPin,
-          onPick: () => { setGymCity(cityFilter); setQuery(''); },
+          onPick: () => { setGymCity(profileCity); setQuery(''); },
         });
       }
     }
