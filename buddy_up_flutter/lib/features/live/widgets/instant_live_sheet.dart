@@ -112,12 +112,6 @@ class _InstantLiveSheetState extends ConsumerState<InstantLiveSheet> {
 
   Future<void> _submit() async {
     if (_submitting) return;
-    if (_titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a title before starting your live.')),
-      );
-      return;
-    }
     setState(() => _submitting = true);
     try {
       final repo = ref.read(liveRepositoryProvider);
@@ -231,7 +225,7 @@ class _InstantLiveSheetState extends ConsumerState<InstantLiveSheet> {
             const SizedBox(height: 4),
             Text(
               blankTitle
-                  ? 'Give your live a clear title.'
+                  ? 'Leave blank — Instant Live'
                   : 'This title appears on the live card.',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
             ),
