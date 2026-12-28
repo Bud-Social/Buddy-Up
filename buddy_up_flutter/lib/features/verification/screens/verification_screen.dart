@@ -584,9 +584,10 @@ class VerificationScreen extends ConsumerWidget {
     final picker = ImagePicker();
     try {
       final created = await repo.createSubmission({'verification_type': 'id'});
-      final data = created is Map ? created['data'] : created;
-      final id = data is Map ? '${data['id']}' : '';
-      if (id.isEmpty) {
+      final raw = created is Map ? (created['data'] ?? created) : created;
+      final data = raw is Map ? raw : null;
+      final id = data == null ? '' : '${data['id'] ?? ''}';
+      if (id.isEmpty || id == 'null') {
         throw const FormatException('The server did not return a draft id.');
       }
 
@@ -721,7 +722,7 @@ class VerificationScreen extends ConsumerWidget {
         'document_type': choice.docType,
         'file': MultipartFile.fromBytes(bytes, filename: file.name),
       });
-      final uploadData = uploadRaw is Map ? uploadRaw['data'] : uploadRaw;
+      final uploadData = uploadRaw is Map ? (uploadRaw['data'] ?? uploadRaw) : uploadRaw;
       final documentId = uploadData is Map ? '${uploadData['id'] ?? ''}' : '';
 
       final created = await repo.createSubmission({
@@ -730,8 +731,8 @@ class VerificationScreen extends ConsumerWidget {
         if (documentId.isNotEmpty) 'document_ids': [documentId],
         ...choice.credential,
       });
-      final data = created is Map ? created['data'] : created;
-      final submissionId = data is Map ? '${data['id'] ?? ''}' : '';
+      final rawCreated = created is Map ? (created['data'] ?? created) : created;
+      final submissionId = rawCreated is Map ? '${rawCreated['id'] ?? ''}' : '';
       if (submissionId.isNotEmpty) {
         await repo.submitSubmission(submissionId);
       }
