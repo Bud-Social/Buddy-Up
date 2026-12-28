@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/api/api_client.dart';
 import '../../../data/models/alarm.dart';
 import '../../../data/repositories/alarm_repository.dart';
+import '../services/alarm_scheduler.dart';
 import '../services/alarm_sound_cache.dart';
 
 final alarmRepositoryProvider = Provider<AlarmRepository>((ref) {
@@ -20,9 +21,18 @@ final alarmsProvider = FutureProvider<List<Alarm>>((ref) async {
         .map((e) => Alarm.fromJson(e as Map<String, dynamic>))
         .toList();
     await _saveCached('alarms', alarms.map((e) => e.toJson()).toList());
+    // Schedule local notifications for offline/background reliability.
+    // Best-effort; never block alarm display.
+    try {
+      await AlarmScheduler.syncAll(alarms);
+    } catch (_) {}
     return alarms;
   } catch (_) {
-    return _readCached('alarms', (e) => Alarm.fromJson(e));
+    final cached = await _readCached('alarms', (e) => Alarm.fromJson(e));
+    try {
+      await AlarmScheduler.syncAll(cached);
+    } catch (_) {}
+    return cached;
   }
 });
 
