@@ -160,6 +160,11 @@ abstract class ProfileRepository {
     @Query('lng') double? lng,
     @Query('radius_km') double? radiusKm,
     @Query('now') bool? now,
+    @Query('online') bool? online,
+    @Query('has_photo') bool? hasPhoto,
+    @Query('goal') String? goal,
+    @Query('pace') String? pace,
+    @Query('sort') String? sort,
   });
 }
 

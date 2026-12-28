@@ -312,7 +312,8 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
 
   Future<Map<String, dynamic>?> logActivity(Map<String, dynamic> data) async {
     final queue = ref.read(activityQueueServiceProvider);
-    final ownerId = ref.read(authProvider).user?.id;
+    final auth = ref.read(authProvider);
+    final ownerId = auth.user?.id ?? auth.profile?.userId;
     final payload = <String, dynamic>{
       ...data,
       'source_event_id':
@@ -343,13 +344,23 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
     } catch (e) {
       // An unreachable or failing API should not cost the user their session:
       // keep it on the device and replay it when the server is healthy.
-      if (ownerId != null && ActivityQueueService.isRetryable(e)) {
+      final shouldQueue = ownerId != null &&
+          (ActivityQueueService.isRetryable(e) || isRetryableOutboxError(e));
+      if (shouldQueue) {
         try {
           final record = await queue.enqueue(payload, ownerId: ownerId);
           return {'queued': true, 'client_id': record.clientId};
         } catch (_) {
           // Local storage refused too — surface the original failure.
         }
+      }
+      // Last resort: if we know the owner, persist locally so the session is
+      // never lost even when the error type was unexpected.
+      if (ownerId != null) {
+        try {
+          final record = await queue.enqueue(payload, ownerId: ownerId);
+          return {'queued': true, 'client_id': record.clientId};
+        } catch (_) {}
       }
       state = state.copyWith(error: e.toString());
       return null;

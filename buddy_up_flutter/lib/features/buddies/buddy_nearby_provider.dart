@@ -24,6 +24,8 @@ class NearbyBuddy {
   final String neighbourhood;
   final List<String> photos;
   final bool availableNow;
+  final bool isOnline;
+  final bool showDistance;
   final String explanation;
 
   /// I have liked this buddy. Optimistically flipped by [BuddyNearbyNotifier.
@@ -46,6 +48,8 @@ class NearbyBuddy {
     required this.photos,
     required this.availableNow,
     required this.explanation,
+    this.isOnline = false,
+    this.showDistance = true,
     this.pace = '',
     this.neighbourhood = '',
     this.likedByMe = false,
@@ -69,6 +73,8 @@ class NearbyBuddy {
         photos: photos,
         availableNow: availableNow,
         explanation: explanation,
+        isOnline: isOnline,
+        showDistance: showDistance,
         likedByMe: likedByMe ?? this.likedByMe,
         likedMe: likedMe ?? this.likedMe,
       );
@@ -93,6 +99,8 @@ class NearbyBuddy {
         photos: ((json['photos'] as List?) ?? []).map((e) => e.toString()).toList(),
         availableNow: json['available_now'] as bool? ?? false,
         explanation: json['explanation'] as String? ?? '',
+        isOnline: json['is_online'] as bool? ?? false,
+        showDistance: json['show_distance'] as bool? ?? true,
         likedByMe: json['liked_by_me'] as bool? ?? false,
         likedMe: json['liked_me'] as bool? ?? false,
       );
@@ -113,6 +121,7 @@ class SearchProfile {
   final String visibility;
   final bool incognito;
   final bool availableNow;
+  final bool showDistance;
   final double? searchRadiusKm;
   final String? availableUntil;
 
@@ -130,6 +139,7 @@ class SearchProfile {
     this.visibility = 'public',
     this.incognito = false,
     this.availableNow = false,
+    this.showDistance = true,
     this.searchRadiusKm,
     this.availableUntil,
   });
@@ -148,6 +158,7 @@ class SearchProfile {
         visibility: json['visibility'] as String? ?? 'public',
         incognito: json['incognito'] as bool? ?? false,
         availableNow: json['available_now'] as bool? ?? false,
+        showDistance: json['show_distance'] as bool? ?? true,
         searchRadiusKm: (json['search_radius_km'] as num?)?.toDouble(),
         availableUntil: json['available_until'] as String?,
       );
@@ -160,6 +171,11 @@ class BuddyNearbyState {
   final String? intent;
   final String? mode;
   final bool nowOnly;
+  final bool onlineOnly;
+  final bool hasPhoto;
+  final String? goal;
+  final String? pace;
+  final String sort; // nearby | recent | looking
   final double? lat;
   final double? lng;
   final double? radiusKm;
@@ -177,6 +193,11 @@ class BuddyNearbyState {
     this.intent,
     this.mode,
     this.nowOnly = false,
+    this.onlineOnly = false,
+    this.hasPhoto = false,
+    this.goal,
+    this.pace,
+    this.sort = 'nearby',
     this.lat,
     this.lng,
     this.radiusKm,
@@ -195,6 +216,13 @@ class BuddyNearbyState {
     String? mode,
     bool clearMode = false,
     bool? nowOnly,
+    bool? onlineOnly,
+    bool? hasPhoto,
+    String? goal,
+    bool clearGoal = false,
+    String? pace,
+    bool clearPace = false,
+    String? sort,
     double? lat,
     double? lng,
     double? radiusKm,
@@ -211,6 +239,11 @@ class BuddyNearbyState {
       intent: clearIntent ? null : (intent ?? this.intent),
       mode: clearMode ? null : (mode ?? this.mode),
       nowOnly: nowOnly ?? this.nowOnly,
+      onlineOnly: onlineOnly ?? this.onlineOnly,
+      hasPhoto: hasPhoto ?? this.hasPhoto,
+      goal: clearGoal ? null : (goal ?? this.goal),
+      pace: clearPace ? null : (pace ?? this.pace),
+      sort: sort ?? this.sort,
       lat: clearCoords ? null : (lat ?? this.lat),
       lng: clearCoords ? null : (lng ?? this.lng),
       radiusKm: radiusKm ?? this.radiusKm,
@@ -246,6 +279,11 @@ class BuddyNearbyNotifier extends Notifier<BuddyNearbyState> {
         lng: state.lng,
         radiusKm: state.radiusKm,
         now: state.nowOnly ? true : null,
+        online: state.onlineOnly ? true : null,
+        hasPhoto: state.hasPhoto ? true : null,
+        goal: state.goal,
+        pace: state.pace,
+        sort: state.sort,
       );
       final list = ((raw['data'] as List?) ?? [])
           .map((e) => NearbyBuddy.fromJson(e as Map<String, dynamic>))
@@ -343,6 +381,11 @@ class BuddyNearbyNotifier extends Notifier<BuddyNearbyState> {
 
   void setRadius(double? radiusKm) => state = state.copyWith(radiusKm: radiusKm);
   void setNowOnly(bool v) => state = state.copyWith(nowOnly: v);
+  void setOnlineOnly(bool v) => state = state.copyWith(onlineOnly: v);
+  void setHasPhoto(bool v) => state = state.copyWith(hasPhoto: v);
+  void setGoal(String? v) => state = state.copyWith(goal: v, clearGoal: v == null);
+  void setPace(String? v) => state = state.copyWith(pace: v, clearPace: v == null);
+  void setSort(String v) => state = state.copyWith(sort: v);
   void setMatchCount(int v) => state = state.copyWith(matchCount: v);
 
   /// The backend states its own refusal ("You cannot like yourself.",

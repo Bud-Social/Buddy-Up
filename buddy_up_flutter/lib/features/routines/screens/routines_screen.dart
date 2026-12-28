@@ -1083,7 +1083,8 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               await ref.read(routinesProvider.notifier).load();
             } catch (e) {
               if (ctx.mounted && isRetryableOutboxError(e)) {
-                final ownerId = ref.read(authProvider).user?.id;
+                final auth = ref.read(authProvider);
+                final ownerId = auth.user?.id ?? auth.profile?.userId;
                 if (ownerId != null) {
                   await ref
                       .read(outboxStoreProvider)

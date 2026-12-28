@@ -17,6 +17,7 @@ import '../services/live_socket.dart';
 import '../widgets/live_chat_overlay.dart';
 import '../widgets/reaction_overlay.dart';
 import '../widgets/pip_live_overlay.dart';
+import '../../../core/platform/pip_service.dart';
 import '../widgets/gift_picker.dart';
 import '../widgets/cohost_panel.dart';
 import '../../../shared/widgets/avatar.dart';
@@ -95,10 +96,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Enable OS-level picture-in-picture so leaving the app keeps the live
+    // visible over other apps (Android auto-enters PiP on user leave hint).
+    PipService.setLiveEnabled(true);
   }
 
   @override
   void dispose() {
+    PipService.setLiveEnabled(false);
     WidgetsBinding.instance.removeObserver(this);
     _replayPlayer?.dispose();
     _detachFromRoom();

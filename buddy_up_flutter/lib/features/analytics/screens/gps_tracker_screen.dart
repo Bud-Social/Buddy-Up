@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pedometer/pedometer.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/auth/auth_provider.dart';
@@ -49,6 +50,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
 
   final ActivityCheckpointService _checkpoints = ActivityCheckpointService();
   StreamSubscription<Position>? _positionSub;
+  StreamSubscription<StepCount>? _stepSub;
   Timer? _timer;
   Timer? _checkpointTimer;
 
@@ -64,6 +66,11 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
   /// Pace / calories / saved duration are computed from this, not _elapsedS.
   int _movingElapsedS = 0;
   double _distanceM = 0;
+  // Real device step counter (preferred). Android TYPE_STEP_COUNTER is
+  // cumulative since boot, so we keep a session baseline and use the delta.
+  int? _stepBaseline;
+  int _sensorSteps = 0;
+  bool _hasSensorSteps = false;
 
   // At-rest detection: segment speed below the per-type minimum for >=3
   // consecutive fixes freezes moving time (phone left on a table, waiting at
@@ -106,6 +113,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _positionSub?.cancel();
+    _stepSub?.cancel();
     _timer?.cancel();
     _checkpointTimer?.cancel();
     if (_tracking) {
@@ -224,6 +232,9 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
       _highlightDrafts.clear();
       _lastPosition = null;
       _gpsFix = false;
+      _stepBaseline = null;
+      _sensorSteps = 0;
+      _hasSensorSteps = false;
     });
     await _beginTracking();
   }
@@ -265,6 +276,8 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
           },
         );
 
+    _startStepCounter();
+
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -291,6 +304,34 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     // foreground service; iOS uses its location background mode).
     unawaited(TrackingService.start());
     _saveCheckpoint();
+  }
+
+  void _startStepCounter() {
+    _stepSub?.cancel();
+    if (_activityType == 'cycle') return;
+    try {
+      _stepSub = Pedometer.stepCountStream.listen(
+        (event) {
+          if (!mounted || !_tracking) return;
+          _stepBaseline ??= event.steps;
+          final delta = event.steps - _stepBaseline!;
+          if (delta < 0) {
+            // Sensor reset/reboot mid-session: re-baseline from current value.
+            _stepBaseline = event.steps;
+            return;
+          }
+          setState(() {
+            _sensorSteps = delta;
+            _hasSensorSteps = true;
+          });
+        },
+        onError: (_) {
+          // No sensor/permission — keep distance-estimate fallback.
+        },
+      );
+    } catch (_) {
+      // Unsupported platform/sensor.
+    }
   }
 
   void _saveCheckpoint() {
@@ -589,6 +630,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
     unawaited(TrackingService.stop());
     _saveCheckpoint();
     _positionSub?.cancel();
+    _stepSub?.cancel();
     _timer?.cancel();
     _checkpointTimer?.cancel();
     setState(() => _tracking = false);
@@ -617,7 +659,7 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
                 )
               : null,
           'calories_burned': _estimateCalories(),
-          'steps': _activityType == 'walk' ? (_distanceM / 0.76).round() : null,
+          'steps': _activityType == 'walk' ? _steps : null,
           'route': _route,
           'started_at': _startedAt,
         },
@@ -795,6 +837,9 @@ class _GpsTrackerScreenState extends ConsumerState<GpsTrackerScreen>
 
   int get _steps {
     if (_activityType == 'cycle') return 0;
+    // Prefer the real device step counter (accurate, works while
+    // locked/background on supported devices). Fall back to distance estimate.
+    if (_hasSensorSteps && _sensorSteps > 0) return _sensorSteps;
     return (_distanceM / (_activityType == 'run' ? 1.05 : 0.76)).round();
   }
 

@@ -1,5 +1,7 @@
 import csv
 import io
+import hashlib
+import hmac
 import logging
 import os
 import secrets
@@ -362,6 +364,108 @@ class GymCheckInView(views.APIView):
             },
             'message': 'Check-in status.', 'errors': None, 'pagination': None,
         })
+
+
+def _gym_qr_window(now=None):
+    now = now or timezone.now()
+    return int(now.timestamp() // 3600)
+
+
+def _gym_qr_token(gym_id, window):
+    msg = f"gym-checkin:{gym_id}:{window}".encode()
+    key = settings.SECRET_KEY.encode()
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:24]
+
+
+def _gym_qr_payload(gym, now=None):
+    now = now or timezone.now()
+    window = _gym_qr_window(now)
+    expires = ((window + 1) * 3600)
+    from datetime import datetime, timezone as dt_tz
+    expires_at = datetime.fromtimestamp(expires, tz=dt_tz.utc).isoformat()
+    return {
+        'gym': str(gym.id),
+        'gym_handle': gym.handle,
+        'gym_name': gym.name,
+        'token': _gym_qr_token(gym.id, window),
+        'window': window,
+        'expires_at': expires_at,
+        'rotates_seconds': 3600,
+    }
+
+
+class GymCheckInQrView(views.APIView):
+    """Rotating QR for physical-gym check-ins.
+
+    GET  (staff/owner): current QR payload/token (rotates hourly).
+    POST (member): scan/submit token to check in.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, gym_slug):
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        _require_partner_staff(gym, request.user.profile)
+        return Response({
+            'success': True,
+            'data': _gym_qr_payload(gym),
+            'message': 'QR check-in token.',
+            'errors': None, 'pagination': None,
+        })
+
+    def post(self, request, gym_slug):
+        gym = get_object_or_404(Gym, handle__iexact=gym_slug)
+        profile = request.user.profile
+        membership = GymMembership.objects.filter(
+            gym=gym, member=profile, subscription_active=True,
+        ).first()
+        if membership is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'You need an active membership to check in here.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        token = str(request.data.get('token') or '').strip()
+        now = timezone.now()
+        window = _gym_qr_window(now)
+        valid = { _gym_qr_token(gym.id, window) }
+        # Allow a small grace for the previous window boundary (clock skew) while
+        # still rotating hourly.
+        valid.add(_gym_qr_token(gym.id, window - 1))
+        if not token or token not in valid:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'This QR code has expired. Ask the gym to show a new code.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        last = gym.attendance_records.filter(
+            member=profile, checked_in_at__isnull=False,
+        ).order_by('-checked_in_at').first()
+        if last and last.checked_in_at and now - last.checked_in_at < GymCheckInView.CHECK_IN_INTERVAL:
+            wait = GymCheckInView.CHECK_IN_INTERVAL - (now - last.checked_in_at)
+            hours = int(wait.total_seconds() // 3600)
+            minutes = int((wait.total_seconds() % 3600) // 60)
+            return Response({
+                'success': False, 'data': None,
+                'message': f'You already checked in. You can check in again in {hours}h {minutes}m.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_409_CONFLICT)
+
+        record = AttendanceRecord.objects.create(
+            member=profile,
+            gym=gym,
+            status='checked_in',
+            checked_in_at=now,
+            source='qr',
+        )
+        _raise_gym_checkin(profile)
+        return Response({
+            'success': True,
+            'data': AttendanceRecordSerializer(record).data,
+            'message': f'Checked in at {gym.name}.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_201_CREATED)
 
 
 class PartnerMetricsView(views.APIView):

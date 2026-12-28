@@ -420,7 +420,7 @@ class BuddySearchProfileSerializer(serializers.ModelSerializer):
             'age_band', 'photos', 'neighbourhood',
             'latitude', 'longitude', 'location_updated_at',
             'search_radius_km', 'available_now', 'available_until', 'pace',
-            'visibility', 'incognito', 'dob',
+            'visibility', 'incognito', 'show_distance', 'dob',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['age_band', 'location_updated_at', 'created_at', 'updated_at']

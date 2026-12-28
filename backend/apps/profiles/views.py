@@ -1176,18 +1176,20 @@ class MySearchProfileView(views.APIView):
         })
 
     def put(self, request):
-        from datetime import timedelta
-
         sp, _ = BuddySearchProfile.objects.get_or_create(profile=request.user.profile)
         was_looking = bool(sp.available_now)
-        serializer = BuddySearchProfileSerializer(sp, data=request.data, partial=True, context={'request': request})
+        serializer = BuddySearchProfileSerializer(
+            sp, data=request.data, partial=True, context={'request': request},
+        )
         serializer.is_valid(raise_exception=True)
         obj = serializer.save()
         updates = {}
         if 'latitude' in serializer.validated_data or 'longitude' in serializer.validated_data:
             updates['location_updated_at'] = timezone.now()
-        if serializer.validated_data.get('available_now') and not serializer.validated_data.get('available_until'):
-            updates['available_until'] = timezone.now() + timedelta(hours=2)
+        # "Looking now" has no time limit: it stays on until the user turns it
+        # off. Clear any legacy expiry when the status is toggled.
+        if 'available_now' in serializer.validated_data:
+            updates['available_until'] = None
         if updates:
             for k, v in updates.items():
                 setattr(obj, k, v)
@@ -1264,6 +1266,11 @@ class NearbyBuddiesView(views.APIView):
         intent = (request.query_params.get('intent') or '').strip()
         mode = (request.query_params.get('mode') or '').strip()
         now_only = request.query_params.get('now') in ('1', 'true')
+        online_only = request.query_params.get('online') in ('1', 'true')
+        has_photo = request.query_params.get('has_photo') in ('1', 'true')
+        goal = (request.query_params.get('goal') or '').strip()
+        pace = (request.query_params.get('pace') or '').strip()
+        sort = (request.query_params.get('sort') or 'nearby').strip()
         if intent and intent not in BuddySearchProfile.INTENT_CHOICES:
             return Response({
                 'success': False, 'data': None,
@@ -1310,8 +1317,10 @@ class NearbyBuddiesView(views.APIView):
 
         qs = BuddySearchProfile.objects.select_related('profile').exclude(profile=me)
         if now_only:
-            qs = qs.filter(available_now=True).filter(
-                db_models.Q(available_until__isnull=True) | db_models.Q(available_until__gt=timezone.now())
+            # "Looking now" has no time limit until the user turns it off.
+            # Honor only an explicit (legacy) expiry if it is already past.
+            qs = qs.filter(available_now=True).exclude(
+                available_until__isnull=False, available_until__lte=timezone.now()
             )
 
         geo_auto = False
@@ -1342,39 +1351,82 @@ class NearbyBuddiesView(views.APIView):
                 continue
             if mode and mode not in (sp.modes or []):
                 continue
+            if goal and goal not in (sp.goals or []):
+                continue
+            if pace and (sp.pace or '').lower() != pace.lower():
+                continue
+            if has_photo and not (sp.photos or []):
+                continue
+            if online_only:
+                last = getattr(sp.profile, 'last_seen', None)
+                show_active = bool(getattr(sp.profile, 'show_active_status', True))
+                if not (show_active and last and (timezone.now() - last).total_seconds() <= 600):
+                    continue
             distance = None
             if lat is not None and lng is not None:
                 if sp.latitude is None or sp.longitude is None:
-                    continue
-                try:
-                    slat, slng = float(sp.latitude), float(sp.longitude)
-                except (TypeError, ValueError):
-                    continue
-                if lat_delta is not None and (
-                    slat < lat - lat_delta or slat > lat + lat_delta
-                    or slng < lng - lng_delta or slng > lng + lng_delta
-                ):
-                    continue
-                distance = haversine_km(lat, lng, slat, slng)
-                if distance > radius_km:
-                    continue
+                    # Keep discoverable even without coords (ranked after nearby).
+                    distance = None
+                else:
+                    try:
+                        slat, slng = float(sp.latitude), float(sp.longitude)
+                    except (TypeError, ValueError):
+                        slat = slng = None
+                    if slat is not None and slng is not None:
+                        if lat_delta is not None and (
+                            slat < lat - lat_delta or slat > lat + lat_delta
+                            or slng < lng - lng_delta or slng > lng + lng_delta
+                        ):
+                            continue
+                        distance = haversine_km(lat, lng, slat, slng)
+                        if distance > radius_km:
+                            continue
             explanations = []
             if intent:
                 explanations.append(f'looking for {intent}')
-            if distance is not None:
+            show_dist = bool(getattr(sp, 'show_distance', True))
+            if distance is not None and show_dist:
                 explanations.append(f'{distance:.1f} km away')
             if sp.available_now:
                 explanations.append('available now')
-            results.append((distance if distance is not None else float('inf'), sp, distance, explanations))
+            sort_distance = distance if distance is not None else float('inf')
+            results.append((sort_distance, sp, distance, explanations, show_dist))
 
-        results.sort(key=lambda r: r[0])
+        # Rank: looking now first, then online recently, then nearest/recent.
+        now_ts = timezone.now()
+        def _online_rank(sp):
+            last = getattr(sp.profile, 'last_seen', None)
+            show = bool(getattr(sp.profile, 'show_active_status', True))
+            if not show or not last:
+                return 1
+            try:
+                return 0 if (now_ts - last).total_seconds() <= 600 else 1
+            except Exception:
+                return 1
+        def _recent_rank(sp):
+            for dt in (getattr(sp, 'updated_at', None), getattr(sp.profile, 'last_seen', None)):
+                if dt:
+                    try:
+                        return -dt.timestamp()
+                    except Exception:
+                        pass
+            return 0.0
+        if sort == 'recent':
+            results.sort(key=lambda r: (0 if r[1].available_now else 1, _recent_rank(r[1]), r[0]))
+        elif sort == 'looking':
+            results.sort(key=lambda r: (0 if r[1].available_now else 1, r[0], _online_rank(r[1])))
+        else:
+            results.sort(key=lambda r: (0 if r[1].available_now else 1, _online_rank(r[1]), r[0], _recent_rank(r[1])))
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(results, request)
         items = []
-        for _, sp, distance, explanations in (page or []):
+        for _, sp, distance, explanations, show_dist in (page or []):
+            last_seen = getattr(sp.profile, 'last_seen', None)
+            show_active = bool(getattr(sp.profile, 'show_active_status', True))
+            is_online = bool(show_active and last_seen and (now_ts - last_seen).total_seconds() <= 600)
             items.append({
                 'profile': ProfileSerializer(sp.profile, context={'request': request}).data,
-                'distance_km': round(distance, 1) if distance is not None else None,
+                'distance_km': round(distance, 1) if (distance is not None and show_dist) else None,
                 'display_name': sp.display_name or sp.profile.display_name,
                 'intents': sp.intents,
                 'custom_intent': sp.custom_intent,
@@ -1383,7 +1435,12 @@ class NearbyBuddiesView(views.APIView):
                 'goals': sp.goals,
                 'age_band': sp.age_band,
                 'photos': sp.photos,
+                'pace': sp.pace,
+                'neighbourhood': sp.neighbourhood,
                 'available_now': sp.available_now,
+                'show_distance': show_dist,
+                'is_online': is_online,
+                'last_seen': last_seen.isoformat() if (show_active and last_seen) else None,
                 'liked_by_me': sp.profile_id in liked_by_me_ids,
                 'liked_me': sp.profile_id in liked_me_ids,
                 'explanation': ' · '.join(explanations) if explanations else 'shared interests',

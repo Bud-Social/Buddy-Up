@@ -11,6 +11,7 @@ import '../widgets/verified_gym_badge.dart';
 import '../widgets/gym_contact_sheet.dart';
 import '../widgets/gym_service_tabs.dart';
 import '../widgets/member_tile.dart';
+import '../widgets/gym_checkin_sheet.dart';
 import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/badge.dart';
@@ -313,6 +314,30 @@ class _GymDetailScreenState extends ConsumerState<GymDetailScreen> {
                 ),
               ),
               actions: [
+                if ((gym.locationSummary?.hasPhysical ?? false) || gym.isMember)
+                  IconButton(
+                    tooltip: 'Check in',
+                    icon: const Icon(Icons.qr_code_scanner),
+                    onPressed: () {
+                      final canManage = gym.membershipRole == 'owner' ||
+                          gym.membershipRole == 'co_owner' ||
+                          gym.membershipRole == 'admin' ||
+                          gym.membershipRole == 'moderator';
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.75,
+                          child: GymCheckinSheet(
+                            gymSlug: widget.slug,
+                            gymName: gym.name,
+                            canManage: canManage,
+                            isMember: gym.isMember,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 if (gym.isMember)
                   PopupMenuButton<String>(
                     color: Theme.of(context).colorScheme.surface,

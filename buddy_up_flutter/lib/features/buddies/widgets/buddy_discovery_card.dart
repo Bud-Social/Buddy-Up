@@ -123,7 +123,7 @@ class BuddyDiscoveryCard extends StatelessWidget {
           onTap: onOpenProfile,
           child: _photoOrInitials(avatar, name),
         ),
-        if (buddy.availableNow || (buddy.likedMe && !buddy.likedByMe))
+        if (buddy.availableNow || buddy.isOnline || (buddy.likedMe && !buddy.likedByMe))
           Positioned(
             top: 8,
             left: 8,
@@ -132,7 +132,9 @@ class BuddyDiscoveryCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (buddy.availableNow)
-                  const _OverlayBadge(label: 'Available now', icon: Icons.bolt),
+                  const _OverlayBadge(label: 'Looking now', icon: Icons.bolt),
+                if (buddy.isOnline && !buddy.availableNow)
+                  const _OverlayBadge(label: 'Online', icon: Icons.circle),
                 if (buddy.likedMe && !buddy.likedByMe) ...[
                   const SizedBox(height: 4),
                   _LikedYouBadge(username: username),

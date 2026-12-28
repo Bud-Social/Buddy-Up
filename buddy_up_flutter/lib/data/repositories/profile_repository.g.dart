@@ -733,6 +733,11 @@ class _ProfileRepository implements ProfileRepository {
     double? lng,
     double? radiusKm,
     bool? now,
+    bool? online,
+    bool? hasPhoto,
+    String? goal,
+    String? pace,
+    String? sort,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{
@@ -742,6 +747,11 @@ class _ProfileRepository implements ProfileRepository {
       r'lng': lng,
       r'radius_km': radiusKm,
       r'now': now,
+      r'online': online,
+      r'has_photo': hasPhoto,
+      r'goal': goal,
+      r'pace': pace,
+      r'sort': sort,
     };
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};

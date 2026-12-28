@@ -96,7 +96,10 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
 
   RoutineRepository get _repo => ref.read(routineRepositoryProvider);
 
-  String? get _ownerId => ref.read(authProvider).user?.id;
+  String? get _ownerId {
+    final auth = ref.read(authProvider);
+    return auth.user?.id ?? auth.profile?.userId;
+  }
 
   String get _cacheKey => 'routines_${_ownerId ?? 'anon'}';
 

@@ -64,6 +64,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
   List<String> _photos = [];
   String _visibility = 'public';
   bool _incognito = false;
+  bool _showDistance = true;
   final _scroll = ScrollController();
   final _editorKey = GlobalKey();
 
@@ -83,16 +84,145 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
     });
   }
 
-  /// Format an ISO `available_until` as local "HH:MM" for the countdown text.
-  String? _untilText(String? iso) {
-    if (iso == null || iso.isEmpty) return null;
-    try {
-      final d = DateTime.parse(iso).toLocal();
-      return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return null;
-    }
+  String _activeFilterLabel(BuddyNearbyState state) {
+    final count = [state.goal, state.pace].where((v) => v != null && v.isNotEmpty).length + (state.sort != 'nearby' ? 1 : 0);
+    return count == 0 ? 'Filters' : 'Filters ($count)';
   }
+
+  Future<void> _openFilters(BuddyNearbyState state) async {
+    final notifier = ref.read(buddyNearbyProvider.notifier);
+    String sort = state.sort;
+    String? goal = state.goal;
+    String? pace = state.pace;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Filters', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                Text('Sort by', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final e in const [
+                    ('nearby', 'Nearby'),
+                    ('recent', 'Recently active'),
+                    ('looking', 'Looking now'),
+                  ])
+                    ChoiceChip(
+                      label: Text(e.$2),
+                      selected: sort == e.$1,
+                      onSelected: (_) => setModal(() => sort = e.$1),
+                    ),
+                ]),
+                const SizedBox(height: 14),
+                Text('Goal', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final g in _goalOptions)
+                    ChoiceChip(
+                      label: Text(g.replaceAll('_', ' ')),
+                      selected: goal == g,
+                      onSelected: (_) => setModal(() => goal = goal == g ? null : g),
+                    ),
+                ]),
+                const SizedBox(height: 14),
+                Text('Pace', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final p in const ['easy', 'moderate', 'hard', 'competitive'])
+                    ChoiceChip(
+                      label: Text(p),
+                      selected: pace == p,
+                      onSelected: (_) => setModal(() => pace = pace == p ? null : p),
+                    ),
+                ]),
+                const SizedBox(height: 16),
+                Row(children: [
+                  TextButton(
+                    onPressed: () {
+                      notifier.setGoal(null);
+                      notifier.setPace(null);
+                      notifier.setSort('nearby');
+                      notifier.load();
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Clear'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () {
+                      notifier.setGoal(goal);
+                      notifier.setPace(pace);
+                      notifier.setSort(sort);
+                      notifier.load();
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Apply'),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _previewProfile() {
+    final name = _displayName.text.trim().isNotEmpty
+        ? _displayName.text.trim()
+        : (_mine?.displayName ?? 'Your buddy profile');
+    final bio = _bio.text.trim();
+    final intents = <String>[
+      if (ref.read(buddyNearbyProvider).intent != null) ref.read(buddyNearbyProvider).intent!,
+      if (_customIntent.text.trim().isNotEmpty) _customIntent.text.trim(),
+      ..._goals,
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Profile preview', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              Row(children: [
+                Avatar(src: _photos.isNotEmpty ? _photos.first : null, alt: name, size: AvatarSize.lg),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                  if ((_mine?.availableNow ?? false))
+                    Text('Looking now', style: TextStyle(color: buddyGreenText(context), fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(_showDistance ? 'Distance: shown to nearby users' : 'Distance: hidden', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 12)),
+                ])),
+              ]),
+              if (bio.isNotEmpty) ...[const SizedBox(height: 10), Text(bio)],
+              if (intents.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, runSpacing: 6, children: [for (final i in intents.take(6)) Chip(label: Text(i.replaceAll('_', ' '), style: const TextStyle(fontSize: 11)))]),
+              ],
+              const SizedBox(height: 8),
+              Text('Visibility: $_visibility${_incognito ? ' · Incognito' : ''}', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 12)),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
 
   @override
   void initState() {
@@ -127,11 +257,17 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
           _customIntent.text = sp.customIntent;
           _goals = [...sp.goals];
           _photos = [...sp.photos];
-          _pace.text = '';
-          _neighbourhood.text = '';
+          _pace.text = sp.pace;
+          _neighbourhood.text = sp.neighbourhood;
           _visibility = sp.visibility;
           _incognito = sp.incognito;
+          _showDistance = sp.showDistance;
         });
+        // Auto-detect location so nearby ranking works without extra taps.
+        // The user still controls whether distance is shown on their profile.
+        if (ref.read(buddyNearbyProvider).lat == null) {
+          _locate(silent: true);
+        }
       }
     } catch (_) {}
   }
@@ -147,11 +283,11 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
     super.dispose();
   }
 
-  Future<void> _locate() async {
+  Future<void> _locate({bool silent = false}) async {
     final notifier = ref.read(buddyNearbyProvider.notifier);
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        if (mounted) {
+        if (!silent && mounted) {
           showToast(
             context,
             'Turn on location services to find buddies near you.',
@@ -165,7 +301,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
         perm = await Geolocator.requestPermission();
       }
       if (perm == LocationPermission.deniedForever) {
-        if (mounted) {
+        if (!silent && mounted) {
           showToast(
             context,
             'Location blocked — allow it in system settings.',
@@ -184,7 +320,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
       await notifier.persistSearchProfile();
       notifier.load();
     } catch (_) {
-      if (mounted) {
+      if (!silent && mounted) {
         showToast(
           context,
           'Could not get your location. Try again.',
@@ -243,6 +379,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
         'neighbourhood': _neighbourhood.text.trim(),
         'visibility': _visibility,
         'incognito': _incognito,
+        'show_distance': _showDistance,
         // null = auto radius, otherwise 5 / 10.
         'search_radius_km': current.radiusKm,
       };
@@ -274,6 +411,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
           _photos = [...sp.photos];
           _visibility = sp.visibility;
           _incognito = sp.incognito;
+          _showDistance = sp.showDistance;
         });
         if (looking == true && count > 0) {
           showToast(
@@ -358,6 +496,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
     final state = ref.watch(buddyNearbyProvider);
     final notifier = ref.read(buddyNearbyProvider.notifier);
 
+    final columns = MediaQuery.of(context).size.width >= _tabletColumnsAt ? 3 : 2;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -375,294 +514,315 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
           TextButton(
             onPressed: () => _save(looking: !(_mine?.availableNow == true)),
             child: Text(
-              _mine?.availableNow == true ? 'Looking ✓' : 'I’m looking now',
+              _mine?.availableNow == true ? 'Looking now ✓' : 'I’m looking now',
               style: TextStyle(color: buddyGreenText(context)),
             ),
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'I’m looking for',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+      body: RefreshIndicator(
+        color: buddyGreenText(context),
+        onRefresh: () => notifier.load(),
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final i in _intents)
-                      ChoiceChip(
-                        label: Text(i.replaceAll('_', ' ')),
-                        selected: state.intent == i,
-                        onSelected: (_) {
-                          if (state.intent == i) {
-                            notifier.load(clearIntent: true);
-                          } else {
-                            notifier.load(intent: i);
-                          }
-                        },
-                        selectedColor: BuddyColors.green.withValues(alpha: 0.2),
-                        labelStyle: TextStyle(
-                          color: state.intent == i
-                              ? BuddyColors.green
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      ),
-                  ],
-                ),
-                if (state.intent == 'other')
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: TextField(
-                      controller: _customIntent,
+                    Text(
+                      'I’m looking for',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 13,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Describe what you’re looking for…',
-                        hintStyle: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in _modes)
-                      ChoiceChip(
-                        label: Text(m.replaceAll('_', ' ')),
-                        selected: state.mode == m,
-                        onSelected: (_) {
-                          if (state.mode == m) {
-                            notifier.load(clearMode: true);
-                          } else {
-                            notifier.load(mode: m);
-                          }
-                        },
-                        selectedColor: BuddyColors.green.withValues(alpha: 0.2),
-                        labelStyle: TextStyle(
-                          color: state.mode == m
-                              ? BuddyColors.green
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ChoiceChip(
-                      label: const Text('Available now'),
-                      selected: state.nowOnly,
-                      onSelected: (v) {
-                        notifier.setNowOnly(v);
-                        notifier.load();
-                      },
-                      selectedColor: BuddyColors.green.withValues(alpha: 0.2),
-                      labelStyle: TextStyle(
-                        color: state.nowOnly
-                            ? BuddyColors.green
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                    ActionChip(
-                      avatar: Icon(
-                        Icons.near_me,
-                        size: 14,
-                        color: state.lat != null
-                            ? BuddyColors.green
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      label: Text(state.lat != null ? 'Near me ✓' : 'Near me'),
-                      onPressed: () {
-                        if (state.lat != null) {
-                          notifier.setCoords(null, null);
-                          notifier.load();
-                        } else {
-                          _locate();
-                        }
-                      },
-                    ),
-                    if (state.lat != null)
-                      DropdownButton<double?>(
-                        value: state.radiusKm,
-                        hint: Text(
-                          'Auto (5–10 km)',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                        underline: const SizedBox.shrink(),
-                        items: const [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text('Auto (5–10 km)'),
-                          ),
-                          DropdownMenuItem(value: 5, child: Text('5 km')),
-                          DropdownMenuItem(value: 10, child: Text('10 km')),
-                        ],
-                        onChanged: (v) {
-                          notifier.setRadius(v);
-                          notifier.load();
-                        },
-                      ),
-                  ],
-                ),
-                if (_editing || _mine == null) ...[
-                  if (_mine != null)
-                    TextButton(
-                      onPressed: () => setState(() => _editing = false),
-                      child: const Text('Hide my search profile setup'),
-                    ),
-                  Container(key: _editorKey, child: _setupEditor()),
-                ] else
-                  _profileSummary(state),
-              ],
-            ),
-          ),
-          if (state.lat != null &&
-              state.geo != null &&
-              state.geo!.auto &&
-              state.geo!.message != null)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
-              margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: buddyGreenText(context).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: buddyGreenText(context).withValues(alpha: 0.25),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.place, size: 15, color: buddyGreenText(context)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        Text(
-                          'Nearby: ${state.geo!.radiusKm.toStringAsFixed(0)} km · ${state.geo!.density == 'dense' ? 'lots around you' : 'fewer around you'}',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                        for (final i in _intents)
+                          ChoiceChip(
+                            label: Text(i.replaceAll('_', ' ')),
+                            selected: state.intent == i,
+                            onSelected: (_) {
+                              if (state.intent == i) {
+                                notifier.load(clearIntent: true);
+                              } else {
+                                notifier.load(intent: i);
+                              }
+                            },
+                            selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                            labelStyle: TextStyle(
+                              color: state.intent == i
+                                  ? BuddyColors.green
+                                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          state.geo!.message!,
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                            fontSize: 11,
-                          ),
-                        ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-          if (state.matchCount > 0)
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: buddyGreenText(context).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: buddyGreenText(context).withValues(alpha: 0.25),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.group, size: 15, color: buddyGreenText(context)),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${state.matchCount} ${state.matchCount == 1 ? 'buddy' : 'buddies'} nearby',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: state.isLoading
-                ? const PageLoader(fullScreen: false)
-                : state.error != null
-                ? ErrorView(
-                    message: state.error!,
-                    onRetry: () => notifier.load(),
-                  )
-                : state.buddies.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'No buddies found yet.\nPick an intent above and tap "Near me" to find buddies around you.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    if (state.intent == 'other')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TextField(
+                          controller: _customIntent,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 13,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'Describe what you’re looking for…',
+                            hintStyle: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 13,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      // 3:4 cards: two across on a phone, three once
-                      // there is room for them to stay readable.
-                      final columns = constraints.maxWidth >= _tabletColumnsAt
-                          ? 3
-                          : 2;
-                      return GridView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 3 / 4,
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final m in _modes)
+                          ChoiceChip(
+                            label: Text(m.replaceAll('_', ' ')),
+                            selected: state.mode == m,
+                            onSelected: (_) {
+                              if (state.mode == m) {
+                                notifier.load(clearMode: true);
+                              } else {
+                                notifier.load(mode: m);
+                              }
+                            },
+                            selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                            labelStyle: TextStyle(
+                              color: state.mode == m
+                                  ? BuddyColors.green
+                                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ChoiceChip(
+                          label: const Text('Available now'),
+                          selected: state.nowOnly,
+                          onSelected: (v) {
+                            notifier.setNowOnly(v);
+                            notifier.load();
+                          },
+                          selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                          labelStyle: TextStyle(
+                            color: state.nowOnly
+                                ? BuddyColors.green
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
                         ),
-                        itemCount: state.buddies.length,
-                        itemBuilder: (_, i) =>
-                            _buddyCard(state, state.buddies[i]),
-                      );
-                    },
+                        ChoiceChip(
+                          label: const Text('Online'),
+                          selected: state.onlineOnly,
+                          onSelected: (v) {
+                            notifier.setOnlineOnly(v);
+                            notifier.load();
+                          },
+                          selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                          labelStyle: TextStyle(
+                            color: state.onlineOnly
+                                ? BuddyColors.green
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Has photo'),
+                          selected: state.hasPhoto,
+                          onSelected: (v) {
+                            notifier.setHasPhoto(v);
+                            notifier.load();
+                          },
+                          selectedColor: BuddyColors.green.withValues(alpha: 0.2),
+                          labelStyle: TextStyle(
+                            color: state.hasPhoto
+                                ? BuddyColors.green
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.tune, size: 14),
+                          label: Text(_activeFilterLabel(state)),
+                          onPressed: () => _openFilters(state),
+                        ),
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.near_me,
+                            size: 14,
+                            color: state.lat != null
+                                ? BuddyColors.green
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                          label: Text(state.lat != null ? 'Near me ✓' : 'Near me'),
+                          onPressed: () {
+                            if (state.lat != null) {
+                              notifier.setCoords(null, null);
+                              notifier.load();
+                            } else {
+                              _locate();
+                            }
+                          },
+                        ),
+                        if (state.lat != null)
+                          DropdownButton<double?>(
+                            value: state.radiusKm,
+                            hint: Text(
+                              'Auto (5–10 km)',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 12,
+                              ),
+                            ),
+                            underline: const SizedBox.shrink(),
+                            items: const [
+                              DropdownMenuItem(value: null, child: Text('Auto (5–10 km)')),
+                              DropdownMenuItem(value: 5, child: Text('5 km')),
+                              DropdownMenuItem(value: 10, child: Text('10 km')),
+                            ],
+                            onChanged: (v) {
+                              notifier.setRadius(v);
+                              notifier.load();
+                            },
+                          ),
+                      ],
+                    ),
+                    if (_editing || _mine == null) ...[
+                      if (_mine != null)
+                        TextButton(
+                          onPressed: () => setState(() => _editing = false),
+                          child: const Text('Hide my search profile setup'),
+                        ),
+                      Container(key: _editorKey, child: _setupEditor()),
+                    ] else
+                      _profileSummary(state),
+                  ],
+                ),
+              ),
+            ),
+            if (state.lat != null && state.geo != null && state.geo!.auto && state.geo!.message != null)
+              SliverToBoxAdapter(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 500),
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: buddyGreenText(context).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
                   ),
-          ),
-        ],
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.place, size: 15, color: buddyGreenText(context)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nearby: ${state.geo!.radiusKm.toStringAsFixed(0)} km · ${state.geo!.density == 'dense' ? 'lots around you' : 'fewer around you'}',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              state.geo!.message!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (state.matchCount > 0)
+              SliverToBoxAdapter(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: buddyGreenText(context).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: buddyGreenText(context).withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.group, size: 15, color: buddyGreenText(context)),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${state.matchCount} ${state.matchCount == 1 ? 'buddy' : 'buddies'} nearby',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
+            if (state.isLoading)
+              const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(24), child: PageLoader(fullScreen: false)))
+            else if (state.error != null)
+              SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: ErrorView(message: state.error!, onRetry: () => notifier.load())))
+            else if (state.buddies.isEmpty)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'No buddies found yet.\nPick an intent above and turn on "Near me" to find buddies around you.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 3 / 4,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => _buddyCard(state, state.buddies[i]),
+                    childCount: state.buddies.length,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _profileSummary(BuddyNearbyState state) {
     final mine = _mine!;
-    final until = _untilText(mine.availableUntil);
     final avatarSrc = mine.photos.isNotEmpty ? mine.photos.first : null;
     final intents = [
       ...mine.intents,
@@ -791,15 +951,13 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (mine.availableNow && until != null)
-                  Text(
-                    'Looking until $until',
-                    style: TextStyle(
-                      color: buddyGreenText(context),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
+                Text(
+                  mine.showDistance ? 'Distance shown' : 'Distance hidden',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 11,
                   ),
+                ),
                 if (state.matchCount > 0)
                   Text(
                     '${state.matchCount} ${state.matchCount == 1 ? 'buddy' : 'buddies'} nearby',
@@ -811,32 +969,22 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                   ),
               ],
             ),
-            InkWell(
-              onTap: _openEditor,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.lock_outline,
-                      size: 12,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${mine.visibility == 'buddies'
-                          ? 'Buddies only'
-                          : mine.visibility.isNotEmpty
-                          ? mine.visibility[0].toUpperCase() + mine.visibility.substring(1)
-                          : 'Public'}${mine.incognito ? ' · Incognito' : ''}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _previewProfile,
+                    icon: const Icon(Icons.visibility_outlined, size: 16),
+                    label: const Text('Preview'),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    onPressed: _openEditor,
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Edit profile'),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1038,6 +1186,18 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
               onChanged: (v) => setState(() => _incognito = v),
             ),
           ],
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Show distance on my profile', style: TextStyle(fontSize: 13)),
+          subtitle: Text(
+            _showDistance
+                ? 'Nearby users can see how far away you are (never your exact location).'
+                : 'Your distance is hidden, but you can still appear in nearby results.',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+          ),
+          value: _showDistance,
+          onChanged: (v) => setState(() => _showDistance = v),
         ),
         SizedBox(
           width: double.infinity,

@@ -494,6 +494,10 @@ class BuddySearchProfile(TimestampedModel):
     pace = models.CharField(max_length=20, blank=True)
     visibility = models.CharField(max_length=10, choices=VISIBILITY_CHOICES, default='public')
     incognito = models.BooleanField(default=False)
+    # The viewer's distance to this profile is derived server-side from
+    # coords and never exposes raw coordinates. Users can hide the distance
+    # label on their profile while still being discoverable by location.
+    show_distance = models.BooleanField(default=True)
 
     class Meta:
         db_table = 'profiles_buddy_search_profile'

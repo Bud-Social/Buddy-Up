@@ -99,7 +99,10 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
 
   CountdownRepository get _repository => ref.read(countdownRepositoryProvider);
 
-  String? get _ownerId => ref.read(authProvider).user?.id;
+  String? get _ownerId {
+    final auth = ref.read(authProvider);
+    return auth.user?.id ?? auth.profile?.userId;
+  }
 
   String get _cacheKey => 'countdowns_${_ownerId ?? 'anon'}';
 

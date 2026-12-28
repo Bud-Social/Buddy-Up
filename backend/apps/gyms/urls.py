@@ -86,6 +86,7 @@ urlpatterns = [
     path('<str:gym_slug>/analytics/', __insights_views.GymAnalyticsView.as_view(), name='analytics'),
     path('<str:gym_slug>/attendance/', views.AttendanceListView.as_view(), name='attendance'),
     path('<str:gym_slug>/check-in/', views.GymCheckInView.as_view(), name='gym_check_in'),
+    path('<str:gym_slug>/checkin-qr/', views.GymCheckInQrView.as_view(), name='gym_checkin_qr'),
     path('<str:gym_slug>/partner-metrics/', views.PartnerMetricsView.as_view(), name='partner_metrics'),
     path('<str:gym_slug>/members.csv', views.GymMemberCSVView.as_view(), name='member_csv'),
     path('<str:gym_slug>/tier/', tier_views.TierOverviewView.as_view(), name='tier_overview'),

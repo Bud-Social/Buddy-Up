@@ -21,6 +21,7 @@
 
     <!-- Location: gym discovery / nearby buddies (google_maps_flutter) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Foreground service + wake lock: GPS activity tracking must survive a locked screen. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
