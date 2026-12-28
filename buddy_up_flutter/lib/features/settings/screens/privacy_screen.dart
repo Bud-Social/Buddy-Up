@@ -59,6 +59,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
   }
 
   Future<void> _savePrivacy() async {
+    if (_isSavingPrivacy) return;
     setState(() {
       _isSavingPrivacy = true;
       _privacySaved = false;
@@ -130,8 +131,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       ButtonSegment(value: 'private', label: Text('Private')),
                     ],
                     selected: {_privacyLevel},
-                    onSelectionChanged: (sel) =>
-                        setState(() => _privacyLevel = sel.first),
+                    onSelectionChanged: (sel) {
+                      setState(() => _privacyLevel = sel.first);
+                      _savePrivacy();
+                    },
                   ),
                   const SizedBox(height: 12),
                   SwitchListTile(
@@ -148,7 +151,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       ),
                     ),
                     value: _showActiveStatus,
-                    onChanged: (v) => setState(() => _showActiveStatus = v),
+                    onChanged: (v) {
+                      setState(() => _showActiveStatus = v);
+                      _savePrivacy();
+                    },
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -165,7 +171,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     ),
                     value: _anonymousPosting ?? false,
                     onChanged: _loadedFromProfile
-                        ? (v) => setState(() => _anonymousPosting = v)
+                        ? (v) {
+                            setState(() => _anonymousPosting = v);
+                            _savePrivacy();
+                          }
                         : null,
                   ),
                   SwitchListTile(
@@ -182,7 +191,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       ),
                     ),
                     value: _autoRoutines,
-                    onChanged: (v) => setState(() => _autoRoutines = v),
+                    onChanged: (v) {
+                      setState(() => _autoRoutines = v);
+                      _savePrivacy();
+                    },
                   ),
                   const Divider(height: 24),
                   const Text(
@@ -197,8 +209,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       ButtonSegment(value: 'hidden', label: Text('Hidden')),
                     ],
                     selected: {_buddyVisibility},
-                    onSelectionChanged: (sel) =>
-                        setState(() => _buddyVisibility = sel.first),
+                    onSelectionChanged: (sel) {
+                      setState(() => _buddyVisibility = sel.first);
+                      _savePrivacy();
+                    },
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -214,7 +228,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       ),
                     ),
                     value: _incognito,
-                    onChanged: (v) => setState(() => _incognito = v),
+                    onChanged: (v) {
+                      setState(() => _incognito = v);
+                      _savePrivacy();
+                    },
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -231,7 +248,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       ),
                     ),
                     value: _keepNotesLocal,
-                    onChanged: (v) => setState(() => _keepNotesLocal = v),
+                    onChanged: (v) {
+                      setState(() => _keepNotesLocal = v);
+                      _savePrivacy();
+                    },
                   ),
                   const SizedBox(height: 4),
                   BuddyButton(
