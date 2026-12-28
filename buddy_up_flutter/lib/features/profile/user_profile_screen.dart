@@ -1212,6 +1212,28 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen>
       } catch (_) {}
     }
 
+    final prefs = p.preferences ?? const <String, dynamic>{};
+    final workoutSchedule = (prefs['workout_schedule'] ?? prefs['workoutSchedule'])?.toString().trim() ?? '';
+    if (workoutSchedule.isNotEmpty) {
+      items.add(_detailChip(icon: LucideIcons.calendarClock, label: workoutSchedule));
+    }
+    void addPref(String key, IconData icon, String prefix) {
+      final v = prefs[key];
+      if (v is String && v.trim().isNotEmpty) {
+        items.add(_detailChip(icon: icon, label: '$prefix${v.trim()}'));
+      } else if (v is List) {
+        final vals = v.whereType<String>().map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        if (vals.isNotEmpty) {
+          items.add(_detailChip(icon: icon, label: '$prefix${vals.take(3).join(', ')}'));
+        }
+      }
+    }
+    addPref('primary_sport', LucideIcons.activity, '');
+    addPref('fitness_level', LucideIcons.gauge, 'Level: ');
+    addPref('primary_goal', LucideIcons.target, 'Goal: ');
+    addPref('interests', LucideIcons.heart, 'Interests: ');
+    addPref('custom_interests', LucideIcons.sparkles, '');
+
     if (items.isEmpty) return const SizedBox(height: 8);
 
     return Padding(
