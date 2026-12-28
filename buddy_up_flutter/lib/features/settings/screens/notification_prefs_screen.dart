@@ -66,7 +66,8 @@ class _NotificationPrefsScreenState
     _quietStart ??= p.quietHoursStart;
     _quietEnd ??= p.quietHoursEnd;
     if (!_timezoneTouched) {
-      _timezoneCtrl.text = p.timezone ?? _deviceTimezone();
+      final existing = (p.timezone ?? '').trim();
+      _timezoneCtrl.text = existing.isNotEmpty ? existing : _deviceTimezone();
     }
     for (final key in _typeLabels.keys) {
       _typeValues.putIfAbsent(key, () => _typeBool(p, key));
