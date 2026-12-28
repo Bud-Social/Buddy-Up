@@ -163,6 +163,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           if (!mounted) {
             rootNavigatorKey.currentContext?.push('/lives/${widget.liveId}');
           }
+          // When mounted, the room screen is already underneath; the
+          // overlay manager has hidden the PiP card so the live is fullscreen.
         },
       ),
     );

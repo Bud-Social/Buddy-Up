@@ -4,7 +4,7 @@ import {
   Radio, Calendar, Play, Clock, Users, Dumbbell, Flame,
   Globe, UsersRound, Building2, Monitor, Search, X,
   Repeat, Shuffle, CheckCircle, AlertCircle, Zap, Headphones,
-  Eye, Tag, Video,
+  Eye, Tag, Video, MoreHorizontal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
@@ -75,6 +75,24 @@ export default function Lives() {
   const [showRandomDrop, setShowRandomDrop] = useState(false);
   const [replayLive, setReplayLive] = useState<BuddyLive | null>(null);
   const [error, setError] = useState('');
+  const [menuLiveId, setMenuLiveId] = useState<string | null>(null);
+  const [endingLiveId, setEndingLiveId] = useState<string | null>(null);
+
+  const handleEndLive = async (liveId: string) => {
+    if (!window.confirm('End this live for everyone?')) return;
+    setEndingLiveId(liveId);
+    setError('');
+    try {
+      await livesApi.endLive(liveId, false);
+      setMenuLiveId(null);
+      await fetchLives(tab);
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setError(message || 'Failed to end live.');
+    } finally {
+      setEndingLiveId(null);
+    }
+  };
 
   const fetchLives = useCallback(async (t: Tab) => {
     setIsLoading(true);
@@ -323,6 +341,58 @@ export default function Lives() {
                         {live.has_rsvped ? 'RSVPed' : hasFee ? `Commit ${feeLabel}` : 'RSVP'}
                       </Button>
                     )}
+                    <div className="relative flex-shrink-0">
+                      <button
+                        type="button"
+                        className="p-2 rounded-lg text-buddy-text-secondary hover:bg-buddy-surface-raised hover:text-buddy-text transition-colors"
+                        aria-label="More options"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMenuLiveId((id) => (id === live.id ? null : live.id));
+                        }}
+                      >
+                        <MoreHorizontal size={18} />
+                      </button>
+                      {menuLiveId === live.id && (
+                        <div
+                          className="absolute right-0 top-full mt-1 z-20 w-44 rounded-xl border border-buddy-border bg-buddy-surface shadow-lg py-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="w-full px-3 py-2 text-left text-sm hover:bg-buddy-surface-raised"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(`${window.location.origin}/live/${live.id}`);
+                              setMenuLiveId(null);
+                            }}
+                          >
+                            Copy live link
+                          </button>
+                          {live.host?.user_id && (
+                            <button
+                              type="button"
+                              className="w-full px-3 py-2 text-left text-sm hover:bg-buddy-surface-raised"
+                              onClick={() => {
+                                setMenuLiveId(null);
+                                navigate(`/profile/${live.host.username || live.host.user_id}`);
+                              }}
+                            >
+                              View host
+                            </button>
+                          )}
+                          {isLive && myUserId && live.host?.user_id === myUserId && (
+                            <button
+                              type="button"
+                              className="w-full px-3 py-2 text-left text-sm text-buddy-red hover:bg-buddy-red/10 disabled:opacity-50"
+                              disabled={endingLiveId === live.id}
+                              onClick={() => void handleEndLive(live.id)}
+                            >
+                              {endingLiveId === live.id ? 'Ending…' : 'End live'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                     {live.status === 'ended' && live.replay_url && (
                       <Button
                         size="sm"

@@ -403,6 +403,42 @@ class _LiveCardState extends State<LiveCard>
                     _buildJoinButton(context, label: 'Join')
                   else if (isReplay && !processing)
                     _buildJoinButton(context, label: 'Watch'),
+                  PopupMenuButton<String>(
+                    icon: Icon(Icons.more_horiz, color: cs.onSurfaceVariant, size: 20),
+                    padding: EdgeInsets.zero,
+                    onSelected: (value) async {
+                      switch (value) {
+                        case 'copy':
+                          if (widget.onCopyLiveLink != null) {
+                            widget.onCopyLiveLink!.call();
+                          }
+                          break;
+                        case 'share':
+                          if (widget.onShareLive != null) {
+                            widget.onShareLive!.call();
+                          }
+                          break;
+                        case 'end_replay':
+                          widget.onEndWithReplay?.call();
+                          break;
+                        case 'end_no_replay':
+                          widget.onEndWithoutReplay?.call();
+                          break;
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      if (widget.onCopyLiveLink != null)
+                        const PopupMenuItem(value: 'copy', child: Text('Copy live link')),
+                      if (widget.onShareLive != null)
+                        const PopupMenuItem(value: 'share', child: Text('Share')),
+                      if (widget.isHost && isLive && widget.onEndWithReplay != null)
+                        const PopupMenuItem(value: 'end_replay', child: Text('End live (save replay)')),
+                      if (widget.isHost && isLive && widget.onEndWithoutReplay != null)
+                        const PopupMenuItem(value: 'end_no_replay', child: Text('End live')),
+                      if (widget.onCopyLiveLink == null && widget.onShareLive == null && !(widget.isHost && isLive))
+                        const PopupMenuItem(value: 'none', enabled: false, child: Text('No options')),
+                    ],
+                  ),
                 ],
               ),
             ),
