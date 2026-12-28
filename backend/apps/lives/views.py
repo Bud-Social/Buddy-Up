@@ -337,7 +337,13 @@ class StartScheduledLiveView(views.APIView):
         live.started_at = timezone.now()
         live.save(update_fields=['status', 'started_at'])
 
-        from apps.notifications.tasks import _deliver_notification
+        # Start server-side moderation recording, same as immediate-start lives.
+        if getattr(settings, 'LIVE_MODERATION_RECORDING', True):
+            from .tasks import start_livekit_recording
+            start_livekit_recording.delay(str(live.id))
+
+        from apps.notifications.tasks import _deliver_notification, send_live_started_notification
+        send_live_started_notification.delay(str(live.id), str(request.user.profile.user_id))
         from .models import LiveRSVP
         rsvp_user_ids = LiveRSVP.objects.filter(live=live).exclude(user=user).values_list('user_id', flat=True)
         for rid in set(rsvp_user_ids):

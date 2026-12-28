@@ -326,6 +326,14 @@ def process_live_replay(live_id: str):
 
     if not master_url:
         logger.warning('No replay materialized for live %s', live_id)
+        # Avoid a permanently "processing" replay when no master was produced.
+        if live.replay_saved and not live.replay_url:
+            BuddyLive.objects.filter(pk=live_id).update(
+                replay_saved=False,
+                recording_status='failed',
+            )
+        elif not live.recording_status or live.recording_status == 'recording':
+            BuddyLive.objects.filter(pk=live_id).update(recording_status='failed')
         return
 
     live.refresh_from_db()
