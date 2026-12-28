@@ -276,7 +276,7 @@ class OnboardingSerializer(serializers.Serializer):
         max_length=100, required=False, allow_blank=True, allow_null=True,
     )
     bio = serializers.CharField(
-        max_length=200, required=False, allow_blank=True, allow_null=True,
+        max_length=500, required=False, allow_blank=True, allow_null=True,
     )
     # Free-text interests ("Other" categories). Persisted inside preferences.
     custom_interests = serializers.CharField(

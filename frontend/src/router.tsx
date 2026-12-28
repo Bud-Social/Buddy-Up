@@ -131,6 +131,7 @@ const HealthInsights = lazy(() => import('@/pages/app/HealthInsights'));
 const WorkoutForm = lazy(() => import('@/pages/app/WorkoutForm'));
 const Verification = lazy(() => import('@/pages/app/Verification'));
 const CategoryApplication = lazy(() => import('@/pages/app/CategoryApplication'));
+const ApplicationsPage = lazy(() => import('@/pages/app/ApplicationsPage'));
 const AnalyticsPage = lazy(() => import('@/pages/app/AnalyticsPage'));
 const CountdownsPage = lazy(() => import('@/pages/app/CountdownsPage'));
 const ActivitiesPage = lazy(() => import('@/pages/app/ActivitiesPage'));
@@ -312,19 +313,22 @@ export const router = createBrowserRouter([
           // Where "sign up as a trainer" moved: a professional role is granted
           // by a two-person verification decision, not chosen at registration.
           { path: '/verification/categories', element: <SWrapper><CategoryApplication /></SWrapper> },
+          { path: '/applications', element: <SWrapper><ApplicationsPage /></SWrapper> },
           { path: '/analytics', element: <SWrapper><AnalyticsPage /></SWrapper> },
           { path: '/creator-insights', element: <SWrapper><CreatorInsightsPage /></SWrapper> },
           { path: '/countdowns', element: <SWrapper><CountdownsPage /></SWrapper> },
           { path: '/activities', element: <SWrapper><ActivitiesPage /></SWrapper> },
           { path: '/activities/new', element: <SWrapper><NewActivity /></SWrapper> },
+          // Follow lists live inside the shell so they keep the sidebar, and
+          // outrank the bare `/:username` profile route below by specificity.
+          { path: '/:username/following', element: <SWrapper><FollowListScreen /></SWrapper> },
+          { path: '/:username/followers', element: <SWrapper><FollowListScreen /></SWrapper> },
           // Canonical share deep-link for workout/activity rows.
           { path: '/app/analytics', element: <Navigate to="/analytics" replace /> },
         ],
       },
       { path: '/live/:liveId', element: <SWrapper><LiveRoom /></SWrapper> },
       { path: '/shops/:handle', element: <SWrapper><ShopDetail /></SWrapper> },
-      { path: '/:username/following', element: <SWrapper><FollowListScreen /></SWrapper> },
-      { path: '/:username/followers', element: <SWrapper><FollowListScreen /></SWrapper> },
       { path: '/:username', element: <SWrapper><UserProfile /></SWrapper> },
       {
         element: <AdminGuard />,

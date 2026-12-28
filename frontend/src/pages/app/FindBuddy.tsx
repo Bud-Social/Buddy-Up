@@ -207,7 +207,7 @@ export default function FindBuddy() {
         display_name: displayName.trim().slice(0, 50),
         custom_intent: intent === 'other' ? customIntent.trim() : '',
         modes: mode ? [mode] : [],
-        bio: bio.trim().slice(0, 140),
+        bio: bio.trim().slice(0, 500),
         goals,
         photos,
         pace: pace.trim(),
@@ -325,7 +325,7 @@ export default function FindBuddy() {
                 </button>
               </div>
               {bio ? (
-                <p className="text-xs text-buddy-text-primary mt-1 line-clamp-2">{bio}</p>
+                <p className="text-xs text-buddy-text-primary mt-1 line-clamp-4">{bio}</p>
               ) : (
                 <p className="text-xs text-buddy-text-secondary mt-1">No bio yet — tap Edit to add one.</p>
               )}
@@ -427,7 +427,7 @@ export default function FindBuddy() {
                 maxLength={50}
                 className="mt-1 w-full bg-buddy-surface-raised rounded-xl px-3 py-2.5 text-sm placeholder:text-buddy-text-secondary/50 focus:outline-none" />
             </label>
-            <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={140} rows={2}
+            <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={500} rows={3}
               placeholder="Find-buddy bio — e.g. easy 5k at 6am, all paces welcome…"
               className="w-full bg-buddy-surface-raised rounded-xl px-4 py-2.5 text-sm placeholder:text-buddy-text-secondary/50 focus:outline-none focus:border-buddy-green/30" />
             <div>

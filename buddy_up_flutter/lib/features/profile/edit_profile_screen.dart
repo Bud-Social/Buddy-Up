@@ -210,6 +210,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   controller: _bioController,
                   label: 'Bio',
                   maxLines: 3,
+                  maxLength: 500,
                 ),
                 const SizedBox(height: 16),
                 BuddyInput(controller: _pronounsController, label: 'Pronouns'),

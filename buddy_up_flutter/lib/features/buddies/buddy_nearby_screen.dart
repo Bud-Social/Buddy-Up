@@ -863,7 +863,7 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                         const SizedBox(height: 2),
                         Text(
                           mine.bio,
-                          maxLines: 2,
+                          maxLines: 4,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Theme.of(
@@ -1016,8 +1016,8 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _bio,
-          maxLength: 140,
-          maxLines: 2,
+          maxLength: 500,
+          maxLines: 3,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurface,
             fontSize: 13,

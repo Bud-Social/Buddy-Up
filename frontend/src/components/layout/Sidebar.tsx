@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Home, Search, Radio, Dumbbell, Users, ShoppingBag, Calendar, CalendarDays, MessageCircle, Wallet, User, Settings, HelpCircle, ChevronLeft, ChevronRight, LayoutDashboard, Activity, UsersRound, HeartHandshake, Footprints, Bike, MapPin, CalendarRange, Store, Timer, Map as MapIcon, BarChart3 } from 'lucide-react';
+import { Home, Search, Radio, Dumbbell, Users, ShoppingBag, Calendar, CalendarDays, MessageCircle, Wallet, User, Settings, HelpCircle, ChevronLeft, ChevronRight, LayoutDashboard, Activity, UsersRound, HeartHandshake, Footprints, Bike, MapPin, CalendarRange, Store, Timer, Map as MapIcon, BarChart3, ClipboardList } from 'lucide-react';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useAuthStore } from '@/store/authStore';
 import { useBusinessRoles } from '@/hooks/useBusinessRoles';
@@ -23,6 +23,7 @@ const main = [
   { to: '/trainers', icon: Users, label: 'Trainers' },
   { to: '/sessions', icon: Calendar, label: 'Sessions' },
   { to: '/marketplace', icon: ShoppingBag, label: 'Marketplace' },
+  { to: '/applications', icon: ClipboardList, label: 'Applications' },
   { to: '/activities', icon: MapIcon, label: 'Activities' },
   { to: '/countdowns', icon: Timer, label: 'Countdowns' },
   { to: '/routines', icon: CalendarDays, label: 'Routines' },

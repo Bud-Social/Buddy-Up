@@ -1476,6 +1476,10 @@ class MyApplication {
   final bool resubmitAllowed;
   final Map<String, dynamic> resource;
 
+  /// Submitted details for this application (see
+  /// `GET /marketplace/my-applications/` `_application_row`).
+  final Map<String, dynamic> details;
+
   const MyApplication({
     required this.kind,
     required this.id,
@@ -1490,6 +1494,7 @@ class MyApplication {
     this.portalAvailable = false,
     this.resubmitAllowed = false,
     this.resource = const {},
+    this.details = const {},
   });
 
   factory MyApplication.fromJson(Map<String, dynamic> json) => MyApplication(
@@ -1507,6 +1512,9 @@ class MyApplication {
         resubmitAllowed: json['resubmit_allowed'] == true,
         resource: json['resource'] is Map<String, dynamic>
             ? json['resource'] as Map<String, dynamic>
+            : const {},
+        details: json['details'] is Map<String, dynamic>
+            ? json['details'] as Map<String, dynamic>
             : const {},
       );
 }

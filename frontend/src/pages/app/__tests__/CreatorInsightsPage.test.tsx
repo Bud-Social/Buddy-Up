@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import CreatorInsightsPage from '@/pages/app/CreatorInsightsPage';
 import { feedApi } from '@/api/feed';
 
@@ -46,7 +47,11 @@ describe('CreatorInsightsPage', () => {
       },
       success: true,
     });
-    render(<CreatorInsightsPage />);
+    render(
+      <MemoryRouter>
+        <CreatorInsightsPage />
+      </MemoryRouter>,
+    );
 
     await waitFor(() => expect(screen.getByText('Creator Insights')).toBeInTheDocument());
     expect(screen.getByText('14.3%')).toBeInTheDocument();
@@ -59,7 +64,11 @@ describe('CreatorInsightsPage', () => {
   it('sorts by interactions on request', async () => {
     api.getCreatorInsights.mockResolvedValue({ data: { items }, success: true });
     const user = userEvent.setup();
-    render(<CreatorInsightsPage />);
+    render(
+      <MemoryRouter>
+        <CreatorInsightsPage />
+      </MemoryRouter>,
+    );
     await waitFor(() => expect(screen.getAllByText('Karura morning tempo run').length).toBeGreaterThanOrEqual(1));
 
     await user.click(screen.getByRole('button', { name: 'Interactions' }));
@@ -71,7 +80,11 @@ describe('CreatorInsightsPage', () => {
 
   it('explains itself when there is nothing to show', async () => {
     api.getCreatorInsights.mockResolvedValue({ data: { items: [] }, success: true });
-    render(<CreatorInsightsPage />);
+    render(
+      <MemoryRouter>
+        <CreatorInsightsPage />
+      </MemoryRouter>,
+    );
     expect(await screen.findByText(/Post something and check back/)).toBeInTheDocument();
   });
 });

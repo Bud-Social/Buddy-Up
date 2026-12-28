@@ -8,6 +8,7 @@ from django.utils import timezone
 from .models import Community, CommunityPost
 from .serializers import CommunitySerializer
 from .post_payload import community_post_payload
+from common.utils import absolute_media_url
 from apps.messaging.models import Conversation, ConversationMembership, CommunityPost as MessagingCommunityPost, CommunityPostSave, CommunityPostRepost, CommunityPostLike, CommunityPostReaction, _generate_invite_code
 from apps.feed.models import Post
 
@@ -95,7 +96,7 @@ class AllCommunityPostsView(views.APIView):
                 'user_id': str(rp.profile.user_id),
                 'username': rp.profile.username or '',
                 'display_name': rp.profile.display_name or '',
-                'avatar_url': rp.profile.avatar_url or '',
+                'avatar_url': absolute_media_url(request, rp.profile.avatar_url or ''),
                 'verification_status': rp.profile.verification_status or 'verified',
             })
 
@@ -117,6 +118,7 @@ class AllCommunityPostsView(views.APIView):
                 is_reposted_by_me=pid in reposted_ids,
                 reposters=reposters_map.get(pid, []),
                 is_member=str(cp.conversation_id) in joined_community_ids,
+                request=request,
             ))
 
         return Response({'success': True, 'data': data, 'message': 'All community posts.', 'errors': None, 'pagination': None})
@@ -258,7 +260,7 @@ class CommunityPostsView(views.APIView):
                 'user_id': str(rp.profile.user_id),
                 'username': rp.profile.username or '',
                 'display_name': rp.profile.display_name or '',
-                'avatar_url': rp.profile.avatar_url or '',
+                'avatar_url': absolute_media_url(request, rp.profile.avatar_url or ''),
                 'verification_status': rp.profile.verification_status or 'verified',
             })
 
@@ -271,6 +273,7 @@ class CommunityPostsView(views.APIView):
                 is_saved=pid in saved_ids,
                 is_reposted_by_me=pid in reposted_ids,
                 reposters=reposters_map.get(pid, []),
+                request=request,
             ))
         return Response({'success': True, 'data': data, 'message': 'Community posts.', 'errors': None, 'pagination': None})
 

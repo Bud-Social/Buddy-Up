@@ -135,6 +135,15 @@ class ProfileRepostsTests(TestCase):
         self.assertEqual(row['reposted_by']['display_name'], self.reposter.display_name)
         self.assertEqual(row['reposted_by']['user_id'], str(self.reposter.user_id))
         self.assertIn('avatar_url', row['reposted_by'])
+        # A relative '/media/…' path renders against the client origin and 404s
+        # (the feed avatar then falls back to a placeholder), so every reposter
+        # payload must hand the client a fully-qualified URL.
+        avatar = row['reposted_by']['avatar_url']
+        if avatar:
+            self.assertTrue(
+                avatar.startswith('http'),
+                f'reposter avatar_url must be absolute, got {avatar!r}',
+            )
         self.assertIsNotNone(row['reposted_at'])
         self.assertIsNone(row['gym'])
 

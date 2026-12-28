@@ -263,7 +263,7 @@ export default function EditProfile() {
         </div>
         <div>
           <label className="text-xs text-buddy-text-secondary mb-1 block">Bio</label>
-          <Input value={form.bio} onChange={(e) => setForm(p => ({ ...p, bio: e.target.value }))} maxLength={200} />
+          <Input value={form.bio} onChange={(e) => setForm(p => ({ ...p, bio: e.target.value }))} maxLength={500} />
         </div>
         <div>
           <label className="text-xs text-buddy-text-secondary mb-1 block">Pronouns</label>

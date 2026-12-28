@@ -60,7 +60,7 @@ class Profile(TimestampedModel):
     user = models.OneToOneField('accounts.User', on_delete=models.CASCADE, primary_key=True, related_name='profile')
     username = models.CharField(max_length=30, unique=True)
     display_name = models.CharField(max_length=50)
-    bio = models.CharField(max_length=200, blank=True)
+    bio = models.CharField(max_length=500, blank=True)
     avatar_url = models.URLField(blank=True)
     cover_url = models.URLField(blank=True)
     pronouns = models.CharField(max_length=30, blank=True)
@@ -477,7 +477,7 @@ class BuddySearchProfile(TimestampedModel):
     display_name = models.CharField(max_length=50, blank=True)
     custom_intent = models.CharField(max_length=100, blank=True)
     modes = models.JSONField(default=list, blank=True)
-    bio = models.CharField(max_length=140, blank=True)
+    bio = models.CharField(max_length=500, blank=True)
     goals = models.JSONField(default=list, blank=True)
     # Opt-in age only: hashed DOB + derived 3-5y band label (no raw date stored).
     dob_hash = models.CharField(max_length=64, blank=True)

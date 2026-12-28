@@ -9,10 +9,54 @@ import { Badge } from '@/components/ui/Badge';
 import { feedApi } from '@/api/feed';
 import { formatCount } from '@/components/features/feed/RailAction';
 import { formatDuration } from '@/components/features/feed/CreatorInsights';
-import type { CreatorInsightItem, CreatorInsightSummary } from '@/types';
+import type { CreatorInsightItem, CreatorInsightSummary, Post } from '@/types';
+import { PostCard } from '@/components/features/feed/PostCard';
 
 function num(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Rebuild an insight item as the real `Post` the feed cards consume, so the
+ * "focus post" preview renders through the same PostCard as the feed. The
+ * backend payload now carries the author block, origin gym tag and full
+ * body for each item.
+ */
+function insightItemToPost(item: CreatorInsightItem): Post {
+  const author = item.author_data ?? { username: '', display_name: '', avatar_url: '' };
+  const postType = (item.post_type === 'community' ? 'text' : item.post_type) || 'text';
+  return {
+    id: item.post_id,
+    author_data: author,
+    post_type: postType as Post['post_type'],
+    body: item.body ?? '',
+    is_anonymous: false,
+    media_urls: item.media_url ? [item.media_url] : [],
+    tags: [],
+    workout_log_data: null,
+    meal_data: null,
+    progress_data: null,
+    location_label: '',
+    view_count: num(item.views),
+    reaction_counts: item.likes ? { '💪': item.likes } : {},
+    user_reaction: null,
+    comment_count: num(item.comments),
+    repost_count: num(item.reposts),
+    is_repost: false,
+    is_reposted_by_me: false,
+    original_post_id: null,
+    quote_body: '',
+    is_saved: false,
+    visibility: (item.visibility || 'public') as Post['visibility'],
+    moderation_status: 'clean',
+    gym_tag_id: null,
+    content_rating: 'general',
+    created_at: item.created_at || new Date().toISOString(),
+    updated_at: item.created_at || new Date().toISOString(),
+    gym_tag_name: item.gym_tag_name ?? null,
+    community_id: item.community_id ?? null,
+    community_name: item.community_name ?? null,
+  };
 }
 
 function timeAgo(iso?: string): string {
@@ -258,40 +302,38 @@ export default function CreatorInsightsPage() {
             </div>
           </Card>
           {focusedPost && (
-            <Card className="overflow-hidden mb-5 border-buddy-green/20">
-              <div className="grid md:grid-cols-[minmax(0,1.2fr)_minmax(260px,0.8fr)]">
-                <div className="aspect-video md:aspect-auto min-h-48 bg-buddy-surface-raised flex items-center justify-center">
-                  {focusedPost.media_url ? (
-                    focusedPost.post_type?.includes('video') ? (
-                      <video src={focusedPost.media_url} poster={focusedPost.poster_url || undefined} className="w-full h-full object-cover" controls muted playsInline />
-                    ) : (
-                      <img src={focusedPost.media_url} alt="Focused post" className="w-full h-full object-cover" />
-                    )
-                  ) : (
-                    <span className="text-5xl">💪</span>
-                  )}
-                </div>
-                <div className="p-4 space-y-3">
-                  <div>
-                    <Badge variant="green" label={`Focus · ${postTypeMeta(focusedPost.post_type).label}`} />
-                    <p className="text-sm mt-2 line-clamp-3">{focusedPost.body || '(no caption)'}</p>
+            <Card className="mb-5 border-buddy-green/20 overflow-hidden">
+              {/* The focused post, rendered by the real PostCard so the
+                  preview is visually identical to the post it is reporting
+                  on (author, media, body and origin gym/community tags). */}
+              <PostCard
+                post={insightItemToPost(focusedPost)}
+                trackView={false}
+                footerSlot={
+                  focusedPost.community_name ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] text-buddy-green">
+                      👥 {focusedPost.community_name}
+                    </span>
+                  ) : null
+                }
+              />
+              {/* Metrics strip under the card. */}
+              <div className="p-4 grid grid-cols-2 md:grid-cols-3 gap-2 border-t border-buddy-green/10">
+                {[
+                  ['Views', formatCount(num(focusedPost.views))],
+                  ['Likes', formatCount(num(focusedPost.likes))],
+                  ['Comments', formatCount(num(focusedPost.comments))],
+                  ['Reposts', formatCount(num(focusedPost.reposts))],
+                  ['Saves', formatCount(num(focusedPost.saves))],
+                  ['Focus', formatDuration(num(focusedPost.avg_focus_ms))],
+                  ['Watch', formatDuration(num(focusedPost.watch_ms))],
+                  ['Sessions', formatCount(num(focusedPost.focus_sessions))],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg bg-buddy-surface-raised px-2.5 py-2">
+                    <p className="text-[10px] text-buddy-text-secondary">{label}</p>
+                    <p className="font-display font-bold text-buddy-green tabular-nums">{value}</p>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      ['Views', formatCount(num(focusedPost.views))],
-                      ['Likes', formatCount(num(focusedPost.likes))],
-                      ['Comments', formatCount(num(focusedPost.comments))],
-                      ['Reposts', formatCount(num(focusedPost.reposts))],
-                      ['Saves', formatCount(num(focusedPost.saves))],
-                      ['Focus', formatDuration(num(focusedPost.avg_focus_ms))],
-                    ].map(([label, value]) => (
-                      <div key={label} className="rounded-lg bg-buddy-surface-raised px-2.5 py-2">
-                        <p className="text-[10px] text-buddy-text-secondary">{label}</p>
-                        <p className="font-display font-bold text-buddy-green tabular-nums">{value}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
             </Card>
           )}

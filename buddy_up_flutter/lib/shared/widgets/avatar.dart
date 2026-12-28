@@ -5,7 +5,15 @@ import 'verification_badge.dart';
 
 enum AvatarSize { xs, sm, md, lg, xl }
 
-class Avatar extends StatelessWidget {
+/// Round profile picture with an initials fallback.
+///
+/// A failed download used to stick on the placeholder for as long as the
+/// widget stayed mounted — which is why a feed avatar showed "?" until the
+/// user visited the profile page (that fetch primed the shared image cache
+/// and the feed rebuilt on return). Now a failed load schedules a couple of
+/// delayed retries, and while loading we show a neutral bubble instead of
+/// the "?" glyph so *loading* and *failed* no longer look the same.
+class Avatar extends StatefulWidget {
   final String? src;
   final String alt;
   final AvatarSize size;
@@ -19,8 +27,19 @@ class Avatar extends StatelessWidget {
     this.verificationStatus,
   });
 
+  @override
+  State<Avatar> createState() => _AvatarState();
+}
+
+class _AvatarState extends State<Avatar> {
+  /// Rebuild key for [CachedNetworkImage]; bumped to force a fresh fetch.
+  int _attempt = 0;
+
+  /// Stop retrying after this many failed attempts for the current URL.
+  static const _maxAttempts = 3;
+
   double get _dimension {
-    switch (size) {
+    switch (widget.size) {
       case AvatarSize.xs:
         return 24;
       case AvatarSize.sm:
@@ -34,8 +53,18 @@ class Avatar extends StatelessWidget {
     }
   }
 
+  void _scheduleRetry() {
+    if (_attempt >= _maxAttempts) return;
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted && _attempt < _maxAttempts) {
+        setState(() => _attempt += 1);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final src = widget.src;
     return SizedBox(
       width: _dimension,
       height: _dimension,
@@ -43,21 +72,26 @@ class Avatar extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(_dimension / 2),
-            child: src != null && src!.isNotEmpty
+            child: src != null && src.isNotEmpty
                 ? CachedNetworkImage(
-                    imageUrl: src!,
+                    key: ValueKey('$src#$_attempt'),
+                    imageUrl: src,
                     fit: BoxFit.cover,
                     width: _dimension,
                     height: _dimension,
-                    placeholder: (_, _) => _placeholder(),
-                    errorWidget: (_, _, _) => _placeholder(),
+                    // Neutral bubble while loading — never the "?" glyph.
+                    placeholder: (_, _) => _bubble(child: _spinner()),
+                    errorWidget: (_, _, _) {
+                      _scheduleRetry();
+                      return _placeholder();
+                    },
                   )
                 : _placeholder(),
           ),
-          if (verificationStatus != null &&
-              verificationStatus != 'none' &&
-              verificationStatus!.isNotEmpty &&
-              size != AvatarSize.xs)
+          if (widget.verificationStatus != null &&
+              widget.verificationStatus != 'none' &&
+              widget.verificationStatus!.isNotEmpty &&
+              widget.size != AvatarSize.xs)
             Positioned(
               bottom: 0,
               right: 0,
@@ -66,7 +100,7 @@ class Avatar extends StatelessWidget {
                 height: _dimension * 0.35,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: verificationBadgeColor(verificationStatus),
+                  color: verificationBadgeColor(widget.verificationStatus),
                 ),
                 child: Icon(
                   Icons.verified,
@@ -80,19 +114,23 @@ class Avatar extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() {
-    return Container(
-      color: BuddyColors.surfaceRaised,
-      child: Center(
+  Widget _bubble({required Widget child}) =>
+      Container(color: BuddyColors.surfaceRaised, child: Center(child: child));
+
+  Widget _spinner() => SizedBox(
+        width: _dimension * 0.4,
+        height: _dimension * 0.4,
+        child: const CircularProgressIndicator(strokeWidth: 2),
+      );
+
+  Widget _placeholder() => _bubble(
         child: Text(
-          alt.isNotEmpty ? alt[0].toUpperCase() : '?',
+          widget.alt.isNotEmpty ? widget.alt[0].toUpperCase() : '?',
           style: TextStyle(
             color: BuddyColors.textSecondary,
             fontSize: _dimension * 0.4,
             fontWeight: FontWeight.w600,
           ),
         ),
-      ),
-    );
-  }
+      );
 }

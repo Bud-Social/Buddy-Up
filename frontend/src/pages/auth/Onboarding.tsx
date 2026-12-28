@@ -260,7 +260,7 @@ export default function Onboarding() {
               <p className="text-xs text-red-400 -mt-2">At least 2 characters.</p>
             )}
             <Input label="City (optional)" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Nairobi" />
-            <Input label="Short bio (optional)" value={bio} onChange={(e) => setBio(e.target.value)} placeholder="5k beginner, gym 3×/week…" maxLength={200} />
+            <Input label="Short bio (optional)" value={bio} onChange={(e) => setBio(e.target.value)} placeholder="5k beginner, gym 3×/week…" maxLength={500} />
             {user?.has_password === false && (
               <div>
                 <Input

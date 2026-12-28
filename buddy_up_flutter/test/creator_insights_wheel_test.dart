@@ -122,14 +122,14 @@ void main() {
     expect(find.textContaining(RegExp(r'Post [0-9a-f]{8}')), findsNothing);
     expect(find.text('Leg day highlights'), findsWidgets);
     expect(find.text('Form check: squat'), findsWidgets);
-    expect(find.text('photo'), findsWidgets);
-    expect(find.text('short video'), findsWidgets);
     expect(find.textContaining('900 views'), findsWidgets);
 
     // The last row is below the lazily-built viewport.
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pump();
     expect(find.text('Quick tip'), findsWidgets);
+    expect(find.text('photo'), findsWidgets);
+    expect(find.text('short video'), findsWidgets);
     expect(find.text('text'), findsWidgets);
   });
 

@@ -28,7 +28,7 @@ export default function FollowListScreen() {
       ? profilesApi.getFollowing(username)
       : profilesApi.getFollowers(username);
     fetcher
-      .then((res) => setList(res.data || []))
+      .then((res) => setList(Array.isArray(res.data) ? res.data : []))
       .catch(() => setError('Could not load this list.'))
       .finally(() => setIsLoading(false));
   }, [username, kind]);

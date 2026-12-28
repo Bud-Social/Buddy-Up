@@ -545,9 +545,11 @@ export interface PostCardProps {
   onSave?: (postId: string) => void;
   /** Optional override for react action */
   onReact?: (postId: string, reaction: string) => void;
+  /** Disable view/focus recording (previews must not inflate metrics). */
+  trackView?: boolean;
 }
 
-export function PostCard({ post: initialPost, onComment, onRemove, onRemoveAuthor, onLike, onRepost, onSave, onReact, communityId, gymActor, headerAction, footerSlot }: PostCardProps) {
+export function PostCard({ post: initialPost, onComment, onRemove, onRemoveAuthor, onLike, onRepost, onSave, onReact, communityId, gymActor, headerAction, footerSlot, trackView = true }: PostCardProps) {
   const navigate = useNavigate();
   const handedness = useHandednessStore((s) => s.handedness);
   const [post, setPost] = useState(initialPost);
@@ -642,7 +644,7 @@ export function PostCard({ post: initialPost, onComment, onRemove, onRemoveAutho
   // Reports feed.post_focus (bucketed) when the card hides or unmounts.
   useEffect(() => {
     const el = cardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!trackView || !el || typeof IntersectionObserver === 'undefined') return;
     const report = () => {
       if (focusStartRef.current == null) return;
       const durationMs = Date.now() - focusStartRef.current;
@@ -665,13 +667,13 @@ export function PostCard({ post: initialPost, onComment, onRemove, onRemoveAutho
       report();
       obs.disconnect();
     };
-  }, [post.id]);
+  }, [post.id, trackView]);
 
   // Header view counter: record on real focus (in-view + active). The media
   // carousel records the same post id on playback — the hook dedupes per
   // session, and both paths update the shared count.
   const handleViewRecorded = useCallback((n: number) => setViewCount(n), []);
-  const recordRef = useRecordPostView(post.id, { active: true, onRecorded: handleViewRecorded, communityId });
+  const recordRef = useRecordPostView(post.id, { active: true, onRecorded: handleViewRecorded, communityId, disabled: !trackView });
   const setCardRefs = useCallback((node: HTMLElement | null) => {
     cardRef.current = node;
     recordRef(node as unknown as HTMLDivElement | null);

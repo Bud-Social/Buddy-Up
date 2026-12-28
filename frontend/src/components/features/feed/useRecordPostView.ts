@@ -25,6 +25,8 @@ interface RecordViewOpts {
   onRecorded?: (viewCount: number) => void;
   /** Community ID when the post is a community post (vs. feed post). */
   communityId?: string;
+  /** Disable recording entirely (preview surfaces must not inflate metrics). */
+  disabled?: boolean;
 }
 
 /**
@@ -36,14 +38,14 @@ interface RecordViewOpts {
  */
 export function useRecordPostView(
   postId: string | undefined,
-  { active, progress = 0, progressThreshold = 0.25, activeMs = 2000, inViewThreshold = 0.5, onRecorded, communityId }: RecordViewOpts,
+  { active, progress = 0, progressThreshold = 0.25, activeMs = 2000, inViewThreshold = 0.5, onRecorded, communityId, disabled = false }: RecordViewOpts,
 ): (node: HTMLDivElement | null) => void {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
   const ref = useCallback((node: HTMLDivElement | null) => setEl(node), []);
 
   useEffect(() => {
-    if (!el || !postId) return;
+    if (disabled || !el || !postId) return;
     if (typeof IntersectionObserver === 'undefined') {
       setInView(true);
       return;
@@ -54,12 +56,12 @@ export function useRecordPostView(
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [el, postId, inViewThreshold]);
+  }, [el, postId, inViewThreshold, disabled]);
 
   const qualifiedByProgress = progress >= progressThreshold;
 
   useEffect(() => {
-    if (!postId || !active || !inView) return;
+    if (disabled || !postId || !active || !inView) return;
     if (recordedThisSession.has(postId)) return;
     if (!qualifiedByProgress) {
       const t = setTimeout(() => {
@@ -91,7 +93,7 @@ export function useRecordPostView(
         if (typeof n === 'number') onRecorded?.(n);
       }).catch(() => {});
     }
-  }, [postId, communityId, active, inView, qualifiedByProgress, activeMs, onRecorded]);
+  }, [postId, communityId, active, inView, qualifiedByProgress, activeMs, onRecorded, disabled]);
 
   return ref;
 }

@@ -298,6 +298,12 @@ export interface CreatorInsightItem {
   watch_ms?: number;
   created_at?: string;
   visibility?: string;
+  /** Author block, so the preview can render the real post card. */
+  author_data?: AuthorData;
+  /** Origin gym tag (gym posts), surfaced by the insights payload. */
+  gym_tag_name?: string | null;
+  community_id?: string | null;
+  community_name?: string | null;
 }
 
 /** Account-level rollup returned alongside the per-post items. */

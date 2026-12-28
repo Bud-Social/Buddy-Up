@@ -573,6 +573,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           hint: '5k beginner, gym 3×/week…',
           controller: _bio,
           maxLines: 3,
+          maxLength: 500,
         ),
       ],
     );

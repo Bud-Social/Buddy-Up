@@ -682,7 +682,7 @@ export default function Discover() {
                       {p.verification_status === 'id' && <Badge variant="silver" label="Verified" />}
                     </div>
                     <p className="text-sm text-buddy-text-secondary">@{p.username}</p>
-                    {p.bio && <p className="text-sm text-buddy-text-secondary line-clamp-2 mt-1">{p.bio}</p>}
+                    {p.bio && <p className="text-sm text-buddy-text-secondary line-clamp-3 mt-1">{p.bio}</p>}
                     <div className="mt-2">
                       <InterestChips preferences={p.preferences} showLocation city={p.location_city} />
                     </div>

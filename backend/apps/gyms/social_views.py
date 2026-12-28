@@ -229,6 +229,7 @@ class GymSavedView(views.APIView):
                                    reaction_types.get(str(cp.id))),
                     is_saved=True,
                     is_reposted_by_me=cp.id in repost_ids,
+                    request=request,
                 ))
 
         data.extend(community_items)
@@ -272,7 +273,7 @@ class GymRepostsView(views.APIView):
         )
         for repost in community_reposts:
             data.append(
-                community_post_payload(repost.post, is_reposted_by_me=True)
+                community_post_payload(repost.post, is_reposted_by_me=True, request=request)
             )
 
         return _json_response({'count': len(data), 'items': data})

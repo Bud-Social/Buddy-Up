@@ -4,6 +4,39 @@ import type { BuddyLive } from '@/types/live';
 import type { Routine, UserCountdown } from '@/types/countdowns';
 import type { Community } from './messaging';
 
+/** Bare DRF page shape (`{next, previous, results}`) still returned by the
+ * list views that were never wrapped in the API envelope. */
+interface Paginated<T> {
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+/** Every caller in this app reads these list endpoints as `{success, data}`,
+ * but `buddies/`, `followers/` and `following/` return a bare DRF page — so
+ * `res.data` was `undefined` and follow lists always rendered empty. Normalize
+ * both shapes at the API boundary so no caller has to know which it got. */
+function normalizeList<T>(
+  raw: ApiResponse<T[]> | Paginated<T> | T[] | undefined | null,
+): ApiResponse<T[]> {
+  if (Array.isArray(raw)) {
+    return { success: true, data: raw as T[], message: '', errors: null, pagination: null };
+  }
+  if (raw && Array.isArray((raw as Paginated<T>).results)) {
+    const page = raw as Paginated<T>;
+    return {
+      success: true,
+      data: page.results,
+      message: '',
+      errors: null,
+      pagination: { count: page.results.length, next: page.next, previous: page.previous },
+    };
+  }
+  const env = raw as ApiResponse<T[]> | undefined | null;
+  if (env && Array.isArray(env.data)) return env;
+  return { success: true, data: [] as T[], message: '', errors: null, pagination: null };
+}
+
 export interface DiscoverTrending {
   hashtags: { tag: string; count: number }[];
   posts: Post[];
@@ -224,16 +257,22 @@ export const profilesApi = {
     apiClient.delete(`/profiles/${username}/block/`).then((r) => r.data),
 
   getBuddies: (username: string) =>
-    apiClient.get<ApiResponse<Profile[]>>(`/profiles/${username}/buddies/`).then((r) => r.data),
+    apiClient
+      .get<ApiResponse<Profile[]> | Paginated<Profile>>(`/profiles/${username}/buddies/`)
+      .then((r) => normalizeList(r.data)),
 
   getPendingRequests: () =>
     apiClient.get<ApiResponse<Profile[]>>('/profiles/pending-requests/').then((r) => r.data),
 
   getFollowers: (username: string) =>
-    apiClient.get<ApiResponse<Profile[]>>(`/profiles/${username}/followers/`).then((r) => r.data),
+    apiClient
+      .get<ApiResponse<Profile[]> | Paginated<Profile>>(`/profiles/${username}/followers/`)
+      .then((r) => normalizeList(r.data)),
 
   getFollowing: (username: string) =>
-    apiClient.get<ApiResponse<Profile[]>>(`/profiles/${username}/following/`).then((r) => r.data),
+    apiClient
+      .get<ApiResponse<Profile[]> | Paginated<Profile>>(`/profiles/${username}/following/`)
+      .then((r) => normalizeList(r.data)),
 
   getBlocked: () =>
     apiClient.get<ApiResponse<Profile[]>>('/profiles/blocked/').then((r) => r.data),

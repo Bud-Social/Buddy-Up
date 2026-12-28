@@ -66,6 +66,12 @@ class PostCard extends ConsumerStatefulWidget {
   /// unaware of every surface that tags it.
   final Widget? sourceTag;
 
+  /// Whether mounting this card should record view/focus analytics for the
+  /// post. Surfaces that re-render a post as a *preview* (creator insights)
+  /// must pass `false`, otherwise opening the preview inflates the very
+  /// numbers it is reporting.
+  final bool trackViews;
+
   const PostCard({
     super.key,
     required this.post,
@@ -81,6 +87,7 @@ class PostCard extends ConsumerStatefulWidget {
     this.onPollVote,
     this.gymActor,
     this.sourceTag,
+    this.trackViews = true,
   });
 
   @override
@@ -147,6 +154,7 @@ class _PostCardState extends ConsumerState<PostCard> {
 
   void _beginFocus() {
     _viewTimer?.cancel();
+    if (!widget.trackViews) return; // preview surfaces never record views
     _viewRecorded = false;
     _focusStart = DateTime.now();
     _trackedPostId = widget.post.id;
@@ -160,6 +168,7 @@ class _PostCardState extends ConsumerState<PostCard> {
   /// Visibility-based focus time, reported on dispose/hide. Lightweight: a
   /// single track call, no per-frame work.
   void _reportFocus() {
+    if (!widget.trackViews) return;
     final start = _focusStart;
     _focusStart = null;
     if (start == null) return;

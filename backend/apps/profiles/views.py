@@ -23,6 +23,7 @@ from .meetup_serializers import (
     BuddyMeetupRatingInputSerializer,
 )
 from common.pagination import CursorPagination, PageNumberPagination
+from common.utils import absolute_media_url
 from common.upload_security import inspect_upload
 from common.age_gating import gate_mature_queryset, request_can_access_mature, can_view_content
 from apps.moderation.teen_safety import gate_for_teen, is_teen
@@ -2586,7 +2587,7 @@ class UserRepostsView(views.APIView):
                 reposted_by = {
                     'username': repost.profile.username,
                     'display_name': repost.profile.display_name,
-                    'avatar_url': repost.profile.avatar_url or '',
+                    'avatar_url': absolute_media_url(request, repost.profile.avatar_url or ''),
                     'user_id': str(repost.profile.user_id),
                 }
                 gym_payload = None

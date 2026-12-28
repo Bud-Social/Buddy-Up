@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from django.db.models import Count
+from common.utils import absolute_media_url
 from .models import (
     Conversation, Message, CallLog,
     ConversationMembership, CommunityPost, CommunityPostComment,
@@ -546,7 +547,7 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             {
                 'user_id': str(r.profile.user_id),
                 'display_name': r.profile.display_name,
-                'avatar_url': r.profile.avatar_url,
+                'avatar_url': absolute_media_url(request, r.profile.avatar_url or ''),
                 'followed_by_viewer': r.profile == getattr(
                     request.user, 'profile', None
                 ) if request else False,

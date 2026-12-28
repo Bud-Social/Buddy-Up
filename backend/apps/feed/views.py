@@ -2254,6 +2254,7 @@ class SavedPostsView(views.APIView):
                     is_reposted_by_me=CommunityPostRepost.objects.filter(
                         post=cp, profile=profile
                     ).exists(),
+                    request=request,
                 ))
             if community_posts:
                 data.extend(community_posts)
@@ -2545,6 +2546,7 @@ class CreatorInsightsView(views.APIView):
 
     def get(self, request):
         from apps.analytics.models import AnalyticsEvent
+        from common.utils import absolute_media_url
 
         profile = request.user.profile
         posts = (
@@ -2556,6 +2558,7 @@ class CreatorInsightsView(views.APIView):
                 saves_agg=db_models.Count('saves', distinct=True),
             )
             .order_by('-created_at')
+            .select_related('gym_tag')
             .prefetch_related('media')
         )
 
@@ -2667,9 +2670,22 @@ class CreatorInsightsView(views.APIView):
                         else 'post'
                     ),
                     'post_type': p.post_type,
-                    'body': (p.body or '').strip()[:160],
+                    # Full body: the preview renders the real post card, so it
+                    # must show the same caption the feed shows (list rows and
+                    # the wheel clamp their own lines).
+                    'body': (p.body or '').strip(),
                     'media_url': preview_url,
                     'poster_url': preview_poster,
+                    # Origin tags, so the preview can carry the same gym pill /
+                    # community tag every feed card does.
+                    'gym_tag_name': p.gym_tag.name if p.gym_tag else None,
+                    'author_data': {
+                        'user_id': str(profile.user_id),
+                        'username': profile.username or '',
+                        'display_name': profile.display_name or '',
+                        'avatar_url': absolute_media_url(request, profile.avatar_url or ''),
+                        'verification_status': profile.verification_status or 'none',
+                    },
                     'views': p.view_count,
                     'likes': p.likes_agg,
                     'comments': p.comments_agg,
@@ -2694,7 +2710,7 @@ class CreatorInsightsView(views.APIView):
         community_posts = (
             CommunityPost.objects.filter(author=profile)
             .exclude(moderation_status='removed')
-            .select_related('conversation')
+            .select_related('conversation', 'author')
             .order_by('-created_at')[:50]
         )
         for cp in community_posts:
@@ -2713,9 +2729,17 @@ class CreatorInsightsView(views.APIView):
                 'post_id': str(cp.id),
                 'source': 'community',
                 'post_type': 'community',
-                'body': (cp.body or '').strip()[:160],
+                'body': (cp.body or '').strip(),
                 'media_url': cp.media_url or '',
                 'poster_url': '',
+                'gym_tag_name': None,
+                'author_data': {
+                    'user_id': str(cp.author_id),
+                    'username': cp.author.username or '',
+                    'display_name': cp.author.display_name or '',
+                    'avatar_url': absolute_media_url(request, cp.author.avatar_url or ''),
+                    'verification_status': cp.author.verification_status or 'none',
+                },
                 'views': cp.view_count,
                 'likes': cp.like_count,
                 'comments': cp.comment_count,
@@ -2730,6 +2754,7 @@ class CreatorInsightsView(views.APIView):
                 'watch_heartbeats': 0,
                 'created_at': cp.created_at.isoformat(),
                 'visibility': 'community',
+                'community_id': str(cp.conversation_id),
                 'community_name': cp.conversation.group_name or '',
             })
 

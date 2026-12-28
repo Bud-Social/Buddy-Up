@@ -163,7 +163,6 @@ class _ApplicationCard extends StatelessWidget {
   const _ApplicationCard({required this.application});
 
   final MyApplication application;
-
   Color _statusColor(ColorScheme cs) => switch (application.status) {
         'approved' => BuddyColors.green,
         'rejected' => cs.error,
@@ -258,6 +257,20 @@ class _ApplicationCard extends StatelessWidget {
               Text(
                 application.rejectionReason,
                 style: TextStyle(fontSize: 12, color: cs.error, height: 1.4),
+              ),
+            ],
+            if (application.details.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              ExpansionTile(
+                title: const Text('Details'),
+                initiallyExpanded: false,
+                children: [
+                  for (final entry in application.details.entries)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      child: Text('${entry.key}: ${entry.value}'),
+                    ),
+                ],
               ),
             ],
             if (application.portalAvailable && application.portalRoute != null ||

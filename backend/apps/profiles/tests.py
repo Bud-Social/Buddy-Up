@@ -322,7 +322,7 @@ class SeedBuddySearchVarietyTests(TestCase):
     def test_seeded_fields_fit_their_columns(self):
         self._seed('--count', '16', '--seed', '11')
         for row in self._rows():
-            self.assertLessEqual(len(row.bio), 140)
+            self.assertLessEqual(len(row.bio), 500)
             self.assertLessEqual(len(row.custom_intent), 100)
             self.assertLessEqual(len(row.pace), 20)
             self.assertLessEqual(len(row.neighbourhood), 100)

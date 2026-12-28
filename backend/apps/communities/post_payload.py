@@ -7,8 +7,10 @@ the saved-posts endpoint from drifting apart.
 """
 
 
-def author_payload(cp):
+def author_payload(cp, request=None):
     """Author block shared by every serialised community post."""
+    from common.utils import absolute_media_url
+
     author = cp.author
     if not author:
         return {}
@@ -16,7 +18,7 @@ def author_payload(cp):
         'user_id': str(author.user_id),
         'username': author.username or '',
         'display_name': author.display_name or '',
-        'avatar_url': author.avatar_url or '',
+        'avatar_url': absolute_media_url(request, author.avatar_url or ''),
         'verification_status': author.verification_status or 'none',
     }
 
@@ -30,6 +32,7 @@ def community_post_payload(
     is_reposted_by_me=False,
     reposters=None,
     is_member=None,
+    request=None,
 ):
     """Build the feed-compatible payload for one community post.
 
@@ -46,6 +49,8 @@ def community_post_payload(
             reaction_counts[row['reaction_type']] = reaction_counts.get(row['reaction_type'], 0) + row['c']
 
     if reposters is None:
+        from common.utils import absolute_media_url
+
         reposters = []
         for rp in cp.reposts.select_related('profile', 'gym').order_by('created_at'):
             # Acting member is always the reposter; gym-acted rows carry
@@ -54,7 +59,7 @@ def community_post_payload(
                 'user_id': str(rp.profile.user_id),
                 'username': rp.profile.username or '',
                 'display_name': rp.profile.display_name or '',
-                'avatar_url': rp.profile.avatar_url or '',
+                'avatar_url': absolute_media_url(request, rp.profile.avatar_url or ''),
                 'verification_status': rp.profile.verification_status or 'none',
                 'is_gym': False,
             }
@@ -65,7 +70,7 @@ def community_post_payload(
                     'handle': rp.gym.handle or '',
                     'is_verified': rp.gym.is_verified,
                     'tier': rp.gym.tier,
-                    'logo_url': getattr(rp.gym, 'logo_url', '') or '',
+                    'logo_url': absolute_media_url(request, getattr(rp.gym, 'logo_url', '') or ''),
                 }
             reposters.append(row)
 
@@ -90,7 +95,7 @@ def community_post_payload(
         'moderation_status': 'clean',
         'content_rating': 'safe',
         'comments_disabled': False,
-        'author_data': author_payload(cp),
+        'author_data': author_payload(cp, request=request),
         'reaction_counts': reaction_counts,
         'user_reaction': user_reaction,
         'comment_count': cp.comment_count or 0,

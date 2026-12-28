@@ -10,7 +10,10 @@ const sz: Record<string, string> = { xs: 'w-6 h-6', sm: 'w-8 h-8', md: 'w-10 h-1
 const rs: Record<string, string> = { xs: 'w-8 h-8', sm: 'w-10 h-10', md: 'w-12 h-12', lg: 'w-16 h-16', xl: 'w-22 h-22' };
 
 export function Avatar({ src, alt, size = 'md', showRepRing = false, streakProgress = 0, className, onClick, style, verificationStatus }: AvatarProps) {
-  const [errored, setErrored] = useState(false);
+  // Keyed by URL rather than a boolean: a failed URL must not keep the
+  // initials fallback after the avatar's src changes (e.g. a fresh upload).
+  const [erroredSrc, setErroredSrc] = useState<string | null>(null);
+  const errored = erroredSrc === src;
 
   const initials = (
     <div className="w-full h-full flex items-center justify-center bg-buddy-green/20 text-buddy-green font-heading font-semibold text-lg">
@@ -30,7 +33,7 @@ export function Avatar({ src, alt, size = 'md', showRepRing = false, streakProgr
           alt={alt}
           className="w-full h-full object-cover"
           loading="lazy"
-          onError={() => setErrored(true)}
+          onError={() => setErroredSrc(src || null)}
         />
       ) : initials}
     </div>

@@ -1601,6 +1601,66 @@ def _application_next_step(status_value, rejection_reason=''):
     return ''
 
 
+def _application_details(*, kind, obj):
+    """Submitted details for one application row.
+
+    Clients render these in a dropdown ("Details") on the Applications
+    surface, so every kind exposes the fields the applicant actually
+    submitted.
+    """
+    if kind == 'shop_verification':
+        return {
+            'Service type': getattr(obj, 'service_type', '') or '',
+            'Legal name': obj.legal_name,
+            'Business registration number': obj.business_registration_number,
+            'Country': obj.country,
+            'Phone': obj.phone,
+            'ID document': obj.id_document_url,
+            'Professional cert': obj.professional_cert_url,
+            'Additional docs': obj.additional_docs or [],
+        }
+    if kind == 'courier':
+        return {
+            'Vehicle type': getattr(obj, 'vehicle_type', '') or '',
+            'Service zones': obj.service_zones or [],
+            'ID document': obj.id_document_url,
+            'Licence document': obj.licence_document_url,
+            'Phone': obj.phone,
+            'Bio': obj.bio,
+        }
+    if kind == 'station':
+        return {
+            'Station name': obj.station_name,
+            'Business registration number': obj.business_registration_number,
+            'Contact phone': obj.contact_phone,
+            'Address': obj.address,
+            'City': obj.city,
+            'Country': obj.country,
+            'Opening hours': obj.opening_hours,
+            'Documents': obj.documents or [],
+            'Agreed to policy': obj.agreed_to_policy,
+        }
+    if kind == 'event_organiser':
+        return {
+            'Organisation type': obj.org_type,
+            'Business name': obj.business_name,
+            'Business registration number': obj.business_registration_number,
+            'Contact phone': obj.contact_phone,
+            'City': obj.city,
+            'Country': obj.country,
+            'Website': obj.website_url,
+            'Bio': obj.bio,
+            'Documents': obj.documents or [],
+            'Agreed to policy': obj.agreed_to_policy,
+        }
+    if kind == 'profile_verification':
+        return {
+            'Verification type': obj.verification_type,
+            'Notes': obj.notes,
+        }
+    return {}
+
+
 def _application_row(*, kind, obj, title, portal_route=None, resource=None):
     status_value = obj.status
     rejection = getattr(obj, 'rejection_reason', '') or ''
@@ -1617,6 +1677,7 @@ def _application_row(*, kind, obj, title, portal_route=None, resource=None):
         'portal_route': portal_route,
         'portal_available': status_value == 'approved',
         'resubmit_allowed': status_value in ('rejected', 'more_info_needed'),
+        'details': _application_details(kind=kind, obj=obj),
         'resource': resource or {},
     }
 

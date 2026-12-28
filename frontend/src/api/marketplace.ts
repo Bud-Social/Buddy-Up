@@ -21,6 +21,26 @@ export interface BuddyUpCertification {
   notes: string;
 }
 
+/** One row of `GET /marketplace/my-applications/` — every marketplace or
+ * professional application the caller has, each carrying its submitted
+ * `details` for the Applications page's dropdowns. */
+export interface MarketplaceApplication {
+  kind: string;
+  id: string;
+  title: string;
+  status: string;
+  status_label: string;
+  submitted_at: string;
+  decided_at: string | null;
+  rejection_reason: string;
+  next_step: string;
+  portal_route: string | null;
+  portal_available: boolean;
+  resubmit_allowed: boolean;
+  details: Record<string, unknown>;
+  resource: Record<string, unknown>;
+}
+
 export interface MealPlan {
   id: string;
   creator_id: string;
@@ -717,6 +737,10 @@ export const marketplaceApi = {
   /** Meal plans this account owns. Server-side, so pagination cannot hide one. */
   getMyMealPlans: () =>
     apiClient.get<ApiResponse<MealPlan[]>>('/marketplace/meal-plans/mine/').then((r) => r.data),
+
+  /** My marketplace / professional applications. */
+  getMyApplications: () =>
+    apiClient.get<ApiResponse<MarketplaceApplication[]>>('/marketplace/my-applications/').then((r) => r.data),
 
   /** `order_id` names the receipt the server just created; it was always in the
    *  response and the client simply dropped it. */

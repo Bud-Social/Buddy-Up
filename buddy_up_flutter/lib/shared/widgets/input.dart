@@ -12,6 +12,10 @@ class BuddyInput extends StatefulWidget {
   final TextInputType keyboardType;
   final bool enabled;
   final int maxLines;
+
+  /// Hard cap on characters, enforced by the field itself. Null = uncapped.
+  /// The counter is hidden so the layout matches unbounded inputs.
+  final int? maxLength;
   final String? Function(String?)? validator;
   final void Function(String)? onChanged;
 
@@ -28,6 +32,7 @@ class BuddyInput extends StatefulWidget {
     this.keyboardType = TextInputType.text,
     this.enabled = true,
     this.maxLines = 1,
+    this.maxLength,
     this.validator,
     this.onChanged,
   });
@@ -72,6 +77,7 @@ class _BuddyInputState extends State<BuddyInput> {
           keyboardType: widget.keyboardType,
           enabled: widget.enabled,
           maxLines: widget.maxLines,
+          maxLength: widget.maxLength,
           validator: widget.validator,
           onChanged: widget.onChanged,
           style: TextStyle(color: cs.onSurface, fontSize: 15),
@@ -107,6 +113,7 @@ class _BuddyInputState extends State<BuddyInput> {
             hintText: widget.hint,
             hintStyle: TextStyle(color: cs.onSurfaceVariant),
             errorText: widget.error,
+            counterText: widget.maxLength != null ? '' : null,
             prefixIcon: widget.prefixIcon != null
                 ? Icon(widget.prefixIcon, size: 18, color: cs.onSurfaceVariant)
                 : null,

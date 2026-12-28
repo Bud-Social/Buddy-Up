@@ -11,6 +11,8 @@ import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/navigation/main_header.dart';
 import '../../feed/providers/feed_provider.dart';
+import '../../feed/widgets/post_card.dart';
+import '../../../data/models/post.dart';
 
 /// Per-post performance for the signed-in creator: views, interactions,
 /// watch time, average focus time, likes, comments, reposts, saves and
@@ -554,10 +556,59 @@ class _FocusedPostCard extends StatelessWidget {
 
   String _count(String key) => '${item[key] ?? 0}';
 
+  /// Rebuild the insight row as the real feed [Post] so the preview renders
+  /// through the exact same [PostCard] the feed uses — same header, media,
+  /// body, action bar and origin tags — instead of a one-off summary card.
+  Post _post() {
+    final media = (item['media_url'] as String?) ?? '';
+    final likes = ((item['likes'] as num?) ?? 0).toInt();
+    return Post(
+      id: (item['post_id'] as String?) ?? '',
+      authorData: AuthorData.fromJson(
+        Map<String, dynamic>.from(item['author_data'] as Map? ?? const {}),
+      ),
+      postType: (item['post_type'] as String?) ?? 'text',
+      body: (item['body'] as String?) ?? '',
+      mediaUrls: media.isEmpty ? const [] : [media],
+      viewCount: ((item['views'] as num?) ?? 0).toInt(),
+      reactionCounts: likes > 0 ? {'💪': likes} : const {},
+      commentCount: ((item['comments'] as num?) ?? 0).toInt(),
+      repostCount: ((item['reposts'] as num?) ?? 0).toInt(),
+      saveCount: ((item['saves'] as num?) ?? 0).toInt(),
+      shareCount: ((item['shares'] as num?) ?? 0).toInt(),
+      gymTagName: item['gym_tag_name'] as String?,
+      createdAt: (item['created_at'] as String?) ?? '',
+    );
+  }
+
+  /// Origin tag for community posts, mirroring the feed's community card.
+  Widget? _sourceTag(BuildContext context) {
+    final name = (item['community_name'] as String?) ?? '';
+    if (name.isEmpty) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(LucideIcons.users, size: 12, color: buddyGreenText(context)),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: buddyGreenText(context),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final image = _CreatorInsightsScreenState._thumbUrl(item);
     final timestamp = _CreatorInsightsScreenState._timestamp(item);
     final metrics = [
       ('Views', _count('views')),
@@ -570,107 +621,127 @@ class _FocusedPostCard extends StatelessWidget {
       ('Watch', formatDuration((item['watch_ms'] as num?) ?? 0)),
       ('Sessions', _count('focus_sessions')),
     ];
-    return Card(
+    return Column(
       key: ValueKey('focused-post-${item['post_id']}'),
-      clipBehavior: Clip.antiAlias,
-      color: cs.surface,
-      child: InkWell(
-        onTap: onOpen,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 190,
-              child: image.isNotEmpty
-                  ? Image.network(image, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: Icon(LucideIcons.image, size: 40)))
-                  : const Center(child: Text('💪', style: TextStyle(fontSize: 46))),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The post itself, rendered by the real feed card so the preview is
+        // visually identical to the post it is reporting on. Views/focus are
+        // not recorded for the preview (see PostCard.trackViews).
+        PostCard(
+          post: _post(),
+          trackViews: false,
+          sourceTag: _sourceTag(context),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        _CreatorInsightsScreenState._typeIcon(
-                          item['post_type'] as String? ?? '',
-                        ),
-                        size: 15,
-                        color: BuddyColors.green,
+                  Icon(
+                    _CreatorInsightsScreenState._typeIcon(
+                      item['post_type'] as String? ?? '',
+                    ),
+                    size: 15,
+                    color: BuddyColors.green,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    (item['post_type'] as String? ?? 'post')
+                        .replaceAll('_', ' '),
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (timestamp.isNotEmpty) ...[
+                    Text(
+                      ' · $timestamp',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11,
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        (item['post_type'] as String? ?? 'post')
-                            .replaceAll('_', ' '),
-                        style: TextStyle(
-                          color: cs.onSurfaceVariant,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (timestamp.isNotEmpty) ...[
-                        Text(
-                          ' · ',
-                          style: TextStyle(
-                            color: cs.onSurfaceVariant,
-                            fontSize: 11,
-                          ),
-                        ),
-                        Flexible(
-                          child: Text(
-                            timestamp,
-                            overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  const Spacer(),
+                  InkWell(
+                    onTap: onOpen,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Open post',
                             style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontSize: 11,
+                              color: buddyGreenText(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
-                      ],
-                      const Spacer(),
-                      Icon(LucideIcons.chevronRight, size: 14, color: cs.onSurfaceVariant),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _CreatorInsightsScreenState._bodyLabel(item),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: cs.onSurface, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 10),
-                  GridView.count(
-                    crossAxisCount: 3,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 1.9,
-                    children: [
-                      for (final metric in metrics)
-                        Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(8),
+                          const SizedBox(width: 2),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: 14,
+                            color: buddyGreenText(context),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(metric.$1, style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
-                              Text(metric.$2, style: const TextStyle(color: BuddyColors.green, fontWeight: FontWeight.w800)),
-                            ],
-                          ),
-                        ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.9,
+                children: [
+                  for (final metric in metrics)
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            metric.$1,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            metric.$2,
+                            style: const TextStyle(
+                              color: BuddyColors.green,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
