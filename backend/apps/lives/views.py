@@ -246,6 +246,24 @@ class StartLiveView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=may_publish_media(live, request.user.profile),
         )
+        livekit = (credentials or {}).get('livekit') or {}
+        if live.status == 'live' and (not livekit.get('url') or not livekit.get('token')):
+            message = livekit.get('error') or 'Live video is temporarily unavailable.'
+            logger.warning(
+                'Live start credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
+                live.id,
+                getattr(request.user.profile, 'user_id', None),
+                livekit.get('configured'),
+                bool(livekit.get('url')),
+                bool(livekit.get('token')),
+            )
+            return Response({
+                'success': False,
+                'data': {'live': BuddyLiveSerializer(live, context={'request': request}).data, 'credentials': credentials},
+                'message': message,
+                'errors': {'livekit': [message]},
+                'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         if live.status == 'live':
             from apps.notifications.tasks import send_live_started_notification
@@ -334,6 +352,24 @@ class StartScheduledLiveView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=True,
         )
+        livekit = (credentials or {}).get('livekit') or {}
+        if not livekit.get('url') or not livekit.get('token'):
+            message = livekit.get('error') or 'Live video is temporarily unavailable.'
+            logger.warning(
+                'Live scheduled-start credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
+                live.id,
+                getattr(request.user.profile, 'user_id', None),
+                livekit.get('configured'),
+                bool(livekit.get('url')),
+                bool(livekit.get('token')),
+            )
+            return Response({
+                'success': False,
+                'data': {'credentials': credentials},
+                'message': message,
+                'errors': {'livekit': [message]},
+                'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         output = BuddyLiveSerializer(live, context={'request': request})
         return Response({
             'success': True,
@@ -435,6 +471,24 @@ class JoinLiveView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=may_publish_media(live, user),
         )
+        livekit = (credentials or {}).get('livekit') or {}
+        if not livekit.get('url') or not livekit.get('token'):
+            message = livekit.get('error') or 'Live video is temporarily unavailable.'
+            logger.warning(
+                'Live join credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
+                live.id,
+                getattr(user, 'user_id', None),
+                livekit.get('configured'),
+                bool(livekit.get('url')),
+                bool(livekit.get('token')),
+            )
+            return Response({
+                'success': False,
+                'data': {'credentials': credentials},
+                'message': message,
+                'errors': {'livekit': [message]},
+                'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         # Track attendee — rejoins are idempotent, never a duplicate row.
         # The host rejoins through this same endpoint (media reconnect,
@@ -1234,6 +1288,24 @@ class LiveCredentialsView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=may_publish_media(live, profile),
         )
+        livekit = (credentials or {}).get('livekit') or {}
+        if not livekit.get('url') or not livekit.get('token'):
+            message = livekit.get('error') or 'Live video is temporarily unavailable.'
+            logger.warning(
+                'Live credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
+                live.id,
+                getattr(profile, 'user_id', None),
+                livekit.get('configured'),
+                bool(livekit.get('url')),
+                bool(livekit.get('token')),
+            )
+            return Response({
+                'success': False,
+                'data': {'credentials': credentials},
+                'message': message,
+                'errors': {'livekit': [message]},
+                'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         viewer_count = get_live_viewer_count(str(live.id))
         return Response({
             'success': True,

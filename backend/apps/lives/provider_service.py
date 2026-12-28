@@ -135,6 +135,20 @@ def get_livekit_url():
     return getattr(settings, 'LIVEKIT_URL', '')
 
 
+def get_livekit_config_error():
+    """Return a user-safe config error when LiveKit is not usable."""
+    missing = []
+    if not getattr(settings, 'LIVEKIT_URL', ''):
+        missing.append('LIVEKIT_URL')
+    if not getattr(settings, 'LIVEKIT_API_KEY', ''):
+        missing.append('LIVEKIT_API_KEY')
+    if not getattr(settings, 'LIVEKIT_API_SECRET', ''):
+        missing.append('LIVEKIT_API_SECRET')
+    if missing:
+        return f'Live video is not configured ({", ".join(missing)} missing).'
+    return None
+
+
 def generate_live_channel_id():
     return f"live_{secrets.token_hex(8)}"
 
@@ -166,14 +180,23 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
         if is_host or live.media_mode in ('speaker_stage', 'everyone_av'):
             publish_sources.append(livekit_api.TrackSource.CAMERA)
 
+    config_error = get_livekit_config_error()
     # Agora is deliberately no longer issued to clients. LiveKit is the
     # self-hosted WebRTC transport for all new rooms.
-    livekit_token = generate_livekit_token(
+    livekit_token = None if config_error else generate_livekit_token(
         livekit_room, identity=identity, display_name=display_name,
         avatar_url=avatar_url, can_publish=can_publish,
         can_publish_sources=publish_sources,
         token_expire_sec=int(getattr(settings, 'REALTIME_TOKEN_TTL', 900)),
     )
+    if not config_error and not livekit_token:
+        config_error = 'Live video token could not be generated.'
+        logger.error(
+            'LiveKit token generation returned empty token (room=%s identity=%s url_configured=%s)',
+            livekit_room,
+            identity,
+            bool(get_livekit_url()),
+        )
 
     return {
         'agora': {
@@ -185,5 +208,7 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
             'room': livekit_room,
             'token': livekit_token,
             'can_publish': can_publish,
+            'configured': config_error is None,
+            'error': config_error,
         },
     }

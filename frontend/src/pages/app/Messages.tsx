@@ -521,7 +521,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
   // ── Multi-party calls (LiveKit SFU) ────────────────────────────────────────
   const {
-    callState, callType, tiles, cameraError, myUserId, sessionId,
+    callState, callType, tiles, cameraError, callError, myUserId, sessionId,
     remoteCallEvent, publishCallEvent, mediaSnapshot, setCameraEnabled,
     switchPending: lkSwitchPending, beginVideoSwitch, clearVideoSwitchPending,
     acceptVideoSwitch: lkAcceptVideoSwitch,
@@ -529,6 +529,10 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     toggleMute: lkToggleMute, toggleCamera: lkToggleCamera, toggleScreenShare: lkToggleScreenShare,
     switchCamera: lkSwitchCamera, listAudioOutputs, setAudioOutput,
   } = useLiveKitCall(activeConvo?.id ?? null);
+
+  useEffect(() => {
+    if (callError) toast('error', callError);
+  }, [callError, toast]);
   const handleChatEvent = useCallback((event: ChatEvent) => {
     if (event.type === 'message') {
       const msg = event as unknown as MsgType & { type: string };

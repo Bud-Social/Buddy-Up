@@ -228,6 +228,7 @@ export function useLiveKitCall(conversationId: string | null) {
   const [callType, setCallType] = useState<'audio' | 'video'>('audio');
   const [tiles, setTiles] = useState<CallTile[]>([]);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [callError, setCallError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [remoteCallEvent, setRemoteCallEvent] = useState<RemoteCallEvent | null>(null);
   const [switchPending, setSwitchPending] = useState(false);
@@ -327,6 +328,7 @@ export function useLiveKitCall(conversationId: string | null) {
     setCallType(type);
     clearVideoSwitchPending();
     setCameraError(null);
+    setCallError(null);
     setCallState(opts?.isIncoming ? 'connecting' : 'calling');
     const attempt = ++attemptRef.current;
 
@@ -334,11 +336,13 @@ export function useLiveKitCall(conversationId: string | null) {
     try {
       const res = await messagingApi.startOrJoinCall(convo, type);
       creds = res.data as CallSessionCredentials;
-    } catch {
+    } catch (err: any) {
+      setCallError(err?.response?.data?.message || 'Could not start the call. Please try again.');
       setCallState('idle');
       return false;
     }
     if (!creds?.livekit?.url || !creds?.livekit?.token || attempt !== attemptRef.current) {
+      setCallError((creds as any)?.livekit?.error || 'Call service is unavailable right now. Please try again later.');
       setCallState('idle');
       return false;
     }
@@ -429,9 +433,16 @@ export function useLiveKitCall(conversationId: string | null) {
 
     try {
       await room.connect(creds.livekit.url, creds.livekit.token);
-    } catch {
+    } catch (err) {
       if (attempt === attemptRef.current) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isAuthError = /401|unauthori[sz]ed|permission|token|invalid/i.test(msg);
         cleanupRoom();
+        setCallError(
+          isAuthError
+            ? 'Call could not be authenticated. Please retry. If it keeps happening, the call service may need to be reconfigured.'
+            : 'Could not connect to the call. Please check your connection and try again.',
+        );
         setCallState('idle');
       }
       return false;
@@ -650,6 +661,7 @@ export function useLiveKitCall(conversationId: string | null) {
     promoteToVideoCall,
     tiles,
     cameraError,
+    callError,
     sessionId,
     myUserId,
     remoteCallEvent,

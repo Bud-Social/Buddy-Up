@@ -229,13 +229,18 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     }
     try {
       await _joinLiveKit(creds.livekit, roomData);
-    } catch (_) {
+    } catch (e) {
       _joinStarted = false;
       _sessionAttached = false;
+      final msg = e.toString();
+      final isAuthError =
+          RegExp(r'401|unauthori[sz]ed|permission|token|invalid', caseSensitive: false)
+              .hasMatch(msg);
       if (mounted) {
         setState(
-          () => _joinError =
-              'Could not connect to the live. Check your connection and try again.',
+          () => _joinError = isAuthError
+              ? 'Live connection could not be authenticated. Please leave and rejoin. If it keeps happening, the live service may need to be reconfigured.'
+              : 'Could not connect to the live. Check your connection and try again.',
         );
       }
     }

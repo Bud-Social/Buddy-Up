@@ -694,7 +694,24 @@ export default function LiveRoom() {
         if (state === 'disconnected') setConnectionState('disconnected');
       });
 
-      await room.connect(creds.url, creds.token);
+      try {
+        await room.connect(creds.url, creds.token);
+      } catch (err) {
+        if (connectAttemptRef.current !== attempt) {
+          room.disconnect();
+          return false;
+        }
+        room.disconnect();
+        const msg = err instanceof Error ? err.message : String(err);
+        const isAuthError = /401|unauthori[sz]ed|permission|token|invalid/i.test(msg);
+        setConnectionState('failed');
+        setError(
+          isAuthError
+            ? 'Live connection could not be authenticated. Please leave and rejoin. If it keeps happening, the live service may need to be reconfigured.'
+            : 'Could not connect to the live session. Please check your connection and try again.',
+        );
+        return false;
+      }
 
       if (connectAttemptRef.current !== attempt) {
         room.disconnect();
@@ -813,10 +830,12 @@ export default function LiveRoom() {
       const ok = await joinLiveKit(creds.livekit, attempt);
       if (connectAttemptRef.current !== attempt) return;
       if (ok) return;
+      // joinLiveKit sets a specific failure message (including auth errors).
+      return;
     }
 
     setConnectionState('failed');
-    setError('The self-hosted video service is unavailable.');
+    setError(creds.livekit?.error || 'Live video is unavailable. Please try again in a moment.');
   }, [roomData, joinConfirmed, joinLiveKit]);
 
   useEffect(() => {
