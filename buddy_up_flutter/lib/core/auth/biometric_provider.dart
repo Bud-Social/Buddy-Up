@@ -98,12 +98,13 @@ class BiometricController extends Notifier<BiometricState> {
 
   Future<bool> setEnabled(bool on) async {
     if (on) {
-      final ok = await _authenticate('Enable app lock');
-      if (!ok) return false;
+      // Don't block enabling on an immediate auth prompt (can fail on some
+      // devices/configs). The lock will be enforced on next resume/start.
+      if (!state.available) return false;
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefKey, on);
-    state = state.copyWith(enabled: on, locked: on ? state.locked : false);
+    state = state.copyWith(enabled: on, locked: false);
     return true;
   }
 

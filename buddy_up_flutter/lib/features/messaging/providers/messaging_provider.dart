@@ -388,7 +388,8 @@ class MessagesNotifier extends Notifier<MessagesState> {
   MessagingRepository get _repository => ref.read(messagingRepositoryProvider);
 
   Future<void> loadMessages() async {
-    state = state.copyWith(isLoading: true, error: null);
+    final hasMessages = state.messages.isNotEmpty;
+    state = state.copyWith(isLoading: !hasMessages, error: null);
     try {
       final raw = await _repository.getMessages(conversationId);
       final data = raw['data'];

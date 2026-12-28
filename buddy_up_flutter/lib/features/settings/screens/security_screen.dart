@@ -273,7 +273,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
                           messenger.showSnackBar(
                             const SnackBar(
                               content: Text(
-                                'Verification failed — lock not enabled',
+                                'App lock is not available on this device.',
                               ),
                             ),
                           );

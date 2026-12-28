@@ -1748,7 +1748,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           Expanded(
             child: Container(
               color: effectiveChatBg,
-              child: messagesState.isLoading
+              child: messagesState.isLoading && displayMessages.isEmpty
                   ? const Center(
                       child: CircularProgressIndicator(
                         color: BuddyColors.green,
