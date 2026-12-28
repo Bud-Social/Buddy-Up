@@ -342,17 +342,36 @@ def send_login_alert_email(user_id: str, ip_address: str, device: str):
 
 
 @shared_task
-def send_security_notification_email(user_id: str, action: str, ip_address: str = ''):
+def send_security_notification_email(user_id: str, action: str, ip_address: str = '', device_name: str = ''):
     from .models import User
     try:
         user = User.objects.get(id=user_id)
     except User.DoesNotExist:
         return
-    detail = f' from IP address {ip_address}' if ip_address else ''
+
+    # User-facing email shows device name (never raw IP). IP stays in logs/audit.
+    device = (device_name or '').strip()
+    # Common case: browser UA strings are long; keep a readable label.
+    if len(device) > 80:
+        device = device[:77] + '...'
+    username = user.email.split('@')[0]
+    logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
+        f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}/icons/icon-512.png"
+    )
+    settings_url = f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}/settings"
+
+    html = render_to_string('emails/security_alert.html', {
+        'username': username,
+        'action': action,
+        'device': device,
+        'settings_url': settings_url,
+        'logo_url': logo_url,
+    })
+    plain = strip_tags(html)
     send_mail(
         subject=f'BuddyUp Fit security alert: {action}',
-        message=(f'{action} was made to your BuddyUp Fit account{detail}. '
-                 'If you did not make this change, sign in and secure your account immediately.'),
+        message=plain,
+        html_message=html,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[user.email],
         fail_silently=True,
@@ -549,11 +568,24 @@ def export_user_data(user_id: str):
         saved = default_storage.save(filename, ContentFile(payload.encode('utf-8')))
         download_url = default_storage.url(saved)
 
+        username = profile.display_name or user.email.split('@')[0]
+        logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
+            f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}/icons/icon-512.png"
+        )
+        settings_url = f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}/settings"
+        html = render_to_string('emails/data_export_ready.html', {
+            'username': username,
+            'download_url': download_url,
+            'settings_url': settings_url,
+            'logo_url': logo_url,
+        })
+        plain = strip_tags(html)
         send_mail(
             'Your BuddyUp Fit data export is ready',
-            f'Your data export is ready. Download it here (valid while your account is active):\n\n{download_url}\n\nIf the link does not work, request a new export from Settings.',
+            plain,
             getattr(settings, 'DEFAULT_FROM_EMAIL', None) or 'noreply@buddyup.app',
             [user.email],
+            html_message=html,
             fail_silently=False,
         )
         logger.info('data_export_delivered user=%s file=%s', user.id, filename)
@@ -562,12 +594,23 @@ def export_user_data(user_id: str):
         # Best-effort failure notice — the user asked for an export and must
         # not be left waiting on a silent worker failure.
         try:
+            username = user.email.split('@')[0]
+            logo_url = getattr(settings, 'EMAIL_LOGO_URL', '') or (
+                f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}/icons/icon-512.png"
+            )
+            settings_url = f"{getattr(settings, 'PUBLIC_FRONTEND_URL', 'https://buddyup.app').rstrip('/')}/settings"
+            html = render_to_string('emails/data_export_failed.html', {
+                'username': username,
+                'settings_url': settings_url,
+                'logo_url': logo_url,
+            })
+            plain = strip_tags(html)
             send_mail(
                 'Your BuddyUp Fit data export failed',
-                'We could not generate your data export. Please request a new one '
-                'from Settings; if this keeps happening, contact support.',
+                plain,
                 getattr(settings, 'DEFAULT_FROM_EMAIL', None) or 'noreply@buddyup.app',
                 [user.email],
+                html_message=html,
                 fail_silently=True,
             )
         except Exception:  # noqa: BLE001

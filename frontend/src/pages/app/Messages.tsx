@@ -498,7 +498,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
 
   // ── Derived: display identity (group/community uses its own name + avatar) ──
   const activeIdentity = useMemo(
-    () => (activeConvo ? getConversationIdentity(activeConvo, profile?.user_id) : null),
+    () => (activeConvo ? getConversationIdentity(activeConvo, profile?.user_id, profile?.username) : null),
     [activeConvo, profile?.user_id],
   );
 
@@ -788,7 +788,9 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       const res = archivedOnly
         ? await messagingApi.getConversations(kind, true)
         : await messagingApi.getConversations(kind);
-      setConversations(res.data ?? []);
+      const next = res.data ?? [];
+      // Defensive: never render the same conversation twice.
+      setConversations(Array.from(new Map(next.map((c) => [c.id, c])).values()));
     } catch { /* silent */ }
     finally { setIsLoading(false); }
   }, [isDiscovery, archivedOnly]);
@@ -820,7 +822,10 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     if (listTab === 'communities' && communityConvos.length === 0 && !communityLoading && typeof api.getConversations === 'function') {
       setCommunityLoading(true);
       api.getConversations.call(messagingApi, 'communities')
-        .then((res) => setCommunityConvos(res.data ?? []))
+        .then((res) => {
+          const next = res.data ?? [];
+          setCommunityConvos(Array.from(new Map(next.map((c) => [c.id, c])).values()));
+        })
         .catch(() => setCommunityConvos([]))
         .finally(() => setCommunityLoading(false));
     }
@@ -868,20 +873,25 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   }, [storyViewer, storyReels, markStorySeen]);
 
   const openConversation = useCallback(async (convo: Conversation, pushUrl = true) => {
+    const switching = activeConvoRef.current?.id !== convo.id;
     setActiveConvo(convo);
-    setMessages([]);
-    setMessagesLoading(true);
-    setTypingUsers({});
-    setReplyTo(null);
-    setMediaFile(null);
-    setMediaPreviewUrl(null);
+    if (switching) {
+      setMessages([]);
+      setMessagesLoading(true);
+      setTypingUsers({});
+      setReplyTo(null);
+      setMediaFile(null);
+      setMediaPreviewUrl(null);
+    }
     if (pushUrl) navigate(`${basePath}/${convo.id}`, { replace: false });
     try {
       const res = await messagingApi.getMessages(convo.id);
-      setMessages(res.data ?? []);
-      messagingApi.markRead(convo.id).catch(() => {});
+      if (activeConvoRef.current?.id === convo.id) {
+        setMessages(res.data ?? []);
+        messagingApi.markRead(convo.id).catch(() => {});
+      }
     } catch { /* silent */ }
-    finally { setMessagesLoading(false); }
+    finally { if (switching) setMessagesLoading(false); }
   }, [navigate, basePath]);
 
   const closeConversation = useCallback(() => {
@@ -1849,7 +1859,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
         ) : (
           <div className="flex-1 overflow-y-auto divide-y divide-buddy-surface/40">
             {filteredConvos.map((convo) => {
-              const identity = getConversationIdentity(convo, profile?.user_id);
+              const identity = getConversationIdentity(convo, profile?.user_id, profile?.username);
               const name = identity.name;
               const avatarUrl = identity.avatarUrl;
               const isActive = activeConvo?.id === convo.id;
@@ -2928,7 +2938,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
               {conversations
                 .filter((c) => c.id !== activeConvo?.id)
                 .map((convo) => {
-                  const identity = getConversationIdentity(convo, profile?.user_id);
+                  const identity = getConversationIdentity(convo, profile?.user_id, profile?.username);
                   return (
                     <button
                       key={convo.id}

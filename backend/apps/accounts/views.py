@@ -184,7 +184,12 @@ def _log_event(user, event_type, request, metadata=None):
 
 
 def _security_alert(user, action, request):
-    send_security_notification_email.delay(str(user.id), action, _get_client_ip(request))
+    send_security_notification_email.delay(
+        str(user.id),
+        action,
+        _get_client_ip(request),
+        (_get_user_agent(request) or '')[:120],
+    )
 
 
 def _generic_reset_response():
@@ -2400,7 +2405,7 @@ class SetPasswordView(views.APIView):
         request.user.save()
 
         _log_event(request.user, 'password_changed', request)
-        _security_alert(request.user, 'Your password was set', request)
+        _security_alert(request.user, 'Your password was changed', request)
 
         return Response({
             'success': True, 'data': {'has_password': True},

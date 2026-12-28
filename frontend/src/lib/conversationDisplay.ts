@@ -25,11 +25,13 @@ type IdentitySource = Pick<
 export function getConversationIdentity(
   convo: IdentitySource,
   myUserId?: string,
+  myUsername?: string,
 ): ConversationIdentity {
-  const partner =
-    convo.participants_data.find((p) => p.user_id !== myUserId) ??
-    convo.participants_data[0] ??
-    null;
+  const me = (p: ParticipantData) =>
+    (myUserId && p.user_id === myUserId) ||
+    (myUsername && p.username?.toLowerCase() === myUsername.toLowerCase());
+  const other = convo.participants_data.find((p) => !me(p));
+  const partner = other ?? convo.participants_data[0] ?? null;
 
   const isGroup = convo.is_group || convo.is_community === true;
   if (isGroup) {
