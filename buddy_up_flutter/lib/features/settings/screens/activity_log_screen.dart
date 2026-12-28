@@ -22,8 +22,14 @@ final activityLogProvider =
       final raw = await ref
           .watch(activityRepositoryProvider)
           .getActivityLog(type: type.isEmpty ? null : type);
-      return ((raw['data'] as List?) ?? const [])
-          .map((e) => (e as Map).cast<String, dynamic>())
+      final list = raw is List
+          ? raw
+          : raw is Map
+              ? (raw['data'] is List ? raw['data'] : (raw['results'] is List ? raw['results'] : const []))
+              : const [];
+      return (list as List)
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
           .toList();
     });
 

@@ -4,7 +4,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../../../data/models/notification.dart';
 import '../../../shared/widgets/button.dart';
-import '../../../shared/widgets/input.dart';
 import '../../../shared/navigation/main_header.dart';
 
 /// Notification preferences — mirrors the backend serializer:
@@ -90,11 +89,59 @@ class _NotificationPrefsScreenState
     _ => true,
   };
 
+  static const List<String> _timezones = <String>[
+    'UTC',
+    'Africa/Abidjan','Africa/Accra','Africa/Addis_Ababa','Africa/Cairo','Africa/Johannesburg','Africa/Lagos','Africa/Nairobi',
+    'America/Anchorage','America/Argentina/Buenos_Aires','America/Bogota','America/Chicago','America/Denver','America/Halifax',
+    'America/Los_Angeles','America/Mexico_City','America/New_York','America/Phoenix','America/Santiago','America/Sao_Paulo','America/Toronto','America/Vancouver',
+    'Asia/Baghdad','Asia/Bangkok','Asia/Colombo','Asia/Dubai','Asia/Hong_Kong','Asia/Jakarta','Asia/Jerusalem','Asia/Karachi',
+    'Asia/Kathmandu','Asia/Kolkata','Asia/Kuala_Lumpur','Asia/Manila','Asia/Qatar','Asia/Riyadh','Asia/Seoul','Asia/Shanghai',
+    'Asia/Singapore','Asia/Taipei','Asia/Tehran','Asia/Tokyo','Asia/Yangon',
+    'Australia/Adelaide','Australia/Brisbane','Australia/Melbourne','Australia/Perth','Australia/Sydney',
+    'Europe/Amsterdam','Europe/Athens','Europe/Berlin','Europe/Brussels','Europe/Budapest','Europe/Dublin','Europe/Helsinki',
+    'Europe/Istanbul','Europe/Kyiv','Europe/Lisbon','Europe/London','Europe/Madrid','Europe/Moscow','Europe/Oslo','Europe/Paris',
+    'Europe/Prague','Europe/Rome','Europe/Stockholm','Europe/Vienna','Europe/Warsaw','Europe/Zurich',
+    'Pacific/Auckland','Pacific/Fiji','Pacific/Guam','Pacific/Honolulu',
+  ];
+
   String _deviceTimezone() {
     final name = DateTime.now().timeZoneName;
     // Browsers report IANA names (e.g. Europe/London); native platforms
     // often return abbreviations (e.g. CET) which the backend rejects.
-    return name.contains('/') ? name : '';
+    if (name.contains('/')) return name;
+    final offset = DateTime.now().timeZoneOffset;
+    final hours = offset.inHours;
+    final mins = offset.inMinutes.remainder(60).abs();
+    if (mins == 0) {
+      const map = <int, String>{
+        0: 'UTC', 1: 'Europe/Paris', 2: 'Europe/Athens', 3: 'Africa/Nairobi',
+        4: 'Asia/Dubai', 5: 'Asia/Karachi', 6: 'Asia/Dhaka', 7: 'Asia/Bangkok',
+        8: 'Asia/Singapore', 9: 'Asia/Tokyo', 10: 'Australia/Sydney',
+        12: 'Pacific/Auckland', -5: 'America/New_York', -6: 'America/Chicago',
+        -7: 'America/Denver', -8: 'America/Los_Angeles', -4: 'America/Halifax',
+        -3: 'America/Sao_Paulo', -9: 'America/Anchorage', -10: 'Pacific/Honolulu',
+      };
+      return map[hours] ?? 'UTC';
+    }
+    // Half-hour offsets (India, Adelaide, etc.)
+    final total = offset.inMinutes;
+    const minuteMap = <int, String>{
+      330: 'Asia/Kolkata',
+      345: 'Asia/Kathmandu',
+      270: 'Asia/Kabul',
+      570: 'Australia/Adelaide',
+      630: 'Australia/Adelaide',
+    };
+    return minuteMap[total] ?? 'UTC';
+  }
+
+  void _detectTimezone() {
+    final detected = _deviceTimezone();
+    if (detected.isEmpty) return;
+    setState(() {
+      _timezoneCtrl.text = detected;
+      _timezoneTouched = true;
+    });
   }
 
   Future<void> _pickQuietTime({required bool isStart}) async {
@@ -223,11 +270,37 @@ class _NotificationPrefsScreenState
                   onClear: () => _clearQuietTime(isStart: false),
                 ),
                 const SizedBox(height: 8),
-                BuddyInput(
-                  label: 'Timezone (IANA, e.g. Europe/London)',
-                  controller: _timezoneCtrl,
-                  hint: 'Timezone',
-                  onChanged: (_) => _timezoneTouched = true,
+                Text('Timezone', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _timezones.contains(_timezoneCtrl.text) ? _timezoneCtrl.text : (_timezoneCtrl.text.isNotEmpty ? null : 'UTC'),
+                        isExpanded: true,
+                        decoration: const InputDecoration(border: OutlineInputBorder()),
+                        items: [
+                          if (_timezoneCtrl.text.isNotEmpty && !_timezones.contains(_timezoneCtrl.text))
+                            DropdownMenuItem(value: _timezoneCtrl.text, child: Text(_timezoneCtrl.text)),
+                          for (final tz in _timezones)
+                            DropdownMenuItem(value: tz, child: Text(tz)),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          setState(() {
+                            _timezoneCtrl.text = v;
+                            _timezoneTouched = true;
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: _detectTimezone,
+                      icon: const Icon(Icons.my_location, size: 18),
+                      label: const Text('Auto'),
+                    ),
+                  ],
                 ),
               ]),
               const SizedBox(height: 16),

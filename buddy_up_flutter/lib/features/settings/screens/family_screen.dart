@@ -246,8 +246,13 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Invite a Teen',
+            "Link a kid's account",
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            "Invite your teen by email to link their account to yours as a guardian.",
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
           ),
           const SizedBox(height: 12),
           BuddyInput(
@@ -281,9 +286,9 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
           ),
           const SizedBox(height: 8),
           BuddyButton(
-            label: 'Send Invite',
+            label: "Link kid's account",
             isLoading: _isInviting,
-            icon: Icons.mail_outline,
+            icon: Icons.family_restroom,
             fullWidth: true,
             onPressed: _inviteTeen,
           ),

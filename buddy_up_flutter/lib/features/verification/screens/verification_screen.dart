@@ -590,9 +590,19 @@ class VerificationScreen extends ConsumerWidget {
         throw const FormatException('The server did not return a draft id.');
       }
 
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Choose a photo of your ID document.')),
+      if (!context.mounted) return;
+      final step1 = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Step 1 of 3: ID document'),
+          content: const Text('Upload a clear photo of your ID document. This is used to verify your identity.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Choose photo')),
+          ],
+        ),
       );
+      if (step1 != true) return;
       final idFile = await picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
@@ -608,11 +618,19 @@ class VerificationScreen extends ConsumerWidget {
         docType,
       );
 
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Now take a selfie for the liveness check.'),
+      if (!context.mounted) return;
+      final step2 = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Step 2 of 3: Selfie check'),
+          content: const Text('Take a selfie so we can confirm the ID belongs to you. You can use camera or gallery.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continue')),
+          ],
         ),
       );
+      if (step2 != true) return;
       var selfie = await picker.pickImage(
         source: ImageSource.camera,
         preferredCameraDevice: CameraDevice.front,
@@ -633,6 +651,19 @@ class VerificationScreen extends ConsumerWidget {
         '',
       );
 
+      if (!context.mounted) return;
+      final step3 = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Step 3 of 3: Submit'),
+          content: const Text('Your ID document and selfie are ready. Submit for review?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit for review')),
+          ],
+        ),
+      );
+      if (step3 != true) return;
       await repo.submitSubmission(id);
       ref.invalidate(verificationSubmissionsProvider);
       ref.invalidate(verificationDocumentsProvider);
