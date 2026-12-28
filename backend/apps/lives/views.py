@@ -1339,6 +1339,49 @@ class LiveCredentialsView(views.APIView):
         })
 
 
+class LivePreviewCredentialsView(views.APIView):
+    """Subscriber-only preview token for active public lives.
+
+    Used by the live list to show an inline muted preview when a card is in
+    focus. No attendee record, no publish rights, no fee side effects.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, live_id):
+        live = get_object_or_404(BuddyLive, id=live_id)
+        profile = request.user.profile
+        if live.status != 'live':
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Live is not active.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if not can_access_live(live, profile):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'You do not have access to this live session.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        credentials = get_live_credentials(live, request, can_publish=False)
+        if not livekit_credentials_usable(credentials):
+            livekit = (credentials or {}).get('livekit') or {}
+            message = livekit.get('error') or 'Live preview is temporarily unavailable.'
+            return Response({
+                'success': False, 'data': {'credentials': credentials},
+                'message': message,
+                'errors': {'livekit': [message]},
+                'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({
+            'success': True,
+            'data': {'credentials': credentials},
+            'message': 'OK',
+            'errors': None,
+            'pagination': None,
+        })
+
+
 class UserLivesView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -1489,6 +1532,55 @@ class CompleteClientReplayView(views.APIView):
                 'message': 'Only the host or co-host can complete a replay.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
+
+        recording = request.FILES.get('recording') or request.FILES.get('file')
+        if recording:
+            ext = (recording.name.rsplit('.', 1)[-1].lower() if '.' in (recording.name or '') else 'mp4')
+            if ext not in ('webm', 'mp4', 'mov', 'mkv'):
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Only video recordings are accepted.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if recording.size > 500 * 1024 * 1024:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Recording exceeds 500 MB limit.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            key = f'replays/{live.id}/upload.{ext}'
+            try:
+                from django.core.files.storage import default_storage
+                saved_key = default_storage.save(key, recording)
+                from common.s3_utils import generate_presigned_url
+                replay_url = generate_presigned_url(saved_key, expiration_seconds=7 * 24 * 3600) or saved_key
+                live.recording_archive_key = saved_key
+                live.replay_url = replay_url
+                live.replay_saved = True
+                live.recording_status = 'ready'
+                live.client_recording_session_id = ''
+                live.save(update_fields=['recording_archive_key', 'replay_url', 'replay_saved', 'recording_status', 'client_recording_session_id'])
+            except Exception:
+                logger.exception('Failed to store uploaded replay for live %s', live.id)
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Failed to store replay recording.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            # Still run post-processing (Mux/transcription) best-effort.
+            from .tasks import process_live_replay
+            try:
+                process_live_replay.delay(str(live.id))
+            except Exception:
+                logger.warning('Could not queue replay post-processing for live %s', live.id)
+            return Response({
+                'success': True,
+                'data': {'replay_url': live.replay_url},
+                'message': 'Replay uploaded.',
+                'errors': None, 'pagination': None,
+            })
 
         if not live.client_recording_session_id:
             return Response({

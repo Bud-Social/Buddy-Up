@@ -87,6 +87,9 @@ export const livesApi = {
   getLiveCredentials: (liveId: string) =>
     apiClient.get<ApiResponse<LiveRoomData>>(`/lives/${liveId}/credentials/`).then((r) => r.data),
 
+  getLivePreview: (liveId: string) =>
+    apiClient.get<ApiResponse<{ credentials: LiveCredentials }>>(`/lives/${liveId}/preview/`).then((r) => r.data),
+
   rsvpLive: (liveId: string, reminderMinutes?: number) =>
     apiClient.post<ApiResponse<null>>(`/lives/${liveId}/rsvp/`, reminderMinutes === undefined ? {} : { reminder_minutes: reminderMinutes }).then((r) => r.data),
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams, NavLink } from 'react-router-dom';
 import {
   Radio, Calendar, Play, Clock, Users, Dumbbell, Flame,
@@ -62,6 +62,138 @@ function replayDuration(start?: string | null, end?: string | null): string | nu
 
 const chipClass =
   'inline-flex items-center gap-1 rounded-md bg-black/50 px-1.5 py-0.5 text-[11px] text-white';
+
+function LivePreviewArea({
+  liveId,
+  isLive,
+  gradient,
+  hostAvatar,
+  hostName,
+  audienceNote,
+  children,
+}: {
+  liveId: string;
+  isLive: boolean;
+  gradient: [string, string];
+  hostAvatar?: string;
+  hostName?: string;
+  audienceNote?: string;
+  children?: ReactNode;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const videoHostRef = useRef<HTMLDivElement | null>(null);
+  const roomRef = useRef<any>(null);
+  const [inView, setInView] = useState(false);
+  const [hasVideo, setHasVideo] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !isLive) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        setInView(!!entry?.isIntersecting);
+      },
+      { threshold: 0.6 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [isLive]);
+
+  useEffect(() => {
+    if (!isLive || !inView) {
+      const room = roomRef.current;
+      roomRef.current = null;
+      try { room?.disconnect?.(); } catch {}
+      setHasVideo(false);
+      if (videoHostRef.current) videoHostRef.current.innerHTML = '';
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await livesApi.getLivePreview(liveId);
+        const creds = res.data?.credentials?.livekit;
+        if (cancelled || !creds?.url || !creds?.token) return;
+        const { Room } = await import('livekit-client');
+        if (cancelled) return;
+        const room = new Room({ adaptiveStream: true, dynacast: true });
+        roomRef.current = room;
+
+        const attachExisting = () => {
+          for (const p of room.remoteParticipants.values()) {
+            for (const pub of p.trackPublications.values()) {
+              if (pub.track && pub.kind === 'video' && videoHostRef.current) {
+                videoHostRef.current.innerHTML = '';
+                videoHostRef.current.appendChild(pub.track.attach());
+                setHasVideo(true);
+                return;
+              }
+            }
+          }
+        };
+
+        room.on('trackSubscribed', (track: any) => {
+          if (cancelled) return;
+          if (track.kind === 'video' && videoHostRef.current) {
+            videoHostRef.current.innerHTML = '';
+            videoHostRef.current.appendChild(track.attach());
+            setHasVideo(true);
+          }
+        });
+        room.on('trackUnsubscribed', (track: any) => {
+          try { track.detach?.(); } catch {}
+          if (videoHostRef.current) videoHostRef.current.innerHTML = '';
+          setHasVideo(false);
+        });
+        room.on('disconnected', () => {
+          if (!cancelled) setHasVideo(false);
+        });
+
+        await room.connect(creds.url, creds.token);
+        if (cancelled) {
+          room.disconnect();
+          return;
+        }
+        attachExisting();
+      } catch {
+        // Keep gradient fallback on preview failure.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      const room = roomRef.current;
+      roomRef.current = null;
+      try { room?.disconnect?.(); } catch {}
+      if (videoHostRef.current) videoHostRef.current.innerHTML = '';
+      setHasVideo(false);
+    };
+  }, [isLive, inView, liveId]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative h-36"
+      style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
+    >
+      <div className="absolute inset-0 flex items-center justify-center">
+        {hostAvatar ? (
+          <Avatar src={hostAvatar} alt={hostName || 'Live host'} size="xl" className="ring-4 ring-white/25 shadow-2xl" />
+        ) : <Video size={46} className="text-white/30" />}
+      </div>
+      <div ref={videoHostRef} className={`absolute inset-0 [&_video]:h-full [&_video]:w-full [&_video]:object-cover ${hasVideo ? 'opacity-100' : 'opacity-0'}`} />
+      {!hasVideo && <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />}
+      {audienceNote && !hasVideo && (
+        <div className="absolute inset-x-16 bottom-3 rounded-xl bg-black/45 px-3 py-2 text-center text-xs text-white/90 line-clamp-2 backdrop-blur-sm">
+          {audienceNote}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
 
 export default function Lives() {
   const navigate = useNavigate();
@@ -223,20 +355,14 @@ export default function Lives() {
                 className="overflow-hidden hover:border-buddy-green/40 transition-colors cursor-pointer"
                 onClick={() => (isLive ? navigate(`/live/${live.id}`) : null)}
               >
-                <div
-                  className="relative h-36"
-                  style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
+                <LivePreviewArea
+                  liveId={live.id}
+                  isLive={isLive}
+                  gradient={gradient}
+                  hostAvatar={live.host?.avatar_url}
+                  hostName={live.host?.display_name}
+                  audienceNote={live.audience_note}
                 >
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    {live.host?.avatar_url ? (
-                      <Avatar src={live.host.avatar_url} alt={live.host.display_name || 'Live host'} size="xl" className="ring-4 ring-white/25 shadow-2xl" />
-                    ) : <Video size={46} className="text-white/30" />}
-                  </div>
-                  {live.audience_note && (
-                    <div className="absolute inset-x-16 bottom-3 rounded-xl bg-black/45 px-3 py-2 text-center text-xs text-white/90 line-clamp-2 backdrop-blur-sm">
-                      {live.audience_note}
-                    </div>
-                  )}
                   <span
                     className={`absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold text-white ${
                       isLive ? 'bg-buddy-red' : 'bg-black/55'
@@ -265,7 +391,7 @@ export default function Lives() {
                       <Tag size={12} /> {live.category.replaceAll('_', ' ')}
                     </span>
                   )}
-                </div>
+                </LivePreviewArea>
                 <div className="p-4">
                   <div className="flex items-center gap-3">
                     <div

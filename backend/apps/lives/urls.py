@@ -14,6 +14,7 @@ urlpatterns = [
     path('random-drop/start/', views.RandomDropStartView.as_view(), name='random_drop_start'),
     path('random-drop/status/', views.RandomDropStatusView.as_view(), name='random_drop_status'),
     path('<uuid:live_id>/credentials/', views.LiveCredentialsView.as_view(), name='credentials'),
+    path('<uuid:live_id>/preview/', views.LivePreviewCredentialsView.as_view(), name='preview'),
     path('<uuid:live_id>/refund-gift/<uuid:tx_id>/', views.RefundGiftView.as_view(), name='refund_gift'),
     path('<uuid:live_id>/co-host/', views.AddCoHostView.as_view(), name='co_host'),
     path('<uuid:live_id>/co-host/invite/', views.CohostInviteView.as_view(), name='co_host_invite'),
