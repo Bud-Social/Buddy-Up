@@ -10,6 +10,7 @@ import 'package:buddy_up_flutter/features/messaging/providers/messaging_provider
 /// `promotable` / `promotion_status`.
 void main() {
   Map<String, dynamic> convoJson({
+    String id = 'c1',
     String origin = 'discovery',
     bool promotable = true,
     String? promotionStatus,
@@ -17,7 +18,7 @@ void main() {
   }) {
     // Keys exactly as ConversationSerializer emits them.
     return {
-      'id': 'c1',
+      'id': id,
       'origin': origin,
       'promotable': promotable,
       'promotion_status': promotionStatus,
@@ -105,9 +106,9 @@ void main() {
               statusCode: 200,
               data: {
                 'data': [
-                  convoJson(),
-                  convoJson(origin: 'direct'),
-                  convoJson(origin: 'buddy', promotable: false),
+                  convoJson(id: 'c1'),
+                  convoJson(id: 'c2', origin: 'direct'),
+                  convoJson(id: 'c3', origin: 'buddy', promotable: false),
                 ],
               },
             ),
@@ -139,7 +140,7 @@ void main() {
               requestOptions: options,
               statusCode: 200,
               data: {
-                'data': [convoJson(), convoJson(origin: 'direct')],
+                'data': [convoJson(id: 'c1'), convoJson(id: 'c2', origin: 'direct')],
               },
             ),
           ),

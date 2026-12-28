@@ -297,7 +297,7 @@ void main() {
       expect(find.text('early bird run'), findsOneWidget);
       expect(find.text('in person'), findsOneWidget);
       expect(find.text('get faster · steady'), findsOneWidget);
-      expect(find.text('Available now'), findsOneWidget);
+      expect(find.text('Looking now'), findsOneWidget);
       expect(find.text('1.3 km'), findsOneWidget);
       // A real photo is preferred over the initials placeholder.
       expect(find.byType(CachedNetworkImage), findsNothing);

@@ -82,20 +82,20 @@ class _BubblePalette {
             colors: [BuddyColors.green, BuddyColors.greenDeep],
           )
         : null;
-    // Default own (brand-green) bubble: use white for readability per design.
+    // Own (brand-green) bubble: prefer white text, but keep AA contrast.
     // Custom chat colors still compute contrast dynamically.
     final text = useDefaultMineGradient
-        ? Colors.white
+        ? readableTextColor(fill, preferred: Colors.white, minRatio: 4.5)
         : readableTextColor(fill);
     final secondary = useDefaultMineGradient
-        ? Colors.white.withValues(alpha: 0.88)
+        ? readableTextColor(fill, preferred: Colors.white, minRatio: 4.5)
         : contrastingColor(
             fill,
             cs.onSurfaceVariant,
             minRatio: 4.5,
           );
     final accent = useDefaultMineGradient
-        ? Colors.white
+        ? readableTextColor(fill, preferred: Colors.white, minRatio: 3.0)
         : contrastingColor(fill, BuddyColors.green, minRatio: 3.0);
     final danger = contrastingColor(fill, cs.error, minRatio: 3.0);
     final innerFill = compositeOver(

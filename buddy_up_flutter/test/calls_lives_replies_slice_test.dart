@@ -154,7 +154,7 @@ void main() {
   });
 
   group('CommentTile like / double-tap / report', () {
-    testWidgets('like button always visible; tap reacts 💪', (tester) async {
+    testWidgets('like button always visible; tap reacts ❤️', (tester) async {
       String? captured;
       await tester.pumpWidget(
         _tileHarness(
@@ -166,7 +166,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('comment-like-button')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('comment-like-button')));
-      expect(captured, '💪');
+      expect(captured, '❤️');
     });
 
     testWidgets('reacted tile shows count; tap un-reacts', (tester) async {
@@ -187,7 +187,7 @@ void main() {
       expect(captured, '');
     });
 
-    testWidgets('double-tap bubble toggles 💪 with burst', (tester) async {
+    testWidgets('double-tap bubble toggles ❤️ with burst', (tester) async {
       String? captured;
       await tester.pumpWidget(
         _tileHarness(
@@ -204,7 +204,7 @@ void main() {
       // the burst is mid-animation when we look for it.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 120));
-      expect(captured, '💪');
+      expect(captured, '❤️');
       expect(find.byKey(const ValueKey('comment-like-burst')), findsOneWidget);
     });
 
