@@ -175,7 +175,7 @@ function LivePreviewArea({
   return (
     <div
       ref={containerRef}
-      className="relative h-36"
+      className="relative h-36 overflow-hidden rounded-t-xl"
       style={{ background: `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})` }}
     >
       <div className="absolute inset-0 flex items-center justify-center">
@@ -352,7 +352,7 @@ export default function Lives() {
             return (
               <Card
                 key={live.id}
-                className="overflow-hidden hover:border-buddy-green/40 transition-colors cursor-pointer"
+                className="hover:border-buddy-green/40 transition-colors cursor-pointer"
                 onClick={() => (isLive ? navigate(`/live/${live.id}`) : null)}
               >
                 <LivePreviewArea
