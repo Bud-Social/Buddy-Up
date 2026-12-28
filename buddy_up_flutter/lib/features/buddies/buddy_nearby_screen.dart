@@ -60,11 +60,20 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
   final _customIntent = TextEditingController();
   final _pace = TextEditingController();
   final _neighbourhood = TextEditingController();
+  final _dietary = TextEditingController();
+  final _religion = TextEditingController();
+  final _political = TextEditingController();
+  final _ethnicity = TextEditingController();
   List<String> _goals = [];
   List<String> _photos = [];
   String _visibility = 'public';
   bool _incognito = false;
   bool _showDistance = true;
+  bool _showAgeRange = true;
+  bool _showDietary = true;
+  bool _showReligion = true;
+  bool _showPolitical = true;
+  bool _showEthnicity = true;
   final _scroll = ScrollController();
   final _editorKey = GlobalKey();
 
@@ -245,13 +254,19 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
             name = me.displayName.isNotEmpty ? me.displayName : me.username;
           } catch (_) {}
         }
+        final notifier = ref.read(buddyNearbyProvider.notifier);
         if (sp.searchRadiusKm != null) {
-          ref.read(buddyNearbyProvider.notifier).setRadius(sp.searchRadiusKm);
+          notifier.setRadius(sp.searchRadiusKm);
         }
+        // Restore the saved filters into provider state so a later Save
+        // doesn't wipe them (save reads intent/mode from provider).
+        if (sp.intents.isNotEmpty) notifier.setIntent(sp.intents.first);
+        if (sp.modes.isNotEmpty) notifier.setMode(sp.modes.first);
+        if (sp.pace.isNotEmpty) notifier.setPace(sp.pace);
         setState(() {
           _mine = sp;
-          // Start collapsed when a saved profile already has intents.
-          _editing = sp.intents.isEmpty;
+          // Start collapsed when a saved profile already exists.
+          _editing = sp.intents.isEmpty && sp.bio.trim().isEmpty && sp.goals.isEmpty;
           _displayName.text = name;
           _bio.text = sp.bio;
           _customIntent.text = sp.customIntent;
@@ -259,9 +274,18 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
           _photos = [...sp.photos];
           _pace.text = sp.pace;
           _neighbourhood.text = sp.neighbourhood;
+          _dietary.text = sp.dietaryPreference;
+          _religion.text = sp.religion;
+          _political.text = sp.politicalLeaning;
+          _ethnicity.text = sp.ethnicity;
           _visibility = sp.visibility;
           _incognito = sp.incognito;
           _showDistance = sp.showDistance;
+          _showAgeRange = sp.showAgeRange;
+          _showDietary = sp.showDietaryPreference;
+          _showReligion = sp.showReligion;
+          _showPolitical = sp.showPoliticalLeaning;
+          _showEthnicity = sp.showEthnicity;
         });
         // Auto-detect location so nearby ranking works without extra taps.
         // The user still controls whether distance is shown on their profile.
@@ -279,6 +303,10 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
     _customIntent.dispose();
     _pace.dispose();
     _neighbourhood.dispose();
+    _dietary.dispose();
+    _religion.dispose();
+    _political.dispose();
+    _ethnicity.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -369,8 +397,10 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
     final current = ref.read(buddyNearbyProvider);
     setState(() => _saving = true);
     try {
+      final intent = current.intent ?? (_mine?.intents.isNotEmpty == true ? _mine!.intents.first : null);
+      final mode = current.mode ?? (_mine?.modes.isNotEmpty == true ? _mine!.modes.first : null);
       final body = <String, dynamic>{
-        'intents': current.intent != null ? [current.intent] : [],
+        'intents': intent != null ? [intent] : <String>[],
         'display_name': _displayName.text.trim(),
         'bio': _bio.text.trim(),
         'goals': _goals,
@@ -380,13 +410,21 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
         'visibility': _visibility,
         'incognito': _incognito,
         'show_distance': _showDistance,
+        'dietary_preference': _dietary.text.trim(),
+        'religion': _religion.text.trim(),
+        'political_leaning': _political.text.trim(),
+        'ethnicity': _ethnicity.text.trim(),
+        'show_age_range': _showAgeRange,
+        'show_dietary_preference': _showDietary,
+        'show_religion': _showReligion,
+        'show_political_leaning': _showPolitical,
+        'show_ethnicity': _showEthnicity,
         // null = auto radius, otherwise 5 / 10.
         'search_radius_km': current.radiusKm,
       };
-      if (current.intent == 'other') {
+      if (intent == 'other') {
         body['custom_intent'] = _customIntent.text.trim();
       }
-      final mode = current.mode;
       if (mode != null) body['modes'] = [mode];
       if (looking != null) body['available_now'] = looking;
       final lat = current.lat;
@@ -1145,6 +1183,49 @@ class _BuddyNearbyScreenState extends ConsumerState<BuddyNearbyScreen> {
                 )
               : const Icon(Icons.camera_alt, size: 14),
           label: Text('Search photos (${_photos.length}/4)'),
+        ),
+        const SizedBox(height: 8),
+        Text('Optional details (shown unless you hide them)', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        TextField(controller: _dietary, decoration: const InputDecoration(labelText: 'Dietary preference (optional)', border: OutlineInputBorder())),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Show dietary preference on my profile', style: TextStyle(fontSize: 12)),
+          value: _showDietary,
+          onChanged: (v) => setState(() => _showDietary = v),
+        ),
+        TextField(controller: _religion, decoration: const InputDecoration(labelText: 'Religious background (optional)', border: OutlineInputBorder())),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Show religious background on my profile', style: TextStyle(fontSize: 12)),
+          value: _showReligion,
+          onChanged: (v) => setState(() => _showReligion = v),
+        ),
+        TextField(controller: _political, decoration: const InputDecoration(labelText: 'Political leaning (optional)', border: OutlineInputBorder())),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Show political leaning on my profile', style: TextStyle(fontSize: 12)),
+          value: _showPolitical,
+          onChanged: (v) => setState(() => _showPolitical = v),
+        ),
+        TextField(controller: _ethnicity, decoration: const InputDecoration(labelText: 'Ethnicity (optional)', border: OutlineInputBorder())),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Show ethnicity on my profile', style: TextStyle(fontSize: 12)),
+          value: _showEthnicity,
+          onChanged: (v) => setState(() => _showEthnicity = v),
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Show age range on my profile', style: TextStyle(fontSize: 12)),
+          subtitle: Text(_showAgeRange ? 'Your age range may be shown (never exact birthday).' : 'Your age range is hidden from others.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
+          value: _showAgeRange,
+          onChanged: (v) => setState(() => _showAgeRange = v),
         ),
         Row(
           children: [

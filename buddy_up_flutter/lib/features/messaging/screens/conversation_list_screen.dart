@@ -96,6 +96,7 @@ class _ConversationListScreenState
   bool _callsLoaded = false;
 
   String? get _myUserId => ref.read(authProvider).user?.id;
+  String? get _myUsername => ref.read(authProvider).profile?.username;
 
   static const _tabs = [
     ('messages', 'Messages'),
@@ -244,7 +245,7 @@ class _ConversationListScreenState
             ),
           Expanded(
             child: switch (_listTab) {
-              'communities' => _CommunityTab(query: query, myUserId: _myUserId),
+              'communities' => _CommunityTab(query: query, myUserId: _myUserId, myUsername: _myUsername),
               'calls' => _CallsTab(query: query),
               'stories' => _StoriesTab(
                 seenIds: _seenStories,
@@ -254,6 +255,7 @@ class _ConversationListScreenState
               _ => _MessagesTab(
                 query: query,
                 myUserId: _myUserId,
+                myUsername: _myUsername,
                 onNewConversation: () => _showNewConversationSheet(context),
               ),
             },
@@ -344,11 +346,13 @@ class _ConversationListScreenState
 class _MessagesTab extends ConsumerWidget {
   final String query;
   final String? myUserId;
+  final String? myUsername;
   final VoidCallback onNewConversation;
 
   const _MessagesTab({
     required this.query,
     required this.myUserId,
+    required this.myUsername,
     required this.onNewConversation,
   });
 
@@ -448,6 +452,7 @@ class _MessagesTab extends ConsumerWidget {
           return ConversationTile(
             conversation: convo,
             myUserId: myUserId,
+            myUsername: myUsername,
             onTap: () => context.push('/messages/${convo.id}'),
           );
         },
@@ -461,8 +466,9 @@ class _MessagesTab extends ConsumerWidget {
 class _CommunityTab extends ConsumerWidget {
   final String query;
   final String? myUserId;
+  final String? myUsername;
 
-  const _CommunityTab({required this.query, required this.myUserId});
+  const _CommunityTab({required this.query, required this.myUserId, required this.myUsername});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -521,6 +527,7 @@ class _CommunityTab extends ConsumerWidget {
           return ConversationTile(
             conversation: convo,
             myUserId: myUserId,
+            myUsername: myUsername,
             onTap: () => context.push('/messages/${convo.id}'),
           );
         },

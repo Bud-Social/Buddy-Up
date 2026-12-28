@@ -121,7 +121,6 @@ class _DataScreenState extends ConsumerState<DataScreen> {
   }
 
   Future<void> _deleteAccount() async {
-    final phraseCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
     bool phraseOk = false;
     bool passwordOk = false;
@@ -180,7 +179,7 @@ class _DataScreenState extends ConsumerState<DataScreen> {
         ),
       ),
     );
-    phraseCtrl.dispose();
+    final password = passwordCtrl.text;
     passwordCtrl.dispose();
     if (confirmed != true) return;
     setState(() => _isDeleting = true);
@@ -190,7 +189,7 @@ class _DataScreenState extends ConsumerState<DataScreen> {
       // {confirm: 'delete my account', current_password}.
       await repo.deleteAccount(<String, dynamic>{
         'confirm': 'delete my account',
-        'current_password': passwordCtrl.text,
+        'current_password': password,
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -1621,10 +1621,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             .firstOrNull ??
         _convo;
 
-    final other = convo?.participantsData
-        .where((p) => !isMineSenderId(p.userId, myIds))
-        .firstOrNull;
-    final identity = ConversationIdentity.of(convo, myPrimaryId);
+    final myUsername = (auth.profile?.username ?? '').trim();
+    final myUsernameLower = myUsername.toLowerCase();
+    final other = convo?.participantsData.where((p) {
+          if (isMineSenderId(p.userId, myIds)) return false;
+          if (myUsernameLower.isNotEmpty && p.username.toLowerCase() == myUsernameLower) return false;
+          return true;
+        }).firstOrNull ??
+        convo?.participantsData.firstOrNull;
+    final identity = ConversationIdentity.of(convo, myPrimaryId, myUsername: myUsername);
     final title = identity.name;
     final isGroupChat = identity.isGroup;
 
@@ -1641,7 +1646,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       effectiveChatBg,
       Theme.of(context).colorScheme.onSurfaceVariant,
     );
-    final myUsername = (auth.profile?.username ?? '').toLowerCase();
+    // myUsername/myUsernameLower declared above.
 
     return Scaffold(
       backgroundColor: effectiveChatBg,

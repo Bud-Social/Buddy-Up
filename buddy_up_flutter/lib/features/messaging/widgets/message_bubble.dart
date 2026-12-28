@@ -82,15 +82,21 @@ class _BubblePalette {
             colors: [BuddyColors.green, BuddyColors.greenDeep],
           )
         : null;
-    final text = contrastingColor(fill, cs.onSurface);
-    // 4.5, not 3.0: this colours the timestamp and other small text, which
-    // was unreadable on the bright own-bubble green in the dark theme.
-    final secondary = contrastingColor(
-      fill,
-      cs.onSurfaceVariant,
-      minRatio: 4.5,
-    );
-    final accent = contrastingColor(fill, BuddyColors.green, minRatio: 3.0);
+    // Default own (brand-green) bubble: use white for readability per design.
+    // Custom chat colors still compute contrast dynamically.
+    final text = useDefaultMineGradient
+        ? Colors.white
+        : readableTextColor(fill);
+    final secondary = useDefaultMineGradient
+        ? Colors.white.withValues(alpha: 0.88)
+        : contrastingColor(
+            fill,
+            cs.onSurfaceVariant,
+            minRatio: 4.5,
+          );
+    final accent = useDefaultMineGradient
+        ? Colors.white
+        : contrastingColor(fill, BuddyColors.green, minRatio: 3.0);
     final danger = contrastingColor(fill, cs.error, minRatio: 3.0);
     final innerFill = compositeOver(
       cs.surfaceContainerHighest.withValues(alpha: 0.6),
@@ -257,6 +263,14 @@ class MessageBubble extends StatelessWidget {
                           bottomLeft: Radius.circular(isMine ? 18 : 5),
                           bottomRight: Radius.circular(isMine ? 5 : 18),
                         ),
+                        border: () {
+                          final bg = chatBg;
+                          final fill = palette.fill;
+                          final same = (fill.toARGB32() == bg.toARGB32()) || (contrastRatio(fill, bg) < 1.25);
+                          if (!same) return null;
+                          final borderColor = isDarkColor(bg) ? Colors.white.withValues(alpha: 0.75) : Colors.black.withValues(alpha: 0.45);
+                          return Border.all(color: borderColor, width: 1);
+                        }(),
                       ),
                       constraints: BoxConstraints(
                         maxWidth: MediaQuery.of(context).size.width * 0.78,

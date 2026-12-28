@@ -499,6 +499,18 @@ class BuddySearchProfile(TimestampedModel):
     # label on their profile while still being discoverable by location.
     show_distance = models.BooleanField(default=True)
 
+    # Optional self-described details. Sensitive fields are visible by default
+    # but each has its own visibility toggle (owner can hide per field).
+    dietary_preference = models.CharField(max_length=120, blank=True)
+    religion = models.CharField(max_length=120, blank=True)
+    political_leaning = models.CharField(max_length=120, blank=True)
+    ethnicity = models.CharField(max_length=120, blank=True)
+    show_age_range = models.BooleanField(default=True)
+    show_dietary_preference = models.BooleanField(default=True)
+    show_religion = models.BooleanField(default=True)
+    show_political_leaning = models.BooleanField(default=True)
+    show_ethnicity = models.BooleanField(default=True)
+
     class Meta:
         db_table = 'profiles_buddy_search_profile'
         indexes = [

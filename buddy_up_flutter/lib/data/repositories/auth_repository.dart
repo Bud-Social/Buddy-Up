@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 import '../models/auth_models.dart';
-import '../models/device_session.dart';
 
 part 'auth_repository.g.dart';
 
@@ -112,7 +111,7 @@ abstract class AuthRepository {
   // attribute each login to a device.
 
   @GET('/auth/sessions/')
-  Future<List<DeviceSession>> listSessions();
+  Future<dynamic> listSessions();
 
   @DELETE('/auth/sessions/{id}/')
   Future<void> revokeSession(@Path('id') int sessionId);

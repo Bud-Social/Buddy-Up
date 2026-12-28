@@ -421,6 +421,9 @@ class BuddySearchProfileSerializer(serializers.ModelSerializer):
             'latitude', 'longitude', 'location_updated_at',
             'search_radius_km', 'available_now', 'available_until', 'pace',
             'visibility', 'incognito', 'show_distance', 'dob',
+            'dietary_preference', 'religion', 'political_leaning', 'ethnicity',
+            'show_age_range', 'show_dietary_preference', 'show_religion',
+            'show_political_leaning', 'show_ethnicity',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['age_band', 'location_updated_at', 'created_at', 'updated_at']
@@ -431,6 +434,23 @@ class BuddySearchProfileSerializer(serializers.ModelSerializer):
             data['display_name'] = instance.profile.display_name
         # The client needs to know whether to ask for a date of birth at all.
         data['has_birthday'] = bool(instance.profile.date_of_birth)
+
+        # Sensitive/optional details: owner always sees them; other viewers
+        # only see a field when its visibility toggle is on (default on).
+        request = self.context.get('request')
+        viewer = getattr(getattr(request, 'user', None), 'profile', None)
+        is_owner = viewer is not None and viewer.pk == instance.profile_id
+        if not is_owner:
+            if not instance.show_age_range:
+                data['age_band'] = ''
+            for field, show in (
+                ('dietary_preference', instance.show_dietary_preference),
+                ('religion', instance.show_religion),
+                ('political_leaning', instance.show_political_leaning),
+                ('ethnicity', instance.show_ethnicity),
+            ):
+                if not show:
+                    data[field] = ''
         return data
 
     def validate_intents(self, value):

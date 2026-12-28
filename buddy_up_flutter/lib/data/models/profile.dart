@@ -53,18 +53,18 @@ abstract class Profile with _$Profile {
 @freezed
 abstract class ProfileUpdatePayload with _$ProfileUpdatePayload {
   const factory ProfileUpdatePayload({
-    String? displayName,
+    @JsonKey(name: 'display_name') String? displayName,
     String? bio,
     String? pronouns,
-    String? locationCity,
-    String? locationCountry,
-    String? externalLink,
-    String? workoutSchedule,
+    @JsonKey(name: 'location_city') String? locationCity,
+    @JsonKey(name: 'location_country') String? locationCountry,
+    @JsonKey(name: 'external_link') String? externalLink,
+    @JsonKey(name: 'workout_schedule') String? workoutSchedule,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,
-    bool? showActiveStatus,
-    bool? isAnonymousPosting,
+    @JsonKey(name: 'show_active_status') bool? showActiveStatus,
+    @JsonKey(name: 'is_anonymous_posting') bool? isAnonymousPosting,
     @JsonKey(name: 'auto_routines_enabled') bool? autoRoutinesEnabled,
-    String? privacyLevel,
+    @JsonKey(name: 'privacy_level') String? privacyLevel,
   }) = _ProfileUpdatePayload;
 
   factory ProfileUpdatePayload.fromJson(Map<String, dynamic> json) =>

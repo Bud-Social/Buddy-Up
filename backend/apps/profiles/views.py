@@ -1434,7 +1434,7 @@ class NearbyBuddiesView(views.APIView):
                 'modes': sp.modes,
                 'bio': sp.bio,
                 'goals': sp.goals,
-                'age_band': sp.age_band,
+                'age_band': sp.age_band if getattr(sp, 'show_age_range', True) else '',
                 'photos': sp.photos,
                 'pace': sp.pace,
                 'neighbourhood': sp.neighbourhood,
@@ -1444,6 +1444,10 @@ class NearbyBuddiesView(views.APIView):
                 'last_seen': last_seen.isoformat() if (show_active and last_seen) else None,
                 'liked_by_me': sp.profile_id in liked_by_me_ids,
                 'liked_me': sp.profile_id in liked_me_ids,
+                'dietary_preference': sp.dietary_preference if getattr(sp, 'show_dietary_preference', True) else '',
+                'religion': sp.religion if getattr(sp, 'show_religion', True) else '',
+                'political_leaning': sp.political_leaning if getattr(sp, 'show_political_leaning', True) else '',
+                'ethnicity': sp.ethnicity if getattr(sp, 'show_ethnicity', True) else '',
                 'explanation': ' · '.join(explanations) if explanations else 'shared interests',
             })
 

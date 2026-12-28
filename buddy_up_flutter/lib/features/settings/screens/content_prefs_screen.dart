@@ -33,12 +33,24 @@ class _ContentPrefsScreenState extends ConsumerState<ContentPrefsScreen> {
     if (profile == null) return;
     setState(() => _saving = true);
     try {
-      final updated = await ref
+      final updatedRaw = await ref
           .read(settingsProfileRepoProvider)
           .updateProfile(
             ProfileUpdatePayload(contentRating: value ? 'mature' : 'general'),
           );
-      await ref.read(authProvider.notifier).updateProfile(updated);
+      final updatedMap = updatedRaw is Map
+          ? (updatedRaw['data'] is Map
+              ? Map<String, dynamic>.from(updatedRaw['data'] as Map)
+              : Map<String, dynamic>.from(updatedRaw))
+          : <String, dynamic>{};
+      if (updatedMap.isNotEmpty) {
+        await ref.read(authProvider.notifier).updateProfile(Profile.fromJson(updatedMap));
+      } else {
+        // Fallback: keep local state in sync even if response shape differs.
+        await ref.read(authProvider.notifier).updateProfile(
+          profile.copyWith(contentRating: value ? 'mature' : 'general'),
+        );
+      }
     } catch (_) {
       if (mounted) {
         showToast(

@@ -47,12 +47,13 @@ class _ProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<Profile> updateProfile(ProfileUpdatePayload payload) async {
+  Future<dynamic> updateProfile(ProfileUpdatePayload payload) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
     final _headers = <String, dynamic>{};
-    final _data = payload;
-    final _options = _setStreamType<Profile>(
+    final _data = <String, dynamic>{};
+    _data.addAll(payload.toJson());
+    final _options = _setStreamType<dynamic>(
       Options(method: 'PATCH', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
@@ -62,14 +63,8 @@ class _ProfileRepository implements ProfileRepository {
           )
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );
-    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
-    late Profile _value;
-    try {
-      _value = Profile.fromJson(_result.data!);
-    } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options, response: _result);
-      rethrow;
-    }
+    final _result = await _dio.fetch(_options);
+    final _value = _result.data;
     return _value;
   }
 

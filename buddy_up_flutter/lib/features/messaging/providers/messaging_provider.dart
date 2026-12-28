@@ -89,8 +89,9 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
     bool clearFilter = false,
     bool archived = false,
   }) async {
+    final hasData = state.conversations.isNotEmpty;
     state = state.copyWith(
-      isLoading: true,
+      isLoading: !hasData,
       error: null,
       filter: filter,
       clearFilter: clearFilter,
@@ -107,7 +108,7 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: apiErrorMessage(e, fallback: 'Could not load conversations.'),
+        error: hasData ? state.error : apiErrorMessage(e, fallback: 'Could not load conversations.'),
       );
     }
   }
@@ -116,8 +117,12 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
     ConversationFilter? filter,
     List<Conversation> all,
   ) {
-    if (filter == null) return all;
-    return all.where(filter.matches).toList();
+    final filtered = filter == null ? all : all.where(filter.matches).toList();
+    final seen = <String>{};
+    return [
+      for (final c in filtered)
+        if (seen.add(c.id)) c,
+    ];
   }
 
   /// Insert or replace [updated] by id.

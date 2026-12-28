@@ -20,8 +20,10 @@ class DeviceSession {
   });
 
   factory DeviceSession.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id'];
+    final id = rawId is num ? rawId.toInt() : int.tryParse('${rawId ?? ''}') ?? 0;
     return DeviceSession(
-      id: (json['id'] as num?)?.toInt() ?? 0,
+      id: id,
       deviceName: json['device_name']?.toString() ?? 'Unknown device',
       ipAddress: json['ip_address']?.toString() ?? '',
       location: json['location']?.toString() ?? '',

@@ -124,6 +124,15 @@ class SearchProfile {
   final bool showDistance;
   final double? searchRadiusKm;
   final String? availableUntil;
+  final String dietaryPreference;
+  final String religion;
+  final String politicalLeaning;
+  final String ethnicity;
+  final bool showAgeRange;
+  final bool showDietaryPreference;
+  final bool showReligion;
+  final bool showPoliticalLeaning;
+  final bool showEthnicity;
 
   const SearchProfile({
     this.intents = const [],
@@ -142,6 +151,15 @@ class SearchProfile {
     this.showDistance = true,
     this.searchRadiusKm,
     this.availableUntil,
+    this.dietaryPreference = '',
+    this.religion = '',
+    this.politicalLeaning = '',
+    this.ethnicity = '',
+    this.showAgeRange = true,
+    this.showDietaryPreference = true,
+    this.showReligion = true,
+    this.showPoliticalLeaning = true,
+    this.showEthnicity = true,
   });
 
   factory SearchProfile.fromJson(Map<String, dynamic> json) => SearchProfile(
@@ -161,6 +179,15 @@ class SearchProfile {
         showDistance: json['show_distance'] as bool? ?? true,
         searchRadiusKm: (json['search_radius_km'] as num?)?.toDouble(),
         availableUntil: json['available_until'] as String?,
+        dietaryPreference: json['dietary_preference'] as String? ?? '',
+        religion: json['religion'] as String? ?? '',
+        politicalLeaning: json['political_leaning'] as String? ?? '',
+        ethnicity: json['ethnicity'] as String? ?? '',
+        showAgeRange: json['show_age_range'] as bool? ?? true,
+        showDietaryPreference: json['show_dietary_preference'] as bool? ?? true,
+        showReligion: json['show_religion'] as bool? ?? true,
+        showPoliticalLeaning: json['show_political_leaning'] as bool? ?? true,
+        showEthnicity: json['show_ethnicity'] as bool? ?? true,
       );
 }
 
@@ -387,6 +414,8 @@ class BuddyNearbyNotifier extends Notifier<BuddyNearbyState> {
   void setPace(String? v) => state = state.copyWith(pace: v, clearPace: v == null);
   void setSort(String v) => state = state.copyWith(sort: v);
   void setMatchCount(int v) => state = state.copyWith(matchCount: v);
+  void setIntent(String? v) => state = state.copyWith(intent: v, clearIntent: v == null);
+  void setMode(String? v) => state = state.copyWith(mode: v, clearMode: v == null);
 
   /// The backend states its own refusal ("You cannot like yourself.",
   /// "This profile is not open to buddy interests.") inside the response

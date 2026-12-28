@@ -19,13 +19,18 @@ class ConversationIdentity {
     this.partner,
   });
 
-  static ConversationIdentity of(Conversation? convo, String? myUserId) {
+  static ConversationIdentity of(Conversation? convo, String? myUserId, {String? myUsername}) {
     if (convo == null) {
       return const ConversationIdentity(name: 'Chat', avatarUrl: '', isGroup: false);
     }
+    bool isMe(ParticipantData p) {
+      if (myUserId != null && myUserId.isNotEmpty && p.userId == myUserId) return true;
+      if (myUsername != null && myUsername.isNotEmpty && p.username.toLowerCase() == myUsername.toLowerCase()) return true;
+      return false;
+    }
     ParticipantData? partner;
     for (final p in convo.participantsData) {
-      if (p.userId != myUserId) {
+      if (!isMe(p)) {
         partner = p;
         break;
       }
@@ -41,8 +46,11 @@ class ConversationIdentity {
         partner: partner,
       );
     }
+    final name = (partner?.displayName.trim().isNotEmpty ?? false)
+        ? partner!.displayName
+        : ((partner?.username.trim().isNotEmpty ?? false) ? partner!.username : 'Chat');
     return ConversationIdentity(
-      name: (partner?.displayName.isNotEmpty ?? false) ? partner!.displayName : 'Chat',
+      name: name,
       avatarUrl: partner?.avatarUrl ?? '',
       isGroup: false,
       partner: partner,

@@ -65,7 +65,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
     });
     try {
       final repo = ref.read(settingsProfileRepoProvider);
-      final updated = await repo.updateProfile(
+      final updatedRaw = await repo.updateProfile(
         ProfileUpdatePayload(
           privacyLevel: _privacyLevel,
           showActiveStatus: _showActiveStatus,
@@ -80,7 +80,14 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
         'incognito': _incognito,
       });
       await setKeepNotesLocalEnabled(_keepNotesLocal);
-      await ref.read(authProvider.notifier).updateProfile(updated);
+      final updatedMap = updatedRaw is Map
+          ? (updatedRaw['data'] is Map
+              ? Map<String, dynamic>.from(updatedRaw['data'] as Map)
+              : Map<String, dynamic>.from(updatedRaw))
+          : <String, dynamic>{};
+      if (updatedMap.isNotEmpty) {
+        await ref.read(authProvider.notifier).updateProfile(Profile.fromJson(updatedMap));
+      }
       if (mounted) setState(() => _privacySaved = true);
     } catch (e) {
       if (mounted) {

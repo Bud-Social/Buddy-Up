@@ -8,19 +8,21 @@ import '../utils/conversation_identity.dart';
 class ConversationTile extends StatelessWidget {
   final Conversation conversation;
   final String? myUserId;
+  final String? myUsername;
   final VoidCallback? onTap;
 
   const ConversationTile({
     super.key,
     required this.conversation,
     this.myUserId,
+    this.myUsername,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final identity = ConversationIdentity.of(conversation, myUserId);
+    final identity = ConversationIdentity.of(conversation, myUserId, myUsername: myUsername);
     final isGroup = identity.isGroup;
     final displayName = identity.name;
     final avatarUrl = identity.avatarUrl;

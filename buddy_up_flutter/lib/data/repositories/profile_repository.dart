@@ -17,7 +17,7 @@ abstract class ProfileRepository {
   Future<Profile> getMyProfile();
 
   @PATCH('/profiles/me/')
-  Future<Profile> updateProfile(@Body() ProfileUpdatePayload payload);
+  Future<dynamic> updateProfile(@Body() ProfileUpdatePayload payload);
 
   @POST('/profiles/me/avatar/')
   Future<dynamic> uploadAvatar(@Body() FormData formData);

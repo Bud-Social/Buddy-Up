@@ -45,7 +45,16 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       _sessionsError = null;
     });
     try {
-      final sessions = await ref.read(settingsAuthRepoProvider).listSessions();
+      final raw = await ref.read(settingsAuthRepoProvider).listSessions();
+      final list = raw is Map<String, dynamic>
+          ? (raw['data'] as List? ?? const [])
+          : raw is List
+              ? raw
+              : const [];
+      final sessions = list
+          .whereType<Map>()
+          .map((e) => DeviceSession.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
       if (mounted) setState(() => _sessions = sessions);
     } catch (e) {
       if (mounted) setState(() => _sessionsError = '$e');
