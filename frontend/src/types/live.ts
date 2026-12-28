@@ -16,6 +16,8 @@ export interface LiveKitCredentials {
   room: string;
   token: string;
   can_publish: boolean;
+  configured?: boolean;
+  error?: string | null;
 }
 
 export interface LiveCredentials {

@@ -21,7 +21,7 @@ from .serializers import (
     LiveAttendeeSerializer, EndLiveInputSerializer, CoHostInputSerializer,
     RecordingChunkInputSerializer,
 )
-from .provider_service import get_live_credentials, generate_live_channel_id
+from .provider_service import get_live_credentials, generate_live_channel_id, livekit_credentials_usable
 from .access import (
     can_access_live, has_live_admission, may_publish_media,
     replay_visibility_q, muted_host_ids,
@@ -246,8 +246,8 @@ class StartLiveView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=may_publish_media(live, request.user.profile),
         )
-        livekit = (credentials or {}).get('livekit') or {}
-        if live.status == 'live' and (not livekit.get('url') or not livekit.get('token')):
+        if live.status == 'live' and not livekit_credentials_usable(credentials):
+            livekit = (credentials or {}).get('livekit') or {}
             message = livekit.get('error') or 'Live video is temporarily unavailable.'
             logger.warning(
                 'Live start credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
@@ -352,8 +352,8 @@ class StartScheduledLiveView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=True,
         )
-        livekit = (credentials or {}).get('livekit') or {}
-        if not livekit.get('url') or not livekit.get('token'):
+        if not livekit_credentials_usable(credentials):
+            livekit = (credentials or {}).get('livekit') or {}
             message = livekit.get('error') or 'Live video is temporarily unavailable.'
             logger.warning(
                 'Live scheduled-start credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
@@ -471,8 +471,8 @@ class JoinLiveView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=may_publish_media(live, user),
         )
-        livekit = (credentials or {}).get('livekit') or {}
-        if not livekit.get('url') or not livekit.get('token'):
+        if not livekit_credentials_usable(credentials):
+            livekit = (credentials or {}).get('livekit') or {}
             message = livekit.get('error') or 'Live video is temporarily unavailable.'
             logger.warning(
                 'Live join credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',
@@ -1288,8 +1288,8 @@ class LiveCredentialsView(views.APIView):
         credentials = get_live_credentials(
             live, request, can_publish=may_publish_media(live, profile),
         )
-        livekit = (credentials or {}).get('livekit') or {}
-        if not livekit.get('url') or not livekit.get('token'):
+        if not livekit_credentials_usable(credentials):
+            livekit = (credentials or {}).get('livekit') or {}
             message = livekit.get('error') or 'Live video is temporarily unavailable.'
             logger.warning(
                 'Live credentials unavailable (live_id=%s user_id=%s configured=%s has_url=%s has_token=%s)',

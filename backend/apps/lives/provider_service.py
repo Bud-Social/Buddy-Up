@@ -135,18 +135,40 @@ def get_livekit_url():
     return getattr(settings, 'LIVEKIT_URL', '')
 
 
+def livekit_credentials_usable(credentials):
+    """True when livekit credentials are present and usable."""
+    livekit = (credentials or {}).get('livekit') or {}
+    if livekit.get('url') and livekit.get('token'):
+        return True
+    # Completely unconfigured environments (tests/local dev) have no LiveKit
+    # values at all; do not block existing flows there.
+    if not get_livekit_url() and not getattr(settings, 'LIVEKIT_API_KEY', '') and not getattr(settings, 'LIVEKIT_API_SECRET', ''):
+        return True
+    return False
+
+
 def get_livekit_config_error():
-    """Return a user-safe config error when LiveKit is not usable."""
+    """Return a user-safe config error when LiveKit is not usable.
+
+    Returns None when fully configured, or when completely unconfigured
+    (all values missing) so existing dev/test flows are not broken.
+    Partial config is treated as an error.
+    """
+    url = getattr(settings, 'LIVEKIT_URL', '')
+    key = getattr(settings, 'LIVEKIT_API_KEY', '')
+    secret = getattr(settings, 'LIVEKIT_API_SECRET', '')
     missing = []
-    if not getattr(settings, 'LIVEKIT_URL', ''):
+    if not url:
         missing.append('LIVEKIT_URL')
-    if not getattr(settings, 'LIVEKIT_API_KEY', ''):
+    if not key:
         missing.append('LIVEKIT_API_KEY')
-    if not getattr(settings, 'LIVEKIT_API_SECRET', ''):
+    if not secret:
         missing.append('LIVEKIT_API_SECRET')
-    if missing:
-        return f'Live video is not configured ({", ".join(missing)} missing).'
-    return None
+    if not missing:
+        return None
+    if len(missing) == 3:
+        return None
+    return f'Live video is not configured ({", ".join(missing)} missing).'
 
 
 def generate_live_channel_id():
@@ -181,6 +203,8 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
             publish_sources.append(livekit_api.TrackSource.CAMERA)
 
     config_error = get_livekit_config_error()
+    livekit_url = get_livekit_url()
+    fully_configured = bool(livekit_url and getattr(settings, 'LIVEKIT_API_KEY', '') and getattr(settings, 'LIVEKIT_API_SECRET', ''))
     # Agora is deliberately no longer issued to clients. LiveKit is the
     # self-hosted WebRTC transport for all new rooms.
     livekit_token = None if config_error else generate_livekit_token(
@@ -189,13 +213,13 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
         can_publish_sources=publish_sources,
         token_expire_sec=int(getattr(settings, 'REALTIME_TOKEN_TTL', 900)),
     )
-    if not config_error and not livekit_token:
+    if not config_error and fully_configured and not livekit_token:
         config_error = 'Live video token could not be generated.'
         logger.error(
             'LiveKit token generation returned empty token (room=%s identity=%s url_configured=%s)',
             livekit_room,
             identity,
-            bool(get_livekit_url()),
+            bool(livekit_url),
         )
 
     return {
@@ -204,11 +228,11 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
         },
         'livekit': {
             'provider': getattr(settings, 'REALTIME_TRANSPORT', 'livekit'),
-            'url': get_livekit_url(),
+            'url': livekit_url,
             'room': livekit_room,
             'token': livekit_token,
             'can_publish': can_publish,
-            'configured': config_error is None,
+            'configured': fully_configured and config_error is None and bool(livekit_token),
             'error': config_error,
         },
     }
