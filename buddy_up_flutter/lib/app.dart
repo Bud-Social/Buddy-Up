@@ -225,7 +225,14 @@ class _BiometricLock extends ConsumerWidget {
                   foregroundColor: BuddyColors.black,
                 ),
                 onPressed: locked
-                    ? () => ref.read(biometricProvider.notifier).unlock()
+                    ? () async {
+                        final ok = await ref.read(biometricProvider.notifier).unlock();
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Could not verify. Try again.')),
+                          );
+                        }
+                      }
                     : null,
                 icon: const Icon(Icons.fingerprint),
                 label: const Text('Unlock'),
