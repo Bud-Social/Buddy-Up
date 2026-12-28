@@ -251,7 +251,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            "Invite your teen by email to link their account to yours as a guardian.",
+            'Invite your teen by email to link their account to yours as a guardian.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
           ),
           const SizedBox(height: 12),
