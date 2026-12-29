@@ -77,6 +77,7 @@ export default function LiveRoom() {
   const [joinCamChoice, setJoinCamChoice] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const handledCohostEventRef = useRef<unknown>(null);
+  const handledEndedRef = useRef<unknown>(null);
   const [copied, setCopied] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -97,6 +98,9 @@ export default function LiveRoom() {
     currentPoll,
     setCurrentPoll,
     feedbackPinned,
+    endedEvent,
+    moderationEvents,
+    giftRefunds,
     sendChat,
     sendReaction,
     sendGift,
@@ -672,6 +676,9 @@ export default function LiveRoom() {
     }
   }, [cohostEvents, isHost, isCohost, myUserId, liveId, showCohostToast]);
 
+  // Room-wide moderation + end-of-live + refund events (server-broadcast).
+  // (Registered after leaveRoom is defined to avoid a TDZ reference.)
+
   const joinLiveKit = useCallback(async (creds: LiveCredentials['livekit'], attempt: number) => {
     if (!creds.url || !creds.token) {
       setConnectionState('failed');
@@ -976,7 +983,7 @@ export default function LiveRoom() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
-  const leaveRoom = async () => {
+  const leaveRoom = useCallback(async (_reason?: string, opts?: { postMessage?: string }) => {
     if (pipWindowRef.current) {
       pipWindowRef.current.close();
       pipWindowRef.current = null;
@@ -1005,7 +1012,51 @@ export default function LiveRoom() {
     setAttendees([]);
     setConnectionState('disconnected');
     setProvider(null);
-  };
+    if (opts?.postMessage) {
+      // Briefly show the reason, then take the viewer back to the lives list.
+      showCohostToast(opts.postMessage);
+      window.setTimeout(() => navigate('/lives'), 900);
+    }
+  }, [isSharingScreen, navigate, provider, showCohostToast]);
+
+  // Room-wide moderation + end-of-live + refund events (server-broadcast).
+  useEffect(() => {
+    if (!moderationEvents.length) return;
+    const last = moderationEvents[moderationEvents.length - 1];
+    if (handledCohostEventRef.current === last) return;
+    handledCohostEventRef.current = last;
+    if (last.user_id === myUserId) {
+      if (last.action === 'remove') {
+        void leaveRoom('ended', { postMessage: 'You were removed from this live.' });
+      } else if (last.action === 'mute') {
+        setIsMicOn(false);
+        (livekitRoomRef.current as any)?.localParticipant?.setMicrophoneEnabled?.(false).catch(() => {});
+        showCohostToast('You were muted by the host.');
+      } else if (last.action === 'unmute') {
+        showCohostToast('The host unmuted you. You can turn your mic back on.');
+      }
+    } else if (isHost || isCohost) {
+      const who = last.username || 'A participant';
+      if (last.action === 'remove') showCohostToast(`${who} was removed.`);
+      else if (last.action === 'mute') showCohostToast(`${who} was muted.`);
+      else if (last.action === 'unmute') showCohostToast(`${who} was unmuted.`);
+    }
+  }, [moderationEvents, myUserId, isHost, isCohost, leaveRoom, showCohostToast]);
+
+  useEffect(() => {
+    if (!endedEvent || isHost) return;
+    if (handledEndedRef.current === endedEvent) return;
+    handledEndedRef.current = endedEvent;
+    void leaveRoom('ended', { postMessage: 'This live has ended.' });
+  }, [endedEvent, isHost, leaveRoom]);
+
+  useEffect(() => {
+    if (!giftRefunds.length) return;
+    const last = giftRefunds[giftRefunds.length - 1];
+    if (handledCohostEventRef.current === last) return;
+    handledCohostEventRef.current = last;
+    showCohostToast(`A ${last.artifact_type} gift was refunded.`);
+  }, [giftRefunds, showCohostToast]);
 
   const handleEndLive = async (saveReplay = false) => {
     if (!liveId) return;

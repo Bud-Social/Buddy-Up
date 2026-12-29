@@ -550,6 +550,53 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
           );
         }
       }
+      // Host ended the room: viewers leave. (Host already navigated locally.)
+      if (prev == null || next.endedSeq != prev.endedSeq) {
+        if (!_isHost) {
+          _toast('This live has ended.');
+          ref.read(liveSessionProvider.notifier).endSession();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) context.go('/lives');
+          });
+        }
+      }
+      // Moderation: remove/mute/unmute applied by the host.
+      if (prev == null || next.moderatedSeq != prev.moderatedSeq) {
+        final mod = next.moderatedEvent;
+        if (mod != null) {
+          final myId = ref.read(authProvider).user?.id ?? '';
+          if (mod.userId == myId) {
+            if (mod.action == 'remove') {
+              _toast('You were removed from this live.');
+              ref.read(liveSessionProvider.notifier).endSession();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) context.go('/lives');
+              });
+            } else if (mod.action == 'mute') {
+              final room = ref.read(liveSessionProvider).room;
+              final local = room?.localParticipant;
+              if (local != null && local.isMicrophoneEnabled()) {
+                ref.read(liveSessionProvider.notifier).toggleMute();
+              }
+              _toast('You were muted by the host.');
+            } else if (mod.action == 'unmute') {
+              _toast('The host unmuted you. You can turn your mic back on.');
+            }
+          } else if (_isHost || _isCohostNow) {
+            final who = mod.username.isNotEmpty ? mod.username : 'A participant';
+            if (mod.action == 'remove') _toast('$who was removed.');
+            if (mod.action == 'mute') _toast('$who was muted.');
+            if (mod.action == 'unmute') _toast('$who was unmuted.');
+          }
+        }
+      }
+      // Refunded gift: totals already adjusted in the socket state; notify.
+      if (prev == null || next.refundSeq != prev.refundSeq) {
+        final refund = next.giftRefund;
+        if (refund != null) {
+          _toast('A ${refund.artifactType} gift was refunded.');
+        }
+      }
     });
 
     final roomDataAsync = ref.watch(liveDetailProvider(liveId));

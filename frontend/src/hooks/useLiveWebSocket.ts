@@ -60,11 +60,33 @@ export type GiftTotals = Record<string, number>;
 export interface LiveWebSocketEvent {
   type: 'live_chat' | 'live_reaction' | 'live_viewer_count' | 'live_gift' | 'connected'
     | 'live_cohost_invite' | 'live_cohost_request' | 'live_cohost_response' | 'live_cohost_removed'
-    | 'live_poll' | 'live_poll_update' | 'live_feedback_pin';
+    | 'live_poll' | 'live_poll_update' | 'live_feedback_pin'
+    | 'live_ended' | 'live_moderated' | 'live_gift_refund';
   data: any;
 }
 
 import { currentWsBase, rotateWsBase } from '@/config/endpoints';
+
+export interface LiveEndedEvent {
+  live_id: string;
+  ended_at?: string;
+  replay_saved?: boolean;
+}
+
+export interface LiveModeratedEvent {
+  user_id: string;
+  username?: string;
+  action: 'mute' | 'unmute' | 'remove';
+}
+
+export interface LiveGiftRefundEvent {
+  live_id: string;
+  tx_id: string;
+  sender_id: string;
+  sender_name?: string;
+  artifact_type: string;
+  quantity: number;
+}
 
 export function useLiveWebSocket(liveId: string | undefined) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -81,6 +103,9 @@ export function useLiveWebSocket(liveId: string | undefined) {
   const [cohostEvents, setCohostEvents] = useState<CohostEvent[]>([]);
   const [currentPoll, setCurrentPoll] = useState<LivePoll | null>(null);
   const [feedbackPinned, setFeedbackPinned] = useState(false);
+  const [endedEvent, setEndedEvent] = useState<LiveEndedEvent | null>(null);
+  const [moderationEvents, setModerationEvents] = useState<LiveModeratedEvent[]>([]);
+  const [giftRefunds, setGiftRefunds] = useState<LiveGiftRefundEvent[]>([]);
 
   const connect = useCallback(() => {
     if (!liveId || !accessToken) return;
@@ -179,6 +204,33 @@ export function useLiveWebSocket(liveId: string | undefined) {
           case 'live_feedback_pin':
             setFeedbackPinned(Boolean(msg.data?.pinned));
             break;
+
+          case 'live_ended':
+            setEndedEvent((msg.data ?? {}) as LiveEndedEvent);
+            break;
+
+          case 'live_moderated': {
+            const m = (msg.data ?? {}) as LiveModeratedEvent;
+            setModerationEvents((prev) => [...prev.slice(-19), m]);
+            break;
+          }
+
+          case 'live_gift_refund': {
+            const refund = (msg.data ?? {}) as LiveGiftRefundEvent;
+            setGiftRefunds((prev) => [...prev.slice(-19), refund]);
+            // Keep the visible totals in sync with the durable ledger.
+            if (refund.artifact_type) {
+              setGiftTotals((prev) => {
+                const next = { ...prev };
+                const current = Number(next[refund.artifact_type] ?? 0);
+                const qty = Number(refund.quantity ?? 0);
+                if (current - qty > 0) next[refund.artifact_type] = current - qty;
+                else delete next[refund.artifact_type];
+                return next;
+              });
+            }
+            break;
+          }
         }
       } catch {}
     };
@@ -265,6 +317,9 @@ export function useLiveWebSocket(liveId: string | undefined) {
     currentPoll,
     setCurrentPoll,
     feedbackPinned,
+    endedEvent,
+    moderationEvents,
+    giftRefunds,
     sendChat,
     sendReaction,
     sendGift,

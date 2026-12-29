@@ -110,6 +110,47 @@ class LiveGiftEvent {
   });
 }
 
+/// Host ended the live — viewers should leave the room.
+class LiveEndedEvent {
+  final String liveId;
+  final String? endedAt;
+  final bool replaySaved;
+
+  const LiveEndedEvent({
+    required this.liveId,
+    this.endedAt,
+    this.replaySaved = false,
+  });
+}
+
+/// Host moderation against a participant (mute/unmute/remove).
+class LiveModeratedEvent {
+  final String userId;
+  final String username;
+  final String action;
+
+  const LiveModeratedEvent({
+    required this.userId,
+    required this.username,
+    required this.action,
+  });
+}
+
+/// A gift was refunded; totals must drop.
+class LiveGiftRefundEvent {
+  final String txId;
+  final String senderId;
+  final String artifactType;
+  final int quantity;
+
+  const LiveGiftRefundEvent({
+    required this.txId,
+    required this.senderId,
+    required this.artifactType,
+    required this.quantity,
+  });
+}
+
 class LiveSocketState {
   final bool isConnected;
   final List<LiveChatMessage> chatMessages;
@@ -127,6 +168,15 @@ class LiveSocketState {
   /// Bumps every time a gift settles — the room floats the burst.
   final LiveGiftEvent? lastGift;
   final int giftSeq;
+  /// Server-broadcast room end.
+  final LiveEndedEvent? endedEvent;
+  final int endedSeq;
+  /// Host moderation against a participant.
+  final LiveModeratedEvent? moderatedEvent;
+  final int moderatedSeq;
+  /// Refunded gift — totals must drop.
+  final LiveGiftRefundEvent? giftRefund;
+  final int refundSeq;
 
   const LiveSocketState({
     this.isConnected = false,
@@ -141,6 +191,12 @@ class LiveSocketState {
     this.reactionSeq = 0,
     this.lastGift,
     this.giftSeq = 0,
+    this.endedEvent,
+    this.endedSeq = 0,
+    this.moderatedEvent,
+    this.moderatedSeq = 0,
+    this.giftRefund,
+    this.refundSeq = 0,
   });
 
   LiveSocketState copyWith({
@@ -157,6 +213,12 @@ class LiveSocketState {
     int? reactionSeq,
     LiveGiftEvent? lastGift,
     int? giftSeq,
+    LiveEndedEvent? endedEvent,
+    int? endedSeq,
+    LiveModeratedEvent? moderatedEvent,
+    int? moderatedSeq,
+    LiveGiftRefundEvent? giftRefund,
+    int? refundSeq,
   }) {
     return LiveSocketState(
       isConnected: isConnected ?? this.isConnected,
@@ -171,6 +233,12 @@ class LiveSocketState {
       reactionSeq: reactionSeq ?? this.reactionSeq,
       lastGift: lastGift ?? this.lastGift,
       giftSeq: giftSeq ?? this.giftSeq,
+      endedEvent: endedEvent ?? this.endedEvent,
+      endedSeq: endedSeq ?? this.endedSeq,
+      moderatedEvent: moderatedEvent ?? this.moderatedEvent,
+      moderatedSeq: moderatedSeq ?? this.moderatedSeq,
+      giftRefund: giftRefund ?? this.giftRefund,
+      refundSeq: refundSeq ?? this.refundSeq,
     );
   }
 }
@@ -316,6 +384,50 @@ class LiveSocketNotifier extends Notifier<LiveSocketState> {
       case 'live_feedback_pin':
         if (data is Map) {
           state = state.copyWith(feedbackPinned: data['pinned'] == true);
+        }
+      case 'live_ended':
+        if (data is Map) {
+          state = state.copyWith(
+            endedEvent: LiveEndedEvent(
+              liveId: (data['live_id'] ?? '').toString(),
+              endedAt: data['ended_at'] as String?,
+              replaySaved: data['replay_saved'] == true,
+            ),
+            endedSeq: state.endedSeq + 1,
+          );
+        }
+      case 'live_moderated':
+        if (data is Map) {
+          state = state.copyWith(
+            moderatedEvent: LiveModeratedEvent(
+              userId: (data['user_id'] ?? '').toString(),
+              username: (data['username'] ?? '').toString(),
+              action: (data['action'] ?? '').toString(),
+            ),
+            moderatedSeq: state.moderatedSeq + 1,
+          );
+        }
+      case 'live_gift_refund':
+        if (data is Map) {
+          final refund = LiveGiftRefundEvent(
+            txId: (data['tx_id'] ?? '').toString(),
+            senderId: (data['sender_id'] ?? '').toString(),
+            artifactType: (data['artifact_type'] ?? '').toString(),
+            quantity: (data['quantity'] as num?)?.toInt() ?? 0,
+          );
+          final totals = Map<String, int>.from(state.giftTotals);
+          final current = totals[refund.artifactType] ?? 0;
+          final next = current - refund.quantity;
+          if (next > 0) {
+            totals[refund.artifactType] = next;
+          } else {
+            totals.remove(refund.artifactType);
+          }
+          state = state.copyWith(
+            giftRefund: refund,
+            refundSeq: state.refundSeq + 1,
+            giftTotals: totals,
+          );
         }
     }
   }
