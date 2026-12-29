@@ -249,9 +249,48 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
       final templates = _listPayload(
         templatePayload,
       ).map(CountdownTemplate.fromJson).toList();
-      final countdowns = _listPayload(
+      var countdowns = _listPayload(
         countdownPayload,
       ).map(UserCountdown.fromJson).toList();
+      // Keep offline-created countdowns visible until their outbox create syncs.
+      final owner = _ownerId;
+      if (owner != null) {
+        final pending = await _outbox.pending(owner);
+        final pendingCreates = pending.where((o) => o.kind == 'countdown.create' && (o.tempId ?? '').isNotEmpty);
+        final serverIds = countdowns.map((c) => c.id).toSet();
+        for (final op in pendingCreates) {
+          final tempId = op.tempId!;
+          if (serverIds.contains(tempId)) continue;
+          UserCountdown? existing;
+          for (final c in state.countdowns) {
+            if (c.id == tempId) { existing = c; break; }
+          }
+          if (existing != null) {
+            countdowns = [existing, ...countdowns];
+            continue;
+          }
+          try {
+            final body = Map<String, dynamic>.from(op.body);
+            final templateId = '${body['template'] ?? ''}';
+            CountdownTemplate? tpl;
+            for (final t in templates) { if (t.id == templateId) { tpl = t; break; } }
+            final reason = (body['custom_reason'] ?? '').toString().trim();
+            countdowns = [
+              UserCountdown.fromJson({
+                ...body,
+                'id': tempId,
+                'display_reason': reason.isNotEmpty ? reason : (tpl?.title ?? 'Countdown'),
+                'display_icon': tpl?.icon ?? '📅',
+                'template_detail': tpl?.toJson(),
+                'created_at': DateTime.now().toIso8601String(),
+                'is_owner': true,
+                'start_date': body['start_date'] ?? DateTime.now().toIso8601String().substring(0, 10),
+              }),
+              ...countdowns,
+            ];
+          } catch (_) {}
+        }
+      }
       state = CountdownsState(
         templates: templates,
         countdowns: countdowns,
@@ -323,11 +362,24 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
           clientId: clientId,
           tempId: tempId,
         );
+        CountdownTemplate? selectedTemplate;
+        if (templateId.isNotEmpty) {
+          for (final t in state.templates) {
+            if (t.id == templateId) {
+              selectedTemplate = t;
+              break;
+            }
+          }
+        }
+        final displayReason = (customReason != null && customReason.trim().isNotEmpty)
+            ? customReason.trim()
+            : (selectedTemplate?.title ?? customReason ?? 'Countdown');
         final optimistic = UserCountdown.fromJson({
           ...payload,
           'id': tempId,
-          'display_reason': customReason ?? 'Countdown',
-          'display_icon': '📅',
+          'display_reason': displayReason,
+          'display_icon': selectedTemplate?.icon ?? '📅',
+          'template_detail': selectedTemplate?.toJson(),
           'created_at': DateTime.now().toIso8601String(),
           'is_owner': true,
           'start_date':

@@ -24,6 +24,14 @@ final activityQueueServiceProvider = Provider<ActivityQueueService>((ref) {
   );
 });
 
+/// Pending (not-yet-synced) offline activity source IDs for the current user.
+final pendingActivityIdsProvider = FutureProvider<Set<String>>((ref) async {
+  final ownerId = ref.watch(authProvider).user?.id;
+  if (ownerId == null) return <String>{};
+  final pending = await ref.watch(activityQueueServiceProvider).pending(ownerId);
+  return pending.map((e) => e.clientId).toSet();
+});
+
 final analyticsPeriodProvider =
     NotifierProvider<AnalyticsPeriodNotifier, String>(
       AnalyticsPeriodNotifier.new,
@@ -115,6 +123,39 @@ class AnalyticsSummaryNotifier extends Notifier<AnalyticsSummaryState> {
         final map = data is Map
             ? Map<String, dynamic>.from(data)
             : <String, dynamic>{};
+        // Merge device-pending/offline-local recent activities so they remain
+        // visible in the log after reconnect/refresh until the server has them.
+        if (localActivity != null && localActivity.recent.isNotEmpty) {
+          final activity = Map<String, dynamic>.from((map['activity'] as Map?) ?? const {});
+          final recent = <Map<String, dynamic>>[
+            for (final row in (activity['recent'] as List? ?? const []))
+              if (row is Map) Map<String, dynamic>.from(row),
+          ];
+          final seen = <String>{for (final row in recent) '${row['id'] ?? ''}', for (final row in recent) '${row['source_event_id'] ?? ''}'};
+          for (final r in localActivity.recent) {
+            final id = r.id;
+            if (id.isEmpty || seen.contains(id)) continue;
+            seen.add(id);
+            recent.insert(0, {
+              'id': id,
+              'source_event_id': id,
+              'activity_type': r.activityType,
+              'started_at': r.startedAt?.toIso8601String(),
+              'duration_seconds': r.durationSeconds,
+              'distance_meters': r.distanceMeters,
+              'distance_km': r.distanceKm,
+              'avg_pace': r.avgPace,
+              'avg_speed_kmh': r.avgSpeedKmh,
+              'calories_burned': r.caloriesBurned,
+              'steps': r.steps,
+              'elevation_gain_m': r.elevationGainM,
+              'route': r.route,
+              'highlights_count': r.highlightsCount,
+            });
+          }
+          activity['recent'] = recent;
+          map['activity'] = activity;
+        }
         state = AnalyticsSummaryState(
           summary: AnalyticsSummaryData.fromJson(map),
           series: AnalyticsSeries.tryParse(map['series']),
@@ -349,6 +390,8 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
       if (shouldQueue) {
         try {
           final record = await queue.enqueue(payload, ownerId: ownerId);
+          await queue.recordLocalActivity(payload, ownerId: ownerId);
+          ref.invalidate(pendingActivityIdsProvider);
           return {'queued': true, 'client_id': record.clientId};
         } catch (_) {
           // Local storage refused too — surface the original failure.
@@ -359,6 +402,8 @@ class AnalyticsLogNotifier extends Notifier<AnalyticsHistoryState> {
       if (ownerId != null) {
         try {
           final record = await queue.enqueue(payload, ownerId: ownerId);
+          await queue.recordLocalActivity(payload, ownerId: ownerId);
+          ref.invalidate(pendingActivityIdsProvider);
           return {'queued': true, 'client_id': record.clientId};
         } catch (_) {}
       }

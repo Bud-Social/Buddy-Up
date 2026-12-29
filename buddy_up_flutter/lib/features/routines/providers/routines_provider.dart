@@ -304,8 +304,42 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       // State is set before check-in hydration below, so the list renders
       // even if a logs request hangs or fails.
       final parsed = _parseWithSkipped(raw);
+      var routines = parsed.routines;
+      // Keep offline-created routines visible until their outbox create syncs.
+      if (_ownerId != null) {
+        final pending = await _outbox.pending(_ownerId!);
+        final pendingCreates = pending.where((o) => o.kind == 'routine.create' && (o.tempId ?? '').isNotEmpty);
+        final serverIds = routines.map((r) => r.id).toSet();
+        for (final op in pendingCreates) {
+          final tempId = op.tempId!;
+          if (serverIds.contains(tempId)) continue;
+          Routine? existing;
+          for (final r in state.routines) {
+            if (r.id == tempId) { existing = r; break; }
+          }
+          if (existing != null) {
+            routines = [existing, ...routines];
+            continue;
+          }
+          try {
+            final body = Map<String, dynamic>.from(op.body);
+            routines = [
+              Routine.fromJson({
+                ...body,
+                'id': tempId,
+                'display_name': (body['custom_name'] ?? '').toString().trim().isNotEmpty
+                    ? body['custom_name']
+                    : ((body['name'] ?? '').toString().trim().isNotEmpty ? body['name'] : 'Routine'),
+                'is_owner': true,
+                'created_at': DateTime.now().toIso8601String(),
+              }),
+              ...routines,
+            ];
+          } catch (_) {}
+        }
+      }
       state = state.copyWith(
-        routines: parsed.routines,
+        routines: routines,
         isLoading: false,
         clearError: true,
         parseSkipped: parsed.skipped,

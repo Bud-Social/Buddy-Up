@@ -39,6 +39,7 @@ class ActivityTile extends StatelessWidget {
     this.onShare,
     this.onTap,
     this.showRoute = false,
+    this.syncStatus,
   });
 
   final ActivityRecent activity;
@@ -49,6 +50,8 @@ class ActivityTile extends StatelessWidget {
   final void Function(BuildContext anchor)? onShare;
   final VoidCallback? onTap;
   final bool showRoute;
+  /// null = synced/unknown, 'pending' = saved locally not synced, 'syncing'
+  final String? syncStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +107,22 @@ class ActivityTile extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (syncStatus == 'pending' || syncStatus == 'syncing') ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Tooltip(
+                        message: syncStatus == 'syncing' ? 'Syncing…' : 'Saved on device — will sync when online',
+                        child: syncStatus == 'syncing'
+                            ? SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: buddyGreenText(context)))
+                            : Icon(LucideIcons.cloudOff, size: 14, color: cs.onSurface.withValues(alpha: 0.55)),
+                      ),
+                    ),
+                  ] else if (syncStatus == 'synced') ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(LucideIcons.cloudCheck, size: 14, color: buddyGreenText(context).withValues(alpha: 0.8)),
+                    ),
+                  ],
                   Text(
                     formatActivityWhen(a.startedAt),
                     style: TextStyle(

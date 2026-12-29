@@ -53,7 +53,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
             isScrollable: true,
             tabs: const [
               Tab(text: 'Overview'),
-              Tab(text: 'Buy'),
+              Tab(text: 'Deposit'),
               Tab(text: 'Send'),
               Tab(text: 'History'),
               Tab(text: 'Withdraw'),
@@ -446,8 +446,13 @@ class _BuyTab extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Purchase Artifacts',
+            'Deposit / Buy Artifacts',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Secure multi-step deposits. M-Pesa, Card, PayPal via Flutterwave, Paystack, Stripe (test keys enabled).',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
           bundlesAsync.when(
@@ -495,76 +500,143 @@ class _BuyTab extends ConsumerWidget {
   }
 }
 
-class _PurchaseDialog extends ConsumerWidget {
+class _PurchaseDialog extends ConsumerStatefulWidget {
   final BundleInfo bundle;
   const _PurchaseDialog({required this.bundle});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PurchaseDialog> createState() => _PurchaseDialogState();
+}
+
+class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
+  String _method = 'mpesa';
+  String _provider = 'auto';
+  String _providerRef = '';
+  final _phone = TextEditingController();
+  bool _reviewed = false;
+  bool _loading = false;
+  String? _txRef;
+  String? _message;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_method == 'mpesa' && _phone.text.trim().isEmpty) {
+      setState(() => _message = 'Enter your M-Pesa phone number.');
+      return;
+    }
+    setState(() { _loading = true; _message = null; });
+    final repo = ref.read(walletRepositoryProvider);
+    final payload = {
+      'bundle': widget.bundle.id,
+      'artifact_type': widget.bundle.artifactType,
+      'quantity': widget.bundle.quantity,
+      'payment_method': _method,
+      'provider': _provider,
+      'mpesa_phone': _phone.text.trim(),
+      'purpose': 'deposit',
+      'confirmed': true,
+      'idempotency_key': 'dep-${DateTime.now().millisecondsSinceEpoch}',
+    };
+    try {
+      final raw = await repo.initializePurchase(payload);
+      final data = (raw is Map && raw['data'] is Map) ? Map<String, dynamic>.from(raw['data'] as Map) : <String, dynamic>{};
+      _txRef = data['tx_ref']?.toString();
+      final provider = (data['provider'] ?? _provider).toString();
+      _provider = provider;
+      _providerRef = (data['payment_intent_id'] ?? data['reference'] ?? data['tx_ref'] ?? '').toString();
+      if (_method == 'mpesa') {
+        setState(() => _message = 'M-Pesa prompt sent. Enter PIN on your phone, then tap "Confirm payment".');
+      } else if (provider == 'paystack' && data['authorization_url'] != null) {
+        setState(() => _message = 'Paystack checkout created. Open: ${data['authorization_url']} then confirm payment.');
+      } else if (provider == 'stripe') {
+        setState(() => _message = 'Stripe payment initialized (test). Ref: ${data['payment_intent_id'] ?? data['tx_ref']}. Complete payment then confirm.');
+      } else {
+        setState(() => _message = 'Payment initialized (${provider.toUpperCase()}). Complete checkout then tap "Confirm payment". Ref: ${_txRef ?? ''}');
+      }
+    } catch (e) {
+      setState(() => _message = 'Failed: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    if (_txRef == null) return;
+    setState(() { _loading = true; });
+    try {
+      final repo = ref.read(walletRepositoryProvider);
+      await repo.confirmPurchase({'tx_ref': _txRef, 'flutterwave_id': '', 'provider': _provider, 'provider_ref': _providerRef.isNotEmpty ? _providerRef : _txRef});
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deposit confirmed.')));
+        ref.read(balanceProvider.notifier).loadBalance();
+      }
+    } catch (e) {
+      setState(() => _message = 'Confirmation failed/pending: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.bundle;
     return AlertDialog(
       backgroundColor: Theme.of(context).colorScheme.surface,
-      title: Text('Buy ${bundle.quantity} ${bundle.artifactLabel}'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Price: \$${bundle.priceUsd.toStringAsFixed(2)}'),
-          if (bundle.savings > 0)
-            Text(
-              'You save ${bundle.savings.toStringAsFixed(0)}%!',
-              style: TextStyle(color: buddyGreenText(context)),
+      title: Text('Deposit ${b.quantity} ${b.artifactLabel}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Amount: \$${b.priceUsd.toStringAsFixed(2)} USD'),
+            const SizedBox(height: 12),
+            const Text('Payment method', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in ['mpesa', 'card', 'paypal'])
+                ChoiceChip(label: Text(m == 'mpesa' ? 'M-Pesa' : m == 'card' ? 'Card' : 'PayPal'), selected: _method == m, onSelected: (_) => setState(() => _method = m)),
+            ]),
+            const SizedBox(height: 12),
+            const Text('Provider', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final p in ['auto', 'flutterwave', 'paystack', 'stripe'])
+                ChoiceChip(label: Text(p), selected: _provider == p, onSelected: (_) => setState(() => _provider = p)),
+            ]),
+            if (_method == 'mpesa') ...[
+              const SizedBox(height: 12),
+              TextField(controller: _phone, decoration: const InputDecoration(labelText: 'M-Pesa phone number', hintText: '+254712345678')),
+            ],
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+              child: Text(_reviewed
+                  ? 'Review: ${b.quantity} ${b.artifactLabel} • \$${b.priceUsd.toStringAsFixed(2)} • ${_method.toUpperCase()} • $_provider. Confirm only if correct.'
+                  : 'Step 1 of 2: review details before payment is initiated.'),
             ),
-          const SizedBox(height: 16),
-          const Text('Payment method:'),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: buddyGreenText(context)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.phone_android, color: buddyGreenText(context)),
-                const SizedBox(width: 8),
-                const Text('Flutterwave'),
-              ],
-            ),
-          ),
-        ],
+            if (_message != null) ...[const SizedBox(height: 8), Text(_message!, style: const TextStyle(fontSize: 12))],
+          ],
+        ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        BuddyButton(
-          label: 'Pay',
-          onPressed: () async {
-            final repo = ref.read(walletRepositoryProvider);
-            try {
-              await repo.initializePurchase({
-                'bundle_id': bundle.id,
-                'quantity': 1,
-              });
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Purchase initiated! Check your email for payment instructions.',
-                    ),
-                  ),
-                );
-                Navigator.pop(context);
-              }
-            } catch (e) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text('Purchase failed: $e')));
-              }
-            }
-          },
-        ),
+        TextButton(onPressed: _loading ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        if (_txRef != null)
+          BuddyButton(label: _loading ? '...' : 'Confirm payment', onPressed: _loading ? null : _confirm)
+        else
+          BuddyButton(
+            label: _loading ? '...' : (_reviewed ? 'Confirm & pay' : 'Review deposit'),
+            onPressed: _loading ? null : () {
+              if (!_reviewed) { setState(() => _reviewed = true); return; }
+              _submit();
+            },
+          ),
       ],
     );
   }
@@ -953,8 +1025,10 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
   final _qtyCtrl = TextEditingController(text: '1');
   final _phoneCtrl = TextEditingController();
   final _bankAccountCtrl = TextEditingController();
+  final _paypalCtrl = TextEditingController();
   String _source = 'regular';
   String _method = 'mpesa';
+  String _provider = 'auto';
   String _bankCode = '';
   bool _isWithdrawing = false;
 
@@ -964,6 +1038,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
     _qtyCtrl.dispose();
     _phoneCtrl.dispose();
     _bankAccountCtrl.dispose();
+    _paypalCtrl.dispose();
     super.dispose();
   }
 
@@ -972,38 +1047,61 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
     final qty = int.tryParse(_qtyCtrl.text.trim());
     if (type.isEmpty || qty == null || qty <= 0) return;
     if (_method == 'mpesa' && _phoneCtrl.text.trim().isEmpty) return;
+    if (_method == 'paypal' && _paypalCtrl.text.trim().isEmpty) return;
     if (_method == 'bank_transfer' &&
         (_bankCode.isEmpty || _bankAccountCtrl.text.trim().isEmpty)) {
       return;
     }
 
+    final destination = _method == 'mpesa'
+        ? _phoneCtrl.text.trim()
+        : _method == 'paypal'
+            ? _paypalCtrl.text.trim()
+            : '${_bankCode} / ${_bankAccountCtrl.text.trim()}';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Review withdrawal'),
+        content: Text('Withdraw $qty $type from $_source wallet via ${_method.toUpperCase()} ($_provider) to $destination?\n\nFunds are reserved after confirmation and released after settlement/failure handling.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm withdrawal')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
     setState(() => _isWithdrawing = true);
     try {
       final repo = ref.read(walletRepositoryProvider);
-      await repo.withdraw({
+      final raw = await repo.withdraw({
         'artifact_type': type,
         'quantity': qty,
-        'phone': _phoneCtrl.text.trim(),
+        'phone_number': _phoneCtrl.text.trim(),
+        'paypal_email': _paypalCtrl.text.trim(),
         'source': _source,
         'method': _method,
+        'provider': _provider,
         'bank_code': _bankCode,
         'bank_account': _bankAccountCtrl.text.trim(),
+        'confirmed': true,
+        'idempotency_key': 'wd-${DateTime.now().millisecondsSinceEpoch}',
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Withdrawal request submitted!')),
-        );
+        final msg = (raw is Map && (raw['data'] is Map) && (raw['data']['status'] == 'pending'))
+            ? 'Withdrawal submitted. Funds reserved; settlement pending confirmation.'
+            : 'Withdrawal request submitted!';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
         _artifactTypeCtrl.clear();
         _qtyCtrl.text = '1';
         _phoneCtrl.clear();
         _bankAccountCtrl.clear();
+        _paypalCtrl.clear();
         ref.read(balanceProvider.notifier).loadBalance();
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Withdrawal failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Withdrawal failed: $e')));
       }
     } finally {
       if (mounted) setState(() => _isWithdrawing = false);
@@ -1071,15 +1169,28 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             children: [
               Expanded(child: _methodChip('mpesa', 'M-Pesa')),
               const SizedBox(width: 8),
-              Expanded(child: _methodChip('bank_transfer', 'Bank Transfer')),
+              Expanded(child: _methodChip('bank_transfer', 'Bank')),
+              const SizedBox(width: 8),
+              Expanded(child: _methodChip('paypal', 'PayPal')),
             ],
           ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final p in ['auto', 'flutterwave', 'paystack', 'stripe'])
+              ChoiceChip(label: Text(p), selected: _provider == p, onSelected: (_) => setState(() => _provider = p)),
+          ]),
           const SizedBox(height: 16),
           if (_method == 'mpesa') ...[
             BuddyInput(
-              label: 'Phone number (Flutterwave)',
+              label: 'M-Pesa phone number',
               controller: _phoneCtrl,
               hint: '+254...',
+            ),
+          ] else if (_method == 'paypal') ...[
+            BuddyInput(
+              label: 'PayPal email',
+              controller: _paypalCtrl,
+              hint: 'you@example.com',
             ),
           ] else ...[
             FutureBuilder<dynamic>(

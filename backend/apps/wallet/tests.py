@@ -255,7 +255,7 @@ class WithdrawalSafetyTests(TestCase):
         response = self.client.post('/api/v1/wallet/withdraw/', {
             'artifact_type': 'champion',
             'quantity': 1,
-            'method': 'mpesa',
+            'method': 'crypto',
             'phone_number': '+254700000000',
         }, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -283,6 +283,7 @@ class WithdrawalSafetyTests(TestCase):
             'bank_account': '0011223344',
             'bank_code': 'KE001',
             'account_name': 'Payout User',
+            'confirmed': True,
         }, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         tx = ArtifactTransaction.objects.get(transaction_type='withdrawal')

@@ -17,14 +17,18 @@ from common.pagination import CursorPagination
 from .models import ArtifactTransaction
 from .serializers import (
     ArtifactTransactionSerializer, TipSerializer,
-    InitializePurchaseSerializer, ConfirmPurchaseSerializer,
-    BankResolveSerializer, WithdrawSerializer,
+    InitializePurchaseSerializer, ConfirmPurchaseSerializer, PurchasePreviewSerializer,
+    BankResolveSerializer, WithdrawSerializer, WithdrawPreviewSerializer,
     GiftArtifactsSerializer, ARTIFACT_VALUES, ARTIFACT_LABELS,
-    BUNDLES, PLATFORM_CUTS,
+    BUNDLES, PLATFORM_CUTS, SUBSCRIPTION_PLANS,
 )
 from apps.guardians.services import guardian_blocks_spends
 from apps.profiles.models import Profile
 from .flutterwave import FlutterwaveClient
+from .payments import (
+    get_client, kes_from_usd, minor_units, money, normalize_method,
+    pick_provider, provider_public_config, verify_payment,
+)
 from .utils import (
     _get_profile_balance, _get_creator_balance, _get_total_balance,
     credit_artifacts,
@@ -230,6 +234,215 @@ class TransactionHistoryView(views.APIView):
         })
 
 
+class PaymentConfigView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response({
+            'success': True,
+            'data': provider_public_config(),
+            'message': 'OK',
+            'errors': None,
+            'pagination': None,
+        })
+
+
+class SubscriptionPlansView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        plans = []
+        for plan_id, plan in SUBSCRIPTION_PLANS.items():
+            plans.append({
+                'id': plan_id,
+                **plan,
+                'currency': 'USD',
+            })
+        return Response({
+            'success': True,
+            'data': plans,
+            'message': 'OK',
+            'errors': None,
+            'pagination': None,
+        })
+
+
+class PurchasePreviewView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = PurchasePreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        preview = _build_purchase_quote(request, data)
+        if isinstance(preview, Response):
+            return preview
+        tx_ref = f'preview-{uuid.uuid4().hex[:12]}'
+        return Response({
+            'success': True,
+            'data': {
+                'preview': True,
+                'tx_ref': tx_ref,
+                **preview,
+                'confirm_required': True,
+                'steps': ['Choose method', 'Review details', 'Confirm & pay', 'Verify & credit'],
+                'warnings': [
+                    'Confirm the amount and payment method before continuing.',
+                    'Your wallet is credited only after provider confirmation.',
+                ],
+            },
+            'message': 'Review your deposit before confirming.',
+            'errors': None,
+            'pagination': None,
+        })
+
+
+class WithdrawPreviewView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = WithdrawPreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        review = _build_withdraw_review(request, data)
+        if isinstance(review, Response):
+            return review
+        return Response({
+            'success': True,
+            'data': {
+                'preview': True,
+                **review,
+                'confirm_required': True,
+                'steps': ['Choose destination', 'Review details', 'Confirm withdrawal', 'Track settlement'],
+                'warnings': [
+                    'Confirm destination details carefully. Withdrawals may be irreversible once sent.',
+                    'Funds are reserved only after you confirm.',
+                ],
+            },
+            'message': 'Review your withdrawal before confirming.',
+            'errors': None,
+            'pagination': None,
+        })
+
+
+def _build_purchase_quote(request, data):
+    bundle_id = data.get('bundle', '')
+    if bundle_id and bundle_id in BUNDLES:
+        bundle = BUNDLES[bundle_id]
+        artifact_type = bundle['artifact']
+        quantity = bundle['qty']
+        fiat_amount = money(bundle['price'])
+        bundle_label = bundle_id
+    else:
+        artifact_type = data['artifact_type']
+        quantity = data['quantity']
+        fiat_amount = money(ARTIFACT_VALUES[artifact_type] * quantity)
+        bundle_label = ''
+
+    purpose = data.get('purpose') or 'deposit'
+    plan_id = (data.get('subscription_plan') or '').strip()
+    plan = SUBSCRIPTION_PLANS.get(plan_id)
+    if purpose == 'subscription':
+        if not plan:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Select a valid subscription plan.',
+                'errors': {'subscription_plan': ['Invalid plan.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        fiat_amount = money(plan['price_usd'])
+        # Subscription grants its configured artifact package.
+        artifact_type, quantity = next(iter(plan['artifacts'].items()))
+
+    method = normalize_method(data.get('payment_method'))
+    provider = pick_provider(method=method, provider=data.get('provider'))
+    currency = 'KES' if method == 'mpesa' else 'USD'
+    amount = money(kes_from_usd(fiat_amount)) if method == 'mpesa' else fiat_amount
+    return {
+        'purpose': purpose,
+        'subscription_plan': plan_id,
+        'subscription_label': (plan or {}).get('label', ''),
+        'artifact_type': artifact_type,
+        'artifact_label': ARTIFACT_LABELS[artifact_type],
+        'quantity': quantity,
+        'bundle': bundle_label,
+        'payment_method': method,
+        'provider': provider,
+        'amount': float(amount),
+        'currency': currency,
+        'fiat_amount_usd': float(fiat_amount),
+        'display_amount': f'{currency} {float(amount):,.2f}',
+        'customer_email': request.user.email,
+        'customer_name': request.user.profile.display_name or request.user.profile.username,
+    }
+
+
+def _build_withdraw_review(request, data):
+    profile = request.user.profile
+    artifact_type = data['artifact_type']
+    quantity = data['quantity']
+    method = normalize_method(data.get('method'))
+    provider = pick_provider(method=method, provider=data.get('provider'))
+    source = data.get('source', 'regular')
+    fiat_value = money(ARTIFACT_VALUES[artifact_type] * quantity)
+    if fiat_value < money('10.00'):
+        return Response({
+            'success': False, 'data': None,
+            'message': 'Minimum withdrawal is $10.00 equivalent.',
+            'errors': {'quantity': ['Minimum withdrawal is $10.00 equivalent.']}, 'pagination': None,
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    available = (_get_creator_balance(profile) if source == 'creator' else _get_profile_balance(profile)).get(artifact_type, 0)
+    if available < quantity:
+        return Response({
+            'success': False, 'data': None,
+            'message': f'Insufficient {ARTIFACT_LABELS[artifact_type]} tokens in {source} wallet.',
+            'errors': {'quantity': ['Insufficient balance.']}, 'pagination': None,
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    destination = {}
+    if method == 'bank_transfer':
+        destination = {
+            'bank_code': data.get('bank_code', ''),
+            'bank_account': data.get('bank_account', ''),
+            'account_name': data.get('account_name', ''),
+        }
+        if not destination['bank_code'] or not destination['bank_account']:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Bank account and bank code are required.',
+                'errors': {'bank_account': ['Required.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+    elif method == 'mpesa':
+        destination = {'phone_number': data.get('phone_number', '')}
+        if not destination['phone_number']:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'M-Pesa phone number is required.',
+                'errors': {'phone_number': ['Required.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+    elif method == 'paypal':
+        destination = {'paypal_email': data.get('paypal_email', '')}
+        if not destination['paypal_email']:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'PayPal email is required.',
+                'errors': {'paypal_email': ['Required.']}, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+    return {
+        'artifact_type': artifact_type,
+        'artifact_label': ARTIFACT_LABELS[artifact_type],
+        'quantity': quantity,
+        'source': source,
+        'method': method,
+        'provider': provider,
+        'fiat_amount_usd': float(fiat_value),
+        'local_amount': round(float(fiat_value) * getattr(settings, 'KES_PER_USD', 129.5), 2),
+        'local_currency': 'KES',
+        'destination': destination,
+    }
+
+
 class InitializePurchaseView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -250,30 +463,137 @@ class InitializePurchaseView(views.APIView):
             fiat_amount = bundle['price']
 
         tx_ref = f'bp-{uuid.uuid4().hex[:12]}'
-
-        # Daraja is the M-Pesa rail when configured; Flutterwave remains
-        # the fallback so an unconfigured deployment is unchanged. Wire
-        # the provider onto the row only once we know which rail charged.
         from . import daraja
 
-        daraja_active = payment_method == 'mpesa' and daraja.is_configured()
+        payment_method = normalize_method(payment_method)
+        provider = pick_provider(method=payment_method, provider=data.get('provider'))
+        purpose = data.get('purpose') or 'deposit'
+        plan_id = (data.get('subscription_plan') or '').strip()
+        plan = SUBSCRIPTION_PLANS.get(plan_id)
+
+        if purpose == 'subscription':
+            if not plan:
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'Select a valid subscription plan.',
+                    'errors': {'subscription_plan': ['Invalid plan.']}, 'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            fiat_amount = round(float(plan['price_usd']), 2)
+            artifact_type, quantity = next(iter(plan['artifacts'].items()))
+
+        daraja_active = payment_method == 'mpesa' and provider in ('auto', 'daraja') and daraja.is_configured()
+        effective_provider = 'daraja' if daraja_active else provider
 
         tx = ArtifactTransaction.objects.create(
             user=request.user.profile,
-            transaction_type='purchase',
+            transaction_type='gym_subscription' if purpose == 'subscription' else 'purchase',
             artifact_type=artifact_type,
             quantity=quantity,
             direction='credit',
             status='pending',
             fiat_amount=fiat_amount,
             fiat_currency='USD',
-            payment_provider='daraja' if daraja_active else 'flutterwave',
+            payment_provider=effective_provider,
             tx_ref=tx_ref,
-            description=f'Purchase {quantity} {ARTIFACT_LABELS[artifact_type]}(s)',
+            description=(
+                f"Subscription {plan.get('label')}" if purpose == 'subscription' and plan
+                else f'Purchase {quantity} {ARTIFACT_LABELS[artifact_type]}(s)'
+            ),
+            provider_response={'purpose': purpose, 'subscription_plan': plan_id, 'provider': effective_provider},
         )
 
         from django.conf import settings
         fw = FlutterwaveClient()
+
+        # Multi-provider card/PayPal handling (Flutterwave / Paystack / Stripe).
+        if payment_method in ('card', 'paypal') and effective_provider == 'paystack':
+            ps = get_client('paystack')
+            init = ps.initialize_transaction(
+                email=request.user.email,
+                amount_kobo=max(minor_units(money(kes_from_usd(fiat_amount)) if False else money(fiat_amount)), 1) if tx.fiat_currency == 'USD' else minor_units(money(fiat_amount)),
+                reference=tx_ref,
+                currency='USD',
+                channels=['card'] if payment_method == 'card' else None,
+                metadata={'tx_ref': tx_ref, 'purpose': purpose, 'artifact_type': artifact_type, 'quantity': quantity},
+            )
+            tx.provider_ref = init.flutterwave_ref or tx_ref
+            tx.provider_response = {**(tx.provider_response or {}), 'paystack': init.data}
+            tx.save(update_fields=['provider_ref', 'provider_response'])
+            if init.success:
+                return Response({
+                    'success': True,
+                    'data': {
+                        'tx_ref': tx_ref,
+                        'provider': 'paystack',
+                        'payment_method': payment_method,
+                        'amount': fiat_amount,
+                        'currency': 'USD',
+                        'public_key': getattr(settings, 'PAYSTACK_PUBLIC_KEY', ''),
+                        'authorization_url': (init.data or {}).get('authorization_url'),
+                        'access_code': (init.data or {}).get('access_code'),
+                        'reference': (init.data or {}).get('reference', tx_ref),
+                        'status': 'pending',
+                    },
+                    'message': 'Payment initialized. Complete via Paystack checkout.',
+                    'errors': None, 'pagination': None,
+                })
+            tx.status = 'failed'
+            tx.save(update_fields=['status'])
+            return Response({'success': False, 'data': None, 'message': init.message or 'Paystack initialization failed.', 'errors': None, 'pagination': None}, status=status.HTTP_402_PAYMENT_REQUIRED)
+
+        if payment_method in ('card', 'paypal') and effective_provider == 'stripe':
+            stripe = get_client('stripe')
+            currency = 'usd'
+            intent = stripe.create_payment_intent(
+                amount_minor=minor_units(money(fiat_amount)),
+                currency=currency,
+                tx_ref=tx_ref,
+                customer_email=request.user.email,
+                payment_method_types=['card'] if payment_method == 'card' else ['card', 'paypal'],
+                metadata={'purpose': purpose, 'artifact_type': artifact_type, 'quantity': str(quantity)},
+            )
+            tx.provider_ref = intent.flutterwave_ref or ''
+            tx.provider_response = {**(tx.provider_response or {}), 'stripe': intent.data}
+            tx.save(update_fields=['provider_ref', 'provider_response'])
+            if intent.success:
+                return Response({
+                    'success': True,
+                    'data': {
+                        'tx_ref': tx_ref,
+                        'provider': 'stripe',
+                        'payment_method': payment_method,
+                        'amount': fiat_amount,
+                        'currency': 'USD',
+                        'public_key': getattr(settings, 'STRIPE_PUBLIC_KEY', ''),
+                        'client_secret': (intent.data or {}).get('client_secret'),
+                        'payment_intent_id': (intent.data or {}).get('id'),
+                        'status': (intent.data or {}).get('status', 'pending'),
+                    },
+                    'message': 'Payment initialized. Complete via Stripe.',
+                    'errors': None, 'pagination': None,
+                })
+            tx.status = 'failed'
+            tx.save(update_fields=['status'])
+            return Response({'success': False, 'data': None, 'message': intent.message or 'Stripe initialization failed.', 'errors': None, 'pagination': None}, status=status.HTTP_402_PAYMENT_REQUIRED)
+
+        if payment_method == 'paypal' and effective_provider == 'flutterwave':
+            # Flutterwave hosted checkout supports PayPal where enabled; return init payload for client checkout.
+            return Response({
+                'success': True,
+                'data': {
+                    'tx_ref': tx_ref,
+                    'provider': 'flutterwave',
+                    'payment_method': 'paypal',
+                    'amount': fiat_amount,
+                    'currency': 'USD',
+                    'public_key': settings.FLUTTERWAVE_PUBLIC_KEY,
+                    'customer_email': request.user.email,
+                    'customer_name': request.user.profile.display_name,
+                    'payment_options': 'paypal,card',
+                },
+                'message': 'PayPal payment initialized. Complete via Flutterwave checkout.',
+                'errors': None, 'pagination': None,
+            })
 
         if payment_method == 'mpesa':
             phone = data.get('mpesa_phone', '')
@@ -419,8 +739,9 @@ class ConfirmPurchaseView(views.APIView):
                 'errors': None, 'pagination': None,
             })
 
-        fw = FlutterwaveClient()
-        verification = fw.verify_transaction(data['flutterwave_id'])
+        provider = (data.get('provider') or tx.payment_provider or 'flutterwave').lower()
+        provider_ref = data.get('provider_ref') or data.get('flutterwave_id') or tx.provider_ref or tx.flutterwave_id or tx.tx_ref
+        verification = verify_payment(provider=provider, reference=provider_ref)
 
         if verification.transport_error:
             # We do not know the charge's state. Marking the row failed here
@@ -434,16 +755,31 @@ class ConfirmPurchaseView(views.APIView):
             }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         if verification.success and verification.data:
-            verified_amount = float(verification.data.get('amount', 0))
+            vdata = verification.data or {}
+            if provider == 'paystack':
+                verified_amount = float((vdata.get('amount') or 0)) / 100.0
+                verified_ref = str(vdata.get('reference') or provider_ref)
+                verified_currency = str(vdata.get('currency') or tx.fiat_currency)
+                paid_ok = str(vdata.get('status', '')).lower() == 'success'
+            elif provider == 'stripe':
+                verified_amount = float((vdata.get('amount_received') or vdata.get('amount') or 0)) / 100.0
+                verified_ref = str(vdata.get('id') or provider_ref)
+                verified_currency = str((vdata.get('currency') or tx.fiat_currency)).upper()
+                paid_ok = str(vdata.get('status', '')).lower() in ('succeeded', 'complete', 'paid')
+            else:
+                verified_amount = float(vdata.get('amount', 0))
+                verified_ref = str(vdata.get('tx_ref', '') or provider_ref)
+                verified_currency = str(vdata.get('currency', ''))
+                paid_ok = True
             expected_amount = float(tx.fiat_amount)
-            verified_ref = str(verification.data.get('tx_ref', ''))
-            verified_currency = str(verification.data.get('currency', ''))
-            if (abs(verified_amount - expected_amount) > 0.01
-                    or verified_ref != tx.tx_ref
-                    or (verified_currency and verified_currency != tx.fiat_currency)):
+            if (not paid_ok
+                    or abs(verified_amount - expected_amount) > 0.01
+                    or (verified_ref and verified_ref not in (tx.tx_ref, provider_ref, str(tx.provider_ref or '')))
+                    or (verified_currency and verified_currency.upper() != str(tx.fiat_currency).upper())):
                 tx.status = 'failed'
                 tx.flutterwave_response = verification.data
-                tx.save(update_fields=['status', 'flutterwave_response'])
+                tx.provider_response = {**(tx.provider_response or {}), 'verification': verification.data}
+                tx.save(update_fields=['status', 'flutterwave_response', 'provider_response'])
                 return Response({
                     'success': False, 'data': None,
                     'message': 'Amount mismatch. Transaction flagged.',
@@ -670,6 +1006,111 @@ class FlutterwaveWebhookView(views.APIView):
             except ArtifactTransaction.DoesNotExist:
                 pass
 
+        return Response({'status': 'ok'})
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class PaystackWebhookView(views.APIView):
+    permission_classes = []
+
+    def post(self, request):
+        import hashlib
+        import hmac as hmac_module
+
+        secret = getattr(settings, 'PAYSTACK_WEBHOOK_SECRET', '')
+        signature = request.headers.get('X-Paystack-Signature', '')
+        if not secret:
+            return Response(status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        body = request.body or b''
+        digest = hmac_module.new(secret.encode('utf-8'), body, hashlib.sha512).hexdigest()
+        if not hmac_module.compare_digest(digest, signature):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            payload = json.loads(body.decode('utf-8'))
+        except Exception:
+            payload = request.data if isinstance(request.data, dict) else {}
+        event = payload.get('event')
+        data = (payload.get('data') or {}) if isinstance(payload, dict) else {}
+        if event != 'charge.success':
+            return Response({'status': 'ignored'})
+
+        reference = str(data.get('reference') or '')
+        amount = money((data.get('amount') or 0) / 100)
+        currency = str(data.get('currency') or 'USD').upper()
+        tx = ArtifactTransaction.objects.filter(tx_ref=reference).first()
+        if not tx or tx.status == 'completed':
+            return Response({'status': 'ok'})
+        if abs(money(tx.fiat_amount) - amount) > money('0.01') or currency != str(tx.fiat_currency).upper():
+            return Response({'status': 'amount_mismatch'}, status=status.HTTP_400_BAD_REQUEST)
+        with db_transaction.atomic():
+            locked = ArtifactTransaction.objects.select_for_update().get(pk=tx.pk)
+            if locked.status == 'completed':
+                return Response({'status': 'ok'})
+            locked.status = 'completed'
+            locked.provider_ref = str(data.get('id') or reference)
+            locked.flutterwave_response = {**(locked.flutterwave_response or {}), 'paystack_webhook': data}
+            locked.save(update_fields=['status', 'provider_ref', 'flutterwave_response'])
+            credit_artifacts(locked.user, locked.artifact_type, locked.quantity, idempotency_key=f'purchase:{locked.tx_ref}', reference_id=locked.tx_ref)
+        return Response({'status': 'ok'})
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class StripeWebhookView(views.APIView):
+    permission_classes = []
+
+    def post(self, request):
+        import hashlib
+        import hmac as hmac_module
+        import time
+
+        secret = getattr(settings, 'STRIPE_WEBHOOK_SECRET', '')
+        sig_header = request.headers.get('Stripe-Signature', '')
+        if not secret:
+            return Response(status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        # Minimal Stripe v1 signature verification (no stripe package required).
+        parts = {}
+        for item in sig_header.split(','):
+            if '=' in item:
+                k, v = item.split('=', 1)
+                parts.setdefault(k.strip(), []).append(v.strip())
+        timestamp = (parts.get('t') or [''])[0]
+        signatures = parts.get('v1') or []
+        signed_payload = f'{timestamp}.'.encode('utf-8') + (request.body or b'')
+        expected = hmac_module.new(secret.encode('utf-8'), signed_payload, hashlib.sha256).hexdigest()
+        if not timestamp or not any(hmac_module.compare_digest(expected, s) for s in signatures):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        try:
+            if abs(int(time.time()) - int(timestamp)) > 300:
+                return Response(status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            payload = json.loads((request.body or b'').decode('utf-8'))
+        except Exception:
+            payload = request.data if isinstance(request.data, dict) else {}
+        event = payload.get('type')
+        obj = ((payload.get('data') or {}).get('object') or {}) if isinstance(payload, dict) else {}
+        if event not in ('payment_intent.succeeded', 'checkout.session.completed'):
+            return Response({'status': 'ignored'})
+        reference = str(obj.get('metadata', {}).get('tx_ref') or obj.get('client_reference_id') or '')
+        tx = ArtifactTransaction.objects.filter(tx_ref=reference).first() if reference else None
+        if not tx or tx.status == 'completed':
+            return Response({'status': 'ok'})
+        amount = money((obj.get('amount_received') or obj.get('amount_total') or obj.get('amount') or 0) / 100)
+        currency = str(obj.get('currency') or tx.fiat_currency).upper()
+        if abs(money(tx.fiat_amount) - amount) > money('0.01') or currency != str(tx.fiat_currency).upper():
+            return Response({'status': 'amount_mismatch'}, status=status.HTTP_400_BAD_REQUEST)
+        with db_transaction.atomic():
+            locked = ArtifactTransaction.objects.select_for_update().get(pk=tx.pk)
+            if locked.status == 'completed':
+                return Response({'status': 'ok'})
+            locked.status = 'completed'
+            locked.provider_ref = str(obj.get('id') or reference)
+            locked.flutterwave_response = {**(locked.flutterwave_response or {}), 'stripe_webhook': obj}
+            locked.save(update_fields=['status', 'provider_ref', 'flutterwave_response'])
+            credit_artifacts(locked.user, locked.artifact_type, locked.quantity, idempotency_key=f'purchase:{locked.tx_ref}', reference_id=locked.tx_ref)
         return Response({'status': 'ok'})
 
 
@@ -911,28 +1352,28 @@ class WithdrawView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
 
+        review = _build_withdraw_review(request, data)
+        if isinstance(review, Response):
+            return review
+
+        if not data.get('confirmed'):
+            return Response({
+                'success': True,
+                'data': {
+                    'preview': True,
+                    **review,
+                    'confirm_required': True,
+                    'steps': ['Choose destination', 'Review details', 'Confirm withdrawal', 'Track settlement'],
+                },
+                'message': 'Review your withdrawal before confirming.',
+                'errors': None, 'pagination': None,
+            })
+
         artifact_type = data['artifact_type']
         quantity = data['quantity']
-
         fiat_value = round(ARTIFACT_VALUES[artifact_type] * quantity, 2)
-        if fiat_value < 10.00:
-            return Response({
-                'success': False, 'data': None,
-                'message': 'Minimum withdrawal is $10.00 equivalent.',
-                'errors': None, 'pagination': None,
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        source = request.data.get('source', 'regular')
-        method = data['method']
-
-        # Validate destination details BEFORE deducting so a failed withdrawal can never strand funds.
-        if method == 'bank_transfer':
-            if not data.get('bank_account') or not data.get('bank_code'):
-                return Response({
-                    'success': False, 'data': None,
-                    'message': 'Bank account and bank code required for bank transfer.',
-                    'errors': None, 'pagination': None,
-                }, status=status.HTTP_400_BAD_REQUEST)
+        source = data.get('source', 'regular')
+        method = normalize_method(data['method'])
 
         tx_ref = f'bw-{uuid.uuid4().hex[:12]}'
         tx = reserve_withdrawal(
@@ -943,9 +1384,9 @@ class WithdrawView(views.APIView):
             fiat_amount=round(fiat_value * getattr(settings, 'KES_PER_USD', 129.5), 2),
             fiat_currency='KES',
             phone_number=data.get('phone_number', ''),
-            bank_account=data.get('bank_account', ''),
+            bank_account=data.get('bank_account', '') or data.get('paypal_email', ''),
             tx_ref=tx_ref,
-            idempotency_key=request.headers.get('Idempotency-Key') or tx_ref,
+            idempotency_key=request.headers.get('Idempotency-Key') or data.get('idempotency_key') or tx_ref,
             method=method,
         )
         if tx is None:
@@ -960,6 +1401,34 @@ class WithdrawView(views.APIView):
             'usd_value': fiat_value,
         }
         tx.save(update_fields=['flutterwave_response'])
+
+        if method in ('mpesa', 'paypal'):
+            # M-Pesa / PayPal payout rails require provider disbursement credentials.
+            # We reserve funds, record a pending withdrawal, and complete only after
+            # provider/manual settlement confirmation (no fake instant completion).
+            destination = data.get('phone_number', '') if method == 'mpesa' else data.get('paypal_email', '')
+            tx.payment_provider = pick_provider(method=method, provider=data.get('provider'))
+            tx.flutterwave_response = {
+                **(tx.flutterwave_response or {}),
+                'wallet_source': source,
+                'usd_value': fiat_value,
+                'destination': destination,
+                'manual_settlement_required': True,
+            }
+            tx.description = (
+                f'{method.upper()} withdrawal submitted; pending provider settlement confirmation.'
+            )
+            tx.save(update_fields=['description', 'payment_provider', 'flutterwave_response'])
+            return Response({
+                'success': True,
+                'data': {
+                    **ArtifactTransactionSerializer(tx).data,
+                    'status': 'pending',
+                    'requires_provider_settlement': True,
+                },
+                'message': f'{ "M-Pesa" if method == "mpesa" else "PayPal" } withdrawal submitted. Funds are reserved and will be released after settlement confirmation.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_201_CREATED)
 
         if method == 'bank_transfer':
             bank_account = data.get('bank_account', '')

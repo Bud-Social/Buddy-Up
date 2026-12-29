@@ -2322,6 +2322,17 @@ class _RoutineCard extends ConsumerWidget {
             ),
           ),
         ),
+        if (routine.id.startsWith('client:')) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: const Text('Pending sync', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+          ),
+        ],
         const SizedBox(width: 8),
         if (routine.isOwner)
           TextButton.icon(

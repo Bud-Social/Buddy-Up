@@ -77,6 +77,8 @@ class ActivityQueueService {
 
   /// Pending count for the account last passed to [refreshCount].
   final ValueNotifier<int> pendingCount = ValueNotifier<int>(0);
+  /// True while a flush is in progress (global sync indicator).
+  final ValueNotifier<bool> syncing = ValueNotifier<bool>(false);
 
   Future<QueueFlushResult>? _flushing;
 
@@ -280,9 +282,13 @@ class ActivityQueueService {
     if (ownerId == null) return Future.value(QueueFlushResult.empty);
     final running = _flushing;
     if (running != null) return running;
+    syncing.value = true;
     final future = _runFlush(ownerId);
     _flushing = future;
-    return future.whenComplete(() => _flushing = null);
+    return future.whenComplete(() {
+      _flushing = null;
+      syncing.value = false;
+    });
   }
 
   Future<QueueFlushResult> _runFlush(String ownerId) async {

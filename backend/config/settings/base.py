@@ -561,11 +561,30 @@ LIVE_REPLAY_TTL = int(os.environ.get('LIVE_REPLAY_TTL', str(7 * 24 * 3600)))
 MUX_TOKEN_ID = os.environ.get('MUX_TOKEN_ID', '')
 MUX_TOKEN_SECRET = os.environ.get('MUX_TOKEN_SECRET', '')
 
-# Flutterwave
+# Flutterwave (cards / PayPal / M-Pesa fallback / bank transfer)
+# Set real/test keys via environment. Defaults are empty to avoid committing secrets.
 FLUTTERWAVE_SECRET_KEY = os.environ.get('FLUTTERWAVE_SECRET_KEY', '')
 FLUTTERWAVE_PUBLIC_KEY = os.environ.get('FLUTTERWAVE_PUBLIC_KEY', '')
 FLUTTERWAVE_WEBHOOK_HASH = os.environ.get('FLUTTERWAVE_WEBHOOK_HASH', '')
 FLUTTERWAVE_ENCRYPTION_KEY = os.environ.get('FLUTTERWAVE_ENCRYPTION_KEY', '')
+
+# Paystack (cards / PayPal where enabled on account)
+PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '')
+PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY', '')
+PAYSTACK_WEBHOOK_SECRET = os.environ.get('PAYSTACK_WEBHOOK_SECRET', '')
+PAYSTACK_BASE_URL = os.environ.get('PAYSTACK_BASE_URL', 'https://api.paystack.co')
+
+# Stripe (extra provider: cards / PayPal / wallets depending on account setup)
+STRIPE_SECRET_KEY = os.environ.get('STRIPE_SECRET_KEY', '')
+STRIPE_PUBLIC_KEY = os.environ.get('STRIPE_PUBLIC_KEY', '')
+STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')
+
+# Payment behavior
+PAYMENT_TEST_MODE = os.environ.get('PAYMENT_TEST_MODE', 'true').lower() == 'true'
+PAYMENT_DEFAULT_PROVIDER = os.environ.get('PAYMENT_DEFAULT_PROVIDER', 'flutterwave')
+PAYMENT_ENABLED_PROVIDERS = [
+    p.strip() for p in os.environ.get('PAYMENT_ENABLED_PROVIDERS', 'flutterwave,paystack,stripe').split(',') if p.strip()
+]
 
 # Direct M-Pesa via Daraja (Lipa Na M-Pesa / STK Push). Disabled unless
 # explicitly enabled AND fully credentialed — otherwise the M-Pesa

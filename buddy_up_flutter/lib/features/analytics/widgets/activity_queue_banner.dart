@@ -61,6 +61,7 @@ class _ActivityQueueBannerState extends ConsumerState<ActivityQueueBanner>
           .read(activityQueueServiceProvider)
           .flush(ownerId);
       if (result.synced > 0) {
+        ref.invalidate(pendingActivityIdsProvider);
         await ref.read(analyticsSummaryProvider.notifier).refresh();
       }
     } catch (_) {

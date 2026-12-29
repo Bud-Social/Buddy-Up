@@ -101,6 +101,7 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
           .flush(ownerId);
       if (!mounted) return;
       if (result.synced > 0) {
+        ref.invalidate(pendingActivityIdsProvider);
         await ref.read(analyticsSummaryProvider.notifier).refresh();
       }
     } catch (_) {

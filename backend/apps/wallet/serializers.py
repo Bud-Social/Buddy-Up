@@ -31,17 +31,37 @@ class TipSerializer(serializers.Serializer):
 class InitializePurchaseSerializer(serializers.Serializer):
     artifact_type = serializers.ChoiceField(choices=['dumbbell', 'barbell', 'burpee', 'squat', 'sprint', 'pr', 'champion'])
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
-    payment_method = serializers.ChoiceField(choices=['card', 'mpesa', 'bank_transfer'])
+    payment_method = serializers.ChoiceField(choices=['card', 'mpesa', 'bank_transfer', 'paypal'])
+    provider = serializers.ChoiceField(
+        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja'],
+        required=False, default='auto',
+    )
     bundle = serializers.CharField(required=False, allow_blank=True)
     mpesa_phone = serializers.CharField(required=False, allow_blank=True)
     card_details = serializers.DictField(required=False, allow_null=True)
+    idempotency_key = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    confirmed = serializers.BooleanField(required=False, default=False)
+    purpose = serializers.ChoiceField(
+        choices=['deposit', 'purchase', 'subscription'],
+        required=False, default='deposit',
+    )
+    subscription_plan = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class PurchasePreviewSerializer(InitializePurchaseSerializer):
+    pass
 
 
 class ConfirmPurchaseSerializer(serializers.Serializer):
     tx_ref = serializers.CharField(max_length=100)
     # Optional: Daraja (M-Pesa) purchases confirm by tx_ref alone — the
-    # callback settles them. Flutterwave purchases still send their id.
+    # callback settles them. Flutterwave/Paystack/Stripe purchases send provider ref.
     flutterwave_id = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    provider = serializers.ChoiceField(
+        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja'],
+        required=False, default='auto',
+    )
+    provider_ref = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
     otp = serializers.CharField(required=False, allow_blank=True)
 
 
@@ -53,13 +73,24 @@ class BankResolveSerializer(serializers.Serializer):
 class WithdrawSerializer(serializers.Serializer):
     artifact_type = serializers.ChoiceField(choices=['dumbbell', 'barbell', 'burpee', 'squat', 'sprint', 'pr', 'champion'])
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
-    # Only bank transfer has a real outbound provider integration today.
-    method = serializers.ChoiceField(choices=['bank_transfer'])
+    method = serializers.ChoiceField(choices=['bank_transfer', 'mpesa', 'paypal'])
+    provider = serializers.ChoiceField(
+        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja'],
+        required=False, default='auto',
+    )
     phone_number = serializers.CharField(required=False, allow_blank=True)
     bank_account = serializers.CharField(required=False, allow_blank=True)
     bank_code = serializers.CharField(required=False, allow_blank=True)
     bank_name = serializers.CharField(required=False, allow_blank=True)
     account_name = serializers.CharField(required=False, allow_blank=True)
+    paypal_email = serializers.EmailField(required=False, allow_blank=True)
+    idempotency_key = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    confirmed = serializers.BooleanField(required=False, default=False)
+    source = serializers.ChoiceField(choices=['regular', 'creator'], required=False, default='regular')
+
+
+class WithdrawPreviewSerializer(WithdrawSerializer):
+    pass
 
 
 class GiftArtifactsSerializer(serializers.Serializer):
@@ -102,4 +133,20 @@ PLATFORM_CUTS = {
     'gym_subscription': 0.20,
     'session_fee': 0.15,
     'marketplace': 0.15,
+    'platform_subscription': 0.00,
+}
+
+# Platform subscription plans (amounts in USD; charged via selected provider).
+# Roles: user, trainer, gym, shop, distributor/business.
+SUBSCRIPTION_PLANS = {
+    'user_monthly': {'label': 'User Monthly', 'role': 'user', 'interval': 'month', 'price_usd': 4.99, 'artifacts': {'dumbbell': 50}},
+    'user_yearly': {'label': 'User Yearly', 'role': 'user', 'interval': 'year', 'price_usd': 49.00, 'artifacts': {'dumbbell': 600}},
+    'trainer_monthly': {'label': 'Trainer Monthly', 'role': 'trainer', 'interval': 'month', 'price_usd': 14.99, 'artifacts': {'barbell': 30}},
+    'trainer_yearly': {'label': 'Trainer Yearly', 'role': 'trainer', 'interval': 'year', 'price_usd': 149.00, 'artifacts': {'barbell': 360}},
+    'gym_monthly': {'label': 'Gym Monthly', 'role': 'gym', 'interval': 'month', 'price_usd': 29.99, 'artifacts': {'burpee': 30}},
+    'gym_yearly': {'label': 'Gym Yearly', 'role': 'gym', 'interval': 'year', 'price_usd': 299.00, 'artifacts': {'burpee': 360}},
+    'business_monthly': {'label': 'Business/Shop Monthly', 'role': 'business', 'interval': 'month', 'price_usd': 19.99, 'artifacts': {'squat': 8}},
+    'business_yearly': {'label': 'Business/Shop Yearly', 'role': 'business', 'interval': 'year', 'price_usd': 199.00, 'artifacts': {'squat': 96}},
+    'distributor_monthly': {'label': 'Distributor Monthly', 'role': 'distributor', 'interval': 'month', 'price_usd': 24.99, 'artifacts': {'squat': 10}},
+    'distributor_yearly': {'label': 'Distributor Yearly', 'role': 'distributor', 'interval': 'year', 'price_usd': 249.00, 'artifacts': {'squat': 120}},
 }

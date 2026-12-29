@@ -33,7 +33,7 @@ export default function Wallet() {
 
   const tabs: { key: WalletTab; label: string; icon: typeof ShoppingBag }[] = [
     { key: 'overview', label: 'Overview', icon: ShoppingBag },
-    { key: 'buy', label: 'Buy', icon: CreditCard },
+    { key: 'buy', label: 'Deposit', icon: CreditCard },
     { key: 'send', label: 'Send', icon: Send },
     { key: 'history', label: 'History', icon: Clock },
     { key: 'withdraw', label: 'Withdraw', icon: DollarSign },
@@ -191,7 +191,7 @@ function OverviewTab({ balance, onBuyClick, onSendClick, refetchBalance }: { bal
       <div className="grid grid-cols-2 gap-3">
         <Card className="p-4 text-center hover:bg-buddy-surface-raised cursor-pointer transition-colors" onClick={onBuyClick}>
           <CreditCard size={24} className="mx-auto text-buddy-green mb-2" />
-          <p className="font-medium text-sm">Buy Tokens</p>
+          <p className="font-medium text-sm">Deposit / Buy</p>
         </Card>
         <Card className="p-4 text-center hover:bg-buddy-surface-raised cursor-pointer transition-colors" onClick={onSendClick}>
           <Send size={24} className="mx-auto text-buddy-electric mb-2" />
@@ -210,12 +210,15 @@ const ARTIFACT_UNIT_PRICES: Record<string, number> = {
 function BuyTab({ refetch }: { refetch: () => void }) {
   const [bundles, setBundles] = useState<BundleInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [method, setMethod] = useState('card');
+  const [method, setMethod] = useState<'card' | 'mpesa' | 'paypal'>('card');
+  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe'>('auto');
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [pendingTxRef, setPendingTxRef] = useState<string | null>(null);
+  const [pendingProvider, setPendingProvider] = useState<string>('flutterwave');
+  const [review, setReview] = useState<{ type: string; qty: number; bundleId?: string; amount: number; label: string } | null>(null);
 
   const [customType, setCustomType] = useState('dumbbell');
   const [customQty, setCustomQty] = useState(10);
@@ -240,83 +243,104 @@ function BuyTab({ refetch }: { refetch: () => void }) {
     }
   }, [customType, customQty, bundles, showCustom]);
 
-  const handleCardPurchase = async (type: string, qty: number, bundleId?: string) => {
+  const openReview = (type: string, qty: number, bundleId?: string) => {
+    const bundle = bundleId ? bundles.find((b) => b.id === bundleId) : null;
+    const amount = bundle ? bundle.price_usd : (ARTIFACT_UNIT_PRICES[type] || 0) * qty;
+    const label = bundle ? `${bundle.quantity} ${bundle.artifact_label}s` : `${qty} ${type}(s)`;
+    setReview({ type, qty, bundleId, amount, label });
+    setError('');
+  };
+
+  const confirmAndPay = async () => {
+    if (!review) return;
+    const { type, qty, bundleId } = review;
     setIsPurchasing(true);
     setError('');
     try {
-      const opts = bundleId ? { bundle: bundleId } : {};
-      const res = await walletApi.initializePurchase(type, qty, 'card', opts);
-      const { tx_ref, public_key, amount, currency, customer_email, customer_name } = res.data;
+      const opts = { ...(bundleId ? { bundle: bundleId } : {}), provider, ...(method === 'mpesa' ? { mpesa_phone: mpesaPhone } : {}) };
+      const res = await walletApi.initializePurchase(type, qty, method, opts);
+      const data = res.data;
+      setPendingProvider(String(data.provider || provider || 'flutterwave'));
+      setReview(null);
 
+      if (method === 'mpesa') {
+        setPendingTxRef(data.tx_ref);
+        setIsPurchasing(false);
+        return;
+      }
+
+      // Paystack hosted checkout
+      if (data.provider === 'paystack' && data.authorization_url) {
+        window.open(data.authorization_url, '_blank', 'noopener,noreferrer');
+        setPendingTxRef(data.tx_ref);
+        setIsPurchasing(false);
+        return;
+      }
+
+      // Stripe: show client secret reference for now (test mode) and allow confirm check.
+      if (data.provider === 'stripe') {
+        setPendingTxRef(data.tx_ref);
+        setIsPurchasing(false);
+        setError(`Stripe initialized (test). PaymentIntent: ${data.payment_intent_id || 'created'}. Complete payment then press confirm.`);
+        return;
+      }
+
+      // Flutterwave inline checkout (card or PayPal)
+      const pubKey = data.public_key || (window as any).__FLW_PUBLIC_KEY || '';
+      if (!pubKey || typeof window.FlutterwaveCheckout !== 'function') {
+        setError('Payment provider checkout is unavailable. Please try another provider.');
+        setIsPurchasing(false);
+        return;
+      }
       window.FlutterwaveCheckout({
-        public_key,
-        tx_ref,
-        amount: amount || qty * (ARTIFACT_UNIT_PRICES[type] || 0),
-        currency: currency || 'USD',
-        payment_options: 'card',
-        customer: {
-          email: customer_email || '',
-          name: customer_name || '',
-        },
-        callback: async (response) => {
+        public_key: pubKey,
+        tx_ref: data.tx_ref,
+        amount: data.amount || review.amount,
+        currency: data.currency || 'USD',
+        payment_options: method === 'paypal' ? 'paypal,card' : 'card',
+        customer: { email: data.customer_email || '', name: data.customer_name || '' },
+        callback: async (response: any) => {
           if (response.status === 'successful' || response.status === 'completed') {
             try {
-              const confirmRes = await walletApi.confirmPurchase(tx_ref, response.transaction_id);
-              setSuccess(`Purchased ${confirmRes.data.transaction.quantity} ${confirmRes.data.transaction.artifact_type}(s)!`);
+              const confirmRes = await walletApi.confirmPurchase(data.tx_ref, String(response.transaction_id || ''), { provider: String(data.provider || 'flutterwave'), provider_ref: String(response.transaction_id || '') });
+              const tx = (confirmRes.data as any).transaction || (confirmRes.data as any);
+              setSuccess(`Deposited ${tx?.quantity ?? qty} ${tx?.artifact_type ?? type}(s) successfully.`);
               refetch();
             } catch {
-              setError('Payment verified but confirmation failed. Contact support.');
+              setError('Payment completed but confirmation failed. Use "Confirm payment" or contact support.');
+              setPendingTxRef(data.tx_ref);
             }
           }
         },
-        onclose: () => {
-          setIsPurchasing(false);
-        },
-        customizations: {
-          title: 'BuddyUp Fit',
-          description: 'Purchase Artifacts',
-          logo: 'https://buddyup.app/logo.png',
-        },
+        onclose: () => setIsPurchasing(false),
+        customizations: { title: 'BuddyUp Fit', description: 'Wallet deposit', logo: 'https://buddyup.app/logo.png' },
       });
     } catch (err: unknown) {
       const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
-      setError(data?.message || 'Purchase initialization failed.');
+      setError(data?.message || 'Payment initialization failed.');
       setIsPurchasing(false);
     }
   };
 
-  const handleMpesaPurchase = async (type: string, qty: number, bundleId?: string) => {
-    if (!mpesaPhone.trim()) {
-      setError('Please enter your M-Pesa phone number.');
-      return;
-    }
-    setIsPurchasing(true);
-    setError('');
-    try {
-      const opts = bundleId ? { bundle: bundleId, mpesa_phone: mpesaPhone } : { mpesa_phone: mpesaPhone };
-      const res = await walletApi.initializePurchase(type, qty, 'mpesa', opts);
-      setPendingTxRef(res.data.tx_ref);
-    } catch (err: unknown) {
-      const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
-      setError(data?.message || 'M-Pesa payment initiation failed.');
-      setIsPurchasing(false);
-    }
-  };
-
-  const confirmMpesaPayment = async () => {
+  const confirmPendingPayment = async () => {
     if (!pendingTxRef) return;
     setIsConfirming(true);
     setError('');
     try {
-      const res = await walletApi.confirmPurchase(pendingTxRef, '');
-      setSuccess(`Purchased ${res.data.transaction.quantity} ${res.data.transaction.artifact_type}(s)!`);
+      const res = await walletApi.confirmPurchase(pendingTxRef, '', { provider: pendingProvider, provider_ref: pendingTxRef });
+      const tx = (res.data as any).transaction || (res.data as any);
+      if ((res.data as any)?.payment_state === 'pending') {
+        setError('Payment is still pending. If you completed it, wait a moment and confirm again.');
+        return;
+      }
+      setSuccess(`Deposited ${tx?.quantity ?? ''} ${tx?.artifact_type ?? 'tokens'} successfully.`);
+      setPendingTxRef(null);
       refetch();
     } catch (err: unknown) {
       const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
-      setError(data?.message || 'Payment confirmation failed. Check your M-Pesa and try again.');
+      setError(data?.message || 'Payment confirmation failed. If you paid, try again shortly.');
     } finally {
       setIsConfirming(false);
-      setPendingTxRef(null);
     }
   };
 
@@ -324,9 +348,9 @@ function BuyTab({ refetch }: { refetch: () => void }) {
     return (
       <Card className="p-8 text-center">
         <span className="text-5xl">🎉</span>
-        <h3 className="font-heading text-lg font-semibold mt-4">Payment Confirmed</h3>
+        <h3 className="font-heading text-lg font-semibold mt-4">Deposit confirmed</h3>
         <p className="text-buddy-text-secondary text-sm mt-1">{success}</p>
-        <Button variant="outline" className="mt-4" onClick={() => setSuccess('')}>Buy More</Button>
+        <Button variant="outline" className="mt-4" onClick={() => setSuccess('')}>Make another deposit</Button>
       </Card>
     );
   }
@@ -335,14 +359,12 @@ function BuyTab({ refetch }: { refetch: () => void }) {
     return (
       <Card className="p-8 text-center space-y-4">
         <Smartphone size={48} className="mx-auto text-buddy-green" />
-        <h3 className="font-heading text-lg font-semibold">Check Your Phone</h3>
+        <h3 className="font-heading text-lg font-semibold">Complete your payment</h3>
         <p className="text-buddy-text-secondary text-sm">
-          An M-Pesa payment prompt has been sent to <strong>{mpesaPhone}</strong>.
-          Enter your PIN to complete the payment.
+          {method === 'mpesa' ? `An M-Pesa prompt was sent to ${mpesaPhone}. Enter your PIN on your phone, then confirm.` : 'Complete the payment in the provider window, then confirm here. Your wallet is credited only after confirmation.'}
         </p>
-        <Button className="w-full" size="lg" onClick={confirmMpesaPayment} isLoading={isConfirming}>
-          I've Paid — Confirm
-        </Button>
+        <p className="text-[11px] text-buddy-text-secondary">Reference: {pendingTxRef}</p>
+        <Button className="w-full" size="lg" onClick={confirmPendingPayment} isLoading={isConfirming}>I've paid — confirm deposit</Button>
         <Button variant="ghost" size="sm" onClick={() => { setPendingTxRef(null); setIsPurchasing(false); }}>Cancel</Button>
         {error && <p className="text-xs text-buddy-red">{error}</p>}
       </Card>
@@ -350,27 +372,28 @@ function BuyTab({ refetch }: { refetch: () => void }) {
   }
 
   const handlePurchase = (type: string, qty: number, bundleId?: string) => {
-    if (method === 'card') handleCardPurchase(type, qty, bundleId);
-    else handleMpesaPurchase(type, qty, bundleId);
+    if (method === 'mpesa' && !mpesaPhone.trim()) { setError('Please enter your M-Pesa phone number.'); return; }
+    openReview(type, qty, bundleId);
   };
 
   return (
     <div className="space-y-4">
-      <h3 className="font-heading font-semibold">Artifact Bundles</h3>
+      <Card className="p-4 border-l-2 border-buddy-green">
+        <h3 className="font-heading font-semibold">Deposit to wallet</h3>
+        <p className="text-xs text-buddy-text-secondary mt-1">Multi-step, secure deposit. Review details before any payment is initiated. Supported: M-Pesa, Card, PayPal (via Flutterwave, Paystack, Stripe).</p>
+      </Card>
+
+      <h3 className="font-heading font-semibold">Choose amount / bundle</h3>
       <div className="space-y-2">
         {bundles.map((b) => (
           <button key={b.id} onClick={() => { setSelected(b.id); setShowCustom(false); }}
-            className={`w-full p-4 rounded-xl border-2 text-left transition-colors flex items-center gap-3 ${
-              selected === b.id ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface hover:border-buddy-text-secondary/30'
-            }`}>
+            className={`w-full p-4 rounded-xl border-2 text-left transition-colors flex items-center gap-3 ${selected === b.id ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface hover:border-buddy-text-secondary/30'}`}>
             <ArtifactIcon artifact={b.artifact_type} size={28} />
             <div className="flex-1">
               <p className="font-medium text-sm">{b.quantity} {b.artifact_label}s</p>
               <p className="text-xs text-buddy-text-secondary">${b.price_usd.toFixed(2)} USD</p>
             </div>
-            {b.savings > 0 && (
-              <Badge variant="green" label={`Save $${b.savings.toFixed(2)}`} size="sm" />
-            )}
+            {b.savings > 0 && <Badge variant="green" label={`Save $${b.savings.toFixed(2)}`} size="sm" />}
           </button>
         ))}
       </div>
@@ -387,71 +410,76 @@ function BuyTab({ refetch }: { refetch: () => void }) {
             <label className="text-xs font-medium text-buddy-text-secondary mb-1 block">Artifact Type</label>
             <div className="flex gap-1.5 flex-wrap">
               {ALL_ARTIFACTS.map((a) => (
-                <button key={a} onClick={() => setCustomType(a)}
-                  className={`p-2 rounded-lg border text-xs transition-colors ${
-                    customType === a ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'
-                  }`}>
+                <button key={a} onClick={() => setCustomType(a)} className={`p-2 rounded-lg border text-xs transition-colors ${customType === a ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>
                   <ArtifactIcon artifact={a} size={20} />
                 </button>
               ))}
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Input label="Quantity" type="number" min={1} max={100000} value={customQty}
-              onChange={(e) => setCustomQty(parseInt(e.target.value) || 1)} />
+            <Input label="Quantity" type="number" min={1} max={100000} value={customQty} onChange={(e) => setCustomQty(parseInt(e.target.value) || 1)} />
             <div className="text-right flex-shrink-0">
-              {customUsd !== null ? (
-                <>
-                  <p className="font-display font-bold text-buddy-green">${customUsd.toFixed(2)}</p>
-                  <p className="text-[10px] text-buddy-text-secondary">${(customUsd / customQty).toFixed(2)} each</p>
-                </>
-              ) : (
-                <p className="text-xs text-buddy-text-secondary">--</p>
-              )}
+              {customUsd !== null ? (<><p className="font-display font-bold text-buddy-green">${customUsd.toFixed(2)}</p><p className="text-[10px] text-buddy-text-secondary">${(customUsd / customQty).toFixed(2)} each</p></>) : <p className="text-xs text-buddy-text-secondary">--</p>}
             </div>
           </div>
-          <Button size="sm" onClick={() => handlePurchase(customType, customQty)}
-            isLoading={isPurchasing}>Purchase {customQty} {customType}</Button>
+          <Button size="sm" onClick={() => handlePurchase(customType, customQty)} isLoading={isPurchasing}>Review deposit</Button>
         </Card>
       )}
 
       <div>
-        <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Payment Method</label>
-        <div className="grid grid-cols-2 gap-2">
+        <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Payment method</label>
+        <div className="grid grid-cols-3 gap-2">
           {[
-            { value: 'card', label: 'Card', icon: CreditCard },
             { value: 'mpesa', label: 'M-Pesa', icon: Smartphone },
+            { value: 'card', label: 'Card', icon: CreditCard },
+            { value: 'paypal', label: 'PayPal', icon: DollarSign },
           ].map(({ value, label, icon: Icon }) => (
-            <button key={value} onClick={() => setMethod(value)}
-              className={`flex items-center gap-2 p-3 rounded-xl border transition-colors ${method === value ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface hover:border-buddy-text-secondary/30'}`}>
+            <button key={value} onClick={() => setMethod(value as any)} className={`flex items-center gap-2 p-3 rounded-xl border transition-colors ${method === value ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface hover:border-buddy-text-secondary/30'}`}>
               <Icon size={16} /> <span className="text-sm">{label}</span>
             </button>
           ))}
         </div>
       </div>
 
-      {method === 'mpesa' && (
-        <Input label="M-Pesa Phone Number" value={mpesaPhone} onChange={(e) => setMpesaPhone(e.target.value)} placeholder="+254 712 345 678" />
-      )}
+      <div>
+        <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Provider</label>
+        <div className="flex gap-2 flex-wrap">
+          {(['auto', 'flutterwave', 'paystack', 'stripe'] as const).map((p) => (
+            <button key={p} onClick={() => setProvider(p)} className={`px-3 py-2 rounded-lg border text-xs ${provider === p ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>{p === 'auto' ? 'Auto (recommended)' : p[0].toUpperCase() + p.slice(1)}</button>
+          ))}
+        </div>
+        <p className="text-[10px] text-buddy-text-secondary mt-1">Cards/PayPal: Flutterwave, Paystack, or Stripe. M-Pesa: Daraja/Flutterwave. Test keys active.</p>
+      </div>
 
-      {method === 'card' && (
-        <Card className="p-4 bg-buddy-green/5 border border-buddy-green/20 rounded-xl">
-          <p className="text-sm text-buddy-text-secondary text-center">
-            You'll be redirected to Flutterwave's secure checkout to complete your card payment.
-          </p>
-        </Card>
-      )}
+      {method === 'mpesa' && <Input label="M-Pesa Phone Number" value={mpesaPhone} onChange={(e) => setMpesaPhone(e.target.value)} placeholder="+254 712 345 678" />}
 
       {selected && !showCustom && (
-        <Button className="w-full" size="lg" onClick={() => {
-          const bundle = bundles.find((b) => b.id === selected);
-          if (bundle) handlePurchase(bundle.artifact_type, bundle.quantity, selected);
-        }} isLoading={isPurchasing}>
-          Purchase Tokens
+        <Button className="w-full" size="lg" onClick={() => { const bundle = bundles.find((b) => b.id === selected); if (bundle) handlePurchase(bundle.artifact_type, bundle.quantity, selected); }} isLoading={isPurchasing}>
+          Review deposit
         </Button>
       )}
 
       {error && <p className="text-xs text-buddy-red text-center">{error}</p>}
+
+      {review && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => !isPurchasing && setReview(null)}>
+          <Card className="p-6 max-w-md w-full space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-heading text-lg font-semibold">Review deposit</h3>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Item</span><span className="font-medium">{review.label}</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Amount</span><span className="font-medium">${review.amount.toFixed(2)} USD</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Method</span><span className="font-medium">{method.toUpperCase()}</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Provider</span><span className="font-medium">{provider}</span></div>
+              {method === 'mpesa' && <div className="flex justify-between"><span className="text-buddy-text-secondary">M-Pesa number</span><span className="font-medium">{mpesaPhone}</span></div>}
+            </div>
+            <div className="text-xs text-buddy-text-secondary bg-buddy-surface p-3 rounded-xl">Confirm only if these details are correct. Your wallet is credited after successful payment confirmation.</div>
+            <div className="flex gap-2">
+              <Button variant="ghost" className="flex-1" onClick={() => setReview(null)} disabled={isPurchasing}>Cancel</Button>
+              <Button className="flex-1" onClick={confirmAndPay} isLoading={isPurchasing}>Confirm & pay</Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
@@ -758,8 +786,10 @@ function HistoryTab() {
 function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; refetch: () => void }) {
   const [artifactType, setArtifactType] = useState('dumbbell');
   const [quantity, setQuantity] = useState(10);
-  const [method, setMethod] = useState('mpesa');
+  const [method, setMethod] = useState<'mpesa' | 'bank_transfer' | 'paypal'>('mpesa');
+  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe'>('auto');
   const [phone, setPhone] = useState('');
+  const [paypalEmail, setPaypalEmail] = useState('');
   const [source, setSource] = useState<'regular' | 'creator'>('regular');
 
   const [banks, setBanks] = useState<{ code: string; name: string }[]>([]);
@@ -773,6 +803,7 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
+  const [review, setReview] = useState<any>(null);
 
   const sourceList = source === 'creator' ? (balance?.creator_balance || []) : (balance?.regular_balance || []);
   const balanceItem = sourceList.find((b) => b.artifact_type === artifactType);
@@ -806,15 +837,37 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
   const handleWithdraw = async () => {
     if (quantity > available) { setError(`Insufficient ${artifactType} balance. You have ${available}.`); return; }
     if (method === 'mpesa' && !phone.trim()) { setError('Phone number required for M-Pesa.'); return; }
+    if (method === 'paypal' && !paypalEmail.trim()) { setError('PayPal email is required.'); return; }
     if (method === 'bank_transfer' && (!bankAccount.trim() || !bankCode || !accountName)) { setError('Complete bank account details first.'); return; }
+    setError('');
+    try {
+      const previewRes = await walletApi.previewWithdraw({
+        artifact_type: artifactType, quantity, method, provider, source,
+        phone_number: phone, bank_account: bankAccount, bank_code: bankCode, account_name: accountName, paypal_email: paypalEmail,
+      } as any);
+      setReview(previewRes.data);
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
+      setError(data?.message || 'Could not prepare withdrawal review.');
+    }
+  };
+
+  const confirmWithdraw = async () => {
+    if (!review) return;
     setIsSubmitting(true);
     setError('');
     try {
       const opts = method === 'mpesa'
         ? { phone_number: phone }
-        : { bank_account: bankAccount, bank_code: bankCode, account_name: accountName };
-      await walletApi.withdraw(artifactType, quantity, method, { ...opts, source });
-      setSuccess(`Withdrawal of ${quantity} ${artifactType}(s) processed!`);
+        : method === 'paypal'
+          ? { paypal_email: paypalEmail }
+          : { bank_account: bankAccount, bank_code: bankCode, account_name: accountName };
+      const res = await walletApi.withdraw(artifactType, quantity, method, { ...opts, source, provider, confirmed: true, idempotency_key: `wd-${Date.now()}-${Math.random().toString(36).slice(2,8)}` } as any);
+      const data = (res as any).data || res;
+      setReview(null);
+      setSuccess(data?.status === 'pending'
+        ? `Withdrawal submitted (${quantity} ${artifactType}). Funds reserved — settlement is pending confirmation.`
+        : `Withdrawal of ${quantity} ${artifactType}(s) processed!`);
       refetch();
     } catch (err: unknown) {
       const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
@@ -828,7 +881,7 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
     return (
       <Card className="p-8 text-center">
         <DollarSign size={48} className="mx-auto text-buddy-green mb-4" />
-        <h3 className="font-heading text-lg font-semibold mt-4">Withdrawal Complete</h3>
+        <h3 className="font-heading text-lg font-semibold mt-4">Withdrawal submitted</h3>
         <p className="text-buddy-text-secondary text-sm mt-1">{success}</p>
         <Button variant="outline" className="mt-4" onClick={() => { setSuccess(''); setResolved(false); setAccountName(''); }}>New Withdrawal</Button>
       </Card>
@@ -902,8 +955,9 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
           {[
             { value: 'mpesa', label: 'M-Pesa', icon: Smartphone },
             { value: 'bank_transfer', label: 'Bank Transfer', icon: Building2 },
+            { value: 'paypal', label: 'PayPal', icon: DollarSign },
           ].map(({ value, label, icon: Icon }) => (
-            <button key={value} onClick={() => { setMethod(value); setResolved(false); setAccountName(''); }}
+            <button key={value} onClick={() => { setMethod(value as any); setResolved(false); setAccountName(''); }}
               className={`w-full p-3 rounded-xl border text-left text-sm flex items-center gap-3 transition-colors ${
                 method === value ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface hover:border-buddy-text-secondary/30'
               }`}>
@@ -913,9 +967,22 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
         </div>
       </div>
 
+      <div>
+        <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Provider</label>
+        <div className="flex gap-2 flex-wrap">
+          {(['auto','flutterwave','paystack','stripe'] as const).map((p) => (
+            <button key={p} onClick={() => setProvider(p)} className={`px-3 py-2 rounded-lg border text-xs ${provider === p ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>{p === 'auto' ? 'Auto' : p[0].toUpperCase()+p.slice(1)}</button>
+          ))}
+        </div>
+      </div>
+
       {method === 'mpesa' && (
         <Input label="M-Pesa Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)}
           placeholder="+254 712 345 678" />
+      )}
+
+      {method === 'paypal' && (
+        <Input label="PayPal email" value={paypalEmail} onChange={(e) => setPaypalEmail(e.target.value)} placeholder="you@example.com" />
       )}
 
       {method === 'bank_transfer' && (
@@ -952,8 +1019,28 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
 
       <Button className="w-full" size="lg" onClick={handleWithdraw} isLoading={isSubmitting}
         disabled={quantity > available || quantity < 1 || (method === 'bank_transfer' && !resolved)}>
-        {method === 'bank_transfer' ? 'Withdraw to Bank' : 'Withdraw to M-Pesa'}
+        Review withdrawal
       </Button>
+
+      {review && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => !isSubmitting && setReview(null)}>
+          <Card className="p-6 max-w-md w-full space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-heading text-lg font-semibold">Review withdrawal</h3>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Amount</span><span className="font-medium">{review.quantity} {review.artifact_label}</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Value</span><span className="font-medium">USD {Number(review.fiat_amount_usd).toFixed(2)}</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Source</span><span className="font-medium">{review.source}</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Method</span><span className="font-medium">{String(review.method).toUpperCase()}</span></div>
+              <div className="flex justify-between"><span className="text-buddy-text-secondary">Destination</span><span className="font-medium text-right break-all">{Object.values(review.destination || {}).filter(Boolean).join(' · ') || '—'}</span></div>
+            </div>
+            <div className="text-xs text-buddy-text-secondary bg-buddy-surface p-3 rounded-xl">Confirm only if the destination is correct. Funds are reserved after confirmation and released only after settlement/failure handling.</div>
+            <div className="flex gap-2">
+              <Button variant="ghost" className="flex-1" onClick={() => setReview(null)} disabled={isSubmitting}>Cancel</Button>
+              <Button className="flex-1" onClick={confirmWithdraw} isLoading={isSubmitting}>Confirm withdrawal</Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

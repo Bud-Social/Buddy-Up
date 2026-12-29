@@ -45,6 +45,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
   Set<String> _savedIds = {};
   bool _checkpointLoaded = false;
   String _recentFilter = 'all';
+  VoidCallback? _syncListener;
 
   @override
   void initState() {
@@ -55,7 +56,21 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
       // the workout detail sheet + share flows.
       ref.read(analyticsLogProvider.notifier).loadWorkouts();
       _loadLocal();
+      final svc = ref.read(activityQueueServiceProvider);
+      _syncListener = () {
+        if (mounted) setState(() {});
+      };
+      svc.syncing.addListener(_syncListener!);
     });
+  }
+
+  @override
+  void dispose() {
+    final l = _syncListener;
+    if (l != null) {
+      ref.read(activityQueueServiceProvider).syncing.removeListener(l);
+    }
+    super.dispose();
   }
 
   String _activityId(ActivityRecent a) => a.id.isNotEmpty
@@ -99,6 +114,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     ]);
     ref.invalidate(analyticsTodayProvider);
     ref.invalidate(recentActivityHighlightsProvider);
+    ref.invalidate(pendingActivityIdsProvider);
   }
 
   void _openDetail(ActivityRecent a) => showActivityDetailSheet(context, a);
@@ -254,6 +270,9 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     final workoutHistory = ref.watch(analyticsLogProvider).items;
     final today = ref.watch(analyticsTodayProvider);
     final highlights = ref.watch(recentActivityHighlightsProvider);
+    final pendingIds =
+        ref.watch(pendingActivityIdsProvider).valueOrNull ?? const <String>{};
+    final queue = ref.watch(activityQueueServiceProvider);
 
     return Scaffold(
       appBar: MainAppBar(
@@ -472,6 +491,9 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                       saved: true,
                       onToggleSaved: () => _toggleSaved(a),
                       onTap: () => _openDetail(a),
+                      syncStatus: pendingIds.contains(a.id)
+                          ? (queue.syncing.value ? 'syncing' : 'pending')
+                          : null,
                     ),
             ],
 
@@ -597,6 +619,9 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 onToggleSaved: () => _toggleSaved(e.activity!),
                 onShare: (anchor) => _shareActivity(e.activity!, anchor),
                 onTap: () => _openDetail(e.activity!),
+                syncStatus: pendingIds.contains(e.activity!.id)
+                    ? (queue.syncing.value ? 'syncing' : 'pending')
+                    : null,
               )
             else
               _workoutTile(cs, e.workout!, e.raw),
