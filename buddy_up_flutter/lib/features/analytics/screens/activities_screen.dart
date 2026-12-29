@@ -271,7 +271,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     final today = ref.watch(analyticsTodayProvider);
     final highlights = ref.watch(recentActivityHighlightsProvider);
     final pendingIds =
-        ref.watch(pendingActivityIdsProvider).valueOrNull ?? const <String>{};
+        ref.watch(pendingActivityIdsProvider).asData?.value ?? const <String>{};
     final queue = ref.watch(activityQueueServiceProvider);
 
     return Scaffold(
@@ -468,6 +468,8 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 activity?.recent ?? const <ActivityRecent>[],
                 workoutRecents,
                 workoutHistory,
+                pendingIds,
+                queue.syncing.value,
               ),
             ],
 
@@ -544,6 +546,8 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
     List<ActivityRecent> activities,
     List<WorkoutRecent> workouts,
     List<Map<String, dynamic>> historyItems,
+    Set<String> pendingIds,
+    bool isSyncing,
   ) {
     // Merge newest-first. Workout dates fall back to the resolved raw
     // history row's performed_at/created_at (WorkoutRecent carries no
@@ -620,7 +624,7 @@ class _ActivitiesScreenState extends ConsumerState<ActivitiesScreen> {
                 onShare: (anchor) => _shareActivity(e.activity!, anchor),
                 onTap: () => _openDetail(e.activity!),
                 syncStatus: pendingIds.contains(e.activity!.id)
-                    ? (queue.syncing.value ? 'syncing' : 'pending')
+                    ? (isSyncing ? 'syncing' : 'pending')
                     : null,
               )
             else

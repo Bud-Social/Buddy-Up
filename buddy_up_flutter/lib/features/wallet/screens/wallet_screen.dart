@@ -1057,7 +1057,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
         ? _phoneCtrl.text.trim()
         : _method == 'paypal'
             ? _paypalCtrl.text.trim()
-            : '${_bankCode} / ${_bankAccountCtrl.text.trim()}';
+            : '$_bankCode / ${_bankAccountCtrl.text.trim()}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

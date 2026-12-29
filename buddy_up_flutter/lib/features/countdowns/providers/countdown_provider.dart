@@ -255,7 +255,7 @@ class CountdownsNotifier extends Notifier<CountdownsState> {
       // Keep offline-created countdowns visible until their outbox create syncs.
       final owner = _ownerId;
       if (owner != null) {
-        final pending = await _outbox.pending(owner);
+        final pending = await ref.read(outboxStoreProvider).pending(owner);
         final pendingCreates = pending.where((o) => o.kind == 'countdown.create' && (o.tempId ?? '').isNotEmpty);
         final serverIds = countdowns.map((c) => c.id).toSet();
         for (final op in pendingCreates) {

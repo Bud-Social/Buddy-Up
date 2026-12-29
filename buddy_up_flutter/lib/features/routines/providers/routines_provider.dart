@@ -307,7 +307,7 @@ class RoutinesNotifier extends Notifier<RoutinesState> {
       var routines = parsed.routines;
       // Keep offline-created routines visible until their outbox create syncs.
       if (_ownerId != null) {
-        final pending = await _outbox.pending(_ownerId!);
+        final pending = await ref.read(outboxStoreProvider).pending(_ownerId!);
         final pendingCreates = pending.where((o) => o.kind == 'routine.create' && (o.tempId ?? '').isNotEmpty);
         final serverIds = routines.map((r) => r.id).toSet();
         for (final op in pendingCreates) {
