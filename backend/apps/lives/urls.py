@@ -30,6 +30,7 @@ urlpatterns = [
     path('<uuid:live_id>/recording/download/', views.LiveRecordingDownloadView.as_view(), name='recording_download'),
     path('<uuid:live_id>/watermarked-replay/', views.WatermarkedReplayView.as_view(), name='watermarked_replay'),
     path('<uuid:live_id>/attendees/', views.LiveAttendeesView.as_view(), name='attendees'),
+    path('<uuid:live_id>/gifts/', views.LiveGiftSummaryView.as_view(), name='gift_summary'),
     path('<uuid:live_id>/replay/view/', views.ReplayViewRecordView.as_view(), name='replay_view'),
     path('<uuid:live_id>/visibility/', views.LiveVisibilityView.as_view(), name='visibility'),
     path('<uuid:live_id>/feedback/', views.LiveFeedbackView.as_view(), name='feedback'),

@@ -12,7 +12,7 @@ from apps.accounts.models import User
 from apps.profiles.models import Profile
 from apps.wallet.models import ArtifactTransaction
 
-from .models import BuddyLive
+from .models import BuddyLive, LiveAttendee
 
 
 class LiveBrowseTests(TestCase):
@@ -535,3 +535,154 @@ class LivekitTokenClaimTests(TestCase):
         video = self._decode(token)['video']
         self.assertFalse(video['canPublish'])
         self.assertFalse(video.get('canPublishSources'))
+
+
+class LivekitAudioOnlySourcesTests(TestCase):
+    """audio_only lives are microphone-only for every role."""
+
+    @staticmethod
+    def _decode(token):
+        import base64
+        import json
+        payload = token.split('.')[1]
+        payload += '=' * (-len(payload) % 4)
+        return json.loads(base64.urlsafe_b64decode(payload))
+
+    def setUp(self):
+        self.host_user = User.objects.create_user(
+            email='lk_audio_host@example.com', password='TestPass123!')
+        self.host = Profile.objects.create(
+            user=self.host_user, username='lk_audio_host', display_name='Host')
+        self.live = BuddyLive.objects.create(
+            host=self.host, title='Audio live', live_type='audio',
+            category='strength', status='live', media_mode='audio_only',
+        )
+
+    def test_audio_only_host_token_has_microphone_only(self):
+        from rest_framework.test import APIRequestFactory
+
+        from .provider_service import get_live_credentials
+
+        request = APIRequestFactory().get('/api/v1/lives/credentials/')
+        request.user = self.host_user
+        with override_settings(**TEST_LIVEKIT):
+            credentials = get_live_credentials(
+                self.live, request=request, can_publish=True)
+        token = credentials['livekit']['token']
+        sources = self._decode(token)['video']['canPublishSources']
+        self.assertEqual(sources, ['microphone'])
+
+    def test_host_video_host_token_keeps_camera_and_screen_share(self):
+        from rest_framework.test import APIRequestFactory
+
+        from .provider_service import get_live_credentials
+
+        self.live.media_mode = 'host_video'
+        self.live.save(update_fields=['media_mode'])
+        request = APIRequestFactory().get('/api/v1/lives/credentials/')
+        request.user = self.host_user
+        with override_settings(**TEST_LIVEKIT):
+            credentials = get_live_credentials(
+                self.live, request=request, can_publish=True)
+        token = credentials['livekit']['token']
+        sources = self._decode(token)['video']['canPublishSources']
+        self.assertEqual(
+            sources,
+            ['microphone', 'camera', 'screen_share', 'screen_share_audio'],
+        )
+
+
+class _FakeChannelLayer:
+    """Captures group_send traffic for best-effort broadcast tests."""
+
+    def __init__(self):
+        self.sent = []
+
+    async def group_send(self, group, message):
+        self.sent.append((group, message))
+
+
+class LiveHandRaiseBroadcastTests(TestCase):
+    """A speaker hand-raise must reach the room, not just the host's socket."""
+
+    def setUp(self):
+        self.host_user = User.objects.create_user(
+            email='hand_host@example.com', password='TestPass123!')
+        self.host = Profile.objects.create(
+            user=self.host_user, username='hand_host', display_name='Host')
+        self.requester_user = User.objects.create_user(
+            email='hand_req@example.com', password='TestPass123!')
+        self.requester = Profile.objects.create(
+            user=self.requester_user, username='hand_req', display_name='Requester')
+        self.live = BuddyLive.objects.create(
+            host=self.host, title='Hand live', live_type='open_sweat',
+            category='strength', status='live', media_mode='host_video',
+            access='public',
+        )
+        LiveAttendee.objects.create(live=self.live, user=self.requester, role='attendee')
+
+        self.client = APIClient()
+        refresh = RefreshToken.for_user(self.requester_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+
+    def test_request_to_speak_broadcasts_live_cohost_request(self):
+        fake = _FakeChannelLayer()
+        with mock.patch('channels.layers.get_channel_layer', return_value=fake), \
+             mock.patch('apps.notifications.tasks.send_cohost_request_notification.delay'):
+            response = self.client.post(
+                f'/api/v1/lives/{self.live.id}/co-host/request/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        matches = [
+            (group, message) for group, message in fake.sent
+            if message.get('type') == 'live_cohost_request'
+        ]
+        self.assertEqual(len(matches), 1)
+        group, message = matches[0]
+        self.assertEqual(group, f'live_{self.live.id}')
+        data = message['data']
+        self.assertEqual(data['type'], 'live_cohost_request')
+        self.assertEqual(data['user_id'], str(self.requester.user_id))
+        self.assertEqual(data['username'], 'hand_req')
+
+
+class LiveGiftSummaryTests(TestCase):
+    """Gift totals survive the live via the transaction ledger."""
+
+    def setUp(self):
+        self.host_user = User.objects.create_user(
+            email='gifts_host@example.com', password='TestPass123!')
+        self.host = Profile.objects.create(
+            user=self.host_user, username='gifts_host', display_name='Host')
+        self.gifter_user = User.objects.create_user(
+            email='gifts_gifter@example.com', password='TestPass123!')
+        self.gifter = Profile.objects.create(
+            user=self.gifter_user, username='gifts_gifter', display_name='Gifter')
+        self.live = BuddyLive.objects.create(
+            host=self.host, title='Gift live', live_type='open_sweat',
+            category='strength', status='live', access='public',
+        )
+        for qty in (5, 2):
+            ArtifactTransaction.objects.create(
+                user=self.gifter, transaction_type='tip_sent',
+                artifact_type='dumbbell', quantity=qty, direction='debit',
+                status='completed', reference_id=f'live_{self.live.id}',
+            )
+
+        self.client = APIClient()
+        refresh = RefreshToken.for_user(self.host_user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {refresh.access_token}')
+
+    def test_gift_summary_endpoint(self):
+        response = self.client.get(f'/api/v1/lives/{self.live.id}/gifts/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        data = response.data['data']
+        self.assertEqual(data['totals'], {'dumbbell': 7})
+        self.assertEqual(len(data['top_givers']), 1)
+        self.assertEqual(data['top_givers'][0]['total'], 7)
+        self.assertEqual(data['top_givers'][0]['count'], 2)
+
+    def test_serializer_exposes_gift_totals(self):
+        from .serializers import BuddyLiveSerializer
+
+        payload = BuddyLiveSerializer(self.live).data
+        self.assertEqual(payload['gift_totals'], {'dumbbell': 7})

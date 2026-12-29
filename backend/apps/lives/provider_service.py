@@ -221,11 +221,15 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
     if can_publish:
         from livekit import api as livekit_api
 
+        # audio_only lives are microphone-only for every role. Granting a
+        # camera or screen share there would contradict the mode the host
+        # picked, so the claim is gated on the mode, not on who is asking.
+        is_audio_only = live.media_mode == 'audio_only'
         publish_sources = [livekit_api.TrackSource.MICROPHONE]
         is_host = profile is not None and profile.pk == live.host_id
-        if is_host or live.media_mode in ('speaker_stage', 'everyone_av'):
+        if not is_audio_only and (is_host or live.media_mode in ('speaker_stage', 'everyone_av')):
             publish_sources.append(livekit_api.TrackSource.CAMERA)
-        if profile is not None:
+        if not is_audio_only and profile is not None:
             from .access import is_host_or_cohost
 
             if is_host_or_cohost(live, profile):

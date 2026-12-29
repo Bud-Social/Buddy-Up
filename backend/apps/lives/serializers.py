@@ -4,6 +4,7 @@ from rest_framework import serializers
 from apps.gyms.models import Gym
 from .models import BuddyLive, LiveAttendee
 from .access import replay_admitted as _replay_admitted
+from .gifts import live_gift_totals
 
 
 class EndLiveInputSerializer(serializers.Serializer):
@@ -29,6 +30,7 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
     replay_views = serializers.SerializerMethodField()
     community_name = serializers.SerializerMethodField()
     watermarked_replay_url = serializers.SerializerMethodField()
+    gift_totals = serializers.SerializerMethodField()
 
     class Meta:
         model = BuddyLive
@@ -43,7 +45,7 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
             'is_recurring', 'recurrence_rule', 'equipment_list',
             'recording_consent',
             'recording_status', 'mux_status',
-            'watermark_status', 'watermarked_replay_url',
+            'watermark_status', 'watermarked_replay_url', 'gift_totals',
             'host', 'viewer_count', 'is_joined', 'has_rsvped', 'rsvp_reminder_minutes', 'rsvp_count',
             'created_at', 'updated_at',
         ]
@@ -53,6 +55,11 @@ class BuddyLiveSerializer(serializers.ModelSerializer):
         if not obj.community_id:
             return ''
         return obj.community.group_name or ''
+
+    def get_gift_totals(self, obj):
+        # Derived from the settled gift ledger, so it is correct both
+        # mid-live and after the live ends (Redis totals are volatile).
+        return live_gift_totals(obj.id)
 
     def get_host(self, obj):
         return {

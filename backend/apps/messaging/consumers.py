@@ -1042,6 +1042,9 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
     async def live_cohost_request(self, event): await self.send_json(event)
     async def live_cohost_response(self, event): await self.send_json(event)
     async def live_cohost_removed(self, event): await self.send_json(event)
+    async def live_ended(self, event): await self.send_json(event)
+    async def live_moderated(self, event): await self.send_json(event)
+    async def live_gift_refund(self, event): await self.send_json(event)
     async def live_poll(self, event): await self.send_json(event)
     async def live_poll_update(self, event): await self.send_json(event)
     async def live_feedback_pin(self, event): await self.send_json(event)
@@ -1156,4 +1159,6 @@ class RandomDropConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
         })
 
     async def random_drop_join_pool(self, event): await self.send_json(event['data'])
+    async def random_drop_leave_pool(self, event): await self.send_json(event['data'])
+    async def random_drop_ready(self, event): await self.send_json(event['data'])
     async def random_drop_match_found(self, event): await self.send_json(event['data'])

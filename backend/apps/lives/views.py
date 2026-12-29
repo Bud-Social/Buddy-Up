@@ -39,6 +39,26 @@ def get_live_viewer_count(live_id):
         return 0
 
 
+def broadcast_live_event(live_id, event_type, data=None):
+    """Relay an event to everyone connected to a live room.
+
+    Best-effort by design: a failed broadcast must never fail the request
+    that triggered it (the push notification / REST response still stands).
+    """
+    try:
+        from asgiref.sync import async_to_sync
+        from channels.layers import get_channel_layer
+
+        payload = dict(data or {})
+        payload['type'] = event_type
+        async_to_sync(get_channel_layer().group_send)(f'live_{live_id}', {
+            'type': event_type,
+            'data': payload,
+        })
+    except Exception:  # noqa: BLE001 - broadcast delivery is best-effort
+        logger.exception('Could not broadcast %s for live %s', event_type, live_id)
+
+
 def grant_livekit_speaker_permission(live, profile):
     """Update an already-connected speaker after a host approval."""
     if live.status != 'live':
@@ -52,13 +72,15 @@ def grant_livekit_speaker_permission(live, profile):
             lk = lk_api.LiveKitAPI(url, getattr(settings, 'LIVEKIT_API_KEY', ''), getattr(settings, 'LIVEKIT_API_SECRET', ''))
             try:
                 sources = [lk_api.TrackSource.MICROPHONE]
-                if live.media_mode in ('speaker_stage', 'everyone_av'):
-                    sources.append(lk_api.TrackSource.CAMERA)
-                # Both call sites of this helper promote co-hosts, whose UI has
-                # a Share Screen button — keep those tracks publishable after
-                # the permission overwrite.
-                sources.append(lk_api.TrackSource.SCREEN_SHARE)
-                sources.append(lk_api.TrackSource.SCREEN_SHARE_AUDIO)
+                if live.media_mode != 'audio_only':
+                    if live.media_mode in ('speaker_stage', 'everyone_av'):
+                        sources.append(lk_api.TrackSource.CAMERA)
+                    # Both call sites of this helper promote co-hosts, whose UI
+                    # has a Share Screen button — keep those tracks publishable
+                    # after the permission overwrite. Audio-only lives have no
+                    # screen and no camera to share.
+                    sources.append(lk_api.TrackSource.SCREEN_SHARE)
+                    sources.append(lk_api.TrackSource.SCREEN_SHARE_AUDIO)
                 await lk.room.update_participant(lk_api.UpdateParticipantRequest(
                     room=str(live.id),
                     identity=str(profile.user_id),
@@ -408,6 +430,14 @@ class EndLiveView(views.APIView):
         serializer.is_valid(raise_exception=True)
         live.replay_saved = serializer.validated_data['save_replay']
         live.save(update_fields=['status', 'ended_at', 'replay_saved'])
+
+        # Everyone still connected must learn the room is over, or they sit
+        # in a dead room until their own socket times out.
+        broadcast_live_event(live.id, 'live_ended', {
+            'live_id': str(live.id),
+            'ended_at': live.ended_at.isoformat(),
+            'replay_saved': live.replay_saved,
+        })
 
         # Moderation-first: always finalize the staff archive. Public
         # publishing is gated on consent inside process_live_replay, so the
@@ -841,6 +871,17 @@ class RefundGiftView(views.APIView):
         tx.status = 'refunded'
         tx.save(update_fields=['status'])
 
+        # The room's gift totals and the sender's chat line must reflect the
+        # refund, otherwise viewers keep seeing a gift that no longer stands.
+        broadcast_live_event(live.id, 'live_gift_refund', {
+            'live_id': str(live.id),
+            'tx_id': str(tx.id),
+            'sender_id': str(counterparty.user_id),
+            'sender_name': counterparty.display_name,
+            'artifact_type': tx.artifact_type,
+            'quantity': tx.quantity,
+        })
+
         ArtifactTransaction.objects.create(
             user=live.host, transaction_type='refund',
             artifact_type=tx.artifact_type, quantity=tx.quantity,
@@ -887,6 +928,18 @@ class AddCoHostView(views.APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         live.co_hosts.add(profile)
+        # A direct add must re-grant a connected participant too — their token
+        # still carries the old (subscriber-only) claims until they rejoin.
+        media_permission_updated = grant_livekit_speaker_permission(live, profile)
+        broadcast_live_event(live.id, 'live_cohost_response', {
+            'user_id': str(profile.user_id),
+            'username': profile.username,
+            'display_name': profile.display_name,
+            'avatar_url': profile.avatar_url,
+            'action': 'approve',
+            'direct': True,
+            'media_permission_updated': media_permission_updated,
+        })
         return Response({
             'success': True, 'data': None,
             'message': f'@{profile.username} is now a co-host.',
@@ -906,6 +959,13 @@ class AddCoHostView(views.APIView):
         serializer.is_valid(raise_exception=True)
         profile = get_object_or_404(Profile, username=serializer.validated_data['username'])
         live.co_hosts.remove(profile)
+        # The demoted user's UI must drop their co-host controls immediately;
+        # without this broadcast they keep a stale crown until a reload.
+        broadcast_live_event(live.id, 'live_cohost_removed', {
+            'user_id': str(profile.user_id),
+            'username': profile.username,
+            'display_name': profile.display_name,
+        })
         return Response({
             'success': True, 'data': None,
             'message': f'@{profile.username} is no longer a co-host.',
@@ -1047,23 +1107,24 @@ class RespondCohostInviteView(views.APIView):
             live.co_hosts.add(profile)
             live.attendees.filter(user=profile).update(role='co_host')
             media_permission_updated = grant_livekit_speaker_permission(live, profile)
-            try:
-                from asgiref.sync import async_to_sync
-                from channels.layers import get_channel_layer
-                async_to_sync(get_channel_layer().group_send)(f'live_{live.id}', {
-                    'type': 'live_cohost_response',
-                    'data': {
-                        'type': 'live_cohost_response',
-                        'user_id': str(profile.user_id),
-                        'username': profile.username,
-                        'display_name': profile.display_name,
-                        'avatar_url': profile.avatar_url,
-                        'action': 'approve',
-                        'media_permission_updated': media_permission_updated,
-                    },
-                })
-            except Exception:  # noqa: BLE001 - notification delivery is best-effort
-                logger.exception('Could not broadcast co-host acceptance for live %s', live.id)
+            broadcast_live_event(live.id, 'live_cohost_response', {
+                'user_id': str(profile.user_id),
+                'username': profile.username,
+                'display_name': profile.display_name,
+                'avatar_url': profile.avatar_url,
+                'action': 'approve',
+                'media_permission_updated': media_permission_updated,
+            })
+        else:
+            # The host must learn their invite was declined; until now the
+            # decline only answered the invitee and left the host hanging.
+            broadcast_live_event(live.id, 'live_cohost_response', {
+                'user_id': str(profile.user_id),
+                'username': profile.username,
+                'display_name': profile.display_name,
+                'avatar_url': profile.avatar_url,
+                'action': 'decline',
+            })
 
         return Response({
             'success': True, 'data': None,
@@ -1121,6 +1182,16 @@ class RequestToSpeakView(views.APIView):
 
         from apps.notifications.tasks import send_cohost_request_notification
         send_cohost_request_notification.delay(str(profile.user_id), str(live.id))
+
+        # The room must learn about a hand-raise even when the raising user's
+        # socket is down: the client-side relay only reaches peers who are
+        # still connected to the socket.
+        broadcast_live_event(live.id, 'live_cohost_request', {
+            'user_id': str(profile.user_id),
+            'username': profile.username,
+            'display_name': profile.display_name,
+            'avatar_url': profile.avatar_url,
+        })
 
         return Response({
             'success': True, 'data': None,
@@ -1281,6 +1352,13 @@ class LiveParticipantModerationView(views.APIView):
         if action == 'remove':
             LiveAttendee.objects.filter(live=live, user__user_id=identity).update(is_removed=True, left_at=timezone.now())
             live.co_hosts.filter(user_id=identity).delete()
+        # Viewers need to know an existing participant changed state.
+        moderated_profile = Profile.objects.filter(user__user_id=identity).first()
+        broadcast_live_event(live.id, 'live_moderated', {
+            'user_id': identity,
+            'username': moderated_profile.username if moderated_profile else '',
+            'action': action,
+        })
         return Response({'success': True, 'data': None, 'message': f'Participant {action} applied.', 'errors': None, 'pagination': None})
 
 
@@ -1623,6 +1701,33 @@ class LiveAttendeesView(views.APIView):
         return Response({
             'success': True,
             'data': serializer.data,
+            'message': 'OK',
+            'errors': None,
+            'pagination': None,
+        })
+
+
+class LiveGiftSummaryView(views.APIView):
+    """GET /api/v1/lives/<live_id>/gifts/ — durable gift totals + top givers.
+
+    The Redis totals only live while the live is running; this reads the
+    settled transaction ledger so ended lives and replays keep them.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, live_id):
+        live = get_object_or_404(BuddyLive, id=live_id)
+        if not can_access_live(live, request.user.profile):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'You do not have access to this live session.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+        from .gifts import live_gift_summary
+
+        return Response({
+            'success': True,
+            'data': live_gift_summary(str(live.id)),
             'message': 'OK',
             'errors': None,
             'pagination': None,
