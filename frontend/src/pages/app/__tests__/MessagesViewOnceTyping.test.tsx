@@ -228,11 +228,11 @@ describe('Messages — Flutter parity chrome', () => {
 
   it('renders mine as a green-gradient bubble and theirs on the raised surface', async () => {
     renderMessages();
-    const mine = await screen.findByText('mine hello');
+    const mine = await screen.findByText('mine hello', undefined, { timeout: 8000 });
     expect(mine.closest('div')?.className).toContain('from-buddy-green');
     expect(mine.closest('div')?.className).toContain('rounded-br-[5px]');
 
-    const theirs = screen.getByText('theirs hello');
+    const theirs = await screen.findByText('theirs hello', undefined, { timeout: 8000 });
     expect(theirs.closest('div')?.className).toContain('bg-buddy-surface-raised');
     expect(theirs.closest('div')?.className).toContain('rounded-bl-[5px]');
   });

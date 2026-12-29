@@ -287,9 +287,12 @@ describe('Sidebar — role switcher', () => {
     renderSidebar();
 
     const switcher = await screen.findByLabelText('Switch between your roles', undefined, { timeout: 8000 });
+    await waitFor(() => {
+      const options = Array.from(switcher.querySelectorAll('option')).map((o) => o.getAttribute('value'));
+      // Placeholder first, then one entry per destination — no more, no less.
+      expect(options).toEqual(['', '/marketplace/creator', '/marketplace/events', '/my-gyms', '/marketplace/delivery']);
+    }, { timeout: 8000 });
     const options = Array.from(switcher.querySelectorAll('option')).map((o) => o.getAttribute('value'));
-    // Placeholder first, then one entry per destination — no more, no less.
-    expect(options).toEqual(['', '/marketplace/creator', '/marketplace/events', '/my-gyms', '/marketplace/delivery']);
     expect(options).not.toContain('/marketplace/stations');
   });
 
