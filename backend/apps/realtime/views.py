@@ -31,15 +31,39 @@ class RealtimeHealthView(views.APIView):
         api_secret = getattr(settings, 'LIVEKIT_API_SECRET', '')
         livekit_url = getattr(settings, 'LIVEKIT_URL', '')
         configured = bool(api_key and api_secret and livekit_url)
+        # Prove the key/secret pair is actually accepted by the LiveKit project
+        # (an authenticated REST call). "Configured" only means present — a
+        # mismatched secret still signs tokens that LiveKit rejects with 401.
+        project_auth = 'unconfigured'
+        if configured:
+            try:
+                from asgiref.sync import async_to_sync
+                from livekit import api as livekit_api
+
+                async def _verify():
+                    rest_url = livekit_url.replace('wss://', 'https://').replace('ws://', 'http://')
+                    lk = livekit_api.LiveKitAPI(rest_url, api_key, api_secret)
+                    try:
+                        await lk.room.list_rooms(livekit_api.ListRoomsRequest())
+                    finally:
+                        await lk.aclose()
+
+                async_to_sync(_verify)()
+                project_auth = 'ok'
+            except Exception as exc:  # noqa: BLE001 - surfaced as a safe boolean only
+                logger.warning('LiveKit project auth check failed: %s', exc)
+                project_auth = 'failed'
         return Response({
-            'ok': configured,
+            'ok': configured and project_auth != 'failed',
             'transport': getattr(settings, 'REALTIME_TRANSPORT', 'livekit'),
             'livekit_url': livekit_url,
+            'livekit_api_key': api_key,
             'credentials_configured': configured,
+            'project_auth': project_auth,
             'webhooks_enabled': bool(getattr(settings, 'REALTIME_WEBHOOK_ENABLED', True)),
             'token_ttl_seconds': int(getattr(settings, 'REALTIME_TOKEN_TTL', 900)),
             'checked_at': timezone.now().isoformat(),
-        }, status=status.HTTP_200_OK if configured else status.HTTP_503_SERVICE_UNAVAILABLE)
+        }, status=status.HTTP_200_OK if configured and project_auth != 'failed' else status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
 def _webhook_value(event, name, default=''):
