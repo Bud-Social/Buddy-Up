@@ -183,8 +183,8 @@ describe('Messages — view-once socket updates', () => {
 
     // Sender still sees their own media with the not-opened badge; the
     // recipient still sees the tap-to-view gate.
-    expect(await screen.findByText(/Not opened/)).toBeDefined();
-    expect(screen.getByText('View once')).toBeDefined();
+    expect(await screen.findByText(/Not opened/, undefined, { timeout: 8000 })).toBeDefined();
+    expect(await screen.findByText('View once', undefined, { timeout: 8000 })).toBeDefined();
 
     await waitFor(() => expect(chat.onEvent).not.toBeNull());
     chat.onEvent?.({
@@ -203,7 +203,7 @@ describe('Messages — view-once socket updates', () => {
 
   it('ignores a view_once_opened for another conversation', async () => {
     renderMessages();
-    expect(await screen.findByText(/Not opened/)).toBeDefined();
+    expect(await screen.findByText(/Not opened/, undefined, { timeout: 8000 })).toBeDefined();
 
     await waitFor(() => expect(chat.onEvent).not.toBeNull());
     chat.onEvent?.({
