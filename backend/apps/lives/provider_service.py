@@ -91,6 +91,30 @@ def generate_agora_token(channel_name, uid=0, role='publisher', token_expire_sec
     return '007' + base64.b64encode(compressed).decode('utf-8')
 
 
+def _livekit_source_keys(sources):
+    """Normalize track sources for the JWT ``canPublishSources`` claim.
+
+    LiveKit unmarshals this claim as a list of lowercase enum names
+    (``"microphone"``, ``"camera"``, ``"screen_share"``). A JSON array of
+    protobuf enum ints fails to unmarshal server-side and the whole token is
+    rejected with HTTP 401 on join — hosts could not enter their own live.
+    """
+    keys = []
+    for source in sources or []:
+        if isinstance(source, str):
+            key = source.strip().lower()
+        else:
+            try:
+                from livekit import api as livekit_api
+                key = livekit_api.TrackSource.Name(int(source)).lower()
+            except (ValueError, TypeError, AttributeError):
+                logger.warning('Unknown LiveKit track source %r in token grant', source)
+                continue
+        if key and key != 'unknown' and key not in keys:
+            keys.append(key)
+    return keys
+
+
 def generate_livekit_token(
     room_name, identity, display_name='', avatar_url='', metadata='',
     can_publish=False, can_publish_sources=None, token_expire_sec=None,
@@ -117,7 +141,7 @@ def generate_livekit_token(
                 room=room_name,
                 can_publish=can_publish,
                 can_subscribe=True,
-                can_publish_sources=can_publish_sources if can_publish else [],
+                can_publish_sources=_livekit_source_keys(can_publish_sources) if can_publish else [],
             )
         )
         .with_ttl(datetime.timedelta(seconds=token_expire_sec))
@@ -201,6 +225,14 @@ def get_live_credentials(live, request=None, uid=None, can_publish=False):
         is_host = profile is not None and profile.pk == live.host_id
         if is_host or live.media_mode in ('speaker_stage', 'everyone_av'):
             publish_sources.append(livekit_api.TrackSource.CAMERA)
+        if profile is not None:
+            from .access import is_host_or_cohost
+
+            if is_host_or_cohost(live, profile):
+                # The UI exposes the Share Screen button to host/co-host only;
+                # the claim must allow it or LiveKit rejects those tracks.
+                publish_sources.append(livekit_api.TrackSource.SCREEN_SHARE)
+                publish_sources.append(livekit_api.TrackSource.SCREEN_SHARE_AUDIO)
 
     config_error = get_livekit_config_error()
     livekit_url = get_livekit_url()

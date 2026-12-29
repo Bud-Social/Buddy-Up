@@ -2,7 +2,7 @@ from unittest import mock
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -453,3 +453,85 @@ class ResolveLiveRecordingFieldsTests(TestCase):
         self.assertEqual(fields['mux_processing_error'], 'boom')
         self.assertIn('transcript', fields)
         self.assertIn('replay_url', fields)
+
+
+TEST_LIVEKIT = {
+    'LIVEKIT_URL': 'wss://unit-test.livekit.cloud',
+    'LIVEKIT_API_KEY': 'APIUnitTestKey',
+    'LIVEKIT_API_SECRET': 'unit-test-secret-value-0123456789',
+}
+
+
+class LivekitTokenClaimTests(TestCase):
+    """The JWT canPublishSources claim must be lowercase strings.
+
+    LiveKit unmarshals it as []string; a JSON array of protobuf enum ints
+    fails to parse server-side and the whole token is rejected with HTTP 401,
+    so hosts could not join their own live (regression from 3643dee5).
+    """
+
+    def setUp(self):
+        self.host_user = User.objects.create_user(
+            email='lk_host@example.com', password='TestPass123!')
+        self.host = Profile.objects.create(
+            user=self.host_user, username='lk_host', display_name='Host')
+        self.live = BuddyLive.objects.create(
+            host=self.host, title='Token live', live_type='open_sweat',
+            category='strength', status='live',
+        )
+
+    @staticmethod
+    def _decode(token):
+        import base64
+        import json
+        payload = token.split('.')[1]
+        payload += '=' * (-len(payload) % 4)
+        return json.loads(base64.urlsafe_b64decode(payload))
+
+    def test_enum_int_sources_become_lowercase_strings(self):
+        from livekit import api as livekit_api
+
+        from .provider_service import generate_livekit_token
+
+        with override_settings(**TEST_LIVEKIT):
+            token = generate_livekit_token(
+                str(self.live.id), identity='u1', can_publish=True,
+                can_publish_sources=[
+                    livekit_api.TrackSource.MICROPHONE,
+                    livekit_api.TrackSource.CAMERA,
+                ],
+            )
+        sources = self._decode(token)['video']['canPublishSources']
+        self.assertEqual(sources, ['microphone', 'camera'])
+        self.assertTrue(all(isinstance(s, str) for s in sources))
+
+    def test_host_credentials_allow_screen_share(self):
+        from rest_framework.test import APIRequestFactory
+
+        from .provider_service import get_live_credentials
+
+        # get_live_credentials only reads request.user; set it directly since
+        # force_authenticate only takes effect through DRF view dispatch.
+        request = APIRequestFactory().get('/api/v1/lives/credentials/')
+        request.user = self.host_user
+        with override_settings(**TEST_LIVEKIT):
+            credentials = get_live_credentials(
+                self.live, request=request, can_publish=True)
+        sources = self._decode(credentials['livekit']['token'])['video']['canPublishSources']
+        # Host UI exposes Share Screen; the claim must permit those tracks.
+        self.assertEqual(
+            sources,
+            ['microphone', 'camera', 'screen_share', 'screen_share_audio'],
+        )
+
+    def test_audience_token_has_no_publish_sources(self):
+        from .provider_service import generate_livekit_token
+
+        with override_settings(**TEST_LIVEKIT):
+            token = generate_livekit_token(
+                str(self.live.id), identity='u2', can_publish=False,
+                can_publish_sources=[2, 1],
+            )
+        video = self._decode(token)['video']
+        self.assertFalse(video['canPublish'])
+        self.assertFalse(video.get('canPublishSources'))

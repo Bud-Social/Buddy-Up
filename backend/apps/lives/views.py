@@ -54,6 +54,11 @@ def grant_livekit_speaker_permission(live, profile):
                 sources = [lk_api.TrackSource.MICROPHONE]
                 if live.media_mode in ('speaker_stage', 'everyone_av'):
                     sources.append(lk_api.TrackSource.CAMERA)
+                # Both call sites of this helper promote co-hosts, whose UI has
+                # a Share Screen button — keep those tracks publishable after
+                # the permission overwrite.
+                sources.append(lk_api.TrackSource.SCREEN_SHARE)
+                sources.append(lk_api.TrackSource.SCREEN_SHARE_AUDIO)
                 await lk.room.update_participant(lk_api.UpdateParticipantRequest(
                     room=str(live.id),
                     identity=str(profile.user_id),
