@@ -11,6 +11,7 @@ import '../../../data/models/live.dart';
 import '../providers/live_provider.dart';
 import '../widgets/instant_live_sheet.dart';
 import '../widgets/live_card.dart';
+import '../widgets/live_card_preview.dart';
 import '../widgets/live_prejoin_sheet.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/widgets/error_view.dart';
@@ -428,6 +429,11 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
           mine ? () => _confirmEndLive(live, saveReplay: false) : null,
       onShareLive: mine ? () => _shareLive(live) : null,
       onCopyLiveLink: mine ? () => _copyLiveLink(live) : null,
+      fetchPreview: (liveId) async {
+        final repository = ref.read(liveRepositoryProvider);
+        final response = await repository.getLivePreview(liveId);
+        return parsePreviewCredentials(response);
+      },
     );
   }
 

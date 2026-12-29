@@ -509,11 +509,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     if (_hasRequestedToSpeak) return;
     try {
       await ref.read(liveRepositoryProvider).requestToSpeak(widget.liveId);
-      final profile = ref.read(authProvider).profile;
-      ref.read(liveSocketProvider(widget.liveId).notifier).sendCohostEvent(
-        'cohost_request',
-        {'display_name': profile?.displayName ?? ''},
-      );
+      // The backend now broadcasts live_cohost_request itself
+      // (RequestToSpeakView); no client-side relay is needed.
       if (mounted) {
         setState(() => _hasRequestedToSpeak = true);
         _toast('Request sent to host');

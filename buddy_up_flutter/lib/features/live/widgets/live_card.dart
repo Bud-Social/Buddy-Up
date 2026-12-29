@@ -5,6 +5,7 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/live_parse.dart';
 import 'host_live_menu.dart';
+import 'live_card_preview.dart';
 
 /// Gradient pairs (from the Buddy palette) hashed by category so each
 /// category gets a stable, distinct thumbnail.
@@ -70,6 +71,11 @@ class LiveCard extends StatefulWidget {
   final VoidCallback? onShareLive;
   final VoidCallback? onCopyLiveLink;
 
+  /// Fetch preview credentials for an active live (subscribe-only).
+  /// When set and the live is running, the card thumbnail shows a live
+  /// video preview instead of the static gradient.
+  final Future<LiveKitPreviewCredentials?> Function(String liveId)? fetchPreview;
+
   const LiveCard({
     super.key,
     required this.live,
@@ -80,6 +86,7 @@ class LiveCard extends StatefulWidget {
     this.onEndWithoutReplay,
     this.onShareLive,
     this.onCopyLiveLink,
+    this.fetchPreview,
   });
 
   @override
@@ -172,28 +179,43 @@ class _LiveCardState extends State<LiveCard>
           children: [
             Stack(
               children: [
-                ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(16),
-                  ),
-                  child: Container(
-                    height: 180,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: gradient,
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+                if (isLive && widget.fetchPreview != null)
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(16),
+                    ),
+                    child: LiveCardPreview(
+                      liveId: live.id,
+                      isLive: isLive,
+                      gradient: gradient,
+                      hostAvatar: live.host.avatarUrl,
+                      hostName: live.host.displayName,
+                      fetchPreview: widget.fetchPreview!,
+                    ),
+                  )
+                else
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(16),
+                    ),
+                    child: Container(
+                      height: 180,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: gradient,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          isReplay ? Icons.play_circle_fill : Icons.videocam,
+                          size: 52,
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
                       ),
                     ),
-                    child: Center(
-                      child: Icon(
-                        isReplay ? Icons.play_circle_fill : Icons.videocam,
-                        size: 52,
-                        color: Colors.white.withValues(alpha: 0.35),
-                      ),
-                    ),
                   ),
-                ),
                 Positioned(
                   top: 12,
                   left: 12,

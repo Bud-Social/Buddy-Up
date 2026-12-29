@@ -50,6 +50,11 @@ abstract class LiveRepository {
   @GET('/lives/{id}/credentials/')
   Future<dynamic> getCredentials(@Path('id') String liveId);
 
+  /// Subscriber-only credentials for an active live: used by live cards
+  /// to show an inline video preview when the card is in focus.
+  @GET('/lives/{id}/preview/')
+  Future<dynamic> getLivePreview(@Path('id') String liveId);
+
   @POST('/lives/{id}/rsvp/')
   Future<dynamic> rsvp(
     @Path('id') String liveId, {
