@@ -373,7 +373,7 @@ export default function Lives() {
                   </span>
                   {isLive && (
                     <span className={`absolute top-3 right-3 ${chipClass}`}>
-                      <Eye size={12} /> {live.viewer_peak || 0}
+                      <Eye size={12} /> {live.viewer_count ?? live.viewer_peak ?? 0}
                     </span>
                   )}
                   {isScheduled && live.scheduled_for && (
@@ -420,8 +420,8 @@ export default function Lives() {
                       </p>
                       <p className="text-[11px] text-buddy-text-secondary truncate">
                         {isLive
-                          ? ((live.viewer_peak || 0) > 0
-                              ? `${live.viewer_peak} watching now`
+                          ? ((live.viewer_count ?? live.viewer_peak ?? 0) > 0
+                              ? `${live.viewer_count ?? live.viewer_peak ?? 0} watching now`
                               : 'Live now')
                           : isScheduled && live.scheduled_for
                             ? new Date(live.scheduled_for).toLocaleString()

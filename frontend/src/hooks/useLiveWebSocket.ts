@@ -39,6 +39,8 @@ export interface CohostEvent {
   avatar_url?: string;
   action?: string;
   media_permission_updated?: boolean;
+  /** For live_cohost_response events: 'approve' | 'deny' | 'decline'. */
+  decision?: 'approve' | 'deny' | 'decline';
 }
 
 export interface LivePoll {
@@ -75,6 +77,7 @@ export function useLiveWebSocket(liveId: string | undefined) {
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [viewerCount, setViewerCount] = useState(0);
   const [giftTotals, setGiftTotals] = useState<GiftTotals>({});
+  const [lastGift, setLastGift] = useState<ChatMessage['gift'] | null>(null);
   const [cohostEvents, setCohostEvents] = useState<CohostEvent[]>([]);
   const [currentPoll, setCurrentPoll] = useState<LivePoll | null>(null);
   const [feedbackPinned, setFeedbackPinned] = useState(false);
@@ -129,14 +132,25 @@ export function useLiveWebSocket(liveId: string | undefined) {
             if (msg.data && 'totals' in msg.data) {
               setGiftTotals((msg.data as { totals: GiftTotals }).totals);
             }
+            if (msg.data && 'gift' in msg.data) {
+              // Gifts sent via the left-rail buttons (or chat) must animate
+              // for every viewer, not just the sender.
+              setLastGift((msg.data as { gift: ChatMessage['gift'] }).gift);
+            }
             break;
 
           case 'live_cohost_invite':
           case 'live_cohost_request':
           case 'live_cohost_response':
-          case 'live_cohost_removed':
-            setCohostEvents((prev) => [...prev.slice(-19), { ...(msg.data as CohostEvent), action: msg.type.replace('live_cohost_', '') }]);
+          case 'live_cohost_removed': {
+            const raw = msg.data as CohostEvent;
+            setCohostEvents((prev) => [...prev.slice(-19), {
+              ...raw,
+              action: msg.type.replace('live_cohost_', ''),
+              decision: raw.action as CohostEvent['decision'] | undefined,
+            }]);
             break;
+          }
 
           case 'live_poll':
             if (msg.data && 'poll_id' in msg.data) {
@@ -246,6 +260,7 @@ export function useLiveWebSocket(liveId: string | undefined) {
     reactions,
     viewerCount,
     giftTotals,
+    lastGift,
     cohostEvents,
     currentPoll,
     setCurrentPoll,

@@ -53,6 +53,10 @@ export interface BuddyLive {
   started_at: string | null;
   ended_at: string | null;
   viewer_peak: number;
+  /** Current viewer count (from the serializer); falls back to the peak. */
+  viewer_count?: number;
+  /** Durable gift totals (from the settled ledger), available for ended lives. */
+  gift_totals?: Record<string, number>;
   replay_url: string;
   replay_saved: boolean;
   mux_playback_id?: string;

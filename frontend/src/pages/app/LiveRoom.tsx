@@ -92,6 +92,7 @@ export default function LiveRoom() {
     reactions,
     viewerCount,
     giftTotals,
+    lastGift,
     cohostEvents,
     currentPoll,
     setCurrentPoll,
@@ -99,9 +100,13 @@ export default function LiveRoom() {
     sendChat,
     sendReaction,
     sendGift,
-    sendCohostEvent,
     sendFeedbackPin,
   } = useLiveWebSocket(liveId);
+
+  // A co-host invite addressed to me is actionable (accept/decline).
+  const myPendingInvite = cohostEvents.find(
+    (e) => e.action === 'invite' && e.user_id === myUserId
+  );
 
   useToast();
 
@@ -387,16 +392,23 @@ export default function LiveRoom() {
     fill: 'w-24 h-24 rounded-xl object-cover',
   };
 
-  const hostUserIds = new Set([
+  const hostUserIds = useMemo(() => new Set([
     roomData?.host_user_id,
     ...(roomData?.co_hosts?.map((ch) => ch.user_id) || []),
-  ].filter(Boolean));
+  ].filter(Boolean)), [roomData?.host_user_id, roomData?.co_hosts]);
   const hosts = attendees.filter((a) => hostUserIds.has(a.id));
   const simulatedAttendees = useSimulatedAttendees();
   const allAttendees: AttendeeInfo[] = useMemo(() =>
     connectionState === 'connected' ? [...attendees, ...simulatedAttendees] : attendees,
     [attendees, simulatedAttendees, connectionState]
   );
+
+  // The gallery grid shows remote viewers only: hosts/co-hosts have their own
+  // row (or are the local PiP), so rendering them twice is a bug.
+  const showHostRow = connectionState === 'connected' && allAttendees.length > 3 && hostRowPinned;
+  const gridAttendees: AttendeeInfo[] = useMemo(() =>
+    allAttendees.filter((a) => !a.isLocal && (!showHostRow || !hostUserIds.has(a.id))),
+    [allAttendees, showHostRow, hostUserIds]);
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const pipRef = useRef<HTMLDivElement>(null);
@@ -472,6 +484,13 @@ export default function LiveRoom() {
       setFloatingGifts((prev) => prev.filter((g) => g.id !== id));
     }, 1500);
   }, []);
+
+  // Gifts that arrive over the room socket (left-rail send path) animate
+  // for every viewer, not just the sender.
+  useEffect(() => {
+    if (!lastGift || lastGift.sender_id === myUserId) return;
+    addFloatingGift(lastGift.artifact_type);
+  }, [lastGift, addFloatingGift, myUserId]);
 
   const handleArtifactGift = useCallback((artifactType: string) => {
     const bal = artifactBalance[artifactType as keyof typeof artifactBalance] || 0;
@@ -629,13 +648,25 @@ export default function LiveRoom() {
       if (myUserId && last.user_id === myUserId) {
         showCohostToast(`${last.display_name} invited you to co-host`);
       }
+    } else if (last.action === 'removed') {
+      if (myUserId && last.user_id === myUserId) {
+        showCohostToast(`You are no longer a co-host.`);
+      }
     } else if (last.action === 'response') {
       if (last.user_id === myUserId) {
-        if (last.media_permission_updated) {
+        if (last.decision === 'decline') {
+          showCohostToast('Your request was denied.');
+        } else if (last.media_permission_updated) {
           setHasLocalSpeakerApproval(true);
           showCohostToast('You can speak now. Turn on your mic or camera when ready.');
         } else {
           showCohostToast('You were approved. Rejoin the live to enable media.');
+        }
+      } else if (isHost || isCohost) {
+        if (last.decision === 'decline') {
+          showCohostToast(`${last.display_name || last.username} was denied`);
+        } else if (last.media_permission_updated) {
+          showCohostToast(`${last.display_name || last.username} can now speak`);
         }
       }
     }
@@ -1290,6 +1321,28 @@ export default function LiveRoom() {
           </div>
         </div>
       )}
+
+      {/* PENDING CO-HOST INVITE — accept/decline (invitee only) */}
+      {myPendingInvite && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 animate-slide-in-down">
+          <div className="bg-buddy-surface border border-buddy-surface-raised text-buddy-text-primary px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-3 shadow-xl">
+            <Crown size={14} className="text-buddy-yellow" />
+            <span>{myPendingInvite.display_name || myPendingInvite.username} invited you to co-host</span>
+            <button onClick={async () => {
+              try {
+                await livesApi.respondCohostInvite(liveId!, 'accept');
+                showCohostToast('You are now a co-host');
+              } catch {}
+            }} className="bg-buddy-green text-[#04241A] px-2.5 py-1 rounded-full text-xs font-semibold">Accept</button>
+            <button onClick={async () => {
+              try {
+                await livesApi.respondCohostInvite(liveId!, 'decline');
+                showCohostToast('Invite declined');
+              } catch {}
+            }} className="bg-buddy-surface text-buddy-text-secondary px-2.5 py-1 rounded-full text-xs">Decline</button>
+          </div>
+        </div>
+      )}
       {coHosts.length > 0 && (
         <div className="bg-buddy-surface/50 px-4 py-1.5 flex items-center gap-2 overflow-x-auto border-b border-buddy-surface-raised shrink-0">
           <Crown size={12} className="text-buddy-yellow shrink-0" />
@@ -1479,7 +1532,7 @@ export default function LiveRoom() {
           )}
 
           {/* HOST ROW — fixed at top, horizontal scroll */}
-          {connectionState === 'connected' && allAttendees.length > 3 && hostRowPinned && (
+          {showHostRow && (
             <div className="absolute top-0 right-0 left-16 z-20 pointer-events-none">
               <div className="flex items-center gap-1.5 px-2 pt-2 overflow-x-auto scrollbar-hide pointer-events-auto">
                 {hosts.map((h) => (
@@ -1509,7 +1562,7 @@ export default function LiveRoom() {
 
           {/* GALLERY GRID — scrollable vertically, below host row */}
           {connectionState === 'connected' && !isAudioLive && (
-            <div className={`absolute inset-0 z-10 overflow-y-auto scrollbar-hide ${hostRowPinned && allAttendees.length > 3 ? 'pt-14' : 'pt-0'} pb-36`}>
+            <div className={`absolute inset-0 z-10 overflow-y-auto scrollbar-hide ${showHostRow ? 'pt-14' : 'pt-0'} pb-36`}>
               <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-1.5 p-1.5 pl-12 auto-rows-[minmax(100px,1fr)]">
                 {/* Screen share block (2×2, pinned top-left) */}
                 {isSharingScreen && (
@@ -1529,7 +1582,7 @@ export default function LiveRoom() {
                 )}
 
                 {/* Attendee tiles */}
-                {allAttendees.slice(0, 4).filter((a) => !a.isLocal).map((att) => (
+                {gridAttendees.map((att) => (
                   <div key={att.id} onClick={() => setFocusedSpeakerId(att.id)}
                     className={`relative rounded-lg overflow-hidden bg-buddy-surface border transition-all cursor-pointer ${
                       att.isSpeaking ? 'border-buddy-green ring-1 ring-buddy-green/30' : 'border-buddy-surface-raised hover:border-white/20'
@@ -1730,7 +1783,8 @@ export default function LiveRoom() {
                 try {
                   await livesApi.requestToSpeak(liveId);
                   setHasRequestedToSpeak(true);
-                  sendCohostEvent('cohost_request', { display_name: profile?.display_name || myUserId });
+                  // The backend now broadcasts live_cohost_request itself
+                  // (RequestToSpeakView), so no client-side relay is needed.
                   showCohostToast('Request sent to host');
                 } catch {}
               }}
@@ -1784,7 +1838,10 @@ export default function LiveRoom() {
                 {chatMessages.length === 0 && (
                   <p className="text-center text-buddy-text-secondary/50 text-sm mt-8">No messages yet. Say hi!</p>
                 )}
-                {[...chatMessages].sort((a) => (a.priority ? -1 : 1)).map((msg, i) => (
+                {/* Priority (gift-boosted) messages first; Array#sort is
+                    stable in modern JS, so the relative order of the rest
+                    is preserved. */}
+                {[...chatMessages].sort((a, b) => Number(Boolean(b.priority)) - Number(Boolean(a.priority))).map((msg, i) => (
                   msg.system === 'join' ? (
                     <div key={i} className="text-center text-[11px] text-buddy-text-secondary py-1">
                       <span className="bg-buddy-black/60 rounded-full px-2.5 py-1">👋 {msg.message}</span>
