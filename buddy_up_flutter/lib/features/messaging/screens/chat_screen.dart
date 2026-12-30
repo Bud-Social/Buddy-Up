@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:file_picker/file_picker.dart';
@@ -730,9 +731,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       event.when(
         message: (data) {
           final msg = Message.fromJson(data);
+          final mine = isMineSenderId(msg.senderId, _myIds);
           ref
               .read(messagesProvider(widget.conversationId).notifier)
               .addMessage(msg);
+          if (!mine) {
+            HapticFeedback.lightImpact();
+            SystemSound.play(SystemSoundType.click);
+          }
           _scrollToBottom();
         },
         typingStart: (userId, username, displayName, avatarUrl) {
