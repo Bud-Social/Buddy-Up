@@ -16,6 +16,15 @@ class LiveTileSnapshot {
   final bool isLocal;
   final bool isAudioEnabled;
   final bool isVideoEnabled;
+
+  /// True when the video on this tile is a screen share rather than a
+  /// camera; the stage gives a sharing tile the first (main) slot.
+  final bool isScreenSharing;
+
+  /// Live microphone level (0..1) from LiveKit's active-speaker analysis;
+  /// the stage draws the speaking ring above 0.05.
+  final double audioLevel;
+
   final lk.VideoTrack? videoTrack;
 
   const LiveTileSnapshot({
@@ -24,9 +33,30 @@ class LiveTileSnapshot {
     required this.isLocal,
     required this.isAudioEnabled,
     required this.isVideoEnabled,
+    this.isScreenSharing = false,
+    this.audioLevel = 0,
     this.videoTrack,
   });
 }
+
+/// The participants that belong on the live stage: anyone sending media
+/// (camera or microphone), plus the ids the room already treats as on
+/// stage (host and co-hosts) so a muted speaker still keeps their tile.
+///
+/// Every audience member joins the LiveKit room receive-only
+/// (`canPublish: false`), so without this filter the raw tile list would
+/// grid up the whole audience instead of the people actually on stage.
+List<LiveTileSnapshot> stageTiles(
+  List<LiveTileSnapshot> tiles, {
+  Set<String> stageIds = const {},
+}) => tiles.where((t) {
+  // Media either present or switched on (a track can lag a beat behind
+  // the toggle; don't drop someone off stage over it).
+  if (t.videoTrack != null || t.isVideoEnabled || t.isAudioEnabled) {
+    return true;
+  }
+  return stageIds.contains(t.identity);
+}).toList();
 
 /// Builds tile snapshots from a LiveKit room's participants (screen share
 /// wins over camera, muted tracks render as avatar fallback downstream).
@@ -41,11 +71,13 @@ List<LiveTileSnapshot> buildLiveTiles(lk.Room? room) {
 
 LiveTileSnapshot _tileFor(lk.Participant p, {required bool isLocal}) {
   lk.VideoTrack? video;
+  var isScreenSharing = false;
   final screenPub = p.getTrackPublicationBySource(
     lk.TrackSource.screenShareVideo,
   );
   if (screenPub?.track is lk.VideoTrack && screenPub?.muted != true) {
     video = screenPub!.track as lk.VideoTrack;
+    isScreenSharing = true;
   } else {
     final camPub = p.getTrackPublicationBySource(lk.TrackSource.camera);
     if (camPub?.track is lk.VideoTrack && camPub?.muted != true) {
@@ -58,6 +90,8 @@ LiveTileSnapshot _tileFor(lk.Participant p, {required bool isLocal}) {
     isLocal: isLocal,
     isAudioEnabled: p.isMicrophoneEnabled(),
     isVideoEnabled: p.isCameraEnabled(),
+    isScreenSharing: isScreenSharing,
+    audioLevel: p.audioLevel,
     videoTrack: video,
   );
 }
@@ -347,7 +381,10 @@ class LiveSessionController extends Notifier<LiveSessionState> {
           event is lk.TrackMutedEvent ||
           event is lk.TrackUnmutedEvent ||
           event is lk.LocalTrackPublishedEvent ||
-          event is lk.LocalTrackUnpublishedEvent) {
+          event is lk.LocalTrackUnpublishedEvent ||
+          // Speech levels move on their own; without this the speaking
+          // ring on the stage would never light up.
+          event is lk.ActiveSpeakersChangedEvent) {
         _rebuildTiles();
       }
     });

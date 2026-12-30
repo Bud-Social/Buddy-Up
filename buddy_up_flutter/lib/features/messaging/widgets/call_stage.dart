@@ -24,15 +24,31 @@ import '../providers/livekit_call_provider.dart';
 class CallStage extends StatefulWidget {
   final List<CallTile> tiles;
 
-  const CallStage({super.key, required this.tiles});
+  /// Chip drawn top-left inside the stage so composed snapshots carry it.
+  /// Null hides it — a live room brands the stage itself and would
+  /// otherwise read "Bud Calls" over a stream.
+  final String? watermarkLabel;
+
+  /// Where the 2-tile mini overlay sits. Live rooms keep an action rail
+  /// bottom-right, so they inset the tile clear of it.
+  final EdgeInsets miniOverlayInset;
+
+  const CallStage({
+    super.key,
+    required this.tiles,
+    this.watermarkLabel = 'Bud Calls',
+    this.miniOverlayInset = const EdgeInsets.only(right: 10, bottom: 10),
+  });
 
   @override
   State<CallStage> createState() => _CallStageState();
 }
 
 class _CallStageState extends State<CallStage> {
-  /// 2-tile layout: false = remote focused (default), true = local focused.
-  bool _focusLocal = false;
+  /// Identity of the tile pinned as the 2-tile focus. Null = default: the
+  /// remote participant, or the first tile when every tile is remote (a
+  /// live audience view has no self tile to prefer).
+  String? _focusId;
 
   /// Identities swapped by a strip tap in the >6 layout: the strip tile
   /// takes the first slot, the displaced tile takes the strip tile's slot.
@@ -43,7 +59,7 @@ class _CallStageState extends State<CallStage> {
   void didUpdateWidget(CallStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.tiles.length != oldWidget.tiles.length) {
-      _focusLocal = false;
+      _focusId = null;
       _swapFirstId = null;
       _swapStripId = null;
     }
@@ -71,7 +87,31 @@ class _CallStageState extends State<CallStage> {
     return tiles;
   }
 
-  void _toggleFocus() => setState(() => _focusLocal = !_focusLocal);
+  /// The tile shown large: a screen share always wins, then the tile the
+  /// user tapped, then the remote participant — falling back to the first
+  /// tile when everyone here is remote (a live audience view).
+  CallTile _focusFor(List<CallTile> tiles) {
+    final sharing = tiles.where((t) => t.isScreenSharing).firstOrNull;
+    if (sharing != null) return sharing;
+    final pinned = _focusId == null
+        ? null
+        : tiles.where((t) => t.identity == _focusId).firstOrNull;
+    if (pinned != null) return pinned;
+    return tiles.where((t) => !t.isLocal).firstOrNull ?? tiles.first;
+  }
+
+  /// Shows the other tile large. Focus state is per-identity so it works
+  /// with or without a local participant in the room.
+  void _toggleFocus(List<CallTile> tiles) {
+    final focus = _focusFor(tiles);
+    final other = tiles.firstWhere(
+      (t) => t.identity != focus.identity,
+      orElse: () => focus,
+    );
+    setState(() {
+      _focusId = other.identity == focus.identity ? null : other.identity;
+    });
+  }
 
   void _swapStripTileIntoFirst(CallTile tile) {
     final ordered = _orderedTiles;
@@ -116,46 +156,47 @@ class _CallStageState extends State<CallStage> {
           _gridWithStrip(tiles),
         // Watermark: inside the stage so repaint-boundary snapshots
         // carry it. Subtle on purpose.
-        Positioned(
-          top: 10,
-          left: 10,
-          child: Container(
-            key: const ValueKey('call-stage-watermark'),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: const Text(
-              'Bud Calls',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
+        if (widget.watermarkLabel != null)
+          Positioned(
+            top: 10,
+            left: 10,
+            child: Container(
+              key: const ValueKey('call-stage-watermark'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                widget.watermarkLabel!,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
-        ),
       ],
       ),
     );
   }
 
   Widget _twoTileStage(List<CallTile> tiles) {
-    final local = tiles.where((t) => t.isLocal).firstOrNull ?? tiles.first;
-    final remote = tiles.where((t) => !t.isLocal).firstOrNull ?? tiles.last;
-    final sharing = tiles.where((t) => t.isScreenSharing).firstOrNull;
-    final CallTile focus;
+    final local = tiles.where((t) => t.isLocal).firstOrNull;
+    final focus = _focusFor(tiles);
+    // The small tile: our self-view when we have one and it is not already
+    // the focus, otherwise any other participant. A live audience member has
+    // no local tile, so this must never fall back to the focus tile itself —
+    // otherwise the same participant is drawn twice.
     final CallTile overlay;
-    if (sharing != null) {
-      focus = sharing;
-      overlay = sharing.identity == local.identity ? remote : local;
-    } else if (_focusLocal) {
-      focus = local;
-      overlay = remote;
-    } else {
-      focus = remote;
+    if (local != null && local.identity != focus.identity) {
       overlay = local;
+    } else {
+      overlay = tiles.firstWhere(
+        (t) => t.identity != focus.identity,
+        orElse: () => focus,
+      );
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -165,17 +206,17 @@ class _CallStageState extends State<CallStage> {
           children: [
             // Focus tile fills the stage; tapping it swaps focus.
             GestureDetector(
-              onTap: _toggleFocus,
+              onTap: () => _toggleFocus(tiles),
               child: _StageTile(tile: focus),
             ),
             // Self-view (or the non-focused tile) bottom-right at 28% width.
             Positioned(
-              right: 10,
-              bottom: 10,
+              right: widget.miniOverlayInset.right,
+              bottom: widget.miniOverlayInset.bottom,
               width: overlayWidth,
               height: overlayWidth * 1.3,
               child: GestureDetector(
-                onTap: _toggleFocus,
+                onTap: () => _toggleFocus(tiles),
                 child: _StageTile(tile: overlay, mini: true),
               ),
             ),

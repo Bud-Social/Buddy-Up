@@ -12,6 +12,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/api/api_error.dart';
 import '../providers/live_provider.dart';
 import '../providers/live_session_provider.dart';
+import '../../messaging/providers/livekit_call_provider.dart' show CallTile;
+import '../../messaging/widgets/call_stage.dart';
 import '../services/live_capture_service.dart';
 import '../services/live_socket.dart';
 import '../widgets/live_chat_overlay.dart';
@@ -885,8 +887,53 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     }
   }
 
+  /// Ids the room already owns as on-stage: the host and any co-hosts keep
+  /// their tile even while muted, exactly like the co-host strip shows them.
+  Set<String> _stageIds() {
+    final ids = <String>{};
+    final hostId = _roomData?.hostUserId ?? '';
+    if (hostId.isNotEmpty) ids.add(hostId);
+    for (final co in _roomData?.coHosts ?? const []) {
+      if (co.userId.isNotEmpty) ids.add(co.userId);
+    }
+    return ids;
+  }
+
+  /// The multi-tile stage when two or more participants are on it, or null
+  /// to keep the single-track / avatar view for a lone speaker.
+  ///
+  /// Audience members join the room receive-only and are filtered out by
+  /// [stageTiles], so a packed live still shows the stage, not a grid of
+  /// spectators.
+  Widget? _buildStageView(LiveSessionState session) {
+    final onStage = stageTiles(session.tiles, stageIds: _stageIds());
+    if (onStage.length < 2) return null;
+    return CallStage(
+      tiles: [
+        for (final t in onStage)
+          CallTile(
+            identity: t.identity,
+            name: t.name,
+            isLocal: t.isLocal,
+            isAudioEnabled: t.isAudioEnabled,
+            isVideoEnabled: t.isVideoEnabled,
+            isScreenSharing: t.isScreenSharing,
+            audioLevel: t.audioLevel,
+            videoTrack: t.videoTrack,
+          ),
+      ],
+      // A live stream is not a "Bud Calls" snapshot, and this screen's
+      // action rail owns the bottom-right corner.
+      watermarkLabel: null,
+      miniOverlayInset: const EdgeInsets.only(right: 60, bottom: 12),
+    );
+  }
+
   Widget _buildVideoView(BuddyLive live) {
     final session = ref.watch(liveSessionProvider);
+    // Two or more people on stage → the shared multi-tile stage.
+    final stage = _buildStageView(session);
+    if (stage != null) return stage;
     final track = session.primaryVideoTrack;
     final isHostFromDetail =
         _isHost ||
