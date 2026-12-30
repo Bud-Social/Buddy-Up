@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class GiftPicker extends StatelessWidget {
+import '../../wallet/providers/wallet_provider.dart';
+
+class GiftPicker extends ConsumerWidget {
   final void Function(String artifact, int quantity, int total)? onSendGift;
+  final VoidCallback? onDeposit;
 
-  const GiftPicker({super.key, this.onSendGift});
+  const GiftPicker({super.key, this.onSendGift, this.onDeposit});
 
   static const _gifts = [
     {'name': 'Fire', 'icon': Icons.local_fire_department, 'cost': 10},
@@ -15,8 +19,9 @@ class GiftPicker extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
+    final balance = ref.watch(balanceProvider).asData?.value;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -38,15 +43,30 @@ class GiftPicker extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Send a Gift',
-            style: TextStyle(
-              color: cs.onSurface,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Send a Gift',
+                  style: TextStyle(
+                    color: cs.onSurface,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (balance != null)
+                Text(
+                  'Wallet',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              TextButton(
+                onPressed: onDeposit,
+                child: const Text('Deposit'),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -60,11 +80,14 @@ class GiftPicker extends StatelessWidget {
             itemBuilder: (_, i) {
               final gift = _gifts[i];
               return GestureDetector(
-                onTap: () => onSendGift?.call(
-                  gift['name'] as String,
-                  1,
-                  gift['cost'] as int,
-                ),
+                onTap: () {
+                  final cost = gift['cost'] as int;
+                  onSendGift?.call(
+                    gift['name'] as String,
+                    1,
+                    cost,
+                  );
+                },
                 child: Container(
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHighest,

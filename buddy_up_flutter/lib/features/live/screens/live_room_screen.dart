@@ -2686,6 +2686,10 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         .sendGift(artifact.toLowerCase(), quantity);
                     _toast('Gift sent! 🎁');
                   },
+                  onDeposit: () {
+                    Navigator.of(context).pop();
+                    context.push('/wallet');
+                  },
                 ),
               );
             },
