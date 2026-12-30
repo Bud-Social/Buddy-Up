@@ -484,6 +484,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                           name: p.displayName,
                           verificationStatus: p.verificationStatus,
                           hasStory: _hasOwnStory,
+                          isLive: p.isLive,
                           onTap: _onOwnAvatarTap,
                           onCameraTap: () =>
                               context.push('/messages/story/create'),

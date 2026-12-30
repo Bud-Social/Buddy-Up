@@ -17,6 +17,7 @@ class ProfileAvatar96 extends StatelessWidget {
   final String name;
   final String? verificationStatus;
   final bool hasStory;
+  final bool isLive;
   final VoidCallback? onTap;
   final VoidCallback? onCameraTap;
   final String? semanticLabel;
@@ -27,6 +28,7 @@ class ProfileAvatar96 extends StatelessWidget {
     required this.name,
     this.verificationStatus,
     this.hasStory = false,
+    this.isLive = false,
     this.onTap,
     this.onCameraTap,
     this.semanticLabel,
@@ -51,7 +53,7 @@ class ProfileAvatar96 extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: hasStory
+              gradient: (hasStory && !isLive)
                   ? LinearGradient(
                       colors: [
                         cs.primary,
@@ -62,7 +64,9 @@ class ProfileAvatar96 extends StatelessWidget {
                       end: Alignment.bottomRight,
                     )
                   : null,
-              color: hasStory ? null : cs.outlineVariant,
+              color: isLive
+                  ? BuddyColors.red
+                  : (hasStory ? null : cs.outlineVariant),
             ),
             child: Container(
               padding: const EdgeInsets.all(3),
