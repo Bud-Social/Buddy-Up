@@ -18,6 +18,7 @@ class Avatar extends StatefulWidget {
   final String alt;
   final AvatarSize size;
   final String? verificationStatus;
+  final bool isLive;
 
   const Avatar({
     super.key,
@@ -25,6 +26,7 @@ class Avatar extends StatefulWidget {
     required this.alt,
     this.size = AvatarSize.md,
     this.verificationStatus,
+    this.isLive = false,
   });
 
   @override
@@ -65,28 +67,38 @@ class _AvatarState extends State<Avatar> {
   @override
   Widget build(BuildContext context) {
     final src = widget.src;
+    final ring = widget.isLive ? 2.0 : 0.0;
     return SizedBox(
-      width: _dimension,
-      height: _dimension,
+      width: _dimension + ring * 2,
+      height: _dimension + ring * 2,
       child: Stack(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(_dimension / 2),
-            child: src != null && src.isNotEmpty
-                ? CachedNetworkImage(
-                    key: ValueKey('$src#$_attempt'),
-                    imageUrl: src,
-                    fit: BoxFit.cover,
-                    width: _dimension,
-                    height: _dimension,
-                    // Neutral bubble while loading — never the "?" glyph.
-                    placeholder: (_, _) => _bubble(child: _spinner()),
-                    errorWidget: (_, _, _) {
-                      _scheduleRetry();
-                      return _placeholder();
-                    },
+          Container(
+            padding: EdgeInsets.all(ring),
+            decoration: widget.isLive
+                ? BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: BuddyColors.red, width: ring),
                   )
-                : _placeholder(),
+                : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(_dimension / 2),
+              child: src != null && src.isNotEmpty
+                  ? CachedNetworkImage(
+                      key: ValueKey('$src#$_attempt'),
+                      imageUrl: src,
+                      fit: BoxFit.cover,
+                      width: _dimension,
+                      height: _dimension,
+                      // Neutral bubble while loading — never the "?" glyph.
+                      placeholder: (_, _) => _bubble(child: _spinner()),
+                      errorWidget: (_, _, _) {
+                        _scheduleRetry();
+                        return _placeholder();
+                      },
+                    )
+                  : _placeholder(),
+            ),
           ),
           if (widget.verificationStatus != null &&
               widget.verificationStatus != 'none' &&
