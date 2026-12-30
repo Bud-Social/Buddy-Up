@@ -295,6 +295,7 @@ _Post _$PostFromJson(Map<String, dynamic> json) => _Post(
           .toList() ??
       const <ReposterData>[],
   isSaved: json['is_saved'] as bool? ?? false,
+  isLive: json['is_live'] as bool? ?? false,
   isPinned: json['is_pinned'] as bool? ?? false,
   visibility: json['visibility'] as String? ?? 'public',
   contentRating: json['content_rating'] as String? ?? 'general',
@@ -346,6 +347,7 @@ Map<String, dynamic> _$PostToJson(_Post instance) => <String, dynamic>{
   'quote_body': instance.quoteBody,
   'reposters': instance.reposters,
   'is_saved': instance.isSaved,
+  'is_live': instance.isLive,
   'is_pinned': instance.isPinned,
   'visibility': instance.visibility,
   'content_rating': instance.contentRating,

@@ -268,6 +268,7 @@ abstract class Post with _$Post {
     @JsonKey(name: 'quote_body') @Default('') String quoteBody,
     @Default(<ReposterData>[]) List<ReposterData> reposters,
     @JsonKey(name: 'is_saved') @Default(false) bool isSaved,
+    @JsonKey(name: 'is_live') @Default(false) bool isLive,
     @JsonKey(name: 'is_pinned') @Default(false) bool isPinned,
     @Default('public') String visibility,
     @JsonKey(name: 'content_rating') @Default('general') String contentRating,

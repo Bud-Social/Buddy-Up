@@ -428,6 +428,7 @@ class _PostCardState extends ConsumerState<PostCard> {
             alt: _displayAuthor.displayName,
             size: AvatarSize.md,
             verificationStatus: _displayAuthor.verificationStatus,
+            isLive: widget.post.isLive,
           ),
         ),
         const SizedBox(width: 10),
