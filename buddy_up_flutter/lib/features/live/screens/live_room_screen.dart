@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:share_plus/share_plus.dart';
@@ -216,8 +217,17 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       _joinCameraEnabled = mediaChoice.camera;
       _joinChoiceInitialized = true;
     } else if (!_joinChoiceInitialized) {
-      _joinMicEnabled = true;
-      _joinCameraEnabled = _isHost && roomData.mediaMode != 'audio_only';
+      final mode = roomData.mediaMode;
+      final liveType = roomData.liveType;
+      final isAudio = liveType == 'audio' ||
+          mode == 'audio_only' ||
+          mode == 'host_audio' ||
+          mode == 'audio';
+      final canPublish = creds.livekit.canPublish;
+      _joinMicEnabled = canPublish;
+      _joinCameraEnabled = canPublish &&
+          (_isHost || mode == 'everyone_av' || mode == 'speaker_stage') &&
+          !isAudio;
       _joinChoiceInitialized = true;
     }
     if (creds.livekit.url.isEmpty ||
@@ -233,6 +243,22 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
       return;
     }
     try {
+      if (creds.livekit.canPublish) {
+        final perms = <Permission>[];
+        if (_joinMicEnabled) perms.add(Permission.microphone);
+        if (_joinCameraEnabled) perms.add(Permission.camera);
+        if (perms.isNotEmpty) {
+          final statuses = await perms.request();
+          if (_joinMicEnabled &&
+              !(statuses[Permission.microphone]?.isGranted ?? false)) {
+            _joinMicEnabled = false;
+          }
+          if (_joinCameraEnabled &&
+              !(statuses[Permission.camera]?.isGranted ?? false)) {
+            _joinCameraEnabled = false;
+          }
+        }
+      }
       await _joinLiveKit(creds.livekit, roomData);
     } catch (e) {
       _joinStarted = false;
@@ -292,9 +318,19 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     if (creds.canPublish) {
       // A camera permission/device failure must not tear down a healthy audio
       // connection. Audio-only rooms never request or publish camera media.
-      if (roomData.mediaMode != 'audio_only' && roomData.liveType != 'audio') {
+      final mode = roomData.mediaMode;
+      final allowVideo = roomData.liveType != 'audio' &&
+          mode != 'audio_only' &&
+          mode != 'host_audio' &&
+          mode != 'audio';
+      if (allowVideo) {
         try {
           await room.localParticipant?.setCameraEnabled(_joinCameraEnabled);
+        } catch (_) {}
+      } else {
+        // Ensure we don't publish video in audio-only modes.
+        try {
+          await room.localParticipant?.setCameraEnabled(false);
         } catch (_) {}
       }
       try {
