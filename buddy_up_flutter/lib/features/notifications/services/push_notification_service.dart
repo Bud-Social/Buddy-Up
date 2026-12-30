@@ -119,6 +119,7 @@ class PushNotificationService {
   Future<void> initialize() async {
     try {
       await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessageHandler);
 
       final messaging = FirebaseMessaging.instance;
 

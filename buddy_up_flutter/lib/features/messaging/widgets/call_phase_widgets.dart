@@ -29,18 +29,20 @@ Widget _scrim(Widget child) {
   );
 }
 
-/// Outgoing (or incoming) ringing screen: pulsing avatar, "Calling…", and a
+/// Outgoing (or incoming) ringing screen: pulsing avatar, status label, and a
 /// cancel affordance. Shown while `LkCallPhase.calling`.
 class CallCallingScreen extends StatefulWidget {
   final String name;
   final String avatarUrl;
   final VoidCallback? onCancel;
+  final String statusLabel;
 
   const CallCallingScreen({
     super.key,
     required this.name,
     this.avatarUrl = '',
     this.onCancel,
+    this.statusLabel = 'Ringing…',
   });
 
   @override
@@ -89,7 +91,7 @@ class _CallCallingScreenState extends State<CallCallingScreen>
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
-          _scrim(Text('Calling…', style: callStatusTextStyle(context))),
+          _scrim(Text(widget.statusLabel, style: callStatusTextStyle(context))),
           if (widget.onCancel != null) ...[
             const SizedBox(height: 28),
             FilledButton.icon(

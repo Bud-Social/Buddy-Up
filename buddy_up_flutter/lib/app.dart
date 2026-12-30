@@ -118,7 +118,7 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
       await ref.read(conversationsProvider.notifier).load();
     } catch (_) {}
     try {
-      await ref.read(offlineSyncServiceProvider).flush(ownerId);
+      await _syncPendingActivities();
     } catch (_) {}
   }
 
@@ -185,10 +185,17 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
   Widget build(BuildContext context) {
     ref.listen(authProvider.select((s) => s.user?.id), (previous, next) {
       if (next != null && next != previous) {
+        // Drop any cached messaging state from a previous account/session.
+        ref.invalidate(conversationsProvider);
+        ref.invalidate(messagesProvider);
+        ref.invalidate(viewOnceOpenedSignalProvider);
         Future.microtask(_syncPendingActivities);
         Future.microtask(_backgroundSync.startIfEnabled);
       }
       if (next == null && previous != null) {
+        ref.invalidate(conversationsProvider);
+        ref.invalidate(messagesProvider);
+        ref.invalidate(viewOnceOpenedSignalProvider);
         Future.microtask(_backgroundSync.stop);
       }
     });

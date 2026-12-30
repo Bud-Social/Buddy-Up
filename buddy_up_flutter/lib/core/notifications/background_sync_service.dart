@@ -13,8 +13,9 @@ class BackgroundSyncService {
 
   Future<bool> isEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    // Default on: keeps call/message checks alive when backgrounded.
-    return prefs.getBool(_enabledKey) ?? true;
+    // Default off: the always-on foreground notification can be intrusive.
+    // Push is the primary delivery path; users can opt in if needed.
+    return prefs.getBool(_enabledKey) ?? false;
   }
 
   Future<void> setEnabled(bool value) async {
