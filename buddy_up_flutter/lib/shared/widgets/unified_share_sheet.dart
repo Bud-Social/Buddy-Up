@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/media/gallery_saver.dart';
 import '../../features/analytics/utils/analytics_share.dart'
     show buddyUpWebOrigin;
 import 'post_share_card.dart'
@@ -288,6 +289,37 @@ class _UnifiedShareSheetState extends State<_UnifiedShareSheet> {
           e,
           fallback: 'Could not prepare that share for posting.',
         );
+      });
+    }
+  }
+
+  Future<void> _saveToDevice() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final file = _cardFile ?? await _cardFuture;
+      if (!mounted) return;
+      if (file == null) {
+        setState(() {
+          _busy = false;
+          _error = 'Could not render the card to save.';
+        });
+        return;
+      }
+      final result = await saveImageFileToGallery(file);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final message = result.savedToGallery
+          ? 'Saved to your device.'
+          : 'Could not save to gallery. The card file is still available.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not save that card.';
       });
     }
   }
@@ -751,6 +783,11 @@ class _UnifiedShareSheetState extends State<_UnifiedShareSheet> {
               ),
               if (_destination == ShareDestination.social) ...[
                 const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: _busy ? null : _saveToDevice,
+                  icon: const Icon(LucideIcons.download, size: 16),
+                  label: const Text('Save to device'),
+                ),
                 TextButton.icon(
                   onPressed: _busy
                       ? null
