@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private const val AUDIO_CHANNEL = "com.buddyup.fit/audio"
     private const val EXACT_ALARM_CHANNEL = "com.buddyup.fit/exact_alarm"
     private const val TRACKING_CHANNEL = "com.buddyup.fit/tracking_service"
+    private const val SYNC_SERVICE_CHANNEL = "com.buddyup.fit/background_sync_service"
     private const val PIP_CHANNEL = "com.buddyup.fit/pip"
   }
   private val players = mutableMapOf<String, MediaPlayer>()
@@ -68,6 +69,29 @@ class MainActivity : FlutterActivity() {
           }
           "stop" -> {
             stopService(Intent(this, TrackingForegroundService::class.java))
+            result.success(null)
+          }
+          else -> result.notImplemented()
+        }
+      }
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYNC_SERVICE_CHANNEL)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "start" -> {
+            val intent = Intent(this, BackgroundSyncForegroundService::class.java)
+            try {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(this, intent)
+              } else {
+                startService(intent)
+              }
+              result.success(true)
+            } catch (_: Exception) {
+              result.success(false)
+            }
+          }
+          "stop" -> {
+            stopService(Intent(this, BackgroundSyncForegroundService::class.java))
             result.success(null)
           }
           else -> result.notImplemented()

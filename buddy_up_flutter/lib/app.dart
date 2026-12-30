@@ -16,6 +16,7 @@ import 'features/routines/providers/routines_provider.dart';
 import 'features/notifications/services/push_notification_service.dart';
 import 'features/messaging/widgets/call_host.dart';
 import 'features/messaging/providers/messaging_provider.dart';
+import 'core/notifications/background_sync_service.dart';
 import 'features/settings/widgets/alarm_ring_host.dart';
 import 'router.dart';
 
@@ -62,6 +63,7 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
     with WidgetsBindingObserver {
   Timer? _activitySyncTimer;
   Timer? _presencePollTimer;
+  final BackgroundSyncService _backgroundSync = const BackgroundSyncService();
 
   /// One GoRouter for the lifetime of the app. Recreating it whenever auth
   /// state changes wipes the Navigator stack — Android back then exits the
@@ -89,6 +91,7 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
       (_) => _syncPendingActivities(),
     );
     _startPresencePoll();
+    _backgroundSync.startIfEnabled();
     // Reconnect flushes immediately instead of waiting for the next tick.
     ref.listenManual(connectivityProvider, (_, next) {
       if (hasNetwork(next.value)) _syncPendingActivities();
@@ -156,12 +159,17 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       biometric.onAppPaused();
-      _stopPresencePoll();
+      // Keep polling while the optional foreground sync service is active;
+      // otherwise timers may be throttled by the OS.
+      unawaited(_backgroundSync.isEnabled().then((enabled) {
+        if (!enabled) _stopPresencePoll();
+      }));
     } else if (state == AppLifecycleState.resumed) {
       biometric.onAppResumed();
       _syncPendingActivities();
       _startPresencePoll();
       _pollMessagesAndNotifications();
+      _backgroundSync.startIfEnabled();
     }
   }
 
@@ -178,6 +186,10 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
     ref.listen(authProvider.select((s) => s.user?.id), (previous, next) {
       if (next != null && next != previous) {
         Future.microtask(_syncPendingActivities);
+        Future.microtask(_backgroundSync.startIfEnabled);
+      }
+      if (next == null && previous != null) {
+        Future.microtask(_backgroundSync.stop);
       }
     });
     final authState = ref.watch(authProvider);
