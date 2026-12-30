@@ -36,6 +36,7 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
   isBuddy: json['is_buddy'] as bool? ?? false,
   buddyStatus: json['buddy_status'] as String?,
   isFollowing: json['is_following'] as bool? ?? false,
+  isLive: json['is_live'] as bool? ?? false,
   showActiveStatus: json['show_active_status'] as bool? ?? true,
   autoRoutinesEnabled: json['auto_routines_enabled'] as bool? ?? true,
   preferences: json['preferences'] as Map<String, dynamic>?,
@@ -69,6 +70,7 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'is_buddy': instance.isBuddy,
   'buddy_status': instance.buddyStatus,
   'is_following': instance.isFollowing,
+  'is_live': instance.isLive,
   'show_active_status': instance.showActiveStatus,
   'auto_routines_enabled': instance.autoRoutinesEnabled,
   'preferences': instance.preferences,
@@ -108,4 +110,4 @@ Map<String, dynamic> _$ProfileUpdatePayloadToJson(
   'is_anonymous_posting': instance.isAnonymousPosting,
   'auto_routines_enabled': instance.autoRoutinesEnabled,
   'privacy_level': instance.privacyLevel,
-}..removeWhere((_, v) => v == null);
+};

@@ -37,6 +37,7 @@ abstract class Profile with _$Profile {
     @JsonKey(name: 'is_buddy') @Default(false) bool isBuddy,
     @JsonKey(name: 'buddy_status') String? buddyStatus,
     @JsonKey(name: 'is_following') @Default(false) bool isFollowing,
+    @JsonKey(name: 'is_live') @Default(false) bool isLive,
     @JsonKey(name: 'show_active_status') @Default(true) bool showActiveStatus,
     @JsonKey(name: 'auto_routines_enabled')
     @Default(true)
