@@ -2262,7 +2262,7 @@ class PasswordResetRequestView(views.APIView):
         except User.DoesNotExist:
             return Response({
                 'success': True, 'data': None,
-                'message': 'If that email is registered, a reset link has been sent.',
+                'message': 'If that email is registered, a reset code has been sent.',
                 'errors': None, 'pagination': None,
             })
 
@@ -2282,7 +2282,7 @@ class PasswordResetRequestView(views.APIView):
 
         return Response({
             'success': True, 'data': None,
-            'message': 'If that email is registered, a reset link has been sent.',
+            'message': 'If that email is registered, a reset code has been sent.',
             'errors': None, 'pagination': None,
         })
 
@@ -2320,7 +2320,7 @@ class PasswordResetConfirmView(views.APIView):
             otp_token.save(update_fields=['attempts'])
             return Response({
                 'success': False, 'data': None,
-                'message': 'Invalid or expired reset token.',
+                'message': 'Invalid or expired reset code.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
