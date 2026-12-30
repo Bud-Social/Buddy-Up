@@ -301,6 +301,7 @@ class _PostMetaState extends ConsumerState<_PostMeta> {
                         alt: post.authorData.displayName,
                         size: AvatarSize.sm,
                         verificationStatus: post.authorData.verificationStatus,
+                        isLive: post.isLive,
                       ),
                       const SizedBox(width: 8),
                       Column(
