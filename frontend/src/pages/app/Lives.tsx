@@ -201,8 +201,10 @@ export default function Lives() {
   const { category } = useParams<{ category?: string }>();
   const [tab, setTab] = useState<Tab>('live');
   const [replayScope, setReplayScope] = useState<'all' | 'mine'>('all');
+  const [sortBy, setSortBy] = useState<'latest' | 'viral'>('latest');
   const [lives, setLives] = useState<BuddyLive[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const livesRef = useRef<BuddyLive[]>([]);
   const [showStartLive, setShowStartLive] = useState(false);
   const [showRandomDrop, setShowRandomDrop] = useState(false);
   const [replayLive, setReplayLive] = useState<BuddyLive | null>(null);
@@ -226,8 +228,9 @@ export default function Lives() {
     }
   };
 
-  const fetchLives = useCallback(async (t: Tab) => {
-    setIsLoading(true);
+  const fetchLives = useCallback(async (t: Tab, opts?: { silent?: boolean }) => {
+    const silent = opts?.silent ?? livesRef.current.length > 0;
+    if (!silent) setIsLoading(true);
     setError('');
     try {
       const res = await livesApi.browse({
@@ -235,15 +238,18 @@ export default function Lives() {
         category,
         mine: t === 'replays' && replayScope === 'mine' ? true : undefined,
       });
-      setLives(res.data || []);
+      const next = res.data || [];
+      livesRef.current = next;
+      setLives(next);
     } catch {
-      setError('Failed to load lives. Check your connection.');
+      setError((prev) => prev || 'Failed to load lives. Check your connection.');
+      // Keep existing lives on silent refresh failure.
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [replayScope, category]);
 
-  useEffect(() => { fetchLives(tab); }, [tab, fetchLives]);
+  useEffect(() => { fetchLives(tab, { silent: false }); }, [tab, fetchLives]);
 
   const handleInstantLive = () => setShowStartLive(true);
 
@@ -297,6 +303,18 @@ export default function Lives() {
         </div>
       )}
 
+      <div className="flex items-center justify-center gap-2 mb-3">
+        {(['latest', 'viral'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setSortBy(s)}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${sortBy === s ? 'bg-buddy-surface-raised text-buddy-text-primary border border-buddy-green/40' : 'text-buddy-text-secondary hover:text-buddy-text-primary'}`}
+          >
+            {s === 'latest' ? 'Latest' : 'Viral'}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap justify-center gap-2 mb-4">
         <NavLink to="/lives" end
           className={({ isActive }) => `inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium capitalize whitespace-nowrap transition-colors ${
@@ -336,7 +354,16 @@ export default function Lives() {
         </div>
       ) : (
         <div className="space-y-3">
-          {lives.map((live) => {
+          {([...lives].sort((a, b) => {
+            if (sortBy === 'viral') {
+              const av = (a.viewer_count ?? a.viewer_peak ?? 0);
+              const bv = (b.viewer_count ?? b.viewer_peak ?? 0);
+              if (bv !== av) return bv - av;
+            }
+            const at = new Date(a.started_at || a.scheduled_for || a.created_at || 0).getTime();
+            const bt = new Date(b.started_at || b.scheduled_for || b.created_at || 0).getTime();
+            return bt - at;
+          })).map((live) => {
             const gradient = liveGradient(live.category || live.live_type);
             const isLive = live.status === 'live';
             const isScheduled = live.status === 'scheduled';
