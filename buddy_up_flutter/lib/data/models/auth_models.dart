@@ -23,7 +23,10 @@ part 'auth_models.g.dart';
 abstract class RegisterPayload with _$RegisterPayload {
   const factory RegisterPayload({
     required String email,
-    String? phone,
+    // Optional fields: omit the key when blank instead of sending JSON null.
+    // The backend's `required=False` covers omission; an explicit null used to
+    // be rejected with "This field may not be null." on registration.
+    @JsonKey(includeIfNull: false) String? phone,
     required String password,
     required String dob,
     required String username,
@@ -32,9 +35,9 @@ abstract class RegisterPayload with _$RegisterPayload {
     @JsonKey(name: 'accepted_privacy') required bool acceptedPrivacy,
     @JsonKey(name: 'accepted_guidelines') required bool acceptedGuidelines,
     @JsonKey(name: 'is_16_plus') required bool is16Plus,
-    @JsonKey(name: 'guardian_name') String? guardianName,
-    @JsonKey(name: 'guardian_email') String? guardianEmail,
-    @JsonKey(name: 'guardian_phone') String? guardianPhone,
+    @JsonKey(name: 'guardian_name', includeIfNull: false) String? guardianName,
+    @JsonKey(name: 'guardian_email', includeIfNull: false) String? guardianEmail,
+    @JsonKey(name: 'guardian_phone', includeIfNull: false) String? guardianPhone,
   }) = _RegisterPayload;
 
   factory RegisterPayload.fromJson(Map<String, dynamic> json) =>

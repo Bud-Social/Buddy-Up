@@ -104,6 +104,23 @@ void main() {
       );
     });
 
+    test('guardian linking is reachable once onboarding is done', () {
+      // A 16–17 sign-up finishes setup on /settings/family (see
+      // onboardingFinishLocation); the gate must let that land, while still
+      // owning the session until onboarding actually completes.
+      expect(
+        redirectFor('/settings/family', _auth(isStaff: false)),
+        isNull,
+      );
+      expect(
+        redirectFor(
+          '/settings/family',
+          _auth(isStaff: false, onboardingDone: false),
+        ),
+        '/onboarding',
+      );
+    });
+
     test('a signed-in user is kept off the public pages', () {
       expect(redirectFor('/login', _auth(isStaff: false)), '/feed');
     });

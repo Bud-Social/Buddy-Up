@@ -25,7 +25,7 @@ class GuardianPerson {
 class GuardianLink {
   final int id;
   final String role; // 'guardian' | 'teen'
-  final String status; // 'pending' | 'accepted' | ...
+  final String status; // 'pending' | 'active' | 'revoked' (as emitted by the API)
   final String inviteEmail;
   final Map<String, dynamic> permissions;
   final String createdAt;

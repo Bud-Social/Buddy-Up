@@ -26,7 +26,7 @@ _RegisterPayload _$RegisterPayloadFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$RegisterPayloadToJson(_RegisterPayload instance) =>
     <String, dynamic>{
       'email': instance.email,
-      'phone': instance.phone,
+      'phone': ?instance.phone,
       'password': instance.password,
       'dob': instance.dob,
       'username': instance.username,
@@ -35,9 +35,9 @@ Map<String, dynamic> _$RegisterPayloadToJson(_RegisterPayload instance) =>
       'accepted_privacy': instance.acceptedPrivacy,
       'accepted_guidelines': instance.acceptedGuidelines,
       'is_16_plus': instance.is16Plus,
-      'guardian_name': instance.guardianName,
-      'guardian_email': instance.guardianEmail,
-      'guardian_phone': instance.guardianPhone,
+      'guardian_name': ?instance.guardianName,
+      'guardian_email': ?instance.guardianEmail,
+      'guardian_phone': ?instance.guardianPhone,
     };
 
 _LoginPayload _$LoginPayloadFromJson(Map<String, dynamic> json) =>

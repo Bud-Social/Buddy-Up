@@ -18,8 +18,29 @@ import '../../shared/widgets/button.dart';
 import '../../shared/widgets/input.dart';
 import '../../shared/widgets/toast.dart';
 
+/// Where setup sends the user once it finishes.
+///
+/// An explicit `next` is honoured when it is a safe in-app path — a 16–17
+/// sign-up passes `/settings/family` so a minor ends on guardian linking.
+/// Anything missing, relative-but-looping, or pointing back into the auth
+/// flow falls back to the feed walkthrough.
+String onboardingFinishLocation(String? next) {
+  final usable =
+      next != null &&
+      next.startsWith('/') &&
+      !next.startsWith('/onboarding') &&
+      !next.startsWith('/login') &&
+      !next.startsWith('/signup');
+  return usable ? next : '/feed?walkthrough=1';
+}
+
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({super.key});
+  /// Optional destination once setup completes, e.g.
+  /// `/settings/family` for a 16–17 sign-up that must reach guardian linking
+  /// before anything else. Unset (and any unsafe value) falls back to the feed.
+  final String? next;
+
+  const OnboardingScreen({super.key, this.next});
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -40,6 +61,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int get _offset => _needsAge ? 1 : 0;
   int get _logicalStep => _step - _offset;
   int get _totalSteps => 9 + _offset;
+
+  /// Where the finished setup lands. See [onboardingFinishLocation].
+  String get _finishLocation => onboardingFinishLocation(widget.next);
 
   // Web onboarding's profile step (step 2) — social sign-ins need all of these.
   final _displayName = TextEditingController();
@@ -313,7 +337,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           // a malformed plan payload must never fail the whole setup.
         }
       }
-      if (mounted) context.go('/feed?walkthrough=1');
+      if (mounted) context.go(_finishLocation);
     } catch (e) {
       if (mounted) {
         // Surface the server's actual field error instead of a generic
@@ -421,7 +445,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 onPressed: _step == 0 && _needsAge
                     ? (_isLoading ? null : _submitAge)
                     : _logicalStep == 8
-                    ? () => context.go('/feed?walkthrough=1')
+                    ? () => context.go(_finishLocation)
                     : _logicalStep == 7
                     ? (_isLoading ? null : _submit)
                     : (!_canAdvance ? null : () => setState(() => _step++)),

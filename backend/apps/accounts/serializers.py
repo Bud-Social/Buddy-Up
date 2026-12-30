@@ -12,7 +12,12 @@ class RegisterSerializer(serializers.Serializer):
     CATEGORY_APPLICATION_PATH = '/api/v1/verification/category-applications/'
 
     email = serializers.EmailField()
-    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    # Optional fields accept an explicit JSON `null`, not just an omitted key.
+    # The Flutter client serialises blank optional fields as `null`
+    # (json_serializable emits them by default), so `allow_blank` alone made
+    # every registration that left phone blank fail with
+    # "This field may not be null."
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
     password = serializers.CharField(write_only=True, min_length=8)
     dob = serializers.DateField()
     # Optional: the new onboarding pipeline collects the real username/display
@@ -44,9 +49,12 @@ class RegisterSerializer(serializers.Serializer):
     referral_code = serializers.CharField(max_length=20, required=False, allow_blank=True)
 
     # Parental co-owner (required when the account belongs to a 16–17 year old).
-    guardian_name = serializers.CharField(max_length=120, required=False, allow_blank=True)
-    guardian_email = serializers.EmailField(required=False, allow_blank=True)
-    guardian_phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    # `allow_null=True` because guardian is simply not required for 18+: the
+    # app sends `guardian_name: null` for adults rather than omitting the key,
+    # and `required=False` only covers omission, not an explicit null.
+    guardian_name = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
+    guardian_email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
+    guardian_phone = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
 
     def validate_email(self, value):
         if User.objects.filter(email__iexact=value).exists():
@@ -87,6 +95,13 @@ class RegisterSerializer(serializers.Serializer):
         )
 
     def validate(self, data):
+        # An explicit JSON null survives validation as None (allow_null above).
+        # Downstream writes these straight onto CharField(blank=True, null=False)
+        # model columns, so normalise to '' here rather than at each call site.
+        for key in ('phone', 'guardian_name', 'guardian_email', 'guardian_phone'):
+            if data.get(key) is None:
+                data[key] = ''
+
         age = calculate_age(data['dob'])
         if age < 16:
             raise serializers.ValidationError({'dob': 'BuddyUp Fit is for users aged 16 and over. You cannot create an account at this time.'})

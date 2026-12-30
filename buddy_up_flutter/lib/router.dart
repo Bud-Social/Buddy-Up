@@ -263,7 +263,11 @@ GoRouter buildRouter(WidgetRef ref) {
       // Old invite links opened in the app land back on the feed instead of
       // an error page; the invite itself is accepted on the web.
       GoRoute(path: '/staff-invite/:token', redirect: (_, _) => '/feed'),
-      GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
+      GoRoute(
+        path: '/onboarding',
+        builder: (_, state) =>
+            OnboardingScreen(next: state.uri.queryParameters['next']),
+      ),
       GoRoute(path: '/terms', builder: (_, _) => const TermsOfServiceScreen()),
       GoRoute(path: '/privacy', builder: (_, _) => const PrivacyPolicyScreen()),
       GoRoute(

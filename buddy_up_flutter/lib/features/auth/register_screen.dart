@@ -266,6 +266,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             builder: (_) => VerifyRegistrationOtpScreen(
               registrationToken: response.registrationToken,
               email: response.email,
+              // 16–17 sign-ups are co-owned: after verification they must
+              // land on guardian linking, not the feed.
+              requiresGuardian: age < 18,
             ),
           ),
         );

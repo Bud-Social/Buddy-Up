@@ -17,7 +17,7 @@ export interface GuardianParty {
 export interface GuardianLink {
   id: string | number;
   role: 'guardian' | 'teen' | string;
-  status: 'pending' | 'accepted' | string;
+  status: 'pending' | 'active' | 'revoked' | string;
   invite_email?: string | null;
   permissions: GuardianPermissions;
   created_at: string;

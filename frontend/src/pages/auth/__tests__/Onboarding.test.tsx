@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Onboarding from '@/pages/auth/Onboarding';
+import { onboardingFinishLocation } from '@/lib/onboardingFinish';
 
 const createWrapper = () => {
   const client = new QueryClient({
@@ -28,5 +29,25 @@ describe('Onboarding', () => {
     render(<Onboarding />, { wrapper: createWrapper() });
     const next = screen.getByRole('button', { name: /next/i }) as HTMLButtonElement;
     expect(next.disabled).toBe(true);
+  });
+});
+
+describe('onboardingFinishLocation', () => {
+  it('sends a minor sign-up to guardian linking', () => {
+    expect(onboardingFinishLocation('/settings/family')).toBe('/settings/family');
+  });
+
+  it('falls back to the feed walkthrough when next is missing', () => {
+    expect(onboardingFinishLocation(null)).toBe('/feed?walkthrough=1');
+    expect(onboardingFinishLocation(undefined)).toBe('/feed?walkthrough=1');
+    expect(onboardingFinishLocation('')).toBe('/feed?walkthrough=1');
+  });
+
+  it('refuses a next that loops into auth or leaves the app', () => {
+    expect(onboardingFinishLocation('/onboarding')).toBe('/feed?walkthrough=1');
+    expect(onboardingFinishLocation('/login')).toBe('/feed?walkthrough=1');
+    expect(onboardingFinishLocation('/signup')).toBe('/feed?walkthrough=1');
+    expect(onboardingFinishLocation('https://evil.example/steal')).toBe('/feed?walkthrough=1');
+    expect(onboardingFinishLocation('settings/family')).toBe('/feed?walkthrough=1');
   });
 });

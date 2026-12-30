@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$RegisterPayload {
 
- String get email; String? get phone; String get password; String get dob; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'accepted_terms') bool get acceptedTerms;@JsonKey(name: 'accepted_privacy') bool get acceptedPrivacy;@JsonKey(name: 'accepted_guidelines') bool get acceptedGuidelines;@JsonKey(name: 'is_16_plus') bool get is16Plus;@JsonKey(name: 'guardian_name') String? get guardianName;@JsonKey(name: 'guardian_email') String? get guardianEmail;@JsonKey(name: 'guardian_phone') String? get guardianPhone;
+ String get email;@JsonKey(includeIfNull: false) String? get phone; String get password; String get dob; String get username;@JsonKey(name: 'display_name') String get displayName;@JsonKey(name: 'accepted_terms') bool get acceptedTerms;@JsonKey(name: 'accepted_privacy') bool get acceptedPrivacy;@JsonKey(name: 'accepted_guidelines') bool get acceptedGuidelines;@JsonKey(name: 'is_16_plus') bool get is16Plus;@JsonKey(name: 'guardian_name', includeIfNull: false) String? get guardianName;@JsonKey(name: 'guardian_email', includeIfNull: false) String? get guardianEmail;@JsonKey(name: 'guardian_phone', includeIfNull: false) String? get guardianPhone;
 /// Create a copy of RegisterPayload
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -48,7 +48,7 @@ abstract mixin class $RegisterPayloadCopyWith<$Res>  {
   factory $RegisterPayloadCopyWith(RegisterPayload value, $Res Function(RegisterPayload) _then) = _$RegisterPayloadCopyWithImpl;
 @useResult
 $Res call({
- String email, String? phone, String password, String dob, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'accepted_terms') bool acceptedTerms,@JsonKey(name: 'accepted_privacy') bool acceptedPrivacy,@JsonKey(name: 'accepted_guidelines') bool acceptedGuidelines,@JsonKey(name: 'is_16_plus') bool is16Plus,@JsonKey(name: 'guardian_name') String? guardianName,@JsonKey(name: 'guardian_email') String? guardianEmail,@JsonKey(name: 'guardian_phone') String? guardianPhone
+ String email,@JsonKey(includeIfNull: false) String? phone, String password, String dob, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'accepted_terms') bool acceptedTerms,@JsonKey(name: 'accepted_privacy') bool acceptedPrivacy,@JsonKey(name: 'accepted_guidelines') bool acceptedGuidelines,@JsonKey(name: 'is_16_plus') bool is16Plus,@JsonKey(name: 'guardian_name', includeIfNull: false) String? guardianName,@JsonKey(name: 'guardian_email', includeIfNull: false) String? guardianEmail,@JsonKey(name: 'guardian_phone', includeIfNull: false) String? guardianPhone
 });
 
 
@@ -165,7 +165,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String email,  String? phone,  String password,  String dob,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'accepted_terms')  bool acceptedTerms, @JsonKey(name: 'accepted_privacy')  bool acceptedPrivacy, @JsonKey(name: 'accepted_guidelines')  bool acceptedGuidelines, @JsonKey(name: 'is_16_plus')  bool is16Plus, @JsonKey(name: 'guardian_name')  String? guardianName, @JsonKey(name: 'guardian_email')  String? guardianEmail, @JsonKey(name: 'guardian_phone')  String? guardianPhone)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String email, @JsonKey(includeIfNull: false)  String? phone,  String password,  String dob,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'accepted_terms')  bool acceptedTerms, @JsonKey(name: 'accepted_privacy')  bool acceptedPrivacy, @JsonKey(name: 'accepted_guidelines')  bool acceptedGuidelines, @JsonKey(name: 'is_16_plus')  bool is16Plus, @JsonKey(name: 'guardian_name', includeIfNull: false)  String? guardianName, @JsonKey(name: 'guardian_email', includeIfNull: false)  String? guardianEmail, @JsonKey(name: 'guardian_phone', includeIfNull: false)  String? guardianPhone)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RegisterPayload() when $default != null:
 return $default(_that.email,_that.phone,_that.password,_that.dob,_that.username,_that.displayName,_that.acceptedTerms,_that.acceptedPrivacy,_that.acceptedGuidelines,_that.is16Plus,_that.guardianName,_that.guardianEmail,_that.guardianPhone);case _:
@@ -186,7 +186,7 @@ return $default(_that.email,_that.phone,_that.password,_that.dob,_that.username,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String email,  String? phone,  String password,  String dob,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'accepted_terms')  bool acceptedTerms, @JsonKey(name: 'accepted_privacy')  bool acceptedPrivacy, @JsonKey(name: 'accepted_guidelines')  bool acceptedGuidelines, @JsonKey(name: 'is_16_plus')  bool is16Plus, @JsonKey(name: 'guardian_name')  String? guardianName, @JsonKey(name: 'guardian_email')  String? guardianEmail, @JsonKey(name: 'guardian_phone')  String? guardianPhone)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String email, @JsonKey(includeIfNull: false)  String? phone,  String password,  String dob,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'accepted_terms')  bool acceptedTerms, @JsonKey(name: 'accepted_privacy')  bool acceptedPrivacy, @JsonKey(name: 'accepted_guidelines')  bool acceptedGuidelines, @JsonKey(name: 'is_16_plus')  bool is16Plus, @JsonKey(name: 'guardian_name', includeIfNull: false)  String? guardianName, @JsonKey(name: 'guardian_email', includeIfNull: false)  String? guardianEmail, @JsonKey(name: 'guardian_phone', includeIfNull: false)  String? guardianPhone)  $default,) {final _that = this;
 switch (_that) {
 case _RegisterPayload():
 return $default(_that.email,_that.phone,_that.password,_that.dob,_that.username,_that.displayName,_that.acceptedTerms,_that.acceptedPrivacy,_that.acceptedGuidelines,_that.is16Plus,_that.guardianName,_that.guardianEmail,_that.guardianPhone);case _:
@@ -206,7 +206,7 @@ return $default(_that.email,_that.phone,_that.password,_that.dob,_that.username,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String email,  String? phone,  String password,  String dob,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'accepted_terms')  bool acceptedTerms, @JsonKey(name: 'accepted_privacy')  bool acceptedPrivacy, @JsonKey(name: 'accepted_guidelines')  bool acceptedGuidelines, @JsonKey(name: 'is_16_plus')  bool is16Plus, @JsonKey(name: 'guardian_name')  String? guardianName, @JsonKey(name: 'guardian_email')  String? guardianEmail, @JsonKey(name: 'guardian_phone')  String? guardianPhone)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String email, @JsonKey(includeIfNull: false)  String? phone,  String password,  String dob,  String username, @JsonKey(name: 'display_name')  String displayName, @JsonKey(name: 'accepted_terms')  bool acceptedTerms, @JsonKey(name: 'accepted_privacy')  bool acceptedPrivacy, @JsonKey(name: 'accepted_guidelines')  bool acceptedGuidelines, @JsonKey(name: 'is_16_plus')  bool is16Plus, @JsonKey(name: 'guardian_name', includeIfNull: false)  String? guardianName, @JsonKey(name: 'guardian_email', includeIfNull: false)  String? guardianEmail, @JsonKey(name: 'guardian_phone', includeIfNull: false)  String? guardianPhone)?  $default,) {final _that = this;
 switch (_that) {
 case _RegisterPayload() when $default != null:
 return $default(_that.email,_that.phone,_that.password,_that.dob,_that.username,_that.displayName,_that.acceptedTerms,_that.acceptedPrivacy,_that.acceptedGuidelines,_that.is16Plus,_that.guardianName,_that.guardianEmail,_that.guardianPhone);case _:
@@ -221,11 +221,11 @@ return $default(_that.email,_that.phone,_that.password,_that.dob,_that.username,
 @JsonSerializable()
 
 class _RegisterPayload implements RegisterPayload {
-  const _RegisterPayload({required this.email, this.phone, required this.password, required this.dob, required this.username, @JsonKey(name: 'display_name') required this.displayName, @JsonKey(name: 'accepted_terms') required this.acceptedTerms, @JsonKey(name: 'accepted_privacy') required this.acceptedPrivacy, @JsonKey(name: 'accepted_guidelines') required this.acceptedGuidelines, @JsonKey(name: 'is_16_plus') required this.is16Plus, @JsonKey(name: 'guardian_name') this.guardianName, @JsonKey(name: 'guardian_email') this.guardianEmail, @JsonKey(name: 'guardian_phone') this.guardianPhone});
+  const _RegisterPayload({required this.email, @JsonKey(includeIfNull: false) this.phone, required this.password, required this.dob, required this.username, @JsonKey(name: 'display_name') required this.displayName, @JsonKey(name: 'accepted_terms') required this.acceptedTerms, @JsonKey(name: 'accepted_privacy') required this.acceptedPrivacy, @JsonKey(name: 'accepted_guidelines') required this.acceptedGuidelines, @JsonKey(name: 'is_16_plus') required this.is16Plus, @JsonKey(name: 'guardian_name', includeIfNull: false) this.guardianName, @JsonKey(name: 'guardian_email', includeIfNull: false) this.guardianEmail, @JsonKey(name: 'guardian_phone', includeIfNull: false) this.guardianPhone});
   factory _RegisterPayload.fromJson(Map<String, dynamic> json) => _$RegisterPayloadFromJson(json);
 
 @override final  String email;
-@override final  String? phone;
+@override@JsonKey(includeIfNull: false) final  String? phone;
 @override final  String password;
 @override final  String dob;
 @override final  String username;
@@ -234,9 +234,9 @@ class _RegisterPayload implements RegisterPayload {
 @override@JsonKey(name: 'accepted_privacy') final  bool acceptedPrivacy;
 @override@JsonKey(name: 'accepted_guidelines') final  bool acceptedGuidelines;
 @override@JsonKey(name: 'is_16_plus') final  bool is16Plus;
-@override@JsonKey(name: 'guardian_name') final  String? guardianName;
-@override@JsonKey(name: 'guardian_email') final  String? guardianEmail;
-@override@JsonKey(name: 'guardian_phone') final  String? guardianPhone;
+@override@JsonKey(name: 'guardian_name', includeIfNull: false) final  String? guardianName;
+@override@JsonKey(name: 'guardian_email', includeIfNull: false) final  String? guardianEmail;
+@override@JsonKey(name: 'guardian_phone', includeIfNull: false) final  String? guardianPhone;
 
 /// Create a copy of RegisterPayload
 /// with the given fields replaced by the non-null parameter values.
@@ -271,7 +271,7 @@ abstract mixin class _$RegisterPayloadCopyWith<$Res> implements $RegisterPayload
   factory _$RegisterPayloadCopyWith(_RegisterPayload value, $Res Function(_RegisterPayload) _then) = __$RegisterPayloadCopyWithImpl;
 @override @useResult
 $Res call({
- String email, String? phone, String password, String dob, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'accepted_terms') bool acceptedTerms,@JsonKey(name: 'accepted_privacy') bool acceptedPrivacy,@JsonKey(name: 'accepted_guidelines') bool acceptedGuidelines,@JsonKey(name: 'is_16_plus') bool is16Plus,@JsonKey(name: 'guardian_name') String? guardianName,@JsonKey(name: 'guardian_email') String? guardianEmail,@JsonKey(name: 'guardian_phone') String? guardianPhone
+ String email,@JsonKey(includeIfNull: false) String? phone, String password, String dob, String username,@JsonKey(name: 'display_name') String displayName,@JsonKey(name: 'accepted_terms') bool acceptedTerms,@JsonKey(name: 'accepted_privacy') bool acceptedPrivacy,@JsonKey(name: 'accepted_guidelines') bool acceptedGuidelines,@JsonKey(name: 'is_16_plus') bool is16Plus,@JsonKey(name: 'guardian_name', includeIfNull: false) String? guardianName,@JsonKey(name: 'guardian_email', includeIfNull: false) String? guardianEmail,@JsonKey(name: 'guardian_phone', includeIfNull: false) String? guardianPhone
 });
 
 

@@ -254,7 +254,7 @@ export default function Family() {
                           <PartyCard
                             title={link.invite_email || 'Teen'}
                             person={link.teen}
-                            subtitle={link.status === 'accepted'
+                            subtitle={link.status === 'active'
                               ? `@${link.teen?.username || ''} · linked`
                               : `Invite pending · ${link.invite_email}`}
                             action={(
@@ -263,7 +263,7 @@ export default function Family() {
                               </Button>
                             )}
                           />
-                          {link.status === 'accepted' && (
+                          {link.status === 'active' && (
                             <div className="mt-3 flex items-start gap-2 text-xs">
                               <ShieldCheck
                                 size={13}
@@ -286,7 +286,7 @@ export default function Family() {
                               </span>
                             </div>
                           )}
-                          {link.status === 'accepted' && link.verification?.status !== 'approved' && (
+                          {link.status === 'active' && link.verification?.status !== 'approved' && (
                             verifyFor === link.id ? (
                               <div className="mt-3 rounded-xl border border-buddy-surface-raised p-3 space-y-2">
                                 <select
@@ -343,7 +343,7 @@ export default function Family() {
                               </Button>
                             )
                           )}
-                          {link.status === 'accepted' && stats && (
+                          {link.status === 'active' && stats && (
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
                               <div className="bg-buddy-surface-raised rounded-xl p-2.5 text-center">
                                 <Activity size={14} className="text-buddy-green mx-auto mb-1" />
@@ -367,7 +367,7 @@ export default function Family() {
                               </div>
                             </div>
                           )}
-                          {link.status === 'accepted' && (
+                          {link.status === 'active' && (
                             <PermissionToggles link={link} onPatch={handlePermissions} busy={permBusy} />
                           )}
                         </Card>
@@ -387,7 +387,9 @@ export default function Family() {
               <Card className="p-6 text-center">
                 <UsersRound size={28} className="mx-auto text-buddy-text-secondary/30 mb-2" />
                 <p className="text-sm text-buddy-text-secondary">
-                  {isAdult ? 'No guardian links for your account' : 'No guardians linked yet'}
+                  {isAdult
+                    ? 'No guardian links for your account'
+                    : 'No guardians linked yet — we\'ve emailed your parent or guardian with instructions. Once they invite you, accept the request here.'}
                 </p>
               </Card>
             ) : (
@@ -397,9 +399,11 @@ export default function Family() {
                     <PartyCard
                       title={link.invite_email || 'Guardian'}
                       person={link.guardian}
-                      subtitle={link.status === 'accepted'
+                      subtitle={link.status === 'active'
                         ? `@${link.guardian?.username || ''} · co-owner`
-                        : 'Wants to be your guardian'}
+                        : link.status === 'revoked'
+                          ? 'Link ended'
+                          : 'Wants to be your guardian'}
                     />
                     {link.status === 'pending' ? (
                       <div className="flex gap-2 mt-3">

@@ -227,7 +227,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                     ..._asTeen.map(_teenLinkCard),
                     if (_asTeen.isEmpty)
                       Text(
-                        'No guardians linked to your account. A parent or guardian can invite you by email.',
+                        'No guardians linked yet. We\'ve emailed your parent or guardian with instructions — once they invite you, accept the request here.',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 13,
@@ -512,17 +512,26 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                 ),
               ),
               Text(
-                link.status,
+                // The API only ever emits pending/active/revoked; older code
+                // checked for 'accepted', so a linked teen always rendered as
+                // still-pending.
+                link.status == 'active'
+                    ? 'Linked'
+                    : link.status == 'revoked'
+                        ? 'Unlinked'
+                        : 'Pending',
                 style: TextStyle(
                   fontSize: 12,
-                  color: link.status == 'accepted'
+                  color: link.status == 'active'
                       ? BuddyColors.green
-                      : BuddyColors.gold,
+                      : link.status == 'revoked'
+                          ? BuddyColors.red
+                          : BuddyColors.gold,
                 ),
               ),
             ],
           ),
-          if (link.status == 'accepted' && link.verification != null)
+          if (link.status == 'active' && link.verification != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Row(
@@ -545,7 +554,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                 ],
               ),
             ),
-          if (link.status == 'accepted' && link.verification?['status'] != 'approved') ...[
+          if (link.status == 'active' && link.verification?['status'] != 'approved') ...[
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
@@ -558,7 +567,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
               ),
             ),
           ],
-          if (link.status == 'accepted') ...[
+          if (link.status == 'active') ...[
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -593,7 +602,11 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
 
   Widget _teenLinkCard(GuardianLink link) {
     final guardian = link.guardian;
-    final pending = link.status != 'accepted';
+    // The API emits pending/active/revoked — 'accepted' never arrives, so
+    // treating anything but 'accepted' as pending showed an Accept button on
+    // links that were already active.
+    final active = link.status == 'active';
+    final pending = link.status == 'pending';
     return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -604,9 +617,11 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            pending
-                ? 'Pending invite'
-                : 'Linked since ${link.acceptedAt ?? link.createdAt}',
+            active
+                ? 'Linked since ${link.acceptedAt ?? link.createdAt}'
+                : pending
+                    ? 'Pending invite'
+                    : 'Link ended',
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 12,

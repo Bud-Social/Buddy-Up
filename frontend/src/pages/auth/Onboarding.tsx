@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { authApi } from '@/api';
 import { profilesApi } from '@/api';
 import { useAuthStore } from '@/store/authStore';
+import { onboardingFinishLocation } from '@/lib/onboardingFinish';
 
 const TERMS_VERSION = '2026-08-v1';
 
@@ -46,6 +47,9 @@ export default function Onboarding() {
 
   // Step "age" only when arriving with ?step=age or an unconfirmed adult flag.
   const needsAge = searchParams.get('step') === 'age' || user?.is_adult === false;
+
+  // A minor arrives with ?next=/settings/family (set by VerifyRegistrationOtp).
+  const finishLocation = onboardingFinishLocation(searchParams.get('next'));
 
   const [step, setStep] = useState<number>(needsAge ? 0 : 1);
   const totalSteps = 8; // age(0) + terms + profile + goals + level + workouts + diet/time + preview
@@ -151,7 +155,7 @@ export default function Onboarding() {
         setPlan(data.onboarding_plan);
         setStep(8);
       } else {
-        navigate('/feed?walkthrough=1');
+        navigate(finishLocation);
       }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string; errors?: Record<string, string[]> } } })?.response?.data;
@@ -468,7 +472,7 @@ export default function Onboarding() {
               <p className="text-sm">{plan.buddy_matching_hint}</p>
             </div>
 
-            <Button className="w-full" size="lg" onClick={() => navigate('/feed?walkthrough=1')}>
+            <Button className="w-full" size="lg" onClick={() => navigate(finishLocation)}>
               Start Your Journey
             </Button>
           </div>

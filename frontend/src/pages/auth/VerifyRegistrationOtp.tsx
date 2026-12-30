@@ -41,7 +41,13 @@ export default function VerifyRegistrationOtp() {
       const res = await authApi.verifyRegistrationOtp(regToken, otp);
       setTokens(res.data.access, res.data.refresh);
       setUser(res.data.user, res.data.profile);
-      navigate('/onboarding');
+      // A 16–17 sign-up ends setup on guardian linking, not the feed —
+      // mirroring the app's redirect for minors.
+      navigate(
+        res.data.user?.is_adult === false
+          ? '/onboarding?next=/settings/family'
+          : '/onboarding',
+      );
     } catch (err: unknown) {
       const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
       setError(data?.message || 'Verification failed. Please try again.');

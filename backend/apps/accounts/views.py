@@ -537,6 +537,20 @@ class RegisterView(views.APIView):
         _log_event(user, 'registration', request,
                    metadata={'activation_email': activation_delivery})
 
+        # A 16-17 registration records guardian_email but cannot create a
+        # GuardianLink (the FK needs the guardian's own account, and only an
+        # adult may invite). Tell the guardian by email how to start the link —
+        # otherwise the teen waits at the linking screen forever. Enqueue
+        # failures are logged, never fatal: a notification must not undo a
+        # successful signup.
+        if user.guardian_email and not user.is_adult:
+            from apps.guardians.tasks import send_guardian_registration_notice
+            try:
+                send_guardian_registration_notice.delay(str(user.id))
+            except Exception:  # noqa: BLE001
+                logger.exception(
+                    'guardian registration notice enqueue failed user=%s', user.id)
+
         # Return a token that can be used to track registration state
         reg_token = _generate_temp_token(user, 'registration', expiry_minutes=10)
 

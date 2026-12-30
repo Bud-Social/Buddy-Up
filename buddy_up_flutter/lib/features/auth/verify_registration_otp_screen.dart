@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/api/api_client.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -17,11 +18,17 @@ class VerifyRegistrationOtpScreen extends ConsumerStatefulWidget {
   /// then explains that the account was never verified.
   final bool unverifiedNotice;
 
+  /// Set for a 16–17 sign-up: once the address is proven, setup ends on the
+  /// guardian-linking screen instead of the feed (a minor account is co-owned
+  /// and cannot be used until a guardian confirms it).
+  final bool requiresGuardian;
+
   const VerifyRegistrationOtpScreen({
     super.key,
     required this.registrationToken,
     required this.email,
     this.unverifiedNotice = false,
+    this.requiresGuardian = false,
   });
 
   @override
@@ -54,7 +61,21 @@ class _VerifyRegistrationOtpScreenState
         await ref.read(authProvider.notifier).setTokens(response.access!, response.refresh!);
         await ref.read(authProvider.notifier).setUserAndProfile(response.user!, response.profile!);
         if (mounted) {
-          Navigator.of(context).pushNamedAndRemoveUntil('/onboarding', (_) => false);
+          // go_router owns this Navigator as a page list with no
+          // `onGenerateRoute`, so `pushNamedAndRemoveUntil('/onboarding')` could
+          // never resolve a route name here — it threw into the catch below and
+          // a correct code was reported as "Invalid code". `context.go` is the
+          // router's own API, and it also drops this pushed screen so back
+          // cannot return to a consumed code.
+          //
+          // A minor hands onboarding the guardian-linking destination, because
+          // the router forces onboarding first and would otherwise dump them on
+          // the feed.
+          context.go(
+            widget.requiresGuardian
+                ? '/onboarding?next=${Uri.encodeComponent('/settings/family')}'
+                : '/onboarding',
+          );
         }
         return;
       }
@@ -72,7 +93,7 @@ class _VerifyRegistrationOtpScreenState
       final enrolment = totpEnrolmentTokenFrom(e);
       if (enrolment != null && mounted) {
         ref.read(totpEnrolmentProvider.notifier).setToken(enrolment);
-        Navigator.of(context).pushNamedAndRemoveUntil('/totp-setup', (_) => false);
+        context.go('/totp-setup');
         return;
       }
       if (mounted) showToast(context, 'Invalid code. Try again.', type: ToastType.error);
