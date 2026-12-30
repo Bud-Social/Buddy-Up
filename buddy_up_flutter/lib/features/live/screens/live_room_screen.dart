@@ -734,7 +734,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                   ),
                   _buildPollCard(live),
                   SizedBox(
-                    height: 250,
+                    height: 170,
                     child: LiveChatOverlay(liveId: liveId, onReaction: _react),
                   ),
                 ],

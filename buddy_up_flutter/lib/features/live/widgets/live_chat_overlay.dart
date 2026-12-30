@@ -264,7 +264,7 @@ class _LiveChatOverlayState extends ConsumerState<LiveChatOverlay> {
   Widget _buildInput() {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      color: Colors.black.withValues(alpha: 0.55),
+      color: Colors.black.withValues(alpha: 0.18),
       child: Row(
         children: [
           _EmojiButton(onPicked: widget.onReaction),
