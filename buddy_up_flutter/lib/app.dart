@@ -17,6 +17,7 @@ import 'features/notifications/services/push_notification_service.dart';
 import 'features/messaging/widgets/call_host.dart';
 import 'features/messaging/providers/messaging_provider.dart';
 import 'core/notifications/background_sync_service.dart';
+import 'core/notifications/daily_sync_scheduler.dart';
 import 'features/settings/widgets/alarm_ring_host.dart';
 import 'router.dart';
 
@@ -64,6 +65,7 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
   Timer? _activitySyncTimer;
   Timer? _presencePollTimer;
   final BackgroundSyncService _backgroundSync = const BackgroundSyncService();
+  final DailySyncScheduler _dailySyncScheduler = DailySyncScheduler();
 
   /// One GoRouter for the lifetime of the app. Recreating it whenever auth
   /// state changes wipes the Navigator stack — Android back then exits the
@@ -92,6 +94,7 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
     );
     _startPresencePoll();
     _backgroundSync.startIfEnabled();
+    unawaited(_dailySyncScheduler.scheduleNext6am());
     // Reconnect flushes immediately instead of waiting for the next tick.
     ref.listenManual(connectivityProvider, (_, next) {
       if (hasNetwork(next.value)) _syncPendingActivities();
