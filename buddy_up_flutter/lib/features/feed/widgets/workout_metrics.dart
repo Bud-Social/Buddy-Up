@@ -192,7 +192,19 @@ _parseActivitySummary(Map<String, dynamic> data) {
       orange: true,
     ));
   }
-  return metrics.isEmpty ? null : (title: title, metrics: metrics);
+  if (metrics.length < 5) {
+    final speed = _asDouble(data['avg_speed_kmh']) ?? derivedSpeed;
+    final hasSpeed = metrics.any((m) => m.label == 'Speed');
+    final hasPace = metrics.any((m) => m.label == 'Pace');
+    if (!hasSpeed && speed != null && speed.isFinite && speed > 0) {
+      final rounded = (speed * 10).round() / 10;
+      final text = rounded == rounded.roundToDouble()
+          ? '${rounded.toInt()}'
+          : '$rounded';
+      metrics.add((label: hasPace ? 'Avg speed' : 'Speed', value: '$text km/h', orange: false));
+    }
+  }
+  return metrics.isEmpty ? null : (title: title, metrics: metrics.take(5).toList());
 }
 
 ({String title, List<({String label, String value, bool orange})> metrics})?

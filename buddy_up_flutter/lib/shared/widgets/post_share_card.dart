@@ -39,7 +39,7 @@ enum ShareLayout {
 class ShareCardOptions {
   const ShareCardOptions({
     this.highlightFilePath,
-    this.mapMode = ShareMapMode.grid,
+    this.mapMode = ShareMapMode.actual,
     this.layout = ShareLayout.classic,
   });
 
@@ -276,9 +276,14 @@ class PostShareCardRenderer {
       );
       cursorY = settledFrameY + mediaH + 8;
     } else {
+      final headerLabel = (postType == 'workout_log' ||
+              postType == 'workout' ||
+              postType == 'activity')
+          ? 'BUDDYUP FIT ACTIVITIES'
+          : 'BUDDYUP FIT';
       _drawText(
         canvas,
-        'BUDDYUP POST',
+        headerLabel,
         Offset(_frameX + _padding, cursorY + 2),
         fontSize: 20,
         color: _green.withValues(alpha: 0.9),
@@ -303,7 +308,7 @@ class PostShareCardRenderer {
       cursorY + 12,
       64,
     );
-    final name = authorName.isNotEmpty ? authorName : 'BuddyUp member';
+    final name = authorName.isNotEmpty ? authorName : 'BuddyUp Fit member';
     _drawText(
       canvas,
       name,
