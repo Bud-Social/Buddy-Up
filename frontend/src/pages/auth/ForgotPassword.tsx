@@ -19,6 +19,7 @@ export default function ForgotPassword() {
     try {
       await authApi.forgotPassword(email);
       setSent(true);
+      navigate(`/reset-password?email=${encodeURIComponent(email)}`);
     } catch (err: unknown) {
       const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
       setError(data?.message || 'Something went wrong. Please try again.');
