@@ -71,6 +71,9 @@ class OfflineSyncService {
   /// reload the affected lists.
   final ValueNotifier<int> syncedTotal = ValueNotifier<int>(0);
 
+  /// True while a replay pass is running.
+  final ValueNotifier<bool> syncing = ValueNotifier<bool>(false);
+
   Future<FlushReport>? _inFlight;
 
   Future<int> refreshCount(String? ownerId) async {
@@ -89,10 +92,12 @@ class OfflineSyncService {
   }
 
   Future<FlushReport> _run(String ownerId) async {
-    var idMap = await _store.idMap();
-    final ops = await _store.pending(ownerId);
-    var synced = 0;
-    var failed = 0;
+    syncing.value = true;
+    try {
+      var idMap = await _store.idMap();
+      final ops = await _store.pending(ownerId);
+      var synced = 0;
+      var failed = 0;
 
     for (final op in ops) {
       try {
@@ -142,10 +147,13 @@ class OfflineSyncService {
       }
     }
 
-    await _store.pruneIdMap();
-    final remaining = await refreshCount(ownerId);
-    if (synced > 0) syncedTotal.value += synced;
-    return FlushReport(synced: synced, failed: failed, remaining: remaining);
+      await _store.pruneIdMap();
+      final remaining = await refreshCount(ownerId);
+      if (synced > 0) syncedTotal.value += synced;
+      return FlushReport(synced: synced, failed: failed, remaining: remaining);
+    } finally {
+      syncing.value = false;
+    }
   }
 
   Future<void> _deleteOpFiles(OutboxOp op) async {

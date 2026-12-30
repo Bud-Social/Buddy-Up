@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/audio/ringtone.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/avatar.dart';
@@ -39,6 +40,11 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
       final details = invite;
       await Ringtone.stop('incoming');
       ref.read(pendingInviteProvider.notifier).set(null);
+      // Take the user to the conversation (the call room overlays on top),
+      // so accepting always lands on the call, not whatever screen was open.
+      if (context.mounted) {
+        context.go('/messages/${details.conversationId}');
+      }
       await ref
           .read(liveKitCallProvider.notifier)
           .join(details.conversationId, details.callType, isIncoming: true);

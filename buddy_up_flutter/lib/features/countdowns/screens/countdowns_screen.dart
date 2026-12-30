@@ -12,6 +12,7 @@ import '../../together/buddy_multi_picker.dart';
 import '../models/countdown_colors.dart';
 import '../models/countdown_models.dart';
 import '../providers/countdown_provider.dart';
+import '../../../core/offline/offline_sync_banner.dart';
 
 /// Color map for template codes (falls back to template.color if not matched).
 const Map<String, Color> _templateColors = {
@@ -1212,9 +1213,16 @@ class _CountdownsScreenState extends ConsumerState<CountdownsScreen> {
           ref.watch(countdownsProvider).isLoading &&
               ref.watch(countdownsProvider).countdowns.isEmpty
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: () => ref.read(countdownsProvider.notifier).load(),
-              child: _buildBody(state),
+          : Column(
+              children: [
+                const OfflineSyncBanner(),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => ref.read(countdownsProvider.notifier).load(),
+                    child: _buildBody(state),
+                  ),
+                ),
+              ],
             ),
       floatingActionButton: FloatingActionButton(
         onPressed: ref.watch(countdownsProvider).isLoading

@@ -36,11 +36,16 @@ class ConversationsState {
   /// The full list screen leaves it null and shows everything.
   final ConversationFilter? filter;
 
+  /// Inbox kind sent to the server: `main` (default), `buddy`, or
+  /// `communities`. Kept so promotion/refresh re-read the same inbox.
+  final String kind;
+
   const ConversationsState({
     this.conversations = const [],
     this.isLoading = false,
     this.error,
     this.filter,
+    this.kind = 'main',
   });
 
   ConversationsState copyWith({
@@ -49,12 +54,14 @@ class ConversationsState {
     String? error,
     ConversationFilter? filter,
     bool clearFilter = false,
+    String? kind,
   }) {
     return ConversationsState(
       conversations: conversations ?? this.conversations,
       isLoading: isLoading ?? this.isLoading,
       error: error ?? this.error,
       filter: clearFilter ? null : (filter ?? this.filter),
+      kind: kind ?? this.kind,
     );
   }
 }
@@ -84,20 +91,32 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
   /// [filter] narrows the list; omitting it keeps whatever filter is already
   /// active (a promotion re-reads through the same filter). Pass
   /// [clearFilter] from the unfiltered Messages tab.
+  ///
+  /// [kind] selects the server-side inbox (`main` | `buddy`). When a
+  /// `discovery` filter is requested we also ask the server for the buddy
+  /// inbox so the list is never built from the wrong (main) payload.
   Future<void> load({
     ConversationFilter? filter,
     bool clearFilter = false,
     bool archived = false,
+    String? kind,
   }) async {
     final hasData = state.conversations.isNotEmpty;
+    final effectiveKind = kind ??
+        ((filter ?? (clearFilter ? null : state.filter)) ==
+                ConversationFilter.discovery
+            ? 'buddy'
+            : (clearFilter ? 'main' : state.kind));
     state = state.copyWith(
       isLoading: !hasData,
       error: null,
       filter: filter,
       clearFilter: clearFilter,
+      kind: effectiveKind,
     );
     try {
       final raw = await _repository.getConversations(
+        kind: effectiveKind,
         archived: archived ? 'true' : null,
       );
       final all = _parseConvList(raw['data']);
@@ -108,7 +127,9 @@ class ConversationsNotifier extends Notifier<ConversationsState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: hasData ? state.error : apiErrorMessage(e, fallback: 'Could not load conversations.'),
+        error: hasData
+            ? state.error
+            : apiErrorMessage(e, fallback: 'Could not load conversations.'),
       );
     }
   }

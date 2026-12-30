@@ -34,7 +34,10 @@ class _BuddyMessagesScreenState extends ConsumerState<BuddyMessagesScreen> {
     final state = ref.watch(conversationsProvider);
     final conversations = state.conversations;
     final pending = conversations.where((c) => c.promotionStatus == 'pending').length;
-    final myUserId = ref.read(authProvider).user?.id;
+    final auth = ref.watch(authProvider);
+    final myUserId = auth.user?.id;
+    final myUsername = auth.profile?.username;
+    final myProfileUserId = auth.profile?.userId;
 
     return Scaffold(
       appBar: AppBar(
@@ -83,7 +86,11 @@ class _BuddyMessagesScreenState extends ConsumerState<BuddyMessagesScreen> {
                               itemBuilder: (_, i) => _BuddyConversationTile(
                                 conversation: conversations[i],
                                 myUserId: myUserId,
-                                onTap: () => context.push('/buddies/messages/${conversations[i].id}'),
+                                myUsername: myUsername,
+                                myProfileUserId: myProfileUserId,
+                                onTap: () => context.push(
+                                  '/buddies/messages/${conversations[i].id}',
+                                ),
                               ),
                             ),
                           ),
@@ -99,11 +106,15 @@ class _BuddyMessagesScreenState extends ConsumerState<BuddyMessagesScreen> {
 class _BuddyConversationTile extends StatelessWidget {
   final Conversation conversation;
   final String? myUserId;
+  final String? myUsername;
+  final String? myProfileUserId;
   final VoidCallback onTap;
 
   const _BuddyConversationTile({
     required this.conversation,
     required this.myUserId,
+    required this.myUsername,
+    required this.myProfileUserId,
     required this.onTap,
   });
 
@@ -115,6 +126,8 @@ class _BuddyConversationTile extends StatelessWidget {
         ConversationTile(
           conversation: conversation,
           myUserId: myUserId,
+          myUsername: myUsername,
+          myProfileUserId: myProfileUserId,
           onTap: onTap,
         ),
         _PromotionStrip(conversation: conversation),

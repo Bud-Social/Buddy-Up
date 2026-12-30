@@ -513,12 +513,14 @@ class _Total extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       width: 104,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: BuddyColors.surface,
+        color: cs.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,14 +530,14 @@ class _Total extends StatelessWidget {
           Text(
             duration ? _duration(value) : _count(value),
             style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
+              color: cs.onSurface,
               fontWeight: FontWeight.w700,
               fontSize: 15,
             ),
           ),
           Text(
             label,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
           ),
         ],
       ),
@@ -774,7 +776,7 @@ class _InsightRow extends StatelessWidget {
     final attention = 'Focus ${formatDuration((item['avg_focus_ms'] as num?) ?? 0)} · '
         'Watch ${formatDuration((item['watch_ms'] as num?) ?? 0)}';
     return Card(
-      color: BuddyColors.surface,
+      color: cs.surfaceContainerHighest,
       margin: const EdgeInsets.only(bottom: 8),
       child: InkWell(
         onTap: onPreview,

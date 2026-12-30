@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:dio/dio.dart';
+import 'package:open_file/open_file.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../../data/models/messaging.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
@@ -282,7 +286,7 @@ class MessageBubble extends StatelessWidget {
                           if (message.replyToId != null &&
                               message.replyData != null)
                             _buildReplyPreview(palette),
-                          _buildContent(palette),
+                          _buildContent(context, palette),
                           const SizedBox(height: 6),
                           Row(
                             mainAxisSize: MainAxisSize.min,
@@ -513,67 +517,156 @@ class MessageBubble extends StatelessWidget {
     return File(path);
   }
 
-  Widget _buildPhoto(_BubblePalette palette) {
+  Future<String?> _resolveLocalMedia(BuildContext context) async {
     final local = _localFile;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: local != null
-          ? Image.file(
-              local,
-              fit: BoxFit.cover,
-              width: 200,
-              height: 200,
-              errorBuilder: (_, _, _) => Container(
-                width: 200,
-                height: 200,
-                color: palette.innerFill,
-                child: Icon(Icons.broken_image, color: palette.innerSecondary),
-              ),
-            )
-          : Image.network(
-              message.mediaUrl,
-              fit: BoxFit.cover,
-              width: 200,
-              height: 200,
-              errorBuilder: (_, _, _) => Container(
-                width: 200,
-                height: 200,
-                color: palette.innerFill,
-                child: Icon(Icons.broken_image, color: palette.innerSecondary),
-              ),
-            ),
+    if (local != null && local.existsSync()) return local.path;
+    final url = message.mediaUrl;
+    if (url.isEmpty) return null;
+
+    final dir = await getTemporaryDirectory();
+    final name = message.fileName.isNotEmpty
+        ? message.fileName
+        : url.split('/').last.split('?').first;
+    final safeName = name.isEmpty ? 'attachment-${message.id}' : name;
+    final savePath = '${dir.path}/msg_${message.id}_$safeName';
+    final existing = File(savePath);
+    if (existing.existsSync() && existing.lengthSync() > 0) return savePath;
+
+    if (!context.mounted) return null;
+    return showDialog<String?>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => _DownloadDialog(
+        url: url,
+        savePath: savePath,
+      ),
     );
   }
 
-  Widget _buildVideo(_BubblePalette palette) {
-    final thumb = message.mediaUrl.isNotEmpty ? message.mediaUrl : null;
-    return Container(
-      width: 200,
-      height: 150,
-      decoration: BoxDecoration(
-        color: palette.innerFill,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (thumb != null)
-            Image.network(
-              thumb,
-              fit: BoxFit.cover,
+  Future<void> _openMedia(BuildContext context, {required String kind}) async {
+    final localPath = await _resolveLocalMedia(context);
+    if (localPath == null || !context.mounted) return;
+    if (kind == 'image') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _FullScreenImagePage(path: localPath),
+        ),
+      );
+      return;
+    }
+    await OpenFile.open(localPath);
+  }
+
+  Widget _buildPhoto(BuildContext context, _BubblePalette palette) {
+    final local = _localFile;
+    final image = local != null
+        ? Image.file(
+            local,
+            fit: BoxFit.cover,
+            width: 200,
+            height: 200,
+            errorBuilder: (_, _, _) => Container(
               width: 200,
-              height: 150,
-              errorBuilder: (_, _, _) => Container(color: palette.innerFill),
+              height: 200,
+              color: palette.innerFill,
+              child: Icon(Icons.broken_image, color: palette.innerSecondary),
             ),
-          Container(
-            decoration: const BoxDecoration(
-              color: Colors.black38,
-              shape: BoxShape.circle,
+          )
+        : Image.network(
+            message.mediaUrl,
+            fit: BoxFit.cover,
+            width: 200,
+            height: 200,
+            errorBuilder: (_, _, _) => Container(
+              width: 200,
+              height: 200,
+              color: palette.innerFill,
+              child: Icon(Icons.broken_image, color: palette.innerSecondary),
             ),
-            padding: const EdgeInsets.all(8),
-            child: const Icon(Icons.play_arrow, color: Colors.white, size: 28),
-          ),
-        ],
+          );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: GestureDetector(
+        onTap: () => _openMedia(context, kind: 'image'),
+        child: Stack(
+          children: [
+            image,
+            if (message.mediaUrl.isNotEmpty && local == null)
+              Positioned(
+                right: 6,
+                bottom: 6,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.download_rounded,
+                    color: Colors.white,
+                    size: 14,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVideo(BuildContext context, _BubblePalette palette) {
+    final thumb = message.mediaUrl.isNotEmpty ? message.mediaUrl : null;
+    final local = _localFile;
+    return GestureDetector(
+      onTap: () => _openMedia(context, kind: 'video'),
+      child: Container(
+        width: 200,
+        height: 150,
+        decoration: BoxDecoration(
+          color: palette.innerFill,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (thumb != null)
+              Image.network(
+                thumb,
+                fit: BoxFit.cover,
+                width: 200,
+                height: 150,
+                errorBuilder: (_, _, _) => Container(color: palette.innerFill),
+              )
+            else if (local != null)
+              Container(
+                color: palette.innerFill,
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.videocam_outlined,
+                  color: palette.innerSecondary,
+                  size: 36,
+                ),
+              ),
+            Container(
+              decoration: const BoxDecoration(
+                color: Colors.black38,
+                shape: BoxShape.circle,
+              ),
+              padding: const EdgeInsets.all(8),
+              child: const Icon(Icons.play_arrow, color: Colors.white, size: 28),
+            ),
+            if (message.mediaUrl.isNotEmpty && local == null)
+              const Positioned(
+                right: 6,
+                bottom: 6,
+                child: Icon(
+                  Icons.download_rounded,
+                  color: Colors.white70,
+                  size: 16,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -734,8 +827,8 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget _buildContent(_BubblePalette palette) {
-    final child = _buildContentInner(palette);
+  Widget _buildContent(BuildContext context, _BubblePalette palette) {
+    final child = _buildContentInner(context, palette);
     final type = message.messageType;
     if (type == 'voice' ||
         type == 'text' ||
@@ -746,7 +839,7 @@ class MessageBubble extends StatelessWidget {
     return _withPendingOverlay(child, palette);
   }
 
-  Widget _buildContentInner(_BubblePalette palette) {
+  Widget _buildContentInner(BuildContext context, _BubblePalette palette) {
     final gated = _buildViewOnceGate(palette);
     if (gated != null) return gated;
 
@@ -758,36 +851,43 @@ class MessageBubble extends StatelessWidget {
         );
       case 'image':
       case 'photo':
-        return _withViewOnceBadge(_buildPhoto(palette));
+        return _withViewOnceBadge(_buildPhoto(context, palette));
       case 'video':
-        return _withViewOnceBadge(_buildVideo(palette));
+        return _withViewOnceBadge(_buildVideo(context, palette));
       case 'file':
       case 'document':
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.insert_drive_file, color: palette.accent, size: 24),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    message.fileName.isNotEmpty ? message.fileName : 'File',
-                    style: TextStyle(color: palette.text, fontSize: 14),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (message.mediaMime.isNotEmpty)
+        return InkWell(
+          onTap: () => _openMedia(context, kind: 'file'),
+          borderRadius: BorderRadius.circular(8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.insert_drive_file, color: palette.accent, size: 24),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      message.mediaMime,
+                      message.fileName.isNotEmpty ? message.fileName : 'File',
+                      style: TextStyle(color: palette.text, fontSize: 14),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      message.mediaMime.isNotEmpty
+                          ? '${message.mediaMime} · tap to open'
+                          : 'Tap to download & open',
                       style: TextStyle(color: palette.secondary, fontSize: 11),
                     ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 6),
+              Icon(Icons.download_rounded, color: palette.secondary, size: 16),
+            ],
+          ),
         );
       case 'voice':
         final durMs =
@@ -981,10 +1081,33 @@ class _VoiceBubble extends StatefulWidget {
 }
 
 class _VoiceBubbleState extends State<_VoiceBubble> {
+  static const _playedPrefix = 'voice_played_';
+
   Player? _player;
   bool _playing = false;
   bool _loading = false;
+  bool _played = false;
   StreamSubscription<bool>? _playingSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPlayed();
+  }
+
+  Future<void> _loadPlayed() async {
+    final prefs = await SharedPreferences.getInstance();
+    final played = prefs.getBool('$_playedPrefix${widget.message.id}') ?? false;
+    if (mounted) setState(() => _played = played);
+  }
+
+  Future<void> _markPlayed() async {
+    if (_played) return;
+    _played = true;
+    if (mounted) setState(() {});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_playedPrefix${widget.message.id}', true);
+  }
 
   @override
   void dispose() {
@@ -1000,6 +1123,7 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
         await _player!.pause();
       } else {
         await _player!.play();
+        unawaited(_markPlayed());
       }
       return;
     }
@@ -1014,6 +1138,7 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
         ? widget.message.mediaUrl
         : (localPath ?? '');
     await player.open(Media(playable), play: true);
+    unawaited(_markPlayed());
     if (!mounted) {
       await player.dispose();
       return;
@@ -1029,7 +1154,18 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
     final dur = widget.durationMs ~/ 1000;
     final formatted =
         '${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur % 60).toString().padLeft(2, '0')}';
+    // Played notes read quieter than unplayed ones so the state is visible.
+    final played = _played;
+    final iconColor =
+        played ? widget.iconColor.withValues(alpha: 0.55) : widget.iconColor;
+    final trackColor = played
+        ? widget.trackColor.withValues(alpha: 0.55)
+        : widget.trackColor;
+    final labelColor = played
+        ? widget.secondaryColor.withValues(alpha: 0.6)
+        : widget.secondaryColor;
     return Row(
+      key: ValueKey('voice-played-${widget.message.id}-$played'),
       mainAxisSize: MainAxisSize.min,
       children: [
         GestureDetector(
@@ -1040,14 +1176,14 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
                   height: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: widget.iconColor,
+                    color: iconColor,
                   ),
                 )
               : Icon(
                   _playing
                       ? Icons.pause_circle_filled
                       : Icons.play_circle_filled,
-                  color: widget.iconColor,
+                  color: iconColor,
                   size: 26,
                 ),
         ),
@@ -1056,16 +1192,157 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
           width: 100,
           height: 6,
           decoration: BoxDecoration(
-            color: widget.trackColor,
+            color: trackColor,
             borderRadius: BorderRadius.circular(3),
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: played ? 100 : 34,
+              height: 6,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: played ? 0.35 : 0.85),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 8),
         Text(
           formatted,
-          style: TextStyle(color: widget.secondaryColor, fontSize: 11),
+          style: TextStyle(color: labelColor, fontSize: 11),
         ),
+        if (!widget.isMine && !_played) ...[
+          const SizedBox(width: 6),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: widget.iconColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _DownloadDialog extends StatefulWidget {
+  final String url;
+  final String savePath;
+
+  const _DownloadDialog({required this.url, required this.savePath});
+
+  @override
+  State<_DownloadDialog> createState() => _DownloadDialogState();
+}
+
+class _DownloadDialogState extends State<_DownloadDialog> {
+  double _progress = 0;
+  String? _error;
+  late final CancelToken _cancel = CancelToken();
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      final dio = Dio();
+      await dio.download(
+        widget.url,
+        widget.savePath,
+        cancelToken: _cancel,
+        onReceiveProgress: (received, total) {
+          if (!mounted) return;
+          if (total > 0) {
+            setState(() => _progress = received / total);
+          }
+        },
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(widget.savePath);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'Download failed. Tap retry.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (_progress * 100).clamp(0, 100).round();
+    return AlertDialog(
+      title: const Text('Downloading'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LinearProgressIndicator(value: _progress <= 0 ? null : _progress),
+          const SizedBox(height: 12),
+          Text(_error ?? '$percent%'),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            _cancel.cancel('cancelled');
+            Navigator.of(context).pop(null);
+          },
+          child: const Text('Cancel'),
+        ),
+        if (_error != null)
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _error = null;
+                _progress = 0;
+              });
+              _start();
+            },
+            child: const Text('Retry'),
+          ),
+      ],
+    );
+  }
+}
+
+class _FullScreenImagePage extends StatelessWidget {
+  final String path;
+  const _FullScreenImagePage({required this.path});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Open with...',
+            icon: const Icon(Icons.open_in_new),
+            onPressed: () => OpenFile.open(path),
+          ),
+        ],
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          minScale: 0.5,
+          maxScale: 5,
+          child: Image.file(
+            File(path),
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const Icon(
+              Icons.broken_image,
+              color: Colors.white70,
+              size: 48,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

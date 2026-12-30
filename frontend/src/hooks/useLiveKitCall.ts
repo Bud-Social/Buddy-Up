@@ -493,15 +493,13 @@ export function useLiveKitCall(conversationId: string | null) {
     return true;
   }, [cleanupRoom, rebuildTiles, clearVideoSwitchPending, promoteToVideoCall]);
 
-  /** Hang up / leave the current call. */
+  /** Hang up / leave the current call.
+   *  Local-only: disconnect this client but do not end the session for the
+   *  other participant (mobile can stay connected). */
   const leave = useCallback(async () => {
-    const convo = convoRef.current;
     cleanupRoom();
     setCallState('ended');
     setTimeout(() => setCallState((s) => (s === 'ended' ? 'idle' : s)), 1200);
-    if (convo) {
-      try { await messagingApi.leaveCall(convo); } catch { /* noop */ }
-    }
   }, [cleanupRoom]);
 
   const toggleMute = useCallback(async () => {

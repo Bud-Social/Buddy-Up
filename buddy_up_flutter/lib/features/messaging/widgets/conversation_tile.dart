@@ -9,6 +9,7 @@ class ConversationTile extends StatelessWidget {
   final Conversation conversation;
   final String? myUserId;
   final String? myUsername;
+  final String? myProfileUserId;
   final VoidCallback? onTap;
 
   const ConversationTile({
@@ -16,13 +17,19 @@ class ConversationTile extends StatelessWidget {
     required this.conversation,
     this.myUserId,
     this.myUsername,
+    this.myProfileUserId,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final identity = ConversationIdentity.of(conversation, myUserId, myUsername: myUsername);
+    final identity = ConversationIdentity.of(
+      conversation,
+      myUserId,
+      myUsername: myUsername,
+      myProfileUserId: myProfileUserId,
+    );
     final isGroup = identity.isGroup;
     final displayName = identity.name;
     final avatarUrl = identity.avatarUrl;

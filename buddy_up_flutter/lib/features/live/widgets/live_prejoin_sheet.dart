@@ -16,12 +16,17 @@ Future<void> showLivePreJoinSheet(
   BuddyLive live, {
   Future<void> Function(String liveId)? onRsvp,
   VoidCallback? onJoin,
+  bool isHost = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (_) =>
-        _LivePreJoinSheet(live: live, onRsvp: onRsvp, onJoin: onJoin),
+    builder: (_) => _LivePreJoinSheet(
+      live: live,
+      onRsvp: onRsvp,
+      onJoin: onJoin,
+      isHost: isHost,
+    ),
   );
 }
 
@@ -29,8 +34,14 @@ class _LivePreJoinSheet extends StatefulWidget {
   final BuddyLive live;
   final Future<void> Function(String liveId)? onRsvp;
   final VoidCallback? onJoin;
+  final bool isHost;
 
-  const _LivePreJoinSheet({required this.live, this.onRsvp, this.onJoin});
+  const _LivePreJoinSheet({
+    required this.live,
+    this.onRsvp,
+    this.onJoin,
+    this.isHost = false,
+  });
 
   @override
   State<_LivePreJoinSheet> createState() => _LivePreJoinSheetState();
@@ -43,10 +54,18 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
   bool _joinCamera = false;
 
   BuddyLive get live => widget.live;
+  bool get _isHost => widget.isHost;
+  bool get _canPublishMic => _isHost || live.mediaMode == 'everyone_av';
+  bool get _canPublishCamera =>
+      _isHost ||
+      live.mediaMode == 'speaker_stage' ||
+      live.mediaMode == 'everyone_av';
 
   @override
   void initState() {
     super.initState();
+    _joinMic = _canPublishMic;
+    _joinCamera = _isHost && live.mediaMode != 'audio_only';
     _loadPermissions();
   }
 
@@ -106,7 +125,9 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final canSelectMedia = live.mediaMode == 'everyone_av';
+    final canSelectMedia = _canPublishMic;
+    final canSelectCamera =
+        _canPublishCamera && live.mediaMode != 'audio_only';
     final scheduledAt = DateTime.tryParse(live.scheduledFor ?? '');
     final gradient = liveCategoryGradient(
       live.category.isNotEmpty ? live.category : live.liveType,
@@ -245,8 +266,12 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: const Text('Microphone'),
-              subtitle: const Text('Start with your mic on'),
-              value: _joinMic,
+              subtitle: Text(
+                canSelectMedia
+                    ? 'Start with your mic on'
+                    : 'Listen only until you are invited to speak',
+              ),
+              value: _joinMic && canSelectMedia,
               onChanged: canSelectMedia
                   ? (value) => setState(() => _joinMic = value)
                   : null,
@@ -257,10 +282,12 @@ class _LivePreJoinSheetState extends State<_LivePreJoinSheet> {
               subtitle: Text(
                 live.mediaMode == 'audio_only'
                     ? 'Camera is off for this live'
-                    : 'Start with your camera on',
+                    : canSelectCamera
+                    ? 'Start with your camera on'
+                    : 'Camera opens for the host or an approved speaker',
               ),
-              value: _joinCamera && live.mediaMode != 'audio_only',
-              onChanged: !canSelectMedia || live.mediaMode == 'audio_only'
+              value: _joinCamera && canSelectCamera,
+              onChanged: !canSelectCamera
                   ? null
                   : (value) => setState(() => _joinCamera = value),
             ),

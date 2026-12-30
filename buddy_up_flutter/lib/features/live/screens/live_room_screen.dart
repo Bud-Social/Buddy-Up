@@ -76,6 +76,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
 
   // Replay state — a finished live with a saved recording plays inline.
   bool _replayMarked = false;
+  bool _replayMuted = true;
   Player? _replayPlayer;
   VideoController? _replayController;
 
@@ -375,7 +376,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
     _replayPlayer = Player();
     _replayController = VideoController(_replayPlayer!);
     _replayPlayer!
-      ..setVolume(100)
+      ..setVolume(0)
       ..open(Media(url), play: true);
     _markReplayViewed();
   }
@@ -1109,6 +1110,18 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen>
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      _replayMuted ? Icons.volume_off : Icons.volume_up,
+                      color: Colors.white,
+                    ),
+                    tooltip: _replayMuted ? 'Unmute replay' : 'Mute replay',
+                    onPressed: () {
+                      final next = !_replayMuted;
+                      setState(() => _replayMuted = next);
+                      _replayPlayer?.setVolume(next ? 0 : 100);
+                    },
                   ),
                   if (_isHost)
                     IconButton(

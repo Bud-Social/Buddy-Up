@@ -371,8 +371,16 @@ class _LiveBrowserScreenState extends ConsumerState<LiveBrowserScreen> {
                 // Live / scheduled: pre-join sheet first.
                 return _hostCard(
                   live,
-                  onTap: () =>
-                      showLivePreJoinSheet(ctx, live, onRsvp: _handleRsvp),
+                  onTap: () {
+                    final auth = ref.read(authProvider);
+                    final myId = auth.profile?.userId ?? auth.user?.id ?? '';
+                    showLivePreJoinSheet(
+                      ctx,
+                      live,
+                      onRsvp: _handleRsvp,
+                      isHost: myId.isNotEmpty && myId == live.host.userId,
+                    );
+                  },
                 );
               },
             ),

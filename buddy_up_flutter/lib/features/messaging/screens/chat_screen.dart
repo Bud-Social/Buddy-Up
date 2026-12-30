@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -30,7 +31,7 @@ import '../../../core/offline/log_sync.dart';
 import '../../../core/offline/offline_providers.dart';
 import '../../../core/api/api_error.dart';
 import '../../../shared/widgets/toast.dart';
-import '../../../shared/widgets/emoji_picker_sheet.dart';
+
 import '../../feed/providers/feed_provider.dart' show profileRepositoryProvider;
 
 /// Flat strip above the thread explaining where this chat stands as a buddy
@@ -566,6 +567,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Color? _bgColor;
   Color? _senderColor;
   Color? _receiverColor;
+  bool _showEmojiPicker = false;
+
+  Color? _parseHexColor(dynamic value) {
+    final s = value?.toString() ?? '';
+    if (s.isEmpty) return null;
+    final hex = s.replaceFirst('#', '');
+    if (hex.length != 6 && hex.length != 8) return null;
+    return Color(int.parse(hex.length == 6 ? 'ff$hex' : hex, radix: 16));
+  }
+
+  String? _colorToHex(Color? c) {
+    if (c == null) return null;
+    final argb = c.toARGB32().toRadixString(16).padLeft(8, '0');
+    return '#${argb.substring(2)}';
+  }
+
+  Map<String, dynamic> _readThemeMap(Map<String, dynamic> source) {
+    return {
+      'background': source['background'] ?? '',
+      'senderBubbleColor': source['senderBubbleColor'] ?? '',
+      'receiverBubbleColor': source['receiverBubbleColor'] ?? '',
+    };
+  }
+
+  void _applyThemeFromMap(Map<String, dynamic> map) {
+    _bgColor = _parseHexColor(map['background']);
+    _senderColor = _parseHexColor(map['senderBubbleColor']);
+    _receiverColor = _parseHexColor(map['receiverBubbleColor']);
+  }
 
   void _loadTheme() {
     SharedPreferences.getInstance().then((prefs) {
@@ -573,29 +603,51 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (raw == null) return;
       try {
         final map = jsonDecode(raw) as Map<String, dynamic>;
-        setState(() {
-          if ((map['background'] as String?)?.isNotEmpty == true) {
-            _bgColor = Color(
-              int.parse(map['background'].toString().replaceFirst('#', '0xff')),
-            );
+        final per = map['perConversationThemes'];
+        Map<String, dynamic>? convTheme;
+        if (per is Map) {
+          final rawConv = per[widget.conversationId];
+          if (rawConv is Map) {
+            convTheme = Map<String, dynamic>.from(rawConv);
           }
-          if ((map['senderBubbleColor'] as String?)?.isNotEmpty == true) {
-            _senderColor = Color(
-              int.parse(
-                map['senderBubbleColor'].toString().replaceFirst('#', '0xff'),
-              ),
-            );
-          }
-          if ((map['receiverBubbleColor'] as String?)?.isNotEmpty == true) {
-            _receiverColor = Color(
-              int.parse(
-                map['receiverBubbleColor'].toString().replaceFirst('#', '0xff'),
-              ),
-            );
-          }
-        });
+        }
+        final effective = convTheme ?? _readThemeMap(map);
+        if (!mounted) return;
+        setState(() => _applyThemeFromMap(effective));
       } catch (_) {}
     });
+  }
+
+  Future<void> _persistConversationTheme(
+    Color? bg,
+    Color? sender,
+    Color? receiver,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('chat_preferences');
+    Map<String, dynamic> root = <String, dynamic>{};
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) root = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    final perRaw = root['perConversationThemes'];
+    final per = perRaw is Map
+        ? Map<String, dynamic>.from(perRaw)
+        : <String, dynamic>{};
+    final isDefault = bg == null && sender == null && receiver == null;
+    if (isDefault) {
+      per.remove(widget.conversationId);
+    } else {
+      per[widget.conversationId] = {
+        'background': _colorToHex(bg) ?? '',
+        'senderBubbleColor': _colorToHex(sender) ?? '',
+        'receiverBubbleColor': _colorToHex(receiver) ?? '',
+      };
+    }
+    root['perConversationThemes'] = per;
+    await prefs.setString('chat_preferences', jsonEncode(root));
   }
 
   @override
@@ -631,6 +683,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _onComposerTextChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _insertEmoji(String emoji) {
+    final text = _textController.text;
+    final sel = _textController.selection;
+    final start = sel.start < 0 ? text.length : sel.start;
+    final end = sel.end < 0 ? text.length : sel.end;
+    final next = text.replaceRange(start, end, emoji);
+    _textController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+    );
+  }
+
+  void _backspaceEmoji() {
+    final text = _textController.text;
+    final sel = _textController.selection;
+    final start = sel.start < 0 ? text.length : sel.start;
+    final end = sel.end < 0 ? text.length : sel.end;
+    if (start != end) {
+      final next = text.replaceRange(start, end, '');
+      _textController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: start),
+      );
+      return;
+    }
+    if (start <= 0) return;
+    final before = text.substring(0, start);
+    final after = text.substring(start);
+    final chars = before.characters;
+    if (chars.isEmpty) return;
+    final trimmed = chars.skipLast(1).toString();
+    _textController.value = TextEditingValue(
+      text: '$trimmed$after',
+      selection: TextSelection.collapsed(offset: trimmed.length),
+    );
   }
 
   void _connectSocket() {
@@ -1053,6 +1142,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             _receiverColor = receiver;
           });
           Navigator.pop(ctx);
+          unawaited(_persistConversationTheme(bg, sender, receiver));
         },
       ),
     );
@@ -1694,9 +1784,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
+                      color: onChatBg,
                     ),
                   ),
                   if (messagesState.isTyping)
@@ -2020,90 +2111,165 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             child: SafeArea(
               child: Padding(
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).viewInsets.bottom,
+                  bottom: _showEmojiPicker
+                      ? 0
+                      : MediaQuery.of(context).viewInsets.bottom,
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      icon: Icon(
-                        Icons.add_circle_outline,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () {
-                        showModalBottomSheet(
-                          context: context,
-                          backgroundColor: Colors.transparent,
-                          builder: (_) =>
-                              AttachmentMenu(onSelect: _onAttachmentTap),
-                        );
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Add emoji',
-                      icon: Icon(
-                        Icons.emoji_emotions_outlined,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () async {
-                        final emoji = await showEmojiPickerSheet(context);
-                        if (emoji == null) return;
-                        final text = _textController.text;
-                        final sel = _textController.selection;
-                        final start = sel.start < 0 ? text.length : sel.start;
-                        final end = sel.end < 0 ? text.length : sel.end;
-                        _textController.text =
-                            '${text.substring(0, start)}$emoji${text.substring(end)}';
-                        _textController.selection = TextSelection.collapsed(
-                          offset: start + emoji.length,
-                        );
-                      },
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _textController,
-                        focusNode: _focusNode,
-                        onChanged: (value) {
-                          _handleTyping(value);
-                          // The send/mic action depends on the current text.
-                          // Rebuild immediately as the user types.
-                          setState(() {});
-                        },
-                        onSubmitted: (_) => _sendMessage(),
-                        maxLines: 5,
-                        minLines: 1,
-                        textInputAction: TextInputAction.newline,
-                        decoration: const InputDecoration(
-                          hintText: 'Message...',
-                          border: InputBorder.none,
-                          filled: false,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 10,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          icon: Icon(
+                            Icons.add_circle_outline,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                          onPressed: () {
+                            showModalBottomSheet(
+                              context: context,
+                              backgroundColor: Colors.transparent,
+                              builder: (_) =>
+                                  AttachmentMenu(onSelect: _onAttachmentTap),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Add emoji',
+                          icon: Icon(
+                            _showEmojiPicker
+                                ? Icons.keyboard_alt_outlined
+                                : Icons.emoji_emotions_outlined,
+                            color: _showEmojiPicker
+                                ? BuddyColors.green
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                          ),
+                          onPressed: () {
+                            final opening = !_showEmojiPicker;
+                            setState(() => _showEmojiPicker = opening);
+                            if (opening) {
+                              FocusScope.of(context).unfocus();
+                            } else {
+                              _focusNode.requestFocus();
+                            }
+                          },
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: _textController,
+                            focusNode: _focusNode,
+                            onTap: () {
+                              if (_showEmojiPicker) {
+                                setState(() => _showEmojiPicker = false);
+                              }
+                            },
+                            onChanged: (value) {
+                              _handleTyping(value);
+                              // The send/mic action depends on the current text.
+                              // Rebuild immediately as the user types.
+                              setState(() {});
+                            },
+                            onSubmitted: (_) => _sendMessage(),
+                            maxLines: 5,
+                            minLines: 1,
+                            textInputAction: TextInputAction.newline,
+                            decoration: const InputDecoration(
+                              hintText: 'Message...',
+                              border: InputBorder.none,
+                              filled: false,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 10,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        // Upload progress lives on the optimistic bubbles
+                        // themselves; no composer-level spinner needed.
+                        if (!_canSend)
+                          IconButton(
+                            key: const ValueKey('composer-mic-button'),
+                            icon: Icon(
+                              Icons.mic_outlined,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                            onPressed: _showVoiceRecorder,
+                          )
+                        else
+                          IconButton(
+                            key: const ValueKey('composer-send-button'),
+                            tooltip: 'Send',
+                            icon: Icon(
+                              Icons.send_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            onPressed: () => _sendMessage(),
+                          ),
+                      ],
                     ),
-                    // Upload progress lives on the optimistic bubbles
-                    // themselves; no composer-level spinner needed.
-                    if (!_canSend)
-                      IconButton(
-                        key: const ValueKey('composer-mic-button'),
-                        icon: Icon(
-                          Icons.mic_outlined,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    if (_showEmojiPicker)
+                      SizedBox(
+                        height: 280,
+                        child: EmojiPicker(
+                          onEmojiSelected: (category, emoji) {
+                            _insertEmoji(emoji.emoji);
+                          },
+                          onBackspacePressed: _backspaceEmoji,
+                          config: Config(
+                            height: 280,
+                            checkPlatformCompatibility: true,
+                            emojiViewConfig: EmojiViewConfig(
+                              columns: 8,
+                              emojiSizeMax: 32,
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.surface,
+                              buttonMode: ButtonMode.MATERIAL,
+                            ),
+                            categoryViewConfig: CategoryViewConfig(
+                              initCategory: Category.RECENT,
+                              recentTabBehavior: RecentTabBehavior.RECENT,
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.surface,
+                              indicatorColor:
+                                  Theme.of(context).colorScheme.primary,
+                              iconColor: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              iconColorSelected:
+                                  Theme.of(context).colorScheme.primary,
+                              backspaceColor: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              dividerColor:
+                                  Theme.of(context).colorScheme.outlineVariant,
+                            ),
+                            bottomActionBarConfig: BottomActionBarConfig(
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.surface,
+                              buttonColor:
+                                  Theme.of(context).colorScheme.surface,
+                              buttonIconColor: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                              showBackspaceButton: true,
+                              showSearchViewButton: true,
+                            ),
+                            searchViewConfig: SearchViewConfig(
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.surface,
+                              buttonIconColor: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
-                        onPressed: _showVoiceRecorder,
-                      )
-                    else
-                      IconButton(
-                        key: const ValueKey('composer-send-button'),
-                        tooltip: 'Send',
-                        icon: Icon(
-                          Icons.send_rounded,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        onPressed: () => _sendMessage(),
                       ),
                   ],
                 ),

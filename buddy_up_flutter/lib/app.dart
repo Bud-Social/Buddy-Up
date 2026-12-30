@@ -15,6 +15,7 @@ import 'features/feed/providers/feed_provider.dart';
 import 'features/routines/providers/routines_provider.dart';
 import 'features/notifications/services/push_notification_service.dart';
 import 'features/messaging/widgets/call_host.dart';
+import 'features/messaging/providers/messaging_provider.dart';
 import 'features/settings/widgets/alarm_ring_host.dart';
 import 'router.dart';
 
@@ -60,6 +61,7 @@ class BuddyUpApp extends ConsumerStatefulWidget {
 class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
     with WidgetsBindingObserver {
   Timer? _activitySyncTimer;
+  Timer? _presencePollTimer;
 
   /// One GoRouter for the lifetime of the app. Recreating it whenever auth
   /// state changes wipes the Navigator stack — Android back then exits the
@@ -86,10 +88,35 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
       const Duration(seconds: 60),
       (_) => _syncPendingActivities(),
     );
+    _startPresencePoll();
     // Reconnect flushes immediately instead of waiting for the next tick.
     ref.listenManual(connectivityProvider, (_, next) {
       if (hasNetwork(next.value)) _syncPendingActivities();
     });
+  }
+
+  void _startPresencePoll() {
+    _presencePollTimer?.cancel();
+    _presencePollTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _pollMessagesAndNotifications(),
+    );
+  }
+
+  void _stopPresencePoll() {
+    _presencePollTimer?.cancel();
+    _presencePollTimer = null;
+  }
+
+  Future<void> _pollMessagesAndNotifications() async {
+    final ownerId = ref.read(authProvider).user?.id;
+    if (ownerId == null) return;
+    try {
+      await ref.read(conversationsProvider.notifier).load();
+    } catch (_) {}
+    try {
+      await ref.read(offlineSyncServiceProvider).flush(ownerId);
+    } catch (_) {}
   }
 
   Future<void> _syncPendingActivities() async {
@@ -129,15 +156,19 @@ class _BuddyUpAppState extends ConsumerState<BuddyUpApp>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       biometric.onAppPaused();
+      _stopPresencePoll();
     } else if (state == AppLifecycleState.resumed) {
       biometric.onAppResumed();
       _syncPendingActivities();
+      _startPresencePoll();
+      _pollMessagesAndNotifications();
     }
   }
 
   @override
   void dispose() {
     _activitySyncTimer?.cancel();
+    _stopPresencePoll();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

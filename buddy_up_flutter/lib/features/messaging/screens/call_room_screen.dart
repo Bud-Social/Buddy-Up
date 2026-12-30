@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:dio/dio.dart' show Options, ResponseType;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart'
@@ -43,6 +44,9 @@ class CallRoomScreen extends ConsumerStatefulWidget {
 class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
   bool _chatOpen = false;
   final TextEditingController _chatDraft = TextEditingController();
+  int _lastSeenCallMessageId = 0;
+  CallChatEvent? _textOverlay;
+  Timer? _textOverlayTimer;
 
   /// The call stage, captured for an in-call snapshot.
   final GlobalKey _stageKey = GlobalKey();
@@ -76,13 +80,18 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
     super.initState();
     // Ringback while we wait for the other side to pick up.
     Ringtone.playLoop('ringback', 'assets/ringtones/ringback.wav');
-    WidgetsBinding.instance.addPostFrameCallback((_) => _wireSocket());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final msgs = ref.read(liveKitCallProvider).callMessages;
+      if (msgs.isNotEmpty) _lastSeenCallMessageId = msgs.last.id;
+      _wireSocket();
+    });
   }
 
   @override
   void dispose() {
     Ringtone.stop('ringback');
     _recTicker?.cancel();
+    _textOverlayTimer?.cancel();
     _chatDraft.dispose();
     _socketSub?.cancel();
     super.dispose();
@@ -382,6 +391,21 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(liveKitCallProvider.select((s) => s.callMessages.length), (prev, next) {
+      final msgs = ref.read(liveKitCallProvider).callMessages;
+      if (msgs.isEmpty) return;
+      final last = msgs.last;
+      if (last.id <= _lastSeenCallMessageId) return;
+      _lastSeenCallMessageId = last.id;
+      if (last.isLocal) return;
+      SystemSound.play(SystemSoundType.click);
+      if (!mounted) return;
+      setState(() => _textOverlay = last);
+      _textOverlayTimer?.cancel();
+      _textOverlayTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _textOverlay = null);
+      });
+    });
     final state = ref.watch(liveKitCallProvider);
     if (state.phase == LkCallPhase.connecting ||
         state.phase == LkCallPhase.inCall ||
@@ -397,7 +421,12 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
       authUserId: auth.user?.id,
       profileUserId: auth.profile?.userId,
     );
-    final identity = ConversationIdentity.of(convo, myUserId);
+    final identity = ConversationIdentity.of(
+      convo,
+      myUserId,
+      myUsername: auth.profile?.username,
+      myProfileUserId: auth.profile?.userId,
+    );
 
     return Material(
       color: Theme.of(context).colorScheme.surface,
@@ -451,6 +480,27 @@ class _CallRoomScreenState extends ConsumerState<CallRoomScreen> {
                     ),
                   ),
                 ),
+                if (!_chatOpen && _textOverlay != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: AnimatedOpacity(
+                      opacity: 1,
+                      duration: const Duration(milliseconds: 150),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          '${_textOverlay!.from}: ${_textOverlay!.text}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_chatOpen)
                   SizedBox(
                     height: MediaQuery.of(context).size.height * 0.4,

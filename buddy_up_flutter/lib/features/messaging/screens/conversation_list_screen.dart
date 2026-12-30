@@ -95,9 +95,6 @@ class _ConversationListScreenState
   bool _communitiesLoaded = false;
   bool _callsLoaded = false;
 
-  String? get _myUserId => ref.read(authProvider).user?.id;
-  String? get _myUsername => ref.read(authProvider).profile?.username;
-
   static const _tabs = [
     ('messages', 'Messages'),
     ('archived', 'Archived'),
@@ -176,6 +173,7 @@ class _ConversationListScreenState
   @override
   Widget build(BuildContext context) {
     final query = _searchController.text.toLowerCase().trim();
+    final auth = ref.watch(authProvider);
     return Scaffold(
       appBar: MainAppBar(
         title: _listTab == 'archived' ? 'Archived' : 'Messages',
@@ -245,7 +243,12 @@ class _ConversationListScreenState
             ),
           Expanded(
             child: switch (_listTab) {
-              'communities' => _CommunityTab(query: query, myUserId: _myUserId, myUsername: _myUsername),
+              'communities' => _CommunityTab(
+                  query: query,
+                  myUserId: auth.user?.id,
+                  myUsername: auth.profile?.username,
+                  myProfileUserId: auth.profile?.userId,
+                ),
               'calls' => _CallsTab(query: query),
               'stories' => _StoriesTab(
                 seenIds: _seenStories,
@@ -253,11 +256,12 @@ class _ConversationListScreenState
                 onAddStory: () => context.go('/messages/story/create'),
               ),
               _ => _MessagesTab(
-                query: query,
-                myUserId: _myUserId,
-                myUsername: _myUsername,
-                onNewConversation: () => _showNewConversationSheet(context),
-              ),
+                  query: query,
+                  myUserId: auth.user?.id,
+                  myUsername: auth.profile?.username,
+                  myProfileUserId: auth.profile?.userId,
+                  onNewConversation: () => _showNewConversationSheet(context),
+                ),
             },
           ),
         ],
@@ -347,12 +351,14 @@ class _MessagesTab extends ConsumerWidget {
   final String query;
   final String? myUserId;
   final String? myUsername;
+  final String? myProfileUserId;
   final VoidCallback onNewConversation;
 
   const _MessagesTab({
     required this.query,
     required this.myUserId,
     required this.myUsername,
+    required this.myProfileUserId,
     required this.onNewConversation,
   });
 
@@ -453,6 +459,7 @@ class _MessagesTab extends ConsumerWidget {
             conversation: convo,
             myUserId: myUserId,
             myUsername: myUsername,
+            myProfileUserId: myProfileUserId,
             onTap: () => context.push('/messages/${convo.id}'),
           );
         },
@@ -467,8 +474,14 @@ class _CommunityTab extends ConsumerWidget {
   final String query;
   final String? myUserId;
   final String? myUsername;
+  final String? myProfileUserId;
 
-  const _CommunityTab({required this.query, required this.myUserId, required this.myUsername});
+  const _CommunityTab({
+    required this.query,
+    required this.myUserId,
+    required this.myUsername,
+    required this.myProfileUserId,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -528,6 +541,7 @@ class _CommunityTab extends ConsumerWidget {
             conversation: convo,
             myUserId: myUserId,
             myUsername: myUsername,
+            myProfileUserId: myProfileUserId,
             onTap: () => context.push('/messages/${convo.id}'),
           );
         },

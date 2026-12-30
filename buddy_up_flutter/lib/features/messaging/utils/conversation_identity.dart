@@ -1,4 +1,5 @@
 import '../../../data/models/messaging.dart';
+import 'message_identity.dart';
 
 /// Resolved display identity for a conversation.
 ///
@@ -19,15 +20,30 @@ class ConversationIdentity {
     this.partner,
   });
 
-  static ConversationIdentity of(Conversation? convo, String? myUserId, {String? myUsername}) {
+  static ConversationIdentity of(
+    Conversation? convo,
+    String? myUserId, {
+    String? myUsername,
+    String? myProfileUserId,
+  }) {
     if (convo == null) {
-      return const ConversationIdentity(name: 'Chat', avatarUrl: '', isGroup: false);
+      return const ConversationIdentity(
+        name: 'Chat',
+        avatarUrl: '',
+        isGroup: false,
+      );
     }
+    final ids = myUserIds(authUserId: myUserId, profileUserId: myProfileUserId);
     bool isMe(ParticipantData p) {
-      if (myUserId != null && myUserId.isNotEmpty && p.userId == myUserId) return true;
-      if (myUsername != null && myUsername.isNotEmpty && p.username.toLowerCase() == myUsername.toLowerCase()) return true;
+      if (isMineSenderId(p.userId, ids)) return true;
+      final uname = p.username.trim().toLowerCase();
+      final meUname = (myUsername ?? '').trim().toLowerCase();
+      if (uname.isNotEmpty && meUname.isNotEmpty && uname == meUname) {
+        return true;
+      }
       return false;
     }
+
     ParticipantData? partner;
     for (final p in convo.participantsData) {
       if (!isMe(p)) {
@@ -35,7 +51,16 @@ class ConversationIdentity {
         break;
       }
     }
-    partner ??= convo.participantsData.isNotEmpty ? convo.participantsData.first : null;
+    // When "me" can't be identified (cold start before auth/profile loads),
+    // never fall back to participantsData.first — in a 1:1 that is often the
+    // viewer themself, which makes tiles show the wrong person. Leave partner
+    // null so the name falls back to a neutral label until identity resolves.
+    if (partner == null && ids.isEmpty && (myUsername ?? '').trim().isEmpty) {
+      partner = null;
+    } else {
+      partner ??=
+          convo.participantsData.isNotEmpty ? convo.participantsData.first : null;
+    }
 
     final isGroup = convo.isGroup || convo.isCommunity;
     if (isGroup) {

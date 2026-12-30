@@ -23,6 +23,7 @@ import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/page_loader.dart';
 import '../../../shared/navigation/main_header.dart';
 import '../../../core/api/api_error.dart';
+import '../../../core/offline/offline_sync_banner.dart';
 import '../../analytics/providers/analytics_provider.dart'
     show analyticsRepositoryProvider;
 import '../../analytics/utils/share_draft_sheet.dart';
@@ -142,6 +143,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                 children: [
+                  const OfflineSyncBanner(),
                   if (state.routines.isNotEmpty)
                     _SummaryBar(routines: state.routines)
                   else
