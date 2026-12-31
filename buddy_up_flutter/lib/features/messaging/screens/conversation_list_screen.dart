@@ -403,6 +403,58 @@ class _MessagesTabState extends ConsumerState<_MessagesTab> {
     if (mounted) _clearSelection();
   }
 
+  /// Rename a single selected GROUP conversation from the list (owner/admin
+  /// scoped on the backend). Ignores when zero/multiple or not a group.
+  Future<void> _renameSelectedGroup(BuildContext context) async {
+    final selectedId = _selectedIds.length == 1 ? _selectedIds.first : null;
+    if (selectedId == null) return;
+    final convo = ref.read(conversationsProvider).conversations.firstWhere(
+      (c) => c.id == selectedId,
+      orElse: () => const Conversation(id: ''),
+    );
+    if (convo.id.isEmpty || !convo.isGroup) return;
+    final controller = TextEditingController(text: convo.groupName);
+    final messenger = ScaffoldMessenger.of(context);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename group'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Group name'),
+          maxLength: 100,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || newName == null || newName.isEmpty || newName == convo.groupName) return;
+    try {
+      final response = await ref.read(messagingRepositoryProvider)
+          .renameConversation(convo.id, {'group_name': newName});
+      final data = response is Map && response['data'] is Map
+          ? response['data'] as Map<String, dynamic>
+          : null;
+      if (data != null) {
+        ref.read(conversationsProvider.notifier).updateConversation(Conversation.fromJson(data));
+      }
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Group renamed.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Could not rename group.')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(conversationsProvider);
@@ -505,6 +557,11 @@ class _MessagesTabState extends ConsumerState<_MessagesTab> {
                         fontWeight: FontWeight.w600,
                         color: Theme.of(context).colorScheme.onPrimaryContainer)),
                 const Spacer(),
+                if (_selectedIds.length == 1)
+                  TextButton(
+                    onPressed: () => _renameSelectedGroup(context),
+                    child: const Text('Rename'),
+                  ),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.swap_horiz),
                   itemBuilder: (_) => const [
