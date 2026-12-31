@@ -361,6 +361,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   // Message multi-select for bulk delete/forward.
   const [selectedMsgIds, setSelectedMsgIds] = useState<Set<string>>(new Set());
   const [isSelectingMsgs, setIsSelectingMsgs] = useState(false);
+  const [bulkForwardOpen, setBulkForwardOpen] = useState(false);
 
   const toggleConvoSelected = useCallback((id: string) => {
     setSelectedConvoIds((prev) => {
@@ -407,6 +408,18 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     // Remove deleted messages from the local thread.
     setMessages((prev) => prev.filter((m) => !ids.includes(m.id)));
     setSelectedMsgIds(new Set());
+  }, [selectedMsgIds]);
+
+  // Bulk forward: forward every selected message to a chosen conversation.
+  const bulkForwardTo = useCallback(async (targetId: string) => {
+    const ids = Array.from(selectedMsgIds);
+    for (const id of ids) {
+      try { await messagingApi.forwardMessage(id, targetId); }
+      catch { /* continue with remaining */ }
+    }
+    setSelectedMsgIds(new Set());
+    setBulkForwardOpen(false);
+    toast('success', `${ids.length} message${ids.length === 1 ? '' : 's'} forwarded.`);
   }, [selectedMsgIds]);
   // Local "seen" set so the story ring shows unread state without a server flag.
   const [seenStories, setSeenStories] = useState<Set<string>>(() => {
@@ -2328,6 +2341,11 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 title="Delete for everyone"
               >Delete all</button>
               <button
+                onClick={() => setBulkForwardOpen(true)}
+                className="px-2 py-1 text-xs rounded-lg hover:bg-buddy-surface-raised text-buddy-text-secondary"
+                title="Forward selected"
+              >Forward</button>
+              <button
                 onClick={exitMsgSelection}
                 className="px-2 py-1 text-xs rounded-lg hover:bg-buddy-surface-raised text-buddy-text-secondary"
               >Cancel</button>
@@ -3136,6 +3154,38 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                           setForwardModalConvId(null);
                         } catch {}
                       }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-buddy-surface transition-colors text-left"
+                    >
+                      <Avatar src={identity.avatarUrl} alt={identity.name} size="sm" verificationStatus={identity.verificationStatus} />
+                      <span className="text-sm font-medium truncate">{identity.name}</span>
+                    </button>
+                  );
+                })}
+              {conversations.filter((c) => c.id !== activeConvo?.id).length === 0 && (
+                <p className="text-sm text-buddy-text-secondary text-center py-8">No other conversations to forward to.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk forward modal */}
+      {bulkForwardOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-buddy-black/80 backdrop-blur-sm" onClick={() => setBulkForwardOpen(false)}>
+          <div className="bg-buddy-surface-raised w-full max-w-md rounded-2xl p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold font-display">Forward {selectedMsgIds.size} message{selectedMsgIds.size === 1 ? '' : 's'}</h2>
+              <button onClick={() => setBulkForwardOpen(false)} className="text-buddy-text-secondary hover:text-buddy-text-primary"><X size={20} /></button>
+            </div>
+            <div className="max-h-80 overflow-y-auto space-y-1">
+              {conversations
+                .filter((c) => c.id !== activeConvo?.id)
+                .map((convo) => {
+                  const identity = getConversationIdentity(convo, profile?.user_id, profile?.username);
+                  return (
+                    <button
+                      key={convo.id}
+                      onClick={() => void bulkForwardTo(convo.id)}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-buddy-surface transition-colors text-left"
                     >
                       <Avatar src={identity.avatarUrl} alt={identity.name} size="sm" verificationStatus={identity.verificationStatus} />

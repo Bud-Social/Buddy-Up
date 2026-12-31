@@ -172,6 +172,50 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _clearMessageSelection();
   }
 
+  /// Bulk forward: forward every selected message to a chosen conversation.
+  Future<void> _bulkForwardSelected() async {
+    final ids = _selectedMessageIds.toList();
+    if (ids.isEmpty) return;
+    // Pick a target conversation (exclude the current one).
+    final conversations = ref.read(conversationsProvider).conversations;
+    if (conversations.isEmpty) {
+      if (mounted) showToast(context, 'No conversations to forward to.', type: ToastType.error);
+      return;
+    }
+    final targetId = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Forward messages'),
+        content: SizedBox(
+          width: 320,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final c in conversations)
+                if (c.id != widget.conversationId)
+                  ListTile(
+                    title: Text(c.groupName.isNotEmpty ? c.groupName : (c.participantsData.isNotEmpty ? (c.participantsData.first.displayName.isNotEmpty ? c.participantsData.first.displayName : c.participantsData.first.username) : 'Chat')),
+                    subtitle: Text(c.isGroup ? '${c.participantsData.length} members' : 'Direct'),
+                    onTap: () => Navigator.of(ctx).pop(c.id),
+                  ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+        ],
+      ),
+    );
+    if (targetId == null) return;
+    for (final id in ids) {
+      try {
+        await ref.read(messagingRepositoryProvider).forwardMessage(id, {'conversation_id': targetId});
+      } catch (_) {/* continue */}
+    }
+    _clearMessageSelection();
+    if (mounted) showToast(context, '${ids.length} message${ids.length == 1 ? '' : 's'} forwarded.', type: ToastType.success);
+  }
+
   /// Recorded voice note waiting in the preview bar (play/seek/delete/send).
   /// Set when recorder stops; cleared on send (optimistic bubble takes over)
   /// or delete.
@@ -1967,10 +2011,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   PopupMenuButton<String>(
                     icon: const Icon(Icons.swap_horiz),
                     itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'forward', child: Text('Forward…')),
                       PopupMenuItem(value: 'del_me', child: Text('Delete for me')),
                       PopupMenuItem(value: 'del_all', child: Text('Delete for everyone')),
                     ],
                     onSelected: (v) async {
+                      if (v == 'forward') {
+                        await _bulkForwardSelected();
+                        return;
+                      }
                       final forEveryone = v == 'del_all';
                       await _bulkDeleteSelectedMessages(forEveryone: forEveryone);
                     },
