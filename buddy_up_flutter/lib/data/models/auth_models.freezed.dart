@@ -3387,7 +3387,7 @@ as String,
 /// @nodoc
 mixin _$PasswordResetConfirm {
 
- String get email; String get token; String get newPassword;
+ String get email; String get token;@JsonKey(name: 'new_password') String get newPassword;
 /// Create a copy of PasswordResetConfirm
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3420,7 +3420,7 @@ abstract mixin class $PasswordResetConfirmCopyWith<$Res>  {
   factory $PasswordResetConfirmCopyWith(PasswordResetConfirm value, $Res Function(PasswordResetConfirm) _then) = _$PasswordResetConfirmCopyWithImpl;
 @useResult
 $Res call({
- String email, String token, String newPassword
+ String email, String token,@JsonKey(name: 'new_password') String newPassword
 });
 
 
@@ -3527,7 +3527,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String email,  String token,  String newPassword)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String email,  String token, @JsonKey(name: 'new_password')  String newPassword)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PasswordResetConfirm() when $default != null:
 return $default(_that.email,_that.token,_that.newPassword);case _:
@@ -3548,7 +3548,7 @@ return $default(_that.email,_that.token,_that.newPassword);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String email,  String token,  String newPassword)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String email,  String token, @JsonKey(name: 'new_password')  String newPassword)  $default,) {final _that = this;
 switch (_that) {
 case _PasswordResetConfirm():
 return $default(_that.email,_that.token,_that.newPassword);case _:
@@ -3568,7 +3568,7 @@ return $default(_that.email,_that.token,_that.newPassword);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String email,  String token,  String newPassword)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String email,  String token, @JsonKey(name: 'new_password')  String newPassword)?  $default,) {final _that = this;
 switch (_that) {
 case _PasswordResetConfirm() when $default != null:
 return $default(_that.email,_that.token,_that.newPassword);case _:
@@ -3583,12 +3583,12 @@ return $default(_that.email,_that.token,_that.newPassword);case _:
 @JsonSerializable()
 
 class _PasswordResetConfirm implements PasswordResetConfirm {
-  const _PasswordResetConfirm({required this.email, required this.token, required this.newPassword});
+  const _PasswordResetConfirm({required this.email, required this.token, @JsonKey(name: 'new_password') required this.newPassword});
   factory _PasswordResetConfirm.fromJson(Map<String, dynamic> json) => _$PasswordResetConfirmFromJson(json);
 
 @override final  String email;
 @override final  String token;
-@override final  String newPassword;
+@override@JsonKey(name: 'new_password') final  String newPassword;
 
 /// Create a copy of PasswordResetConfirm
 /// with the given fields replaced by the non-null parameter values.
@@ -3623,7 +3623,7 @@ abstract mixin class _$PasswordResetConfirmCopyWith<$Res> implements $PasswordRe
   factory _$PasswordResetConfirmCopyWith(_PasswordResetConfirm value, $Res Function(_PasswordResetConfirm) _then) = __$PasswordResetConfirmCopyWithImpl;
 @override @useResult
 $Res call({
- String email, String token, String newPassword
+ String email, String token,@JsonKey(name: 'new_password') String newPassword
 });
 
 

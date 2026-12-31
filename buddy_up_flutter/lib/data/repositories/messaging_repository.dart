@@ -42,6 +42,12 @@ abstract class MessagingRepository {
     @Body() Map<String, dynamic> body,
   );
 
+  @PATCH('/messaging/conversations/{id}/rename/')
+  Future<dynamic> renameConversation(
+    @Path('id') String conversationId,
+    @Body() Map<String, dynamic> body,
+  );
+
   @POST('/messaging/messages/{mid}/react/')
   Future<dynamic> reactToMessage(
     @Path('mid') String messageId,

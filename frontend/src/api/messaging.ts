@@ -483,6 +483,14 @@ export const messagingApi = {
       .patch<ApiResponse<Conversation>>(`/messaging/conversations/${conversationId}/preferences/`, data)
       .then((r) => r.data),
 
+  renameConversation: (
+    conversationId: string,
+    group_name: string,
+  ) =>
+    apiClient
+      .patch<ApiResponse<Conversation>>(`/messaging/conversations/${conversationId}/rename/`, { group_name })
+      .then((r) => r.data),
+
   reactToMessage: (messageId: string, emoji: string) =>
     apiClient
       .post<ApiResponse<{ reactions: Record<string, number> }>>(`/messaging/messages/${messageId}/react/`, { emoji })

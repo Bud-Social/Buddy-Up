@@ -17,7 +17,7 @@ import {
   ArrowLeft, Send, Phone, Video, MoreVertical, Check, CheckCheck,
   X, FileText, Plus, MapPin, BarChart2, Smile, Mic, Search, Calendar, Clock, Download, Forward,
   ChevronLeft, ChevronRight, Palette, Menu, UserCheck, Eye, EyeOff,
-  ArrowUpRight, ArrowDownLeft, Camera, Globe, BellOff, Archive, Ban, Flag, CornerUpLeft,
+  ArrowUpRight, ArrowDownLeft, Camera, Globe, BellOff, Archive, Ban, Flag, CornerUpLeft, Pencil,
 } from 'lucide-react';
 
 import { Avatar } from '@/components/ui/Avatar';
@@ -358,6 +358,9 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   // Selection mode for bulk conversation actions (long-press / select toggle).
   const [selectedConvoIds, setSelectedConvoIds] = useState<Set<string>>(new Set());
   const [isSelectingConvs, setIsSelectingConvs] = useState(false);
+  // Message multi-select for bulk delete/forward.
+  const [selectedMsgIds, setSelectedMsgIds] = useState<Set<string>>(new Set());
+  const [isSelectingMsgs, setIsSelectingMsgs] = useState(false);
 
   const toggleConvoSelected = useCallback((id: string) => {
     setSelectedConvoIds((prev) => {
@@ -376,6 +379,35 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     setSelectedConvoIds(new Set());
     setIsSelectingConvs(false);
   }, []);
+
+  const toggleMsgSelected = useCallback((id: string) => {
+    setSelectedMsgIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const enterMsgSelection = useCallback((id: string) => {
+    setIsSelectingMsgs(true);
+    setSelectedMsgIds(new Set([id]));
+  }, []);
+
+  const exitMsgSelection = useCallback(() => {
+    setSelectedMsgIds(new Set());
+    setIsSelectingMsgs(false);
+  }, []);
+
+  const bulkDeleteMessages = useCallback(async (forEveryone: boolean) => {
+    const ids = Array.from(selectedMsgIds);
+    for (const id of ids) {
+      try { await messagingApi.deleteMessage(id, forEveryone); }
+      catch { /* continue */ }
+    }
+    // Remove deleted messages from the local thread.
+    setMessages((prev) => prev.filter((m) => !ids.includes(m.id)));
+    setSelectedMsgIds(new Set());
+  }, [selectedMsgIds]);
   // Local "seen" set so the story ring shows unread state without a server flag.
   const [seenStories, setSeenStories] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('buddyup-seen-stories') ?? '[]') as string[]); }
@@ -400,6 +432,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   const [viewOnceUrl, setViewOnceUrl] = useState<string | null>(null);
   const viewOnceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showConvoMenu, setShowConvoMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [convoPrefBusy, setConvoPrefBusy] = useState(false);
 
   const updateConversationPreference = useCallback(async (
@@ -835,6 +868,22 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     await fetchConversations();
   }, [fetchConversations]);
 
+  // Rename a group conversation (owner/admin-only on the backend). 1:1 names
+  // always reflect the partner's profile and are not user-settable.
+  const renameGroup = useCallback(async (newName: string) => {
+    if (!activeConvo?.is_group || !newName.trim() || newName.trim() === activeConvo.group_name) return;
+    try {
+      const res = await messagingApi.renameConversation(activeConvo.id, newName.trim());
+      const updated = res.data as Conversation;
+      setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setActiveConvo(updated);
+      setRenaming(false);
+      toast('success', 'Group renamed.');
+    } catch {
+      toast('error', 'Could not rename group.');
+    }
+  }, [activeConvo]);
+
   useEffect(() => {
     fetchConversations();
     const interval = setInterval(() => { if (!activeConvoRef.current) fetchConversations(); }, 15000);
@@ -922,6 +971,8 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       setReplyTo(null);
       setMediaFile(null);
       setMediaPreviewUrl(null);
+      setSelectedMsgIds(new Set());
+      setIsSelectingMsgs(false);
     }
     if (pushUrl) navigate(`${basePath}/${convo.id}`, { replace: false });
     try {
@@ -2138,6 +2189,18 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                     >
                       <Archive size={14} /> Archive conversation
                     </button>
+                    {activeConvo?.is_group && (
+                      <button
+                        disabled={convoPrefBusy}
+                        onClick={() => {
+                          setShowConvoMenu(false);
+                          setRenaming(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-buddy-text-primary hover:bg-buddy-surface-raised disabled:opacity-50"
+                      >
+                        <Pencil size={14} /> Rename group
+                      </button>
+                    )}
                     {other?.username && (
                       <>
                         <button
@@ -2218,10 +2281,16 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
               { label: 'Polls', value: 'poll' },
               { label: 'Locations', value: 'location' },
               { label: 'Events', value: 'event' },
+              { label: 'Select', value: '__select' },
             ].map((chip) => (
               <button
                 key={chip.value}
                 onClick={async () => {
+                  if (chip.value === '__select') {
+                    setSelectedMsgIds(new Set());
+                    setIsSelectingMsgs(true);
+                    return;
+                  }
                   setAttachmentFilter(chip.value);
                   if (activeConvo) {
                     try {
@@ -2242,6 +2311,28 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
           </div>
 
           {/* Messages */}
+          {isSelectingMsgs && (
+            <div className="sticky top-0 z-20 flex items-center gap-2 bg-buddy-surface/95 backdrop-blur px-4 py-2 border-b border-buddy-surface/60 shrink-0">
+              <span className="text-xs font-semibold text-buddy-text-primary">
+                {selectedMsgIds.size} selected
+              </span>
+              <div className="flex-1" />
+              <button
+                onClick={() => bulkDeleteMessages(false)}
+                className="px-2 py-1 text-xs rounded-lg hover:bg-buddy-surface-raised text-buddy-text-secondary"
+                title="Delete for me"
+              >Delete me</button>
+              <button
+                onClick={() => bulkDeleteMessages(true)}
+                className="px-2 py-1 text-xs rounded-lg hover:bg-buddy-surface-raised text-buddy-text-secondary"
+                title="Delete for everyone"
+              >Delete all</button>
+              <button
+                onClick={exitMsgSelection}
+                className="px-2 py-1 text-xs rounded-lg hover:bg-buddy-surface-raised text-buddy-text-secondary"
+              >Cancel</button>
+            </div>
+          )}
           <div
             className="flex-1 overflow-y-auto px-4 py-4 space-y-1"
             style={{ backgroundColor: effectiveBg || undefined }}
@@ -2290,9 +2381,20 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                 return (
                   <div
                     key={msg.id}
-                    className={`flex ${isMine ? 'justify-end' : 'justify-start'} group relative animate-in fade-in duration-200 ${isTemp ? 'opacity-70' : ''} ${isSeq ? 'mt-0.5' : 'mt-3'}`}
+                    className={`flex ${isMine ? 'justify-end' : 'justify-start'} group relative animate-in fade-in duration-200 ${isTemp ? 'opacity-70' : ''} ${isSeq ? 'mt-0.5' : 'mt-3'} ${isSelectingMsgs && selectedMsgIds.has(msg.id) ? 'bg-buddy-primary/10' : ''}`}
                     onDoubleClick={() => setShowEmojiPickerId(showEmojiPickerId === msg.id ? null : msg.id)}
+                    onClick={() => { if (isSelectingMsgs) toggleMsgSelected(msg.id); }}
+                    onContextMenu={(e) => { e.preventDefault(); if (!isSelectingMsgs) enterMsgSelection(msg.id); }}
                   >
+                    {isSelectingMsgs && (
+                      <input
+                        type="checkbox"
+                        checked={selectedMsgIds.has(msg.id)}
+                        onChange={() => toggleMsgSelected(msg.id)}
+                        className="self-center mr-2 accent-buddy-green"
+                        aria-label={`Select message ${msg.id}`}
+                      />
+                    )}
                     {/* Avatar for other person (non-sequential) — opens their profile */}
                     {!isMine && !isSeq && (
                       <Avatar
@@ -3127,6 +3229,67 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
           onClose={() => { if (previewFileUrl.blobUrl) URL.revokeObjectURL(previewFileUrl.blobUrl); setPreviewFileUrl(null); }}
         />
       )}
+
+      {/* Rename group dialog */}
+      {renaming && activeConvo?.is_group && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 px-4"
+          onClick={() => setRenaming(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-buddy-surface p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-buddy-text-primary">Rename group</h3>
+            <RenameGroupForm
+              initialName={activeConvo.group_name ?? ''}
+              onCancel={() => setRenaming(false)}
+              onSave={renameGroup}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RenameGroupForm({
+  initialName,
+  onCancel,
+  onSave,
+}: {
+  initialName: string;
+  onCancel: () => void;
+  onSave: (name: string) => void;
+}) {
+  const [name, setName] = useState(initialName);
+  const valid = name.trim().length > 0 && name.trim().length <= 100;
+  return (
+    <div className="mt-3">
+      <input
+        autoFocus
+        value={name}
+        maxLength={100}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && valid) onSave(name.trim()); }}
+        className="w-full rounded-xl border border-buddy-border bg-buddy-black/40 px-3 py-2 text-sm text-buddy-text-primary outline-none focus:border-buddy-green"
+        placeholder="Group name"
+      />
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          onClick={onCancel}
+          className="rounded-xl px-3 py-2 text-xs font-semibold text-buddy-text-secondary hover:bg-buddy-surface-raised"
+        >
+          Cancel
+        </button>
+        <button
+          disabled={!valid}
+          onClick={() => onSave(name.trim())}
+          className="rounded-xl bg-buddy-green px-4 py-2 text-xs font-bold text-[#04241A] disabled:opacity-40"
+        >
+          Rename
+        </button>
+      </div>
     </div>
   );
 }

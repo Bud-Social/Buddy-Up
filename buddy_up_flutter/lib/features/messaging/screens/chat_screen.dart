@@ -219,6 +219,62 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     hasAttachment: _pendingMedia != null,
   );
 
+  Future<void> _renameGroup(Conversation? convo) async {
+    if (convo == null || !convo.isGroup) return;
+    final controller = TextEditingController(text: convo.groupName);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename group'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Group name',
+            hintText: 'Up to 100 characters',
+          ),
+          maxLength: 100,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newName == null || newName.isEmpty || newName == convo.groupName) return;
+    try {
+      final response = await ref
+          .read(messagingRepositoryProvider)
+          .renameConversation(widget.conversationId, {'group_name': newName});
+      final data = response is Map && response['data'] is Map
+          ? response['data'] as Map<String, dynamic>
+          : null;
+      if (data != null) {
+        final updated = Conversation.fromJson(data);
+        ref.read(conversationsProvider.notifier).updateConversation(updated);
+        if (mounted) setState(() => _convo = updated);
+      }
+      if (mounted) {
+        showToast(context, 'Group renamed.', type: ToastType.success);
+      }
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          apiErrorMessage(e, fallback: 'Could not rename group.'),
+          type: ToastType.error,
+        );
+      }
+    }
+  }
+
   Future<void> _updatePreference(String key, bool value) async {
     try {
       final response = await ref
@@ -536,6 +592,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 context.pop();
               },
             ),
+            if (convo?.isGroup == true) ...[
+              ListTile(
+                leading: const Icon(Icons.drive_file_rename_outline),
+                title: const Text('Rename group'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _renameGroup(convo);
+                },
+              ),
+            ],
             ListTile(
               leading: const Icon(Icons.palette_outlined),
               title: const Text('Appearance'),
