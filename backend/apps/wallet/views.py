@@ -25,6 +25,8 @@ from .serializers import (
 from apps.guardians.services import guardian_blocks_spends
 from apps.profiles.models import Profile
 from .flutterwave import FlutterwaveClient
+from .currency import local_currency_for_profile
+from .intasend import IntaSendClient
 from .payments import (
     get_client, kes_from_usd, minor_units, money, normalize_method,
     pick_provider, provider_public_config, verify_payment,
@@ -355,7 +357,10 @@ def _build_purchase_quote(request, data):
 
     method = normalize_method(data.get('payment_method'))
     provider = pick_provider(method=method, provider=data.get('provider'))
-    currency = 'KES' if method == 'mpesa' else 'USD'
+    # Display/charge currency follows the user's consented location (profile
+    # country), defaulting to KES for the primary market and USD otherwise.
+    trailing_local, _country = local_currency_for_profile(request.user.profile)
+    currency = trailing_local if method == 'mpesa' else 'USD'
     amount = money(kes_from_usd(fiat_amount)) if method == 'mpesa' else fiat_amount
     return {
         'purpose': purpose,
@@ -369,6 +374,7 @@ def _build_purchase_quote(request, data):
         'provider': provider,
         'amount': float(amount),
         'currency': currency,
+        'local_currency': trailing_local,
         'fiat_amount_usd': float(fiat_amount),
         'display_amount': f'{currency} {float(amount):,.2f}',
         'customer_email': request.user.email,
@@ -429,6 +435,10 @@ def _build_withdraw_review(request, data):
                 'errors': {'paypal_email': ['Required.']}, 'pagination': None,
             }, status=status.HTTP_400_BAD_REQUEST)
 
+    local_currency, _country = local_currency_for_profile(profile)
+    from .currency import conversion_rate_for
+    local_rate = conversion_rate_for(local_currency)
+
     return {
         'artifact_type': artifact_type,
         'artifact_label': ARTIFACT_LABELS[artifact_type],
@@ -437,8 +447,8 @@ def _build_withdraw_review(request, data):
         'method': method,
         'provider': provider,
         'fiat_amount_usd': float(fiat_value),
-        'local_amount': round(float(fiat_value) * getattr(settings, 'KES_PER_USD', 129.5), 2),
-        'local_currency': 'KES',
+        'local_amount': round(float(fiat_value) * local_rate, 2),
+        'local_currency': local_currency,
         'destination': destination,
     }
 
@@ -484,15 +494,18 @@ class InitializePurchaseView(views.APIView):
         daraja_active = payment_method == 'mpesa' and provider in ('auto', 'daraja') and daraja.is_configured()
         effective_provider = 'daraja' if daraja_active else provider
 
+        # Resolve display/charge currency from the user's consented location.
+        local_currency, _country = local_currency_for_profile(request.user.profile)
+
         tx = ArtifactTransaction.objects.create(
             user=request.user.profile,
-            transaction_type='gym_subscription' if purpose == 'subscription' else 'purchase',
+            transaction_type='platform_subscription' if purpose == 'subscription' else 'purchase',
             artifact_type=artifact_type,
             quantity=quantity,
             direction='credit',
             status='pending',
             fiat_amount=fiat_amount,
-            fiat_currency='USD',
+            fiat_currency=local_currency,
             payment_provider=effective_provider,
             tx_ref=tx_ref,
             description=(
@@ -1115,6 +1128,88 @@ class StripeWebhookView(views.APIView):
 
 
 @method_decorator(csrf_exempt, name='dispatch')
+class IntaSendWebhookView(views.APIView):
+    """IntaSend payment webhook → settles a pending purchase / withdrawal.
+
+    Signature is validated via INTASEND_WEBHOOK_SECRET when configured;
+    the transaction amount is always re-verified against the pending ledger
+    entry before any artifacts are credited.
+    """
+    permission_classes = []
+
+    def post(self, request):
+        import hmac as hmac_module
+
+        try:
+            event = json.loads(request.body)
+        except (json.JSONDecodeError, AttributeError):
+            event = request.data
+
+        secret = getattr(settings, 'INTASEND_WEBHOOK_SECRET', '')
+        signature = request.headers.get('x-intasend-signature', '') or request.headers.get('Signature', '')
+        if secret and signature:
+            client = IntaSendClient()
+            if not client.validate_webhook(event, signature):
+                logger.warning('IntaSend webhook rejected: bad signature')
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
+        event_data = event.get('data', {}) if isinstance(event.get('data'), dict) else {}
+        invoice = str(event_data.get('invoice') or event_data.get('api_ref') or event_data.get('reference') or '')
+        tx_status = str(event_data.get('status') or event_data.get('state') or '').lower()
+
+        if tx_status in ('complete', 'completed', 'success', 'successful', 'paid'):
+            try:
+                with db_transaction.atomic():
+                    tx = ArtifactTransaction.objects.select_for_update().get(
+                        provider_ref=invoice, status='pending',
+                    )
+                    charged_amount = event_data.get('amount')
+                    currency = str(event_data.get('currency') or tx.fiat_currency).upper()
+                    amount_ok = True
+                    try:
+                        if charged_amount is not None and tx.fiat_amount is not None:
+                            amount_ok = abs(float(charged_amount) - float(tx.fiat_amount)) < 0.01 and (
+                                not tx.fiat_currency or currency == str(tx.fiat_currency).upper()
+                            )
+                    except (TypeError, ValueError):
+                        amount_ok = False
+                    if not amount_ok:
+                        logger.warning(
+                            'IntaSend webhook amount mismatch invoice=%s charged=%s %s',
+                            invoice, charged_amount, currency,
+                        )
+                        return Response({'status': 'mismatch'}, status=status.HTTP_400_BAD_REQUEST)
+                    if tx.transaction_type == 'withdrawal':
+                        from .tasks import _complete_withdrawal
+                        _complete_withdrawal(tx, event_data)
+                    else:
+                        credit_artifacts(
+                            tx.user, tx.artifact_type, tx.quantity,
+                            idempotency_key=f'purchase:{tx.tx_ref}', reference_id=tx.tx_ref,
+                        )
+                        tx.status = 'completed'
+                        tx.provider_ref = invoice
+                        tx.provider_response = {**(tx.provider_response or {}), 'intasend_webhook': event_data}
+                        tx.save(update_fields=['status', 'provider_ref', 'provider_response'])
+            except ArtifactTransaction.DoesNotExist:
+                pass
+
+        elif tx_status in ('failed', 'cancelled', 'reversed'):
+            try:
+                tx = ArtifactTransaction.objects.get(
+                    provider_ref=invoice, transaction_type='withdrawal', status='pending',
+                )
+                from .tasks import _refund_failed_withdrawal
+                tx.provider_response = {**(tx.provider_response or {}), 'intasend_webhook': event_data}
+                tx.save(update_fields=['provider_response'])
+                _refund_failed_withdrawal(tx, reason=tx_status)
+            except ArtifactTransaction.DoesNotExist:
+                pass
+
+        return Response({'status': 'ok'})
+
+
+@method_decorator(csrf_exempt, name='dispatch')
 class MpesaCallbackView(views.APIView):
     """Daraja STK Push callback. Unsigned — trusted only via the
     CheckoutRequestID match + amount check in mpesa_settlement."""
@@ -1375,14 +1470,19 @@ class WithdrawView(views.APIView):
         source = data.get('source', 'regular')
         method = normalize_method(data['method'])
 
+        # Resolve display/charge currency from the user's consented location.
+        local_currency, _country = local_currency_for_profile(profile)
+        from .currency import conversion_rate_for
+        local_rate = conversion_rate_for(local_currency)
+
         tx_ref = f'bw-{uuid.uuid4().hex[:12]}'
         tx = reserve_withdrawal(
             profile,
             source=source,
             artifact_type=artifact_type,
             quantity=quantity,
-            fiat_amount=round(fiat_value * getattr(settings, 'KES_PER_USD', 129.5), 2),
-            fiat_currency='KES',
+            fiat_amount=round(fiat_value * local_rate, 2),
+            fiat_currency=local_currency,
             phone_number=data.get('phone_number', ''),
             bank_account=data.get('bank_account', '') or data.get('paypal_email', ''),
             tx_ref=tx_ref,
@@ -1519,13 +1619,21 @@ class ExchangeRateView(views.APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
+        from .currency import local_currency_for_profile, conversion_rate_for
+
+        profile = getattr(request.user, 'profile', None)
+        local_currency, country = ('KES', None)
+        if profile is not None:
+            local_currency, country = local_currency_for_profile(profile)
+        conversion_rate = conversion_rate_for(local_currency)
         return Response({
             'success': True,
             'data': {
                 'rates': ARTIFACT_VALUES,
                 'base_currency': 'USD',
-                'local_currency': 'KES',
-                'conversion_rate': settings.KES_PER_USD,
+                'local_currency': local_currency,
+                'local_country': country,
+                'conversion_rate': conversion_rate,
                 'labels': ARTIFACT_LABELS,
             },
             'message': 'OK',

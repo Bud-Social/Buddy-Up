@@ -347,7 +347,7 @@ class _ConversationListScreenState
 
 /// ── Messages tab ─────────────────────────────────────────────────────────────
 
-class _MessagesTab extends ConsumerWidget {
+class _MessagesTab extends ConsumerStatefulWidget {
   final String query;
   final String? myUserId;
   final String? myUsername;
@@ -363,13 +363,54 @@ class _MessagesTab extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_MessagesTab> createState() => _MessagesTabState();
+}
+
+class _MessagesTabState extends ConsumerState<_MessagesTab> {
+  final Set<String> _selectedIds = <String>{};
+
+  bool get _isSelecting => _selectedIds.isNotEmpty;
+
+  void _toggleSelect(String id) {
+    setState(() {
+      if (!_selectedIds.remove(id)) _selectedIds.add(id);
+    });
+  }
+
+  void _clearSelection() => setState(_selectedIds.clear);
+
+  Future<void> _applyBulk(Map<String, dynamic> patch) async {
+    final ids = Set<String>.from(_selectedIds);
+    final repo = ref.read(messagingRepositoryProvider);
+    final notifier = ref.read(conversationsProvider.notifier);
+    final updatedById = <String, Conversation>{};
+    for (final id in ids) {
+      try {
+        final response = await repo.updateConversationPreferences(id, patch);
+        final data = response is Map && response['data'] is Map
+            ? response['data'] as Map<String, dynamic>
+            : null;
+        if (data != null) {
+          updatedById[id] = Conversation.fromJson(data);
+        }
+      } catch (_) {
+        // Surface per-item failures; continue with the rest.
+      }
+    }
+    for (final e in updatedById.entries) {
+      notifier.updateConversation(e.value);
+    }
+    if (mounted) _clearSelection();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(conversationsProvider);
     final conversations = state.conversations;
-    final filtered = query.isEmpty
+    final filtered = widget.query.isEmpty
         ? conversations
         : conversations
-              .where((c) => conversationSearchText(c).contains(query))
+              .where((c) => conversationSearchText(c).contains(widget.query))
               .toList();
 
     if (state.isLoading) {
@@ -431,15 +472,15 @@ class _MessagesTab extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              query.isEmpty ? 'No conversations yet' : 'No conversations found',
+              widget.query.isEmpty ? 'No conversations yet' : 'No conversations found',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-            if (query.isEmpty) ...[
+            if (widget.query.isEmpty) ...[
               const SizedBox(height: 8),
               TextButton(
-                onPressed: onNewConversation,
+                onPressed: widget.onNewConversation,
                 child: const Text('Start a conversation'),
               ),
             ],
@@ -447,23 +488,103 @@ class _MessagesTab extends ConsumerWidget {
         ),
       );
     }
+
+    // Selection-mode bulk bar.
+    if (_isSelecting) {
+      final selCount = _selectedIds.length;
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: Theme.of(context).colorScheme.primaryContainer,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                Text('$selCount selected',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer)),
+                const Spacer(),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.swap_horiz),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'pin', child: Text('Pin')),
+                    PopupMenuItem(value: 'unpin', child: Text('Unpin')),
+                    PopupMenuItem(value: 'mute', child: Text('Mute')),
+                    PopupMenuItem(value: 'archive', child: Text('Archive')),
+                  ],
+                  onSelected: (v) {
+                    final patch = switch (v) {
+                      'pin' => <String, dynamic>{'is_pinned': true},
+                      'unpin' => <String, dynamic>{'is_pinned': false},
+                      'mute' => <String, dynamic>{'is_muted': true},
+                      'archive' => <String, dynamic>{'is_archived': true},
+                      _ => <String, dynamic>{},
+                    };
+                    if (patch.isEmpty) return;
+                    _applyBulk(patch);
+                  },
+                ),
+                TextButton(
+                  onPressed: _clearSelection,
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _conversationList(ref, filtered, widget, _selectedIds, _toggleSelect),
+          ),
+        ],
+      );
+    }
+
     return RefreshIndicator(
       color: BuddyColors.green,
       onRefresh: () =>
           ref.read(conversationsProvider.notifier).load(clearFilter: true),
-      child: ListView.builder(
-        itemCount: filtered.length,
-        itemBuilder: (_, i) {
-          final convo = filtered[i];
-          return ConversationTile(
-            conversation: convo,
-            myUserId: myUserId,
-            myUsername: myUsername,
-            myProfileUserId: myProfileUserId,
-            onTap: () => context.push('/messages/${convo.id}'),
-          );
-        },
-      ),
+      child: _conversationList(
+          ref, filtered, widget, _selectedIds, _toggleSelect),
+    );
+  }
+
+  /// Long-press a conversation to enter selection mode; the selected ids are
+  /// toggled. Tap while selecting toggles too. Exposed here so the tile wiring
+  /// lives in one place.
+  Widget _conversationList(
+    WidgetRef ref,
+    List<Conversation> filtered,
+    _MessagesTab widget,
+    Set<String> selectedIds,
+    void Function(String) onToggleSelect,
+  ) {
+    return ListView.builder(
+      key: const ValueKey('conversation-list'),
+      itemCount: filtered.length,
+      itemBuilder: (_, i) {
+        final convo = filtered[i];
+        final isSelected = selectedIds.contains(convo.id);
+        return ConversationTile(
+          key: ValueKey('convo-${convo.id}'),
+          conversation: convo,
+          myUserId: widget.myUserId,
+          myUsername: widget.myUsername,
+          myProfileUserId: widget.myProfileUserId,
+          isSelecting: _isSelecting,
+          selected: isSelected,
+          onToggleSelect: () => _toggleSelect(convo.id),
+          onTap: _isSelecting
+              ? () => _toggleSelect(convo.id)
+              : () => context.push('/messages/${convo.id}'),
+          onLongPress: () {
+            if (_isSelecting) {
+              _toggleSelect(convo.id);
+            } else {
+              setState(() => _selectedIds.add(convo.id));
+            }
+          },
+        );
+      },
     );
   }
 }

@@ -219,8 +219,9 @@ abstract class PasswordResetRequest with _$PasswordResetRequest {
 @freezed
 abstract class PasswordResetConfirm with _$PasswordResetConfirm {
   const factory PasswordResetConfirm({
+    required String email,
     required String token,
-    required String newPassword,
+    @JsonKey(name: 'new_password') required String newPassword,
   }) = _PasswordResetConfirm;
 
   factory PasswordResetConfirm.fromJson(Map<String, dynamic> json) =>

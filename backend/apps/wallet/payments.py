@@ -18,12 +18,13 @@ from django.conf import settings
 
 from .daraja import is_configured as daraja_configured
 from .flutterwave import FlutterwaveClient, FlutterwaveResponse
+from .intasend import IntaSendClient
 from .paystack import PaystackClient
 from .stripe_payments import StripeClient
 
 
 SUPPORTED_METHODS = {'mpesa', 'card', 'paypal', 'bank_transfer'}
-SUPPORTED_PROVIDERS = {'daraja', 'flutterwave', 'paystack', 'stripe', 'auto'}
+SUPPORTED_PROVIDERS = {'daraja', 'flutterwave', 'paystack', 'stripe', 'intasend', 'auto'}
 
 
 @dataclass
@@ -101,15 +102,16 @@ def provider_public_config() -> dict:
         'default_provider': getattr(settings, 'PAYMENT_DEFAULT_PROVIDER', 'flutterwave'),
         'enabled_providers': list(getattr(settings, 'PAYMENT_ENABLED_PROVIDERS', ['flutterwave', 'paystack', 'stripe'])),
         'methods': {
-            'mpesa': {'providers': ['daraja', 'flutterwave'], 'label': 'M-Pesa'},
-            'card': {'providers': ['flutterwave', 'paystack', 'stripe'], 'label': 'Card'},
-            'paypal': {'providers': ['stripe', 'flutterwave', 'paystack'], 'label': 'PayPal'},
-            'bank_transfer': {'providers': ['flutterwave'], 'label': 'Bank transfer'},
+            'mpesa': {'providers': ['daraja', 'flutterwave', 'intasend'], 'label': 'M-Pesa'},
+            'card': {'providers': ['flutterwave', 'paystack', 'stripe', 'intasend'], 'label': 'Card'},
+            'paypal': {'providers': ['stripe', 'flutterwave', 'paystack', 'intasend'], 'label': 'PayPal'},
+            'bank_transfer': {'providers': ['flutterwave', 'intasend'], 'label': 'Bank transfer'},
         },
         'keys': {
             'flutterwave_public_key': getattr(settings, 'FLUTTERWAVE_PUBLIC_KEY', ''),
             'paystack_public_key': getattr(settings, 'PAYSTACK_PUBLIC_KEY', ''),
             'stripe_public_key': getattr(settings, 'STRIPE_PUBLIC_KEY', ''),
+            'intasend_publishable_key': getattr(settings, 'INTASEND_PUBLISHABLE_KEY', ''),
         },
     }
 
@@ -120,6 +122,8 @@ def get_client(provider: str):
         return PaystackClient()
     if provider == 'stripe':
         return StripeClient()
+    if provider == 'intasend':
+        return IntaSendClient()
     return FlutterwaveClient()
 
 
@@ -129,4 +133,6 @@ def verify_payment(*, provider: str, reference: str) -> FlutterwaveResponse:
         return PaystackClient().verify_transaction(reference)
     if provider == 'stripe':
         return StripeClient().retrieve_payment_intent(reference)
+    if provider == 'intasend':
+        return IntaSendClient().verify_payment(reference)
     return FlutterwaveClient().verify_transaction(reference)

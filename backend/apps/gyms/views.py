@@ -50,8 +50,9 @@ from .serializers import (
     GymServiceSerializer,
 )
 from .models import GymRoutinePost, GymReview, GymDonation
-from apps.wallet.utils import deduct_artifacts
+from apps.wallet.utils import deduct_artifacts, platform_cut
 from apps.wallet.serializers import ARTIFACT_VALUES
+from apps.wallet.models import ArtifactTransaction
 from apps.marketplace.models import DiscountCode, DiscountUsage
 
 logger = logging.getLogger(__name__)
@@ -1198,10 +1199,19 @@ class JoinGymView(views.APIView):
                             'message': f'Insufficient {at} balance to pay the join fee.',
                             'errors': None, 'pagination': None,
                         }, status=status.HTTP_402_PAYMENT_REQUIRED)
+                    cut_qty = platform_cut('join_fee', at, qty)
+                    net_qty = qty - cut_qty
                     fee_key = f'join_fee_{at}'
-                    gym_wallet[fee_key] = gym_wallet.get(fee_key, 0) + qty
-                    capacity.credit_gym_wallet(gym, at, int(qty or 0), kind='join_fee',
+                    gym_wallet[fee_key] = gym_wallet.get(fee_key, 0) + net_qty
+                    capacity.credit_gym_wallet(gym, at, int(net_qty or 0), kind='join_fee',
                                              reference_id=f'member:{request.user.profile.pk}')
+                    if cut_qty > 0:
+                        ArtifactTransaction.objects.create(
+                            user=request.user.profile, transaction_type='platform_cut',
+                            artifact_type=at, quantity=cut_qty, direction='debit',
+                            status='completed',
+                            description=f'Platform fee (20%) on gym join fee',
+                        )
                 Gym.objects.filter(id=gym.id).update(wallet_balance=gym_wallet)
             GymMembership.objects.create(
                 gym=gym,
@@ -1432,10 +1442,19 @@ class GymMembershipCheckoutView(views.APIView):
                     'message': f'Insufficient {at} balance to pay the subscription fee.',
                     'errors': None, 'pagination': None,
                 }, status=status.HTTP_402_PAYMENT_REQUIRED)
+            cut_qty = platform_cut('gym_subscription', at, qty)
+            net_qty = qty - cut_qty
             fee_key = f'monthly_fee_{at}'
-            gym_wallet[fee_key] = gym_wallet.get(fee_key, 0) + qty
-            capacity.credit_gym_wallet(gym, at, int(qty or 0), kind='subscription_fee',
-                                         reference_id=f'member:{request.user.profile.pk}')
+            gym_wallet[fee_key] = gym_wallet.get(fee_key, 0) + net_qty
+            capacity.credit_gym_wallet(gym, at, int(net_qty or 0), kind='subscription_fee',
+                                     reference_id=f'member:{request.user.profile.pk}')
+            if cut_qty > 0:
+                ArtifactTransaction.objects.create(
+                    user=request.user.profile, transaction_type='platform_cut',
+                    artifact_type=at, quantity=cut_qty, direction='debit',
+                    status='completed',
+                    description=f'Platform fee (20%) on gym subscription fee',
+                )
         Gym.objects.filter(id=gym.id).update(wallet_balance=gym_wallet)
 
         if discount and savings_artifacts:
@@ -2278,23 +2297,43 @@ class GymDonationCreateView(views.APIView):
 
         fiat_value = round(ARTIFACT_VALUES.get(artifact_type, 0) * quantity, 2)
 
+        # Apply platform cut (20% for gym_subscription per PLATFORM_CUTS).
+        cut_qty = platform_cut('gym_subscription', artifact_type, quantity)
+        net_qty = quantity - cut_qty
+        net_fiat = round(ARTIFACT_VALUES.get(artifact_type, 0) * net_qty, 2)
+        cut_fiat = round(fiat_value - net_fiat, 2)
+
         donation = GymDonation.objects.create(
-            gym=gym, donor=request.user.profile, amount=fiat_value, message=message
+            gym=gym, donor=request.user.profile, amount=net_fiat, message=message
         )
 
         ArtifactTransaction.objects.create(
             user=request.user.profile,
             transaction_type='gym_subscription',
             artifact_type=artifact_type,
-            quantity=quantity or 1,
+            quantity=quantity,
             direction='debit',
             fiat_amount=fiat_value,
             status='completed',
             description=f'Donation to {gym.name}',
         )
 
+        if cut_qty > 0:
+            ArtifactTransaction.objects.create(
+                user=request.user.profile,
+                transaction_type='platform_cut',
+                artifact_type=artifact_type,
+                quantity=cut_qty,
+                direction='debit',
+                fiat_amount=cut_fiat,
+                fiat_currency='USD',
+                status='completed',
+                description=f'Platform fee (20%) on gym donation to {gym.name}',
+            )
+
         gym_wallet = dict(gym.wallet_balance) if gym.wallet_balance else {}
-        gym_wallet['donations_received'] = gym_wallet.get('donations_received', 0.0) + fiat_value
+        gym_wallet['donations_received'] = gym_wallet.get('donations_received', 0.0) + net_fiat
+        gym_wallet['platform_cuts'] = gym_wallet.get('platform_cuts', 0.0) + cut_fiat
         gym.save(update_fields=['wallet_balance'])
         
         return Response({

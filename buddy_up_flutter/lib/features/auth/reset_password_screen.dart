@@ -17,6 +17,7 @@ class ResetPasswordScreen extends StatefulWidget {
 }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -32,6 +33,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
   @override
   void dispose() {
+    _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -40,14 +42,15 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   Future<void> _handleReset() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _isLoading = true);
-    try {
-      await _authRepo.resetPassword(
-        PasswordResetConfirm(
-          token: widget.token,
-          newPassword: _passwordController.text,
-        ),
-      );
-      setState(() => _done = true);
+  try {
+    await _authRepo.resetPassword(
+      PasswordResetConfirm(
+        email: _emailController.text.trim(),
+        token: widget.token,
+        newPassword: _passwordController.text,
+      ),
+    );
+    setState(() => _done = true);
     } catch (e) {
       if (mounted) showToast(context, 'Reset failed. The link may have expired.', type: ToastType.error);
     } finally {
@@ -76,6 +79,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           const SizedBox(height: 32),
           const Icon(Icons.lock_reset, size: 64, color: BuddyColors.green),
           const SizedBox(height: 24),
+          BuddyInput(
+            controller: _emailController,
+            label: 'Email address',
+            keyboardType: TextInputType.emailAddress,
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) return 'Required';
+              if (!v.contains('@')) return 'Invalid email';
+              return null;
+            },
+          ),
+          const SizedBox(height: 16),
           BuddyInput(
             controller: _passwordController,
             label: 'New Password',

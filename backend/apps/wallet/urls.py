@@ -25,5 +25,6 @@ urlpatterns = [
     path('flutterwave-webhook/', views.FlutterwaveWebhookView.as_view(), name='flutterwave_webhook'),
     path('paystack-webhook/', views.PaystackWebhookView.as_view(), name='paystack_webhook'),
     path('stripe-webhook/', views.StripeWebhookView.as_view(), name='stripe_webhook'),
+    path('intasend-webhook/', views.IntaSendWebhookView.as_view(), name='intasend_webhook'),
     path('mpesa/callback/', views.MpesaCallbackView.as_view(), name='mpesa_callback'),
 ]

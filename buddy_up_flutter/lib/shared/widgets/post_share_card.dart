@@ -308,7 +308,9 @@ class PostShareCardRenderer {
       cursorY + 12,
       64,
     );
-    final name = authorName.isNotEmpty ? authorName : 'BuddyUp Fit member';
+    final name = authorName.isNotEmpty
+        ? authorName
+        : (username.isNotEmpty ? username : '');
     _drawText(
       canvas,
       name,
@@ -345,7 +347,7 @@ class PostShareCardRenderer {
       const cardW = _frameW - _padding * 2;
       final cardY = cursorY + 4;
       final cardH = metricRows == 2 ? 214.0 : 140.0;
-      final shown = metrics.metrics.take(5).toList();
+      final shown = metrics.metrics.take(6).toList();
       _drawDumbbell(canvas, cardX + 24, cardY + 34);
       _drawText(
         canvas,

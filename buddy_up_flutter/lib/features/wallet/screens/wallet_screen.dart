@@ -216,7 +216,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                             leading: _artifactIcon(context, item.artifactType),
                             title: Text(item.label),
                             trailing: Text(
-                              '${item.quantity} (\$${item.usdValue.toStringAsFixed(2)})',
+                              '${item.quantity} (${balance.fiatCurrency} ${item.usdValue.toStringAsFixed(2)})',
                               style: TextStyle(color: buddyGreenText(context)),
                             ),
                           ),
@@ -266,7 +266,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                       ),
                     ),
                   Text(
-                    '\$${balance.regularTotalFiat.toStringAsFixed(2)}'
+                    '${balance.fiatCurrency} ${balance.regularTotalFiat.toStringAsFixed(2)}'
                     '${balance.regularTotalLabel.isEmpty ? '' : ' · ${balance.regularTotalLabel}'}'
                     ' — spendable',
                     style: TextStyle(
@@ -368,7 +368,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                         ),
                       ),
                     Text(
-                      '\$${balance.creatorTotalFiat.toStringAsFixed(2)}'
+                      '${balance.fiatCurrency} ${balance.creatorTotalFiat.toStringAsFixed(2)}'
                       '${balance.creatorTotalLabel.isEmpty ? '' : ' · ${balance.creatorTotalLabel}'}'
                       ' — earnings',
                       style: TextStyle(
@@ -440,6 +440,7 @@ class _BuyTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bundlesAsync = ref.watch(bundlesProvider);
+    final ratesAsync = ref.watch(exchangeRatesProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -455,43 +456,61 @@ class _BuyTab extends ConsumerWidget {
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
-          bundlesAsync.when(
-            data: (bundles) => Column(
-              children: bundles
-                  .map(
-                    (bundle) => Card(
-                      color: Theme.of(context).colorScheme.surface,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: ListTile(
-                        leading: _artifactIcon(context, bundle.artifactType),
-                        title: Text(
-                          '${bundle.quantity} × ${bundle.artifactLabel}',
-                        ),
-                        subtitle: Text(
-                          'Save ${bundle.savings.toStringAsFixed(0)}%',
-                        ),
-                        trailing: Text(
-                          '\$${bundle.priceUsd.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            color: buddyGreenText(context),
-                            fontWeight: FontWeight.bold,
+          ratesAsync.when(
+            data: (rates) => Column(
+              children: [
+                const SizedBox(height: 8),
+                Text(
+                  'Prices shown in ${rates.localCurrency} (1 USD ≈ ${rates.conversionRate.toStringAsFixed(2)} ${rates.localCurrency}).',
+                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 16),
+                bundlesAsync.when(
+                  data: (bundles) => Column(
+                    children: bundles
+                        .map(
+                          (bundle) => Card(
+                            color: Theme.of(context).colorScheme.surface,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: ListTile(
+                              leading: _artifactIcon(context, bundle.artifactType),
+                              title: Text(
+                                '${bundle.quantity} × ${bundle.artifactLabel}',
+                              ),
+                              subtitle: Text(
+                                'Save ${bundle.savings.toStringAsFixed(0)}%',
+                              ),
+                              trailing: Text(
+                                '${rates.localCurrency} ${(bundle.priceUsd * rates.conversionRate).toStringAsFixed(2)}',
+                                style: TextStyle(
+                                  color: buddyGreenText(context),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              onTap: () {
+                                showDialog(
+                                  context: context,
+                                  builder: (_) => _PurchaseDialog(bundle: bundle),
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                        onTap: () {
-                          showDialog(
-                            context: context,
-                            builder: (_) => _PurchaseDialog(bundle: bundle),
-                          );
-                        },
-                      ),
-                    ),
-                  )
-                  .toList(),
+                        )
+                        .toList(),
+                  ),
+                  loading: () => const CircularProgressIndicator(),
+                  error: (e, _) => Text('$e'),
+                ),
+              ],
             ),
-            loading: () => const CircularProgressIndicator(),
+            loading: () => bundlesAsync.when(
+              data: (_) => const CircularProgressIndicator(),
+              error: (e, _) => Text('$e'),
+              loading: () => const CircularProgressIndicator(),
+            ),
             error: (e, _) => Text('$e'),
           ),
         ],
@@ -586,6 +605,11 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
   @override
   Widget build(BuildContext context) {
     final b = widget.bundle;
+    final ratesAsync = ref.watch(exchangeRatesProvider);
+    final rates = ratesAsync.value;
+    final localRate = rates?.conversionRate ?? 1.0;
+    final localCur = rates?.localCurrency ?? 'USD';
+    final localPrice = (b.priceUsd * localRate).toStringAsFixed(2);
     return AlertDialog(
       backgroundColor: Theme.of(context).colorScheme.surface,
       title: Text('Deposit ${b.quantity} ${b.artifactLabel}'),
@@ -594,7 +618,7 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Amount: \$${b.priceUsd.toStringAsFixed(2)} USD'),
+            Text('Amount: $localCur $localPrice ($localCur)'),
             const SizedBox(height: 12),
             const Text('Payment method', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
@@ -618,7 +642,7 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
               child: Text(_reviewed
-                  ? 'Review: ${b.quantity} ${b.artifactLabel} • \$${b.priceUsd.toStringAsFixed(2)} • ${_method.toUpperCase()} • $_provider. Confirm only if correct.'
+                  ? 'Review: ${b.quantity} ${b.artifactLabel} • $localCur $localPrice • ${_method.toUpperCase()} • $_provider. Confirm only if correct.'
                   : 'Step 1 of 2: review details before payment is initiated.'),
             ),
             if (_message != null) ...[const SizedBox(height: 8), Text(_message!, style: const TextStyle(fontSize: 12))],
@@ -997,7 +1021,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                             ),
                             if (tx.fiatAmount != null)
                               Text(
-                                '\$${tx.fiatAmount}',
+                                '${tx.fiatCurrency} ${tx.fiatAmount}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Theme.of(context).colorScheme.onSurfaceVariant,

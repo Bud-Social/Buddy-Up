@@ -343,6 +343,8 @@ def release_held_refund(profile, artifact_type, quantity, reference_id=''):
 def platform_cut(transaction_type, artifact_type, quantity):
     from apps.wallet.serializers import PLATFORM_CUTS
     rate = PLATFORM_CUTS.get(transaction_type, 0.15)
+    if rate <= 0:
+        return 0
     cut_qty = max(1, int(quantity * rate))
     return cut_qty
 

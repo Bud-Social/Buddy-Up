@@ -192,7 +192,7 @@ _parseActivitySummary(Map<String, dynamic> data) {
       orange: true,
     ));
   }
-  if (metrics.length < 5) {
+  if (metrics.length < 6) {
     final speed = _asDouble(data['avg_speed_kmh']) ?? derivedSpeed;
     final hasSpeed = metrics.any((m) => m.label == 'Speed');
     final hasPace = metrics.any((m) => m.label == 'Pace');
@@ -204,7 +204,7 @@ _parseActivitySummary(Map<String, dynamic> data) {
       metrics.add((label: hasPace ? 'Avg speed' : 'Speed', value: '$text km/h', orange: false));
     }
   }
-  return metrics.isEmpty ? null : (title: title, metrics: metrics.take(5).toList());
+  return metrics.isEmpty ? null : (title: title, metrics: metrics.take(6).toList());
 }
 
 ({String title, List<({String label, String value, bool orange})> metrics})?
@@ -227,7 +227,7 @@ _parseWorkoutMetrics(Map<String, dynamic> data) {
       ));
     }
     final checkins = _numText(data['checkin_count']);
-    if (checkins != null && metrics.length < 5) {
+    if (checkins != null && metrics.length < 6) {
       metrics.add((label: 'Check-ins', value: checkins, orange: true));
     }
     if (metrics.isNotEmpty) return (title: routineName, metrics: metrics);
@@ -257,7 +257,7 @@ _parseWorkoutMetrics(Map<String, dynamic> data) {
       metrics.add((label: 'Streak', value: streak!, orange: false));
     }
     final highest = _numText(data['highest_count']);
-    if (highest != null && metrics.length < 5) {
+    if (highest != null && metrics.length < 6) {
       final highestNum = double.tryParse(highest);
       if (highestNum != null && highestNum > 0 && highestNum != countNum) {
         metrics.add((label: 'Highest', value: highest, orange: false));

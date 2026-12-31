@@ -4,6 +4,7 @@ import '../../../data/models/messaging.dart';
 import '../../../shared/widgets/avatar.dart';
 import '../../../core/theme/app_theme.dart';
 import '../utils/conversation_identity.dart';
+import '../utils/message_identity.dart';
 
 class ConversationTile extends StatelessWidget {
   final Conversation conversation;
@@ -12,6 +13,13 @@ class ConversationTile extends StatelessWidget {
   final String? myProfileUserId;
   final VoidCallback? onTap;
 
+  /// Selection mode (long-press). When true, tap/long-press toggle selection
+  /// and a leading checkbox is shown instead of the avatar.
+  final bool isSelecting;
+  final bool selected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onLongPress;
+
   const ConversationTile({
     super.key,
     required this.conversation,
@@ -19,49 +27,68 @@ class ConversationTile extends StatelessWidget {
     this.myUsername,
     this.myProfileUserId,
     this.onTap,
+    this.isSelecting = false,
+    this.selected = false,
+    this.onToggleSelect,
+    this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final identity = ConversationIdentity.of(
+    final identity = ConversationIdentity.resolve(
       conversation,
-      myUserId,
-      myUsername: myUsername,
-      myProfileUserId: myProfileUserId,
+      myIds: myUserIds(
+        authUserId: myUserId,
+        profileUserId: myProfileUserId,
+      ),
+      myUsername: myUsername ?? '',
     );
     final isGroup = identity.isGroup;
     final displayName = identity.name;
     final avatarUrl = identity.avatarUrl;
     final lastMsg = conversation.lastMessage;
 
+    // In selection mode: tap/long-press toggles the check, no navigation.
+    final onTapTile = isSelecting ? onToggleSelect : onTap;
+    final onLongPressTile = isSelecting ? onToggleSelect : onLongPress;
+
     return GestureDetector(
-      onTap: onTap,
+      onTap: onTapTile,
+      onLongPress: onLongPressTile,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
+          color: selected ? cs.primary.withValues(alpha: 0.10) : null,
           border: Border(bottom: BorderSide(color: cs.outlineVariant, width: 0.5)),
         ),
         child: Row(
           children: [
-            Stack(
-              children: [
-                Avatar(src: avatarUrl, alt: displayName, size: AvatarSize.lg),
-                if (!isGroup && conversation.participantsData.isNotEmpty)
-                  Positioned(
-                    bottom: 0, right: 0,
-                    child: Container(
-                      width: 12, height: 12,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: BuddyColors.green,
-                        border: Border.all(color: cs.surface, width: 2),
+            if (isSelecting)
+              Checkbox(
+                value: selected,
+                onChanged: (_) => onToggleSelect?.call(),
+              )
+            else ...[
+              Stack(
+                children: [
+                  Avatar(src: avatarUrl, alt: displayName, size: AvatarSize.lg),
+                  if (!isGroup && conversation.participantsData.isNotEmpty)
+                    Positioned(
+                      bottom: 0, right: 0,
+                      child: Container(
+                        width: 12, height: 12,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: BuddyColors.green,
+                          border: Border.all(color: cs.surface, width: 2),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(width: 12),
+                ],
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

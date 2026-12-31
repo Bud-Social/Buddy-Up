@@ -144,6 +144,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _pendingMediaIsDocument = false;
   bool _viewOncePending = false;
 
+  // Message multi-select (long-press / select mode) for bulk delete/forward.
+  final Set<String> _selectedMessageIds = <String>{};
+  bool _selectMode = false;
+  bool get _isSelectingMessages => _selectMode || _selectedMessageIds.isNotEmpty;
+
+  void _toggleMessageSelect(String id) {
+    setState(() {
+      _selectMode = true;
+      if (!_selectedMessageIds.remove(id)) _selectedMessageIds.add(id);
+    });
+  }
+
+  void _clearMessageSelection() => setState(() {
+        _selectedMessageIds.clear();
+        _selectMode = false;
+      });
+
+  Future<void> _bulkDeleteSelectedMessages({required bool forEveryone}) async {
+    final ids = _selectedMessageIds.toList();
+    for (final id in ids) {
+      try {
+        await ref.read(messagingRepositoryProvider).deleteMessage(id, {'for_everyone': forEveryone});
+        ref.read(messagesProvider(widget.conversationId).notifier).removeMessage(id);
+      } catch (_) {/* continue */}
+    }
+    _clearMessageSelection();
+  }
+
   /// Recorded voice note waiting in the preview bar (play/seek/delete/send).
   /// Set when recorder stops; cleared on send (optimistic bubble takes over)
   /// or delete.
@@ -1707,10 +1735,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       authUserId: auth.user?.id,
       profileUserId: auth.profile?.userId,
     );
-    final myPrimaryId = primaryMyUserId(
-      authUserId: auth.user?.id,
-      profileUserId: auth.profile?.userId,
-    );
     final convo =
         conversationsState.conversations
             .where((c) => c.id == widget.conversationId)
@@ -1718,14 +1742,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _convo;
 
     final myUsername = (auth.profile?.username ?? '').trim();
-    final myUsernameLower = myUsername.toLowerCase();
-    final other = convo?.participantsData.where((p) {
-          if (isMineSenderId(p.userId, myIds)) return false;
-          if (myUsernameLower.isNotEmpty && p.username.toLowerCase() == myUsernameLower) return false;
-          return true;
-        }).firstOrNull ??
-        convo?.participantsData.firstOrNull;
-    final identity = ConversationIdentity.of(convo, myPrimaryId, myUsername: myUsername);
+    // Single source of truth for the conversation's identity. Use [identity]
+    // everywhere (title, subtitle, avatar, and the `other` used for
+    // profile/block/report) so they can never disagree. The previous code
+    // built `other` with the full id set but passed a single id to
+    // ConversationIdentity.of, so the header could show self or disagree
+    // between title and subtitle.
+    final identity = ConversationIdentity.resolve(
+      convo,
+      myIds: myIds,
+      myUsername: myUsername,
+    );
+    final partner = identity.partner;
     final title = identity.name;
     final isGroupChat = identity.isGroup;
 
@@ -1742,7 +1770,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       effectiveChatBg,
       Theme.of(context).colorScheme.onSurfaceVariant,
     );
-    // myUsername/myUsernameLower declared above.
 
     return Scaffold(
       backgroundColor: effectiveChatBg,
@@ -1760,7 +1787,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           children: [
             GestureDetector(
               onTap: () {
-                final username = other?.username;
+                final username = partner?.username;
                 if (username != null && username.isNotEmpty) {
                   context.push('/$username');
                 }
@@ -1803,12 +1830,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     )
                   else if (isGroupChat)
                     Text(
-                      '${convo?.participantsData.length ?? 0} members',
+                      '${identity.participantCount} members',
                       style: TextStyle(fontSize: 11, color: onChatBgMuted),
                     )
                   else
                     Text(
-                      other?.username ?? '',
+                      partner?.username ?? '',
                       style: TextStyle(fontSize: 11, color: onChatBgMuted),
                     ),
                 ],
@@ -1817,6 +1844,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: Icon(_isSelectingMessages ? Icons.close : Icons.done_all),
+            tooltip: _isSelectingMessages ? 'Exit select' : 'Select messages',
+            onPressed: () {
+              if (_isSelectingMessages) {
+                _clearMessageSelection();
+              } else {
+                setState(() => _selectMode = true);
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.call),
             tooltip: 'Audio call',
@@ -1835,13 +1873,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           IconButton(
             icon: const Icon(Icons.more_vert),
             tooltip: 'Conversation options',
-            onPressed: () => _showConversationMenu(other?.username, convo),
+            onPressed: () => _showConversationMenu(
+                isGroupChat ? null : partner?.username,
+                convo,
+            ),
           ),
         ],
       ),
       body: Column(
         children: [
           if (widget.fromBuddyMessages) _promotionBanner(convo),
+          if (_isSelectingMessages)
+            Container(
+              width: double.infinity,
+              color: Theme.of(context).colorScheme.primaryContainer,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                children: [
+                  Text(
+                    '${_selectedMessageIds.length} selected',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const Spacer(),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.swap_horiz),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'del_me', child: Text('Delete for me')),
+                      PopupMenuItem(value: 'del_all', child: Text('Delete for everyone')),
+                    ],
+                    onSelected: (v) async {
+                      final forEveryone = v == 'del_all';
+                      await _bulkDeleteSelectedMessages(forEveryone: forEveryone);
+                    },
+                  ),
+                  TextButton(
+                    onPressed: _clearMessageSelection,
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: Container(
               color: effectiveChatBg,
@@ -1943,13 +2017,46 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 child: bubble,
                               )
                             : bubble;
+                        final bool msgSelected =
+                            _selectedMessageIds.contains(msg.id);
+                        // Selection mode: checkbox + toggle on tap/long-press
+                        // instead of swipe/action sheet. Otherwise unchanged.
+                        final Widget tile = _isSelectingMessages
+                            ? GestureDetector(
+                                onTap: () => _toggleMessageSelect(msg.id),
+                                onLongPress: () =>
+                                    _toggleMessageSelect(msg.id),
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Checkbox(
+                                      value: msgSelected,
+                                      onChanged: (_) =>
+                                          _toggleMessageSelect(msg.id),
+                                    ),
+                                    Expanded(
+                                      child: Container(
+                                        color: msgSelected
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: 0.10)
+                                            : null,
+                                        child: highlighted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : SwipeToReply(
+                                onReply: () =>
+                                    setState(() => _replyToMessage = msg),
+                                child: highlighted,
+                              );
                         return KeyedSubtree(
                           key: msgKey,
-                          child: SwipeToReply(
-                            onReply: () =>
-                                setState(() => _replyToMessage = msg),
-                            child: highlighted,
-                          ),
+                          child: tile,
                         );
                       },
                     ),

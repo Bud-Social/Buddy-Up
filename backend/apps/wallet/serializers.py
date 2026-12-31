@@ -131,9 +131,11 @@ PLATFORM_CUTS = {
     'tip': 0.20,
     'live_fee': 0.20,
     'gym_subscription': 0.20,
+    'join_fee': 0.20,
     'session_fee': 0.15,
     'marketplace': 0.15,
     'platform_subscription': 0.00,
+    'gift': 0.00,
 }
 
 # Platform subscription plans (amounts in USD; charged via selected provider).

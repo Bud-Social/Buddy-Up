@@ -863,7 +863,7 @@ function paintChrome(
     const cardX = frameX + padding;
     const cardW = frameW - padding * 2;
     const cardY = cursorY + 4;
-    const shown = layout.metrics.metrics.slice(0, 5);
+    const shown = layout.metrics.metrics.slice(0, 6);
     const rows = shown.length > 3 ? 2 : 1;
     const cardH = rows === 2 ? 214 : 140;
     roundedRect(ctx, cardX, cardY, cardW, cardH, 24);

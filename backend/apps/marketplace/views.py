@@ -2370,12 +2370,11 @@ class PurchaseMealPlanView(views.APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             if plan.price_artifacts:
-                platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
                 for at, qty in plan.price_artifacts.items():
                     if not deduct_artifacts(buyer, at, qty):
                         raise ValidationError(f'Insufficient {at} tokens.')
 
-                    cut_qty = max(1, int(qty * platform_cut_rate))
+                    cut_qty = platform_cut('marketplace', at, qty)
                     creator_qty = qty - cut_qty
                     if creator_qty > 0:
                         credit_artifacts(plan.creator, at, creator_qty)
@@ -2398,7 +2397,7 @@ class PurchaseMealPlanView(views.APIView):
                             user=plan.creator, transaction_type='platform_cut',
                             artifact_type=at, quantity=cut_qty, direction='debit',
                             status='completed',
-                            description=f'Platform fee ({int(platform_cut_rate * 100)}%)',
+                            description=f'Platform fee ({int(PLATFORM_CUTS["marketplace"] * 100)}%)',
                         )
 
                 first_tx = ArtifactTransaction.objects.filter(
@@ -2652,12 +2651,11 @@ class PurchaseTrainingProgrammeView(views.APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             if programme.price_artifacts:
-                platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
                 for at, qty in programme.price_artifacts.items():
                     if not deduct_artifacts(buyer, at, qty):
                         raise ValidationError(f'Insufficient {at} tokens.')
 
-                    cut_qty = max(1, int(qty * platform_cut_rate))
+                    cut_qty = platform_cut('marketplace', at, qty)
                     creator_qty = qty - cut_qty
                     if creator_qty > 0:
                         credit_artifacts(programme.creator, at, creator_qty)
@@ -2680,7 +2678,7 @@ class PurchaseTrainingProgrammeView(views.APIView):
                             user=programme.creator, transaction_type='platform_cut',
                             artifact_type=at, quantity=cut_qty, direction='debit',
                             status='completed',
-                            description=f'Platform fee ({int(platform_cut_rate * 100)}%)',
+                            description=f'Platform fee ({int(PLATFORM_CUTS["marketplace"] * 100)}%)',
                         )
 
                 first_tx = ArtifactTransaction.objects.filter(
@@ -3350,7 +3348,6 @@ class PurchaseEventTicketView(views.APIView):
             from apps.wallet.utils import credit_artifacts
             from apps.gyms.capacity import credit_gym_wallet
             from apps.gyms.models import Gym
-            platform_cut_rate = PLATFORM_CUTS.get('marketplace', 0.15)
             # Resolved once per purchase, not once per artifact type. The old
             # flag was set inside the loop and never reset, so a multi-artifact
             # ticket credited the gym for the first type and the creator for
@@ -3373,7 +3370,7 @@ class PurchaseEventTicketView(views.APIView):
                         note='Gym event ticket fee',
                     )
                     continue
-                cut_qty = max(1, int(qty * platform_cut_rate))
+                cut_qty = platform_cut('marketplace', at, qty)
                 creator_qty = qty - cut_qty
                 if creator_qty > 0:
                     credit_artifacts(event.creator, at, creator_qty)
@@ -3381,9 +3378,9 @@ class PurchaseEventTicketView(views.APIView):
                         user=event.creator, transaction_type='marketplace', artifact_type=at,
                         quantity=creator_qty, direction='credit', counterparty=profile,
                         status='completed', reference_id=f'mp_et_{event.id}',
-                        fiat_amount=round(creator_qty * ARTIFACT_VALUES.get(at, 0), 2),
-                        fiat_currency='USD',
-                    )
+                         fiat_amount=round(creator_qty * ARTIFACT_VALUES.get(at, 0), 2),
+                         fiat_currency='USD',
+                     )
                 if cut_qty > 0:
                     ArtifactTransaction.objects.create(
                         user=event.creator, transaction_type='platform_cut', artifact_type=at,

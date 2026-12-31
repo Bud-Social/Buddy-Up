@@ -579,6 +579,15 @@ STRIPE_SECRET_KEY = os.environ.get('STRIPE_SECRET_KEY', '')
 STRIPE_PUBLIC_KEY = os.environ.get('STRIPE_PUBLIC_KEY', '')
 STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')
 
+# IntaSend (payments + payouts: checkout, M-Pesa, cards, bank transfer)
+# Sandbox by default; set INTASEND_TEST_MODE=false to use the live API.
+INTASEND_TEST_MODE = os.environ.get('INTASEND_TEST_MODE', 'true').lower() == 'true'
+INTASEND_PUBLISHABLE_KEY = os.environ.get('INTASEND_PUBLISHABLE_KEY', '')
+INTASEND_SECRET_KEY = os.environ.get('INTASEND_SECRET_KEY', '')
+INTASEND_WEBHOOK_SECRET = os.environ.get('INTASEND_WEBHOOK_SECRET', '')
+INTASEND_API_URL = os.environ.get('INTASEND_API_URL', '')
+INTASEND_CALLBACK_URL = os.environ.get('INTASEND_CALLBACK_URL', '')
+
 # Payment behavior
 PAYMENT_TEST_MODE = os.environ.get('PAYMENT_TEST_MODE', 'true').lower() == 'true'
 PAYMENT_DEFAULT_PROVIDER = os.environ.get('PAYMENT_DEFAULT_PROVIDER', 'flutterwave')

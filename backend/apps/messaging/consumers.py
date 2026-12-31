@@ -773,7 +773,7 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
         """
         from django.db import IntegrityError, transaction as db_transaction
         from apps.wallet.utils import platform_cut, transfer_artifacts
-        from apps.wallet.serializers import ARTIFACT_VALUES
+        from apps.wallet.serializers import ARTIFACT_VALUES, PLATFORM_CUTS
 
         if not isinstance(quantity, int) or quantity <= 0 or quantity > 10000:
             return None
@@ -848,7 +848,7 @@ class LiveConsumer(HandshakeRejectMixin, AsyncJsonWebsocketConsumer):
                     user=host, transaction_type='platform_cut',
                     artifact_type=artifact_type, quantity=cut,
                     direction='debit', status='completed',
-                    description=f'Platform fee ({int(platform_cut("tip", artifact_type, 100))}%)',
+                    description=f'Platform fee ({int(PLATFORM_CUTS["tip"] * 100)}%)',
                     journal_entry=entry,
                 )
         result = self._gift_result(tx)

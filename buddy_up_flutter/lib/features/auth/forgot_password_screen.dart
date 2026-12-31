@@ -70,11 +70,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
     setState(() => _isLoading = true);
     try {
-      await ApiClient().dio.post('/auth/password-reset/confirm/', data: {
-        'email': email,
-        'token': code,
-        'new_password': password,
-      });
+      await _authRepo.resetPassword(
+        PasswordResetConfirm(
+          email: email,
+          token: code,
+          newPassword: password,
+        ),
+      );
       if (!mounted) return;
       showToast(context, 'Password reset. Please sign in.', type: ToastType.success);
       Navigator.of(context).pop();

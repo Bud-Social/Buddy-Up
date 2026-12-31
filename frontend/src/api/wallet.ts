@@ -44,7 +44,7 @@ export interface InitializeResponse {
   currency?: string;
   customer_email?: string;
   customer_name?: string;
-  provider?: 'flutterwave' | 'paystack' | 'stripe' | 'daraja' | string;
+  provider?: 'flutterwave' | 'paystack' | 'stripe' | 'daraja' | 'intasend' | string;
   payment_method?: 'card' | 'mpesa' | 'paypal' | 'bank_transfer' | string;
   authorization_url?: string;
   access_code?: string;
@@ -73,6 +73,7 @@ export interface PaymentConfig {
     flutterwave_public_key: string;
     paystack_public_key: string;
     stripe_public_key: string;
+    intasend_publishable_key: string;
   };
 }
 

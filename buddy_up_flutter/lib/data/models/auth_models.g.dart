@@ -222,6 +222,7 @@ Map<String, dynamic> _$PasswordResetRequestToJson(
 _PasswordResetConfirm _$PasswordResetConfirmFromJson(
   Map<String, dynamic> json,
 ) => _PasswordResetConfirm(
+  email: json['email'] as String,
   token: json['token'] as String,
   newPassword: json['newPassword'] as String,
 );
@@ -229,6 +230,7 @@ _PasswordResetConfirm _$PasswordResetConfirmFromJson(
 Map<String, dynamic> _$PasswordResetConfirmToJson(
   _PasswordResetConfirm instance,
 ) => <String, dynamic>{
+  'email': instance.email,
   'token': instance.token,
   'newPassword': instance.newPassword,
 };

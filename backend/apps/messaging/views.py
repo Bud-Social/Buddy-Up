@@ -501,6 +501,70 @@ class ConversationPreferenceView(views.APIView):
         })
 
 
+class ConversationRenameView(views.APIView):
+    """Rename a GROUP conversation. Owner/admin only; 1:1 names are not
+    user-settable (they always reflect the partner's profile)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, conversation_id):
+        conv = get_object_or_404(
+            Conversation, id=conversation_id, participants=request.user.profile,
+        )
+        if not conv.is_group and not conv.is_community:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Only group conversations can be renamed.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        membership = _get_membership(conv, request.user.profile)
+        if not _is_community_manager(membership):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Only group admins/owners can rename this conversation.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        name = (request.data.get('group_name') or '').strip()
+        if not name:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'group_name is required.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if len(name) > 100:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'group_name must be at most 100 characters.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        conv.group_name = name[:100]
+        conv.save(update_fields=['group_name'])
+
+        serializer = ConversationSerializer(conv, context={'request': request})
+        # Fan out a rename event so other members see the new title live.
+        try:
+            from asgiref.sync import async_to_sync
+            from channels.layers import get_channel_layer
+            channel_layer = get_channel_layer()
+            group_id = f'conv_{conversation_id}'
+            async_to_sync(channel_layer.group_send)(
+                group_id,
+                {'type': 'conversation_renamed',
+                 'data': {'conversation_id': str(conv.id), 'group_name': conv.group_name}},
+            )
+        except Exception:  # pragma: no cover - best-effort live update
+            pass
+
+        return Response({
+            'success': True, 'data': serializer.data,
+            'message': 'Conversation renamed.',
+            'errors': None, 'pagination': None,
+        })
+
+
 class MessageListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 

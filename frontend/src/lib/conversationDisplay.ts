@@ -27,11 +27,23 @@ export function getConversationIdentity(
   myUserId?: string,
   myUsername?: string,
 ): ConversationIdentity {
-  const me = (p: ParticipantData) =>
-    (myUserId && p.user_id === myUserId) ||
-    (myUsername && p.username?.toLowerCase() === myUsername.toLowerCase());
-  const other = convo.participants_data.find((p) => !me(p));
-  const partner = other ?? convo.participants_data[0] ?? null;
+  const meIds = new Set<string>();
+  if (myUserId) meIds.add(myUserId);
+  if (myUsername) meIds.add(myUsername.toLowerCase());
+  const isMe = (p: ParticipantData) => {
+    if (myUserId && p.user_id === myUserId) return true;
+    if (myUsername && p.username?.toLowerCase() === myUsername.toLowerCase()) {
+      return true;
+    }
+    return false;
+  };
+  // Pick the first non-self participant. Do NOT fall back to participants_data[0]
+  // — that is often the viewer themself and made lists/headers show the wrong
+  // person. When identity can't be established (no myUserId/myUsername) leave
+  // partner null so callers show a neutral label until it resolves.
+  const other = myUserId || myUsername
+      ? convo.participants_data.find((p) => !isMe(p)) ?? null
+      : null;
 
   const isGroup = convo.is_group || convo.is_community === true;
   if (isGroup) {
@@ -40,17 +52,22 @@ export function getConversationIdentity(
       avatarUrl: convo.group_avatar_url || '',
       isGroup: true,
       verificationStatus: '',
-      partner,
+      partner: other,
     };
   }
 
   return {
-    name: partner?.display_name || 'Conversation',
-    avatarUrl: partner?.avatar_url || '',
+    name: partnerDisplayName(other) || 'Conversation',
+    avatarUrl: other?.avatar_url || '',
     isGroup: false,
-    verificationStatus: partner?.verification_status || '',
-    partner,
+    verificationStatus: other?.verification_status || '',
+    partner: other,
   };
+}
+
+function partnerDisplayName(p: ParticipantData | null): string {
+  if (!p) return '';
+  return (p.display_name || '').trim() || (p.username || '').trim();
 }
 
 /** Searchable text: group/community name plus every participant's name. */
