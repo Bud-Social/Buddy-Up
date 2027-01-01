@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:buddy_up_flutter/features/messaging/e2e.dart';
 import 'package:buddy_up_flutter/features/messaging/e2e_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('E2EService: encrypt→decrypt round-trips a 1:1 envelope', () async {
@@ -66,5 +67,17 @@ void main() {
       base64Decode(parts[3]).length,
       12 + plaintext.length + 16,
     );
+  });
+
+  test('E2EService: own mirror persists across instances (restart)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final alice = await E2E.generateKeyPair();
+    final svc = E2EService(initialMyKey: alice);
+    await svc.rememberOwnE2E('temp1', 'secret own text');
+    expect(await svc.ownE2EPlain('temp1'), 'secret own text');
+    // Simulate a restart: a fresh service instance reads the persisted mirror.
+    final svc2 = E2EService(initialMyKey: alice);
+    expect(await svc2.ownE2EPlain('temp1'), 'secret own text');
+    expect(await svc2.ownE2EPlain('unknown'), isNull);
   });
 }

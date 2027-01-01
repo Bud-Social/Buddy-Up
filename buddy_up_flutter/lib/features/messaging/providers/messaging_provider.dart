@@ -415,10 +415,10 @@ class MessagesNotifier extends Notifier<MessagesState> {
 
   E2EService get _e2e => ref.read(e2eServiceProvider);
 
-  /// Plaintext mirror for my own outgoing E2E messages, keyed by client temp
-  /// id. The envelope on the wire is encrypted to the peer, so the sender can't
-  /// re-decrypt it; the mirror lets the echo/history show plaintext.
-  final Map<String, String> _ownE2E = {};
+  /// Plaintext mirror for my own outgoing E2E messages is persisted in the
+  /// E2EService (shared_preferences) keyed by client temp id, so it survives
+  /// restarts; the wire envelope is encrypted to the peer and can't be
+  /// re-decrypted by the sender.
 
   List<String> _myIds() {
     final auth = ref.read(authProvider);
@@ -428,14 +428,16 @@ class MessagesNotifier extends Notifier<MessagesState> {
         .toList();
   }
 
-  void rememberOwnE2E(String clientTempId, String plaintext) =>
-      _ownE2E[clientTempId] = plaintext;
+  Future<void> rememberOwnE2E(String clientTempId, String plaintext) =>
+      _e2e.rememberOwnE2E(clientTempId, plaintext);
 
   Future<Message> _decryptMessage(Message m) async {
     if (m.messageType != 'text' || !_e2e.isE2E(m.body)) return m;
     final clientTempId = m.metadata[kClientTempIdKey];
     if (isMineSenderId(m.senderId, _myIds())) {
-      final plain = clientTempId == null ? null : _ownE2E[clientTempId];
+      final plain = clientTempId == null
+          ? null
+          : await _e2e.ownE2EPlain(clientTempId);
       return plain == null ? m : m.copyWith(body: plain);
     }
     try {

@@ -1177,9 +1177,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           .encryptToPeer(body, peerUsername);
       if (enc != null) {
         payload['body'] = enc;
-        ref
-            .read(messagesProvider(widget.conversationId).notifier)
-            .rememberOwnE2E(tempId, body);
+await ref
+              .read(messagesProvider(widget.conversationId).notifier)
+              .rememberOwnE2E(tempId, body);
       }
     }
 

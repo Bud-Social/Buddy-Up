@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart'
     show PublicKey, SimplePublicKey, KeyPairType;
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:buddy_up_flutter/core/api/api_client.dart';
 
@@ -32,6 +32,47 @@ class E2EService {
 
   Dio get _dio => _dioOverride ?? ApiClient().dio;
   final Map<String, PublicKey> _peerKeys = {};
+
+  static const _mirrorKey = 'buddyup:e2e:own_mirror';
+  SharedPreferences? _prefs;
+  final Map<String, String> _ownMirror = {};
+
+  Future<SharedPreferences> _prefsInstance() async =>
+      _prefs ??= await SharedPreferences.getInstance();
+
+  /// Persist the plaintext of my own outgoing E2E message (keyed by client temp
+  /// id) so the echo/history show plaintext after a restart. The wire envelope
+  /// is encrypted to the peer and can't be re-decrypted by the sender, so the
+  /// plaintext mirror is the only way to display our own sent message.
+  Future<void> rememberOwnE2E(String clientTempId, String plaintext) async {
+    _ownMirror[clientTempId] = plaintext;
+    final prefs = await _prefsInstance();
+    final map = <String, String>{};
+    final raw = prefs.getString(_mirrorKey);
+    if (raw != null) {
+      try {
+        (jsonDecode(raw) as Map<String, dynamic>).forEach(
+          (k, v) => map[k] = v as String,
+        );
+      } catch (_) {}
+    }
+    map[clientTempId] = plaintext;
+    await prefs.setString(_mirrorKey, jsonEncode(map));
+  }
+
+  Future<String?> ownE2EPlain(String clientTempId) async {
+    final mem = _ownMirror[clientTempId];
+    if (mem != null) return mem;
+    final prefs = await _prefsInstance();
+    final raw = prefs.getString(_mirrorKey);
+    if (raw == null) return null;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return map[clientTempId] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<KeyPair> _ensureMyKey() async {
     if (_myKey != null) return _myKey!;
