@@ -15,14 +15,22 @@ from rest_framework import views, permissions, status
 from rest_framework.response import Response
 
 from common.pagination import CursorPagination
-from .models import ArtifactTransaction
+from .models import (
+    ArtifactTransaction, WalletTopUp, SavedPaymentMethod,
+    WithdrawalAutomation,
+)
 from .serializers import (
     ArtifactTransactionSerializer, TipSerializer,
     InitializePurchaseSerializer, ConfirmPurchaseSerializer, PurchasePreviewSerializer,
     BankResolveSerializer, WithdrawSerializer, WithdrawPreviewSerializer,
     GiftArtifactsSerializer, ARTIFACT_VALUES, ARTIFACT_LABELS,
     BUNDLES, PLATFORM_CUTS, SUBSCRIPTION_PLANS,
+    WalletTopUpSerializer, WalletTopUpCreateSerializer,
+    SavedPaymentMethodSerializer, SavedPaymentMethodCreateSerializer,
+    WithdrawalAutomationSerializer, WithdrawalAutomationCreateSerializer,
 )
+from . import cash as cash_ledger
+from . import automations as wd_automations
 from apps.guardians.services import guardian_blocks_spends
 from apps.profiles.models import Profile
 from .flutterwave import FlutterwaveClient
@@ -67,7 +75,12 @@ class WalletBalanceView(views.APIView):
         creator_fiat = calculate_fiat(creator_balance)
         total_fiat = calculate_fiat(total_balance)
 
+        cash_usd = cash_ledger.cash_balance(profile)
+
         result = {
+            # Fiat cash wallet (top-ups / P2P cash), separate from artifacts.
+            'cash_balance': float(cash_usd),
+            'cash_currency': 'USD',
             # Legacy keys: `balance`/`total_label` remain regular + creator
             # combined for existing clients.
             'balance': total_list,
@@ -383,12 +396,79 @@ def _build_purchase_quote(request, data):
     }
 
 
+def _resolve_saved_destination(profile, data):
+    """Merge a saved payout method's decrypted destination into ``data``.
+
+    Mutates the validated-data dict in place so both the review and the
+    confirmed withdrawal use the same destination. Raises a DRF
+    ``ValidationError``-style Response via the caller when the method is
+    missing or belongs to another user.
+    """
+    saved_id = data.get('saved_payment_method_id')
+    if not saved_id:
+        return None
+    saved = SavedPaymentMethod.objects.filter(pk=saved_id, profile=profile).first()
+    if saved is None:
+        from rest_framework.exceptions import ValidationError
+        raise ValidationError({'saved_payment_method_id': ['Saved payment method not found.']})
+    method, destination = wd_automations.saved_method_destination(saved)
+    data['method'] = method
+    for key, value in destination.items():
+        data[key] = value
+    data['_saved_method'] = saved
+    return saved
+
+
+def _maybe_save_method(profile, data):
+    """Persist the destination used for a withdrawal when the user opted in.
+
+    Returns the SavedPaymentMethod (or None). Secrets go through the
+    encrypted field; nothing sensitive is logged or returned.
+    """
+    if not data.get('save_method') or data.get('_saved_method'):
+        return data.get('_saved_method')
+    method = normalize_method(data.get('method'))
+    if method == 'mpesa':
+        payload = {'phone': data.get('phone_number', '')}
+        provider = 'mpesa'
+    elif method == 'paypal':
+        payload = {'email': data.get('paypal_email', '')}
+        provider = 'paypal'
+    elif method == 'bank_transfer':
+        payload = {
+            'bank_code': data.get('bank_code', ''),
+            'account_number': data.get('bank_account', ''),
+            'account_name': data.get('account_name', ''),
+        }
+        provider = 'bank'
+    else:
+        return None
+    if not any(str(v).strip() for v in payload.values()):
+        return None
+    return SavedPaymentMethod.objects.create(
+        profile=profile,
+        provider=provider,
+        payload=json.dumps(payload),
+        subscription_plan='',
+    )
+
+
 def _build_withdraw_review(request, data):
     profile = request.user.profile
+    try:
+        _resolve_saved_destination(profile, data)
+    except Exception as exc:  # noqa: BLE001 - convert to a 400 envelope
+        detail = getattr(exc, 'detail', None) or getattr(exc, 'message', str(exc))
+        return Response({
+            'success': False, 'data': None,
+            'message': 'Could not use the saved payment method.',
+            'errors': detail if isinstance(detail, (dict, list)) else {'saved_payment_method_id': [str(detail)]},
+            'pagination': None,
+        }, status=status.HTTP_400_BAD_REQUEST)
     artifact_type = data['artifact_type']
     quantity = data['quantity']
     method = normalize_method(data.get('method'))
-    provider = pick_provider(method=method, provider=data.get('provider'))
+    provider = pick_provider(method=method, provider=data.get('provider'), rail='payout')
     source = data.get('source', 'regular')
     fiat_value = money(ARTIFACT_VALUES[artifact_type] * quantity)
     if fiat_value < money('10.00'):
@@ -1411,6 +1491,20 @@ class IntaSendWebhookView(views.APIView):
         if tx_status in ('complete', 'completed', 'success', 'successful', 'paid'):
             try:
                 with db_transaction.atomic():
+                    # Cash wallet top-ups share the invoice webhook. Match them
+                    # first; a hit settles the cash ledger and ends processing.
+                    try:
+                        topup_handled = cash_ledger.settle_topup_by_keys(
+                            keys,
+                            charged_amount=charged_amount,
+                            currency=str(event_data.get('currency') or '').upper(),
+                            event_data=event_data,
+                        )
+                    except cash_ledger.CashError:
+                        return Response({'status': 'mismatch'}, status=status.HTTP_400_BAD_REQUEST)
+                    if topup_handled:
+                        return Response({'status': 'ok'})
+
                     tx = pending_tx()
                     if tx is None:
                         # Already settled, or never ours: ack without touching
@@ -1870,12 +1964,19 @@ class WithdrawView(views.APIView):
         }
         tx.save(update_fields=['flutterwave_response'])
 
+        # The user opted to remember this payout destination for next time.
+        # Done after a successful reservation so invalid details never persist.
+        try:
+            _maybe_save_method(profile, data)
+        except Exception:  # noqa: BLE001 - saving must not fail the withdrawal
+            logger.exception('Could not save payout method for profile %s', profile.pk)
+
         if method in ('mpesa', 'paypal'):
             # M-Pesa / PayPal payout rails require provider disbursement credentials.
             # We reserve funds, record a pending withdrawal, and complete only after
             # provider/manual settlement confirmation (no fake instant completion).
             destination = data.get('phone_number', '') if method == 'mpesa' else data.get('paypal_email', '')
-            provider = pick_provider(method=method, provider=data.get('provider'))
+            provider = pick_provider(method=method, provider=data.get('provider'), rail='payout')
             tx.payment_provider = provider
             tx.flutterwave_response = {
                 **(tx.flutterwave_response or {}),
@@ -2217,3 +2318,384 @@ class PayoutHistoryView(views.APIView):
                 'previous': paginator.get_previous_link(),
             },
         })
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Cash wallet: fiat top-ups, saved payout methods, automations, P2P cash send
+# ──────────────────────────────────────────────────────────────────────────
+
+def _wallet_ok(data=None, message='OK', status_code=status.HTTP_200_OK):
+    return Response({
+        'success': True, 'data': data, 'message': message,
+        'errors': None, 'pagination': None,
+    }, status=status_code)
+
+
+def _wallet_fail(message, status_code=status.HTTP_400_BAD_REQUEST, errors=None):
+    return Response({
+        'success': False, 'data': None, 'message': message,
+        'errors': errors, 'pagination': None,
+    }, status=status_code)
+
+
+class WalletTopUpListCreateView(views.APIView):
+    """List top-ups or start a new fiat top-up (deposit to the cash wallet).
+
+    A top-up credits the user's cash balance *without* converting it into
+    artifacts. The provider is chosen server-side (IntaSend primary); the
+    client never sees a provider picker.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        topups = WalletTopUp.objects.filter(profile=request.user.profile).order_by('-created_at')[:50]
+        return _wallet_ok(WalletTopUpSerializer(topups, many=True).data)
+
+    def post(self, request):
+        serializer = WalletTopUpCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        profile = request.user.profile
+
+        try:
+            topup = cash_ledger.create_topup(profile, data['amount'], description=data.get('description', ''))
+        except cash_ledger.CashError as exc:
+            return _wallet_fail(exc.message, exc.status_code)
+
+        method = normalize_method(data.get('payment_method') or 'card')
+        provider = pick_provider(method=method, provider='auto', rail='collection')
+
+        if provider != 'intasend':
+            # Cash top-ups currently settle through the IntaSend hosted
+            # checkout (card + M-Pesa). Other rails keep serving artifact
+            # purchases; fail closed here rather than leave an unsettleable
+            # pending order.
+            cash_ledger.fail_topup(topup, reason=f'unsupported provider {provider}')
+            return _wallet_fail(
+                'Wallet top-up is available via Card or M-Pesa checkout. Please try again.',
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        client = IntaSendClient()
+        if not client.is_configured():
+            cash_ledger.fail_topup(topup, reason='intasend not configured')
+            return _wallet_fail(
+                'Top-up payments are temporarily unavailable.',
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        amount_usd = float(topup.amount)
+        if method == 'mpesa':
+            charge_amount = float(kes_from_usd(topup.amount))
+            charge_currency = 'KES'
+        else:
+            charge_amount = amount_usd
+            charge_currency = 'USD'
+
+        frontend = (getattr(settings, 'PUBLIC_FRONTEND_URL', '') or '').rstrip('/')
+        name = (getattr(profile, 'display_name', '') or profile.username or '').split()
+        checkout = client.initiate_checkout(
+            amount=charge_amount,
+            currency=charge_currency,
+            email=request.user.email,
+            first_name=name[0] if name else 'BuddyUp',
+            last_name=' '.join(name[1:]) if len(name) > 1 else '',
+            phone_number=data.get('mpesa_phone', ''),
+            country='KE',
+            redirect_url=f'{frontend}/wallet?topup=1' if frontend else '',
+            api_ref=topup.tx_ref,
+            metadata={'tx_ref': topup.tx_ref, 'purpose': 'wallet_topup'},
+        )
+        checkout_data = checkout.data if isinstance(checkout.data, dict) else {}
+        if not (checkout.success and checkout_data.get('url')):
+            cash_ledger.fail_topup(topup, reason='checkout initialisation failed')
+            return _wallet_fail(
+                checkout.message or 'Could not start the top-up checkout.',
+                status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
+        topup.provider = 'intasend'
+        topup.provider_ref = str(checkout_data.get('id') or '')
+        topup.provider_response = {
+            'intasend': checkout_data,
+            'charge_currency': charge_currency,
+            'charge_amount': charge_amount,
+            'method': method,
+        }
+        topup.save(update_fields=['provider', 'provider_ref', 'provider_response', 'updated_at'])
+
+        return _wallet_ok({
+            **WalletTopUpSerializer(topup).data,
+            'checkout_url': checkout_data.get('url'),
+            'checkout_id': checkout_data.get('id'),
+            'payment_method': method,
+        }, 'Top-up checkout created. Complete payment to credit your wallet.',
+            status.HTTP_201_CREATED)
+
+
+class WalletTopUpConfirmView(views.APIView):
+    """Verify a top-up with the provider and credit the cash wallet."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        tx_ref = str(request.data.get('tx_ref') or '').strip()
+        if not tx_ref:
+            return _wallet_fail('tx_ref is required.')
+        topup = get_object_or_404(WalletTopUp, tx_ref=tx_ref, profile=request.user.profile)
+
+        if topup.status == 'completed':
+            return _wallet_ok({
+                'topup': WalletTopUpSerializer(topup).data,
+                'cash_balance': float(cash_ledger.cash_balance(request.user.profile)),
+                'payment_state': 'completed',
+            }, 'Top-up already confirmed.')
+
+        provider = (topup.provider or 'intasend').lower()
+        if provider != 'intasend':
+            return _wallet_fail('Unsupported top-up provider.')
+
+        reference = _intasend_reference(topup, topup.provider_ref or topup.tx_ref)
+        verification = verify_payment(provider='intasend', reference=reference)
+        if verification.transport_error:
+            return _wallet_fail(
+                'Could not reach the payment provider. Your top-up is still pending; try again shortly.',
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        vdata = verification.data if isinstance(verification.data, dict) else {}
+        invoice = vdata if 'state' in vdata else (vdata.get('invoice') or {})
+        if not isinstance(invoice, dict):
+            invoice = {}
+        state = str(invoice.get('state') or '').upper()
+
+        if verification.status == 'pending' or not state or state in PENDING_STATES:
+            return _wallet_ok({
+                'topup': WalletTopUpSerializer(topup).data,
+                'cash_balance': float(cash_ledger.cash_balance(request.user.profile)),
+                'payment_state': 'pending',
+                'invoice_state': state or 'UNKNOWN',
+            }, 'Waiting for payment. Complete the checkout, then confirm again.')
+
+        if state not in PAID_STATES:
+            cash_ledger.fail_topup(topup, reason=state or 'not paid')
+            return _wallet_fail(
+                str(invoice.get('failed_reason') or 'Payment did not complete.'),
+                status.HTTP_402_PAYMENT_REQUIRED,
+            )
+
+        # Amount re-verification. M-Pesa top-ups are charged in KES while the
+        # ledger is USD, so only enforce the numeric match for USD invoices.
+        verified_currency = str(invoice.get('currency') or '').upper()
+        if verified_currency == 'USD':
+            try:
+                if abs(float(invoice.get('value') or 0) - float(topup.amount)) > 0.01:
+                    cash_ledger.fail_topup(topup, reason='amount mismatch')
+                    return _wallet_fail('Amount mismatch. Top-up flagged.', status.HTTP_402_PAYMENT_REQUIRED)
+            except (TypeError, ValueError):
+                pass
+
+        cash_ledger.settle_topup(
+            topup,
+            provider_ref=str(invoice.get('invoice_id') or reference),
+            provider_data={'verification': invoice},
+        )
+        return _wallet_ok({
+            'topup': WalletTopUpSerializer(topup).data,
+            'cash_balance': float(cash_ledger.cash_balance(request.user.profile)),
+            'payment_state': 'completed',
+        }, 'Wallet topped up successfully.', status.HTTP_201_CREATED)
+
+
+class SavedPaymentMethodListCreateView(views.APIView):
+    """List (never exposing secrets) or save an external payout method."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        methods = SavedPaymentMethod.objects.filter(profile=request.user.profile).order_by('-created_at')
+        return _wallet_ok(SavedPaymentMethodSerializer(methods, many=True).data)
+
+    def post(self, request):
+        serializer = SavedPaymentMethodCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        method = SavedPaymentMethod.objects.create(
+            profile=request.user.profile,
+            provider=data['provider'],
+            # The encrypted field encrypts on write; store canonical JSON.
+            payload=json.dumps(data['payload']),
+            subscription_plan=data.get('subscription_plan', ''),
+        )
+        return _wallet_ok(
+            SavedPaymentMethodSerializer(method).data,
+            'Payment method saved securely.',
+            status.HTTP_201_CREATED,
+        )
+
+
+class SavedPaymentMethodDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, pk):
+        method = SavedPaymentMethod.objects.filter(pk=pk, profile=request.user.profile).first()
+        if method is None:
+            return _wallet_fail('Payment method not found.', status.HTTP_404_NOT_FOUND)
+        # Automations referencing it cascade-delete with the method.
+        method.delete()
+        return _wallet_ok({'id': str(pk)}, 'Payment method removed.')
+
+
+class WithdrawalAutomationListCreateView(views.APIView):
+    """List or create automated-withdrawal rules for a saved payout method."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        autos = (
+            WithdrawalAutomation.objects
+            .filter(profile=request.user.profile)
+            .select_related('saved_payment_method')
+            .order_by('-created_at')
+        )
+        return _wallet_ok(WithdrawalAutomationSerializer(autos, many=True).data)
+
+    def post(self, request):
+        serializer = WithdrawalAutomationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        saved = SavedPaymentMethod.objects.filter(
+            pk=data['saved_payment_method_id'], profile=request.user.profile,
+        ).first()
+        if saved is None:
+            return _wallet_fail('Saved payment method not found.', status.HTTP_404_NOT_FOUND)
+
+        automation = WithdrawalAutomation.objects.create(
+            profile=request.user.profile,
+            saved_payment_method=saved,
+            trigger=data['trigger'],
+            minimum_allowed=data.get('minimum_allowed') or 0,
+            interval_days=data.get('interval_days') or 7,
+            source=data.get('source') or 'regular',
+            artifact_type=data.get('artifact_type') or 'dumbbell',
+            quantity=data.get('quantity') or 1,
+        )
+        return _wallet_ok(
+            WithdrawalAutomationSerializer(automation).data,
+            'Withdrawal automation created.',
+            status.HTTP_201_CREATED,
+        )
+
+
+class WithdrawalAutomationDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get(self, request, pk):
+        return WithdrawalAutomation.objects.select_related('saved_payment_method').filter(
+            pk=pk, profile=request.user.profile,
+        ).first()
+
+    def patch(self, request, pk):
+        automation = self._get(request, pk)
+        if automation is None:
+            return _wallet_fail('Automation not found.', status.HTTP_404_NOT_FOUND)
+        if 'is_active' in request.data:
+            automation.is_active = bool(request.data.get('is_active'))
+            automation.save(update_fields=['is_active', 'updated_at'])
+        return _wallet_ok(WithdrawalAutomationSerializer(automation).data, 'Automation updated.')
+
+    def delete(self, request, pk):
+        automation = self._get(request, pk)
+        if automation is None:
+            return _wallet_fail('Automation not found.', status.HTTP_404_NOT_FOUND)
+        automation.delete()
+        return _wallet_ok({'id': str(pk)}, 'Automation removed.')
+
+
+class WithdrawalAutomationRunView(views.APIView):
+    """Manually trigger one automation now (owner action / testing)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        automation = WithdrawalAutomation.objects.select_related(
+            'saved_payment_method', 'profile',
+        ).filter(pk=pk, profile=request.user.profile).first()
+        if automation is None:
+            return _wallet_fail('Automation not found.', status.HTTP_404_NOT_FOUND)
+        try:
+            result = wd_automations.execute_automation(automation)
+        except wd_automations.AutomationError as exc:
+            return _wallet_fail(exc.message, exc.status_code)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception('Manual automation run failed %s', pk)
+            return _wallet_fail(str(exc) or 'Automation run failed.', status.HTTP_400_BAD_REQUEST)
+
+        automation.last_run_at = timezone.now()
+        automation.last_run_status = 'success' if result.get('ok') else 'failed'
+        automation.last_run_message = (result.get('message') or '')[:255]
+        if result.get('ok'):
+            automation.run_count = (automation.run_count or 0) + 1
+        automation.save(update_fields=[
+            'last_run_at', 'last_run_status', 'last_run_message', 'run_count', 'updated_at',
+        ])
+        if result.get('ok'):
+            return _wallet_ok(
+                WithdrawalAutomationSerializer(automation).data,
+                result['message'], status.HTTP_201_CREATED,
+            )
+        return _wallet_fail(
+            result.get('message') or 'Withdrawal could not start.',
+            status.HTTP_402_PAYMENT_REQUIRED,
+        )
+
+
+class CashSendView(views.APIView):
+    """Send cash from the user's fiat wallet to another user."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        profile = request.user.profile
+        username = str(request.data.get('username') or '').strip().lstrip('@')
+        if not username:
+            return _wallet_fail('Recipient username is required.')
+        recipient = Profile.objects.filter(username__iexact=username).first()
+        if recipient is None:
+            return _wallet_fail('No user with that username.', status.HTTP_404_NOT_FOUND)
+
+        try:
+            amount = money(request.data.get('amount'))
+        except Exception:  # noqa: BLE001
+            return _wallet_fail('Enter a valid amount.')
+        if amount <= 0:
+            return _wallet_fail('Amount must be greater than zero.')
+
+        if guardian_blocks_spends(request.user):
+            return _wallet_fail(
+                'Spending is disabled by your guardian.',
+                status.HTTP_403_FORBIDDEN,
+            )
+
+        message = str(request.data.get('message') or '')[:200]
+        idem_key = request.headers.get('Idempotency-Key') or str(request.data.get('idempotency_key') or '')
+        try:
+            result = cash_ledger.send_cash(
+                sender=profile,
+                recipient=recipient,
+                amount=amount,
+                message=message,
+                idempotency_key=idem_key,
+            )
+        except cash_ledger.CashError as exc:
+            return _wallet_fail(exc.message, exc.status_code)
+
+        return _wallet_ok({
+            'reference': result['reference'],
+            'amount': float(result['amount']),
+            'new_balance': float(result['new_balance']),
+            'recipient': recipient.username,
+        }, f"Sent ${float(result['amount']):.2f} to @{recipient.username}.",
+            status.HTTP_201_CREATED)

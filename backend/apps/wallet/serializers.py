@@ -1,5 +1,7 @@
+from decimal import Decimal
+
 from rest_framework import serializers
-from .models import ArtifactTransaction
+from .models import ArtifactTransaction, WalletTopUp, SavedPaymentMethod, WithdrawalAutomation
 
 
 class ArtifactTransactionSerializer(serializers.ModelSerializer):
@@ -90,6 +92,12 @@ class WithdrawSerializer(serializers.Serializer):
     idempotency_key = serializers.CharField(max_length=120, required=False, allow_blank=True)
     confirmed = serializers.BooleanField(required=False, default=False)
     source = serializers.ChoiceField(choices=['regular', 'creator'], required=False, default='regular')
+    # Use a previously saved (encrypted) payout method instead of raw fields.
+    saved_payment_method_id = serializers.UUIDField(required=False, allow_null=True)
+    # When true, persist the destination supplied in this request as a saved
+    # method so the user does not re-enter it next time.
+    save_method = serializers.BooleanField(required=False, default=False)
+    save_method_label = serializers.CharField(max_length=60, required=False, allow_blank=True, default='')
 
 
 class WithdrawPreviewSerializer(WithdrawSerializer):
@@ -155,3 +163,145 @@ SUBSCRIPTION_PLANS = {
     'distributor_monthly': {'label': 'Distributor Monthly', 'role': 'distributor', 'interval': 'month', 'price_usd': 24.99, 'artifacts': {'squat': 10}},
     'distributor_yearly': {'label': 'Distributor Yearly', 'role': 'distributor', 'interval': 'year', 'price_usd': 249.00, 'artifacts': {'squat': 120}},
 }
+
+
+class WalletTopUpSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WalletTopUp
+        fields = ['id', 'amount', 'currency', 'status', 'tx_ref', 'description', 'created_at']
+        read_only_fields = ['id', 'status', 'tx_ref', 'created_at']
+
+
+class WalletTopUpCreateSerializer(serializers.Serializer):
+    # Canonical USD amount credited to the cash wallet. M-Pesa charges the
+    # KES equivalent at the provider; the ledger always stays in USD.
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('1.00'))
+    payment_method = serializers.ChoiceField(
+        choices=['card', 'mpesa'], required=False, default='card',
+    )
+    mpesa_phone = serializers.CharField(required=False, allow_blank=True, default='')
+    description = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
+
+
+class SavedPaymentMethodSerializer(serializers.ModelSerializer):
+    """Read representation. The encrypted payload is never returned; only a
+    short masked hint (e.g. ``+254 *** *** 678``) helps the owner tell two
+    methods apart."""
+
+    display_hint = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SavedPaymentMethod
+        fields = ['id', 'provider', 'subscription_plan', 'display_hint', 'created_at']
+        read_only_fields = fields
+
+    def get_display_hint(self, obj) -> str:
+        import json as _json
+        try:
+            payload = obj.payload
+            if isinstance(payload, str):
+                payload = _json.loads(payload) if payload.strip().startswith('{') else {}
+            payload = payload or {}
+        except (ValueError, TypeError):
+            return ''
+        if obj.provider == 'mpesa':
+            digits = ''.join(ch for ch in str(payload.get('phone') or '') if ch.isdigit())
+            return f'***{digits[-3:]}' if len(digits) >= 3 else 'M-Pesa'
+        if obj.provider == 'paypal':
+            email = str(payload.get('email') or '')
+            if '@' in email:
+                name, _, domain = email.partition('@')
+                return f'{name[:2]}***@{domain}'
+            return 'PayPal'
+        if obj.provider == 'bank':
+            account = ''.join(ch for ch in str(payload.get('account_number') or '') if ch.isdigit())
+            name = str(payload.get('account_name') or '').strip()
+            tail = f' · ****{account[-4:]}' if len(account) >= 4 else ''
+            return f'{name}{tail}'.strip(' ·') or 'Bank account'
+        return ''
+
+
+class SavedPaymentMethodCreateSerializer(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=[c[0] for c in SavedPaymentMethod.PROVIDER_CHOICES])
+    # Provider-specific details, supplied as a JSON object:
+    #   mpesa -> {"phone": "+2547..."}
+    #   paypal -> {"email": "name@example.com"}
+    #   bank  -> {"bank_code": "06", "account_number": "...", "account_name": "..."}
+    payload = serializers.JSONField()
+    subscription_plan = serializers.CharField(max_length=50, required=False, allow_blank=True, default='')
+
+    def validate_payload(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('Payment details must be an object.')
+        return value
+
+    def validate(self, attrs):
+        provider = attrs['provider']
+        payload = attrs.get('payload') or {}
+        if provider == 'mpesa':
+            phone = str(payload.get('phone') or '').strip()
+            digits = ''.join(ch for ch in phone if ch.isdigit())
+            if len(digits) < 9:
+                raise serializers.ValidationError({'payload': {'phone': 'Enter a valid M-Pesa phone number.'}})
+            payload['phone'] = phone
+        elif provider == 'paypal':
+            email = str(payload.get('email') or '').strip().lower()
+            if '@' not in email or '.' not in email.split('@')[-1]:
+                raise serializers.ValidationError({'payload': {'email': 'Enter a valid PayPal email.'}})
+            payload['email'] = email
+        elif provider == 'bank':
+            bank_code = str(payload.get('bank_code') or '').strip()
+            account_number = str(payload.get('account_number') or '').strip()
+            account_name = str(payload.get('account_name') or '').strip()
+            if not bank_code:
+                raise serializers.ValidationError({'payload': {'bank_code': 'Select a bank.'}})
+            if len(''.join(ch for ch in account_number if ch.isdigit())) < 6:
+                raise serializers.ValidationError({'payload': {'account_number': 'Enter a valid account number.'}})
+            if not account_name:
+                raise serializers.ValidationError({'payload': {'account_name': 'Account name is required.'}})
+            payload.update({
+                'bank_code': bank_code,
+                'account_number': account_number,
+                'account_name': account_name,
+            })
+        attrs['payload'] = payload
+        return attrs
+
+
+class WithdrawalAutomationSerializer(serializers.ModelSerializer):
+    # Reads the FK's raw id attribute; the nested method object is not exposed.
+    saved_payment_method_id = serializers.UUIDField(read_only=True)
+    provider = serializers.CharField(source='saved_payment_method.provider', read_only=True)
+
+    class Meta:
+        model = WithdrawalAutomation
+        fields = [
+            'id', 'saved_payment_method', 'saved_payment_method_id', 'provider',
+            'trigger', 'minimum_allowed', 'interval_days', 'source',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at', 'saved_payment_method_id', 'provider']
+        extra_kwargs = {
+            'saved_payment_method': {'write_only': True},
+        }
+
+
+class WithdrawalAutomationCreateSerializer(serializers.Serializer):
+    saved_payment_method_id = serializers.UUIDField()
+    trigger = serializers.ChoiceField(choices=[c[0] for c in WithdrawalAutomation.TRIGGER_CHOICES])
+    minimum_allowed = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
+    interval_days = serializers.IntegerField(min_value=1, max_value=365, required=False, default=7)
+    source = serializers.ChoiceField(choices=[c[0] for c in WithdrawalAutomation.SOURCE_CHOICES], default='regular')
+    artifact_type = serializers.ChoiceField(
+        choices=['dumbbell', 'barbell', 'burpee', 'squat', 'sprint', 'pr', 'champion'],
+        default='dumbbell',
+    )
+    quantity = serializers.IntegerField(min_value=1, max_value=100000, default=1)
+
+    def validate(self, attrs):
+        trigger = attrs['trigger']
+        if trigger == 'minimum' and attrs.get('minimum_allowed', 0) <= 0:
+            raise serializers.ValidationError({'minimum_allowed': 'Set a minimum balance greater than zero.'})
+        if trigger == 'interval' and not attrs.get('interval_days'):
+            raise serializers.ValidationError({'interval_days': 'Set how often to withdraw (in days).'})
+        return attrs

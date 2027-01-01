@@ -62,7 +62,20 @@ def normalize_method(method: str | None) -> str:
     return aliases.get(m, m)
 
 
-def pick_provider(*, method: str, provider: str | None = None) -> str:
+def pick_provider(*, method: str, provider: str | None = None, rail: str = 'collection') -> str:
+    """Resolve the provider for a payment.
+
+    ``rail`` is ``'collection'`` (deposits/purchases — money in) or
+    ``'payout'`` (withdrawals — money out). Auto-routing prefers IntaSend
+    whenever it is configured and supports the method on that rail:
+
+    * collections: card and M-Pesa hosted checkout;
+    * payouts: M-Pesa B2C only (IntaSend's Send Money bank rail is not wired
+      here, so bank transfers keep their existing provider).
+
+    Provider names are an implementation detail hidden from clients; the UI
+    sends ``auto`` and this function makes the choice server-side.
+    """
     requested = (provider or 'auto').lower().strip() or 'auto'
     enabled = set(getattr(settings, 'PAYMENT_ENABLED_PROVIDERS', ['flutterwave', 'paystack', 'stripe']))
     method = normalize_method(method)
@@ -79,6 +92,21 @@ def pick_provider(*, method: str, provider: str | None = None) -> str:
         if requested == 'flutterwave':
             return 'flutterwave'
         return 'flutterwave'
+
+    # Auto: IntaSend is the primary rail when fully credentialed.
+    intasend_ready = False
+    try:
+        intasend_ready = IntaSendClient().is_configured() and ok('intasend')
+    except Exception:  # noqa: BLE001 - routing must never raise on config
+        intasend_ready = False
+
+    if intasend_ready:
+        if rail == 'payout':
+            if method == 'mpesa':
+                return 'intasend'
+        else:
+            if method in ('card', 'mpesa'):
+                return 'intasend'
 
     if method == 'mpesa':
         return 'daraja' if daraja_configured() else 'flutterwave'

@@ -41,6 +41,15 @@ def pytest_configure(config):
     settings.CLOUDINARY_CLOUD_NAME = ''
     settings.CLOUDINARY_API_KEY = ''
     settings.CLOUDINARY_API_SECRET = ''
+
+    # Payment routing must be deterministic and never depend on the dev
+    # compose's real IntaSend credentials. Auto-routing prefers IntaSend when
+    # it is configured, so ambient keys would silently reroute the generic
+    # wallet tests; the IntaSend test module sets explicit keys via
+    # override_settings. Blank them for the base test environment.
+    settings.INTASEND_PUBLISHABLE_KEY = ''
+    settings.INTASEND_SECRET_KEY = ''
+    settings.INTASEND_WEBHOOK_SECRET = ''
     # The cloudinary_storage app lazily reads this dict on first use — give it
     # a dummy so the installed-but-unused app can never crash or phone home.
     settings.CLOUDINARY_STORAGE = {

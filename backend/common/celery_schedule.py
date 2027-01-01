@@ -73,6 +73,12 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.wallet.tasks.process_pending_withdrawals',
         'schedule': crontab(minute='*/15'),
     },
+    # Saved withdrawal automations (interval / minimum-balance rules). The task
+    # itself decides which rules are due, so a frequent schedule is cheap.
+    'run-withdrawal-automations': {
+        'task': 'apps.wallet.tasks.run_withdrawal_automations',
+        'schedule': crontab(minute='*/15'),
+    },
     # Settles STK pushes whose Daraja callback never arrived; a no-op
     # until Daraja is configured on the deployment.
     'reconcile-pending-mpesa': {

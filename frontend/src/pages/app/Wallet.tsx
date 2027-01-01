@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ShoppingBag, Send, Clock, ArrowDownLeft, ArrowUpRight, DollarSign, CreditCard, Smartphone, Search, X, Plus, Minus, Building2, Edit2, ArrowRightLeft } from 'lucide-react';
+import { ShoppingBag, Send, Clock, ArrowDownLeft, ArrowUpRight, DollarSign, CreditCard, Smartphone, Search, X, Plus, Minus, Building2, Edit2, ArrowRightLeft, Wallet as WalletIcon, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
@@ -8,7 +8,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { walletApi } from '@/api/wallet';
 import { profilesApi } from '@/api/profiles';
-import type { BalanceResponse, BundleInfo } from '@/api/wallet';
+import { WalletTopUpPanel, CashSendPanel, PayoutMethodsManager } from './wallet/WalletMoneyPanels';
+import type { BalanceResponse, BundleInfo, SavedPaymentMethod } from '@/api/wallet';
 import type { ArtifactTransaction } from '@/types';
 import type { Profile } from '@/types';
 
@@ -97,6 +98,27 @@ function OverviewTab({ balance, onBuyClick, onSendClick, refetchBalance }: { bal
         <p className="text-xs text-buddy-text-secondary mt-1">
           What you can spend at checkout. Earnings stay separate until you transfer them.
         </p>
+      </Card>
+
+      <Card className="p-5 border-l-2 border-buddy-electric">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm text-buddy-text-secondary flex items-center gap-1.5">
+              <WalletIcon size={14} className="text-buddy-electric" /> Cash wallet
+            </p>
+            <p className="font-display text-2xl font-extrabold mt-0.5">
+              ${(balance?.cash_balance ?? 0).toFixed(2)}
+              <span className="text-xs font-medium text-buddy-text-secondary ml-1">USD</span>
+            </p>
+            <p className="text-[11px] text-buddy-text-secondary mt-0.5">
+              Top up and send cash without converting to artifacts.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 flex-shrink-0">
+            <Button size="sm" onClick={onBuyClick}><Plus size={14} /> Add</Button>
+            <Button size="sm" variant="outline" onClick={onSendClick}><Send size={14} /> Send</Button>
+          </div>
+        </div>
       </Card>
 
       <div>
@@ -207,11 +229,30 @@ const ARTIFACT_UNIT_PRICES: Record<string, number> = {
   squat: 2.50, sprint: 5.00, pr: 10.00, champion: 25.00,
 };
 
+function BuyModeSwitch({ mode, onChange }: { mode: 'wallet' | 'artifact'; onChange: (m: 'wallet' | 'artifact') => void }) {
+  const options = [
+    { value: 'wallet' as const, label: 'Wallet', icon: WalletIcon },
+    { value: 'artifact' as const, label: 'Buy artifacts', icon: ShoppingBag },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-buddy-surface p-1">
+      {options.map(({ value, label, icon: Icon }) => (
+        <button key={value} onClick={() => onChange(value)}
+          className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            mode === value ? 'bg-buddy-green text-[#04241A] shadow-sm' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+          }`}>
+          <Icon size={15} /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function BuyTab({ refetch }: { refetch: () => void }) {
   const [bundles, setBundles] = useState<BundleInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [mode, setMode] = useState<'wallet' | 'artifact'>('wallet');
   const [method, setMethod] = useState<'card' | 'mpesa' | 'paypal'>('card');
-  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe' | 'intasend'>('auto');
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [success, setSuccess] = useState('');
@@ -257,10 +298,10 @@ function BuyTab({ refetch }: { refetch: () => void }) {
     setIsPurchasing(true);
     setError('');
     try {
-      const opts = { ...(bundleId ? { bundle: bundleId } : {}), provider, ...(method === 'mpesa' ? { mpesa_phone: mpesaPhone } : {}) };
+      const opts = { ...(bundleId ? { bundle: bundleId } : {}), provider: 'auto' as const, ...(method === 'mpesa' ? { mpesa_phone: mpesaPhone } : {}) };
       const res = await walletApi.initializePurchase(type, qty, method, opts);
       const data = res.data;
-      setPendingProvider(String(data.provider || provider || 'flutterwave'));
+      setPendingProvider(String(data.provider || 'auto'));
       setReview(null);
 
       if (method === 'mpesa') {
@@ -353,6 +394,15 @@ function BuyTab({ refetch }: { refetch: () => void }) {
     }
   };
 
+  if (mode === 'wallet') {
+    return (
+      <div className="space-y-4">
+        <BuyModeSwitch mode={mode} onChange={setMode} />
+        <WalletTopUpPanel onCredited={refetch} />
+      </div>
+    );
+  }
+
   if (success) {
     return (
       <Card className="p-8 text-center">
@@ -387,9 +437,11 @@ function BuyTab({ refetch }: { refetch: () => void }) {
 
   return (
     <div className="space-y-4">
+      <BuyModeSwitch mode={mode} onChange={setMode} />
+
       <Card className="p-4 border-l-2 border-buddy-green">
-        <h3 className="font-heading font-semibold">Deposit to wallet</h3>
-        <p className="text-xs text-buddy-text-secondary mt-1">Multi-step, secure deposit. Review details before any payment is initiated. Supported: M-Pesa, Card, PayPal (via Flutterwave, Paystack, Stripe).</p>
+        <h3 className="font-heading font-semibold">Buy artifacts</h3>
+        <p className="text-xs text-buddy-text-secondary mt-1">Buy token bundles with Card or M-Pesa. The fastest available provider is selected automatically at checkout.</p>
       </Card>
 
       <h3 className="font-heading font-semibold">Choose amount / bundle</h3>
@@ -450,16 +502,6 @@ function BuyTab({ refetch }: { refetch: () => void }) {
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Provider</label>
-        <div className="flex gap-2 flex-wrap">
-          {(['auto', 'flutterwave', 'paystack', 'stripe', 'intasend'] as const).map((p) => (
-            <button key={p} onClick={() => setProvider(p)} className={`px-3 py-2 rounded-lg border text-xs ${provider === p ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>{p === 'auto' ? 'Auto (recommended)' : p[0].toUpperCase() + p.slice(1)}</button>
-          ))}
-        </div>
-        <p className="text-[10px] text-buddy-text-secondary mt-1">Cards/PayPal: Flutterwave, Paystack, or Stripe. M-Pesa: Daraja/Flutterwave/IntaSend. Test keys active.</p>
-      </div>
-
       {method === 'mpesa' && <Input label="M-Pesa Phone Number" value={mpesaPhone} onChange={(e) => setMpesaPhone(e.target.value)} placeholder="+254 712 345 678" />}
 
       {selected && !showCustom && (
@@ -478,7 +520,6 @@ function BuyTab({ refetch }: { refetch: () => void }) {
               <div className="flex justify-between"><span className="text-buddy-text-secondary">Item</span><span className="font-medium">{review.label}</span></div>
               <div className="flex justify-between"><span className="text-buddy-text-secondary">Amount</span><span className="font-medium">${review.amount.toFixed(2)} USD</span></div>
               <div className="flex justify-between"><span className="text-buddy-text-secondary">Method</span><span className="font-medium">{method.toUpperCase()}</span></div>
-              <div className="flex justify-between"><span className="text-buddy-text-secondary">Provider</span><span className="font-medium">{provider}</span></div>
               {method === 'mpesa' && <div className="flex justify-between"><span className="text-buddy-text-secondary">M-Pesa number</span><span className="font-medium">{mpesaPhone}</span></div>}
             </div>
             <div className="text-xs text-buddy-text-secondary bg-buddy-surface p-3 rounded-xl">Confirm only if these details are correct. Your wallet is credited after successful payment confirmation.</div>
@@ -493,7 +534,27 @@ function BuyTab({ refetch }: { refetch: () => void }) {
   );
 }
 
+function SendSourceSwitch({ source, onChange }: { source: 'wallet' | 'artifact'; onChange: (s: 'wallet' | 'artifact') => void }) {
+  const options = [
+    { value: 'wallet' as const, label: 'From wallet', icon: WalletIcon },
+    { value: 'artifact' as const, label: 'From artifacts', icon: ShoppingBag },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-buddy-surface p-1">
+      {options.map(({ value, label, icon: Icon }) => (
+        <button key={value} onClick={() => onChange(value)}
+          className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            source === value ? 'bg-buddy-green text-[#04241A] shadow-sm' : 'text-buddy-text-secondary hover:text-buddy-text-primary'
+          }`}>
+          <Icon size={15} /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function SendTab({ refetch }: { refetch: () => void }) {
+  const [source, setSource] = useState<'wallet' | 'artifact'>('wallet');
   const [mode, setMode] = useState<'tip' | 'gift'>('tip');
   const [username, setUsername] = useState('');
   const [searchResults, setSearchResults] = useState<Profile[]>([]);
@@ -581,6 +642,15 @@ function SendTab({ refetch }: { refetch: () => void }) {
     }
   };
 
+  if (source === 'wallet') {
+    return (
+      <div className="space-y-4">
+        <SendSourceSwitch source={source} onChange={setSource} />
+        <CashSendPanel onSent={refetch} />
+      </div>
+    );
+  }
+
   if (success) {
     return (
       <Card className="p-8 text-center">
@@ -594,6 +664,8 @@ function SendTab({ refetch }: { refetch: () => void }) {
 
   return (
     <div className="space-y-4">
+      <SendSourceSwitch source={source} onChange={setSource} />
+
       <div className="flex rounded-xl bg-buddy-surface p-1">
         {[
           { value: 'tip' as const, label: 'Tip Creator' },
@@ -796,7 +868,9 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
   const [artifactType, setArtifactType] = useState('dumbbell');
   const [quantity, setQuantity] = useState(10);
   const [method, setMethod] = useState<'mpesa' | 'bank_transfer' | 'paypal'>('mpesa');
-  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe' | 'intasend'>('auto');
+  const [savedMethods, setSavedMethods] = useState<SavedPaymentMethod[]>([]);
+  const [savedMethodId, setSavedMethodId] = useState('');
+  const [saveDetails, setSaveDetails] = useState(false);
   const [phone, setPhone] = useState('');
   const [paypalEmail, setPaypalEmail] = useState('');
   const [source, setSource] = useState<'regular' | 'creator'>('regular');
@@ -827,6 +901,23 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
     }
   }, [method, banks.length]);
 
+  useEffect(() => {
+    walletApi.getSavedPaymentMethods()
+      .then((res) => setSavedMethods(res.data || []))
+      .catch(() => {});
+  }, []);
+
+  const selectSavedMethod = (id: string) => {
+    setSavedMethodId(id);
+    setError('');
+    if (!id) return;
+    const m = savedMethods.find((x) => x.id === id);
+    if (!m) return;
+    if (m.provider === 'mpesa') setMethod('mpesa');
+    else if (m.provider === 'paypal') setMethod('paypal');
+    else if (m.provider === 'bank') setMethod('bank_transfer');
+  };
+
   const handleResolveAccount = async () => {
     if (!bankCode || !bankAccount.trim()) { setError('Select a bank and enter account number.'); return; }
     setResolving(true);
@@ -845,13 +936,16 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
 
   const handleWithdraw = async () => {
     if (quantity > available) { setError(`Insufficient ${artifactType} balance. You have ${available}.`); return; }
-    if (method === 'mpesa' && !phone.trim()) { setError('Phone number required for M-Pesa.'); return; }
-    if (method === 'paypal' && !paypalEmail.trim()) { setError('PayPal email is required.'); return; }
-    if (method === 'bank_transfer' && (!bankAccount.trim() || !bankCode || !accountName)) { setError('Complete bank account details first.'); return; }
+    if (!savedMethodId) {
+      if (method === 'mpesa' && !phone.trim()) { setError('Phone number required for M-Pesa.'); return; }
+      if (method === 'paypal' && !paypalEmail.trim()) { setError('PayPal email is required.'); return; }
+      if (method === 'bank_transfer' && (!bankAccount.trim() || !bankCode || !accountName)) { setError('Complete bank account details first.'); return; }
+    }
     setError('');
     try {
       const previewRes = await walletApi.previewWithdraw({
-        artifact_type: artifactType, quantity, method, provider, source,
+        artifact_type: artifactType, quantity, method, provider: 'auto', source,
+        saved_payment_method_id: savedMethodId || undefined,
         phone_number: phone, bank_account: bankAccount, bank_code: bankCode, account_name: accountName, paypal_email: paypalEmail,
       } as any);
       setReview(previewRes.data);
@@ -871,7 +965,12 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
         : method === 'paypal'
           ? { paypal_email: paypalEmail }
           : { bank_account: bankAccount, bank_code: bankCode, account_name: accountName };
-      const res = await walletApi.withdraw(artifactType, quantity, method, { ...opts, source, provider, confirmed: true, idempotency_key: `wd-${Date.now()}-${Math.random().toString(36).slice(2,8)}` } as any);
+      const res = await walletApi.withdraw(artifactType, quantity, method, {
+        ...opts, source, provider: 'auto', confirmed: true,
+        saved_payment_method_id: savedMethodId || undefined,
+        save_method: !savedMethodId && saveDetails,
+        idempotency_key: `wd-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+      } as any);
       const data = (res as any).data || res;
       setReview(null);
       setSuccess(data?.status === 'pending'
@@ -976,60 +1075,89 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Provider</label>
-        <div className="flex gap-2 flex-wrap">
-          {(['auto','flutterwave','paystack','stripe','intasend'] as const).map((p) => (
-            <button key={p} onClick={() => setProvider(p)} className={`px-3 py-2 rounded-lg border text-xs ${provider === p ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>{p === 'auto' ? 'Auto' : p[0].toUpperCase()+p.slice(1)}</button>
-          ))}
+      {savedMethods.length > 0 && (
+        <div>
+          <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Use saved account</label>
+          <select
+            value={savedMethodId}
+            onChange={(e) => selectSavedMethod(e.target.value)}
+            className="w-full bg-buddy-surface border border-transparent rounded-xl px-4 py-3 text-sm text-buddy-text-primary focus:outline-none focus:ring-2 focus:ring-buddy-green/30"
+          >
+            <option value="">Enter new payout details</option>
+            {savedMethods.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.provider === 'mpesa' ? 'M-Pesa' : m.provider === 'paypal' ? 'PayPal' : 'Bank'}
+                {(m as SavedPaymentMethod & { display_hint?: string }).display_hint ? ` · ${(m as SavedPaymentMethod & { display_hint?: string }).display_hint}` : ''}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
-
-      {method === 'mpesa' && (
-        <Input label="M-Pesa Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)}
-          placeholder="+254 712 345 678" />
       )}
 
-      {method === 'paypal' && (
-        <Input label="PayPal email" value={paypalEmail} onChange={(e) => setPaypalEmail(e.target.value)} placeholder="you@example.com" />
-      )}
-
-      {method === 'bank_transfer' && (
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm font-medium text-buddy-text-secondary mb-1.5">Select Bank</label>
-            <select value={bankCode} onChange={(e) => { setBankCode(e.target.value); setResolved(false); setAccountName(''); }}
-              className="w-full bg-buddy-surface border border-transparent rounded-xl px-4 py-3 text-sm text-buddy-text-primary focus:outline-none focus:ring-2 focus:ring-buddy-green/30">
-              <option value="">{loadingBanks ? 'Loading banks...' : 'Choose a bank'}</option>
-              {banks.map((b) => (
-                <option key={b.code} value={b.code}>{b.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <Input label="Account Number" value={bankAccount} onChange={(e) => { setBankAccount(e.target.value); setResolved(false); setAccountName(''); }}
-            placeholder="e.g. 1234567890" maxLength={10} />
-
-          {!resolved ? (
-            <Button variant="outline" className="w-full" onClick={handleResolveAccount} isLoading={resolving}
-              disabled={!bankCode || !bankAccount.trim()}>
-              Verify Account Name
-            </Button>
-          ) : (
-            <Card className="p-3 bg-buddy-green/5 border border-buddy-green/20">
-              <p className="text-xs text-buddy-text-secondary">Account Name</p>
-              <p className="font-medium">{accountName}</p>
-            </Card>
+      {savedMethodId ? (
+        <Card className="p-3 bg-buddy-green/5 border border-buddy-green/20 flex items-center gap-2">
+          <ShieldCheck size={16} className="text-buddy-green flex-shrink-0" />
+          <p className="text-xs text-buddy-text-secondary">
+            Destination loaded from your securely saved account. You can review it in the confirmation step.
+          </p>
+        </Card>
+      ) : (
+        <>
+          {method === 'mpesa' && (
+            <Input label="M-Pesa Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)}
+              placeholder="+254 712 345 678" />
           )}
-        </div>
+
+          {method === 'paypal' && (
+            <Input label="PayPal email" value={paypalEmail} onChange={(e) => setPaypalEmail(e.target.value)} placeholder="you@example.com" />
+          )}
+
+          {method === 'bank_transfer' && (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-buddy-text-secondary mb-1.5">Select Bank</label>
+                <select value={bankCode} onChange={(e) => { setBankCode(e.target.value); setResolved(false); setAccountName(''); }}
+                  className="w-full bg-buddy-surface border border-transparent rounded-xl px-4 py-3 text-sm text-buddy-text-primary focus:outline-none focus:ring-2 focus:ring-buddy-green/30">
+                  <option value="">{loadingBanks ? 'Loading banks...' : 'Choose a bank'}</option>
+                  {banks.map((b) => (
+                    <option key={b.code} value={b.code}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <Input label="Account Number" value={bankAccount} onChange={(e) => { setBankAccount(e.target.value); setResolved(false); setAccountName(''); }}
+                placeholder="e.g. 1234567890" maxLength={10} />
+
+              {!resolved ? (
+                <Button variant="outline" className="w-full" onClick={handleResolveAccount} isLoading={resolving}
+                  disabled={!bankCode || !bankAccount.trim()}>
+                  Verify Account Name
+                </Button>
+              ) : (
+                <Card className="p-3 bg-buddy-green/5 border border-buddy-green/20">
+                  <p className="text-xs text-buddy-text-secondary">Account Name</p>
+                  <p className="font-medium">{accountName}</p>
+                </Card>
+              )}
+            </div>
+          )}
+
+          <label className="flex items-center gap-2 text-xs text-buddy-text-secondary cursor-pointer select-none">
+            <input type="checkbox" checked={saveDetails} onChange={(e) => setSaveDetails(e.target.checked)}
+              className="w-4 h-4 accent-buddy-green" />
+            Save these payout details securely for next time
+          </label>
+        </>
       )}
 
       {error && <p className="text-xs text-buddy-red">{error}</p>}
 
       <Button className="w-full" size="lg" onClick={handleWithdraw} isLoading={isSubmitting}
-        disabled={quantity > available || quantity < 1 || (method === 'bank_transfer' && !resolved)}>
+        disabled={quantity > available || quantity < 1 || (method === 'bank_transfer' && !resolved && !savedMethodId)}>
         Review withdrawal
       </Button>
+
+      <PayoutMethodsManager />
 
       {review && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => !isSubmitting && setReview(null)}>

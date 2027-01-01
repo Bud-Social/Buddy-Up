@@ -13,6 +13,7 @@ import '../../../shared/widgets/button.dart';
 import '../../../shared/widgets/input.dart' show BuddyInput;
 import '../../../shared/navigation/main_header.dart';
 import '../../../core/api/api_error.dart';
+import 'wallet_money.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 final _walletProfileRepoProvider = Provider<ProfileRepository>((ref) {
@@ -127,6 +128,7 @@ class _BalanceHeader extends ConsumerWidget {
                   ),
                 ),
               ],
+              const CashBalancePill(),
               const SizedBox(height: 12),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -436,6 +438,57 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
   }
 }
 
+class _WalletTopUpEntry extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      color: Theme.of(context).colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: BuddyColors.electric, width: 0.6),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: BuddyColors.electric.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.account_balance_wallet, color: BuddyColors.electric),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Wallet balance', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  Text(
+                    'Top up cash — no artifacts bought.',
+                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton(
+              onPressed: () => showTopUpSheet(
+                context,
+                onChanged: () {
+                  ref.read(balanceProvider.notifier).loadBalance();
+                  ref.invalidate(cashBalanceProvider);
+                },
+              ),
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _BuyTab extends ConsumerWidget {
   const _BuyTab();
 
@@ -449,15 +502,27 @@ class _BuyTab extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Deposit / Buy Artifacts',
+            'Deposit',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(
-            'Secure multi-step deposits. M-Pesa, Card, PayPal via Flutterwave, Paystack, Stripe (test keys enabled).',
+            'Add cash to your wallet balance first, or buy artifact bundles. The fastest available payment provider is selected automatically.',
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
+          _WalletTopUpEntry(),
+          const SizedBox(height: 20),
+          const Text(
+            'Buy artifacts',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bundle purchases with Card or M-Pesa.',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
           ratesAsync.when(
             data: (rates) => Column(
               children: [
@@ -648,13 +713,6 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
               for (final m in ['mpesa', 'card', 'paypal'])
                 ChoiceChip(label: Text(m == 'mpesa' ? 'M-Pesa' : m == 'card' ? 'Card' : 'PayPal'), selected: _method == m, onSelected: (_) => setState(() => _method = m)),
             ]),
-            const SizedBox(height: 12),
-            const Text('Provider', style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final p in ['auto', 'flutterwave', 'paystack', 'stripe', 'intasend'])
-                ChoiceChip(label: Text(p), selected: _provider == p, onSelected: (_) => setState(() => _provider = p)),
-            ]),
             if (_method == 'mpesa') ...[
               const SizedBox(height: 12),
               TextField(controller: _phone, decoration: const InputDecoration(labelText: 'M-Pesa phone number', hintText: '+254712345678')),
@@ -664,7 +722,7 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
               child: Text(_reviewed
-                  ? 'Review: ${b.quantity} ${b.artifactLabel} • $localCur $localPrice • ${_method.toUpperCase()} • $_provider. Confirm only if correct.'
+                  ? 'Review: ${b.quantity} ${b.artifactLabel} • $localCur $localPrice • ${_method.toUpperCase()}. Confirm only if correct.'
                   : 'Step 1 of 2: review details before payment is initiated.'),
             ),
             if (_message != null) ...[const SizedBox(height: 8), Text(_message!, style: const TextStyle(fontSize: 12))],
@@ -688,12 +746,68 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
   }
 }
 
+class _SendSourceToggle extends StatelessWidget {
+  const _SendSourceToggle({required this.source, required this.onChanged});
+  final String source;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment(String value, String label, IconData icon) {
+      final active = source == value;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => onChanged(value),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: active ? BuddyColors.green : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 16, color: active ? BuddyColors.black : Theme.of(context).colorScheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: active ? BuddyColors.black : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          segment('wallet', 'From wallet', Icons.account_balance_wallet),
+          segment('artifact', 'From artifacts', Icons.shopping_bag),
+        ],
+      ),
+    );
+  }
+}
+
 class _SendTab extends ConsumerStatefulWidget {
   @override
   ConsumerState<_SendTab> createState() => _SendTabState();
 }
 
 class _SendTabState extends ConsumerState<_SendTab> {
+  String _source = 'wallet';
   final _usernameCtrl = TextEditingController();
   final _artifactTypeCtrl = TextEditingController();
   final _qtyCtrl = TextEditingController(text: '1');
@@ -797,11 +911,32 @@ class _SendTabState extends ConsumerState<_SendTab> {
 
   @override
   Widget build(BuildContext context) {
+    final sourceToggle = _SendSourceToggle(
+      source: _source,
+      onChanged: (s) => setState(() => _source = s),
+    );
+
+    if (_source == 'wallet') {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            sourceToggle,
+            const SizedBox(height: 16),
+            const CashSendCard(),
+          ],
+        ),
+      );
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          sourceToggle,
+          const SizedBox(height: 16),
           const Text(
             'Send Artifacts',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -1061,6 +1196,19 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
   }
 }
 
+String _savedProviderLabel(String provider) {
+  switch (provider) {
+    case 'mpesa':
+      return 'M-Pesa';
+    case 'paypal':
+      return 'PayPal';
+    case 'bank':
+      return 'Bank';
+    default:
+      return provider;
+  }
+}
+
 class _WithdrawTab extends ConsumerStatefulWidget {
   @override
   ConsumerState<_WithdrawTab> createState() => _WithdrawTabState();
@@ -1074,9 +1222,39 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
   final _paypalCtrl = TextEditingController();
   String _source = 'regular';
   String _method = 'mpesa';
-  String _provider = 'auto';
   String _bankCode = '';
   bool _isWithdrawing = false;
+
+  final _moneyApi = WalletMoneyApi();
+  List<Map<String, dynamic>> _savedMethods = [];
+  String _savedMethodId = '';
+  bool _saveDetails = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _moneyApi.listMethods().then((methods) {
+      if (mounted) setState(() => _savedMethods = methods);
+    }).catchError((_) {});
+  }
+
+  void _selectSavedMethod(String id) {
+    setState(() {
+      _savedMethodId = id;
+      if (id.isEmpty) return;
+      Map<String, dynamic>? match;
+      for (final m in _savedMethods) {
+        if (m['id']?.toString() == id) {
+          match = m;
+          break;
+        }
+      }
+      final p = match?['provider']?.toString();
+      if (p == 'mpesa') _method = 'mpesa';
+      if (p == 'paypal') _method = 'paypal';
+      if (p == 'bank') _method = 'bank_transfer';
+    });
+  }
 
   @override
   void dispose() {
@@ -1092,23 +1270,27 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
     final type = _artifactTypeCtrl.text.trim();
     final qty = int.tryParse(_qtyCtrl.text.trim());
     if (type.isEmpty || qty == null || qty <= 0) return;
-    if (_method == 'mpesa' && _phoneCtrl.text.trim().isEmpty) return;
-    if (_method == 'paypal' && _paypalCtrl.text.trim().isEmpty) return;
-    if (_method == 'bank_transfer' &&
-        (_bankCode.isEmpty || _bankAccountCtrl.text.trim().isEmpty)) {
-      return;
+    if (_savedMethodId.isEmpty) {
+      if (_method == 'mpesa' && _phoneCtrl.text.trim().isEmpty) return;
+      if (_method == 'paypal' && _paypalCtrl.text.trim().isEmpty) return;
+      if (_method == 'bank_transfer' &&
+          (_bankCode.isEmpty || _bankAccountCtrl.text.trim().isEmpty)) {
+        return;
+      }
     }
 
-    final destination = _method == 'mpesa'
-        ? _phoneCtrl.text.trim()
-        : _method == 'paypal'
-            ? _paypalCtrl.text.trim()
-            : '$_bankCode / ${_bankAccountCtrl.text.trim()}';
+    final destination = _savedMethodId.isNotEmpty
+        ? 'your saved ${_method == 'bank_transfer' ? 'bank' : _method} account'
+        : _method == 'mpesa'
+            ? _phoneCtrl.text.trim()
+            : _method == 'paypal'
+                ? _paypalCtrl.text.trim()
+                : '$_bankCode / ${_bankAccountCtrl.text.trim()}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Review withdrawal'),
-        content: Text('Withdraw $qty $type from $_source wallet via ${_method.toUpperCase()} ($_provider) to $destination?\n\nFunds are reserved after confirmation and released after settlement/failure handling.'),
+        content: Text('Withdraw $qty $type from $_source wallet via ${_method.toUpperCase()} to $destination?\n\nFunds are reserved after confirmation and released after settlement/failure handling.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm withdrawal')),
@@ -1127,10 +1309,12 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
         'paypal_email': _paypalCtrl.text.trim(),
         'source': _source,
         'method': _method,
-        'provider': _provider,
+        'provider': 'auto',
         'bank_code': _bankCode,
         'bank_account': _bankAccountCtrl.text.trim(),
         'confirmed': true,
+        if (_savedMethodId.isNotEmpty) 'saved_payment_method_id': _savedMethodId,
+        if (_savedMethodId.isEmpty && _saveDetails) 'save_method': true,
         'idempotency_key': 'wd-${DateTime.now().millisecondsSinceEpoch}',
       });
       if (mounted) {
@@ -1224,12 +1408,55 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final p in ['auto', 'flutterwave', 'paystack', 'stripe', 'intasend'])
-              ChoiceChip(label: Text(p), selected: _provider == p, onSelected: (_) => setState(() => _provider = p)),
-          ]),
+          if (_savedMethods.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              initialValue: _savedMethodId.isEmpty ? null : _savedMethodId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Use saved account'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Enter new payout details')),
+                ..._savedMethods.map((m) => DropdownMenuItem(
+                      value: m['id']?.toString(),
+                      child: Text(
+                        '${_savedProviderLabel(m['provider']?.toString() ?? '')}${(m['display_hint'] ?? '').toString().isNotEmpty ? ' · ${m['display_hint']}' : ''}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    )),
+              ],
+              onChanged: (v) => _selectSavedMethod(v ?? ''),
+            ),
+            const SizedBox(height: 12),
+          ],
+          OutlinedButton.icon(
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const PayoutMethodsScreen()),
+              );
+              final methods = await _moneyApi.listMethods();
+              if (mounted) setState(() => _savedMethods = methods);
+            },
+            icon: const Icon(Icons.account_balance_wallet_outlined, size: 16),
+            label: const Text('Manage payout methods & automations'),
+          ),
           const SizedBox(height: 16),
-          if (_method == 'mpesa') ...[
+          if (_savedMethodId.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: BuddyColors.green.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: BuddyColors.green.withValues(alpha: 0.3)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.verified_user_outlined, size: 16, color: BuddyColors.green),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Destination loaded from your securely saved account.', style: TextStyle(fontSize: 12))),
+                ],
+              ),
+            )
+          else if (_method == 'mpesa') ...[
             BuddyInput(
               label: 'M-Pesa phone number',
               controller: _phoneCtrl,
@@ -1303,7 +1530,18 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
               },
             ),
           ],
-          const SizedBox(height: 24),
+          if (_savedMethodId.isEmpty) ...[
+            const SizedBox(height: 4),
+            CheckboxListTile(
+              value: _saveDetails,
+              onChanged: (v) => setState(() => _saveDetails = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Save these payout details securely for next time', style: TextStyle(fontSize: 12)),
+            ),
+          ],
+          const SizedBox(height: 12),
           BuddyButton(
             label: 'Withdraw',
             fullWidth: true,
@@ -1311,8 +1549,17 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
             onPressed: _withdraw,
           ),
           const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const PayoutMethodsScreen()),
+            ),
+            icon: const Icon(Icons.repeat, size: 16),
+            label: const Text('Automatic withdrawals'),
+          ),
+          const SizedBox(height: 12),
           Text(
-            'Note: Withdrawals are processed via Flutterwave within 24-48 hours. Creator wallet funds require clearance before withdrawal.',
+            'Note: Withdrawals are processed via our payout partners. Creator wallet funds require clearance before withdrawal.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
           ),
         ],

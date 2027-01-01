@@ -385,3 +385,20 @@ def clear_locked_balance():
             tx.status = 'completed'
             tx.description = 'Auto-released (clearance_at reached).'
             tx.save(update_fields=['status', 'description'])
+
+
+@shared_task
+def run_withdrawal_automations():
+    """Evaluate saved withdrawal automations (interval / minimum balance).
+
+    The heavy lifting — including the actual withdrawal through the same
+    guarded view path — lives in :mod:`apps.wallet.automations`.
+    """
+    from .automations import run_due_automations
+    try:
+        summary = run_due_automations()
+        logger.info('Withdrawal automation sweep: %s', summary)
+        return summary
+    except Exception:  # noqa: BLE001 - beat tasks must never raise into Celery
+        logger.exception('Withdrawal automation sweep failed')
+        return {'error': 'sweep failed'}

@@ -9,6 +9,9 @@ export interface BalanceItem {
 }
 
 export interface BalanceResponse {
+  /** Fiat cash wallet (top-ups / P2P cash), separate from artifacts. */
+  cash_balance?: number;
+  cash_currency?: string;
   /** Legacy combined view (regular + creator). */
   balance: BalanceItem[];
   total_label: string;
@@ -129,6 +132,64 @@ export interface SubscriptionPlan {
   currency: string;
 }
 
+export interface TopUp {
+  id: string;
+  amount: string;
+  currency: string;
+  status: 'pending' | 'completed' | 'failed';
+  tx_ref: string;
+  description: string;
+  created_at: string;
+}
+
+export interface SavedPaymentMethod {
+  id: string;
+  provider: 'mpesa' | 'paypal' | 'bank' | string;
+  subscription_plan: string;
+  display_hint?: string;
+  created_at: string;
+}
+
+export interface WithdrawalAutomation {
+  id: string;
+  saved_payment_method: string;
+  saved_payment_method_id: string;
+  provider: string;
+  trigger: 'interval' | 'minimum';
+  minimum_allowed: string;
+  interval_days: number;
+  source: 'regular' | 'creator';
+  artifact_type: string;
+  quantity: number;
+  is_active: boolean;
+  last_run_at: string | null;
+  last_run_status: string;
+  last_run_message: string;
+  run_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CashSendResult {
+  reference: string;
+  amount: number;
+  new_balance: number;
+  recipient: string;
+}
+
+export interface TopUpInitializeResult extends TopUp {
+  checkout_url?: string;
+  checkout_id?: string;
+  payment_method?: string;
+}
+
+export interface TopUpConfirmResult {
+  topup: TopUp;
+  cash_balance: number;
+  payment_state: 'completed' | 'pending' | 'failed' | string;
+  invoice_state?: string;
+}
+
 export const walletApi = {
   getBalance: () =>
     apiClient.get<ApiResponse<BalanceResponse>>('/wallet/balance/').then((r) => r.data),
@@ -181,10 +242,11 @@ export const walletApi = {
     account_name?: string;
     paypal_email?: string;
     source?: 'regular' | 'creator';
+    saved_payment_method_id?: string;
   }) =>
     apiClient.post<ApiResponse<WithdrawPreview>>('/wallet/withdraw/preview/', data).then((r) => r.data),
 
-  withdraw: (artifact_type: string, quantity: number, method: string, options?: { phone_number?: string; bank_account?: string; bank_code?: string; account_name?: string; paypal_email?: string; provider?: string; idempotency_key?: string; confirmed?: boolean; source?: 'regular' | 'creator' }) =>
+  withdraw: (artifact_type: string, quantity: number, method: string, options?: { phone_number?: string; bank_account?: string; bank_code?: string; account_name?: string; paypal_email?: string; provider?: string; idempotency_key?: string; confirmed?: boolean; source?: 'regular' | 'creator'; saved_payment_method_id?: string; save_method?: boolean }) =>
     apiClient.post<ApiResponse<ArtifactTransaction | WithdrawPreview>>('/wallet/withdraw/', {
       artifact_type, quantity, method, ...options,
     }).then((r) => r.data),
@@ -218,4 +280,57 @@ export const walletApi = {
 
   getPayoutHistory: () =>
     apiClient.get<ApiResponse<ArtifactTransaction[]>>('/wallet/payout-history/').then((r) => r.data),
+
+  // ── Fiat cash wallet ────────────────────────────────────────────────────
+  getTopUps: () =>
+    apiClient.get<ApiResponse<TopUp[]>>('/wallet/topups/').then((r) => r.data),
+
+  createTopUp: (amount: number, payment_method: 'card' | 'mpesa' = 'card', mpesa_phone?: string) =>
+    apiClient.post<ApiResponse<TopUpInitializeResult>>('/wallet/topups/', {
+      amount, payment_method, mpesa_phone,
+    }).then((r) => r.data),
+
+  confirmTopUp: (tx_ref: string) =>
+    apiClient.post<ApiResponse<TopUpConfirmResult>>('/wallet/topups/confirm/', { tx_ref }).then((r) => r.data),
+
+  sendCash: (username: string, amount: number, message?: string, idempotencyKey?: string) =>
+    apiClient.post<ApiResponse<CashSendResult>>('/wallet/send-cash/', {
+      username, amount, message,
+    }, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined).then((r) => r.data),
+
+  // ── Saved external payment methods (encrypted server-side) ──────────────
+  getSavedPaymentMethods: () =>
+    apiClient.get<ApiResponse<SavedPaymentMethod[]>>('/wallet/saved-payment-methods/').then((r) => r.data),
+
+  savePaymentMethod: (provider: string, payload: Record<string, string>, subscription_plan = '') =>
+    apiClient.post<ApiResponse<SavedPaymentMethod>>('/wallet/saved-payment-methods/', {
+      provider, payload, subscription_plan,
+    }).then((r) => r.data),
+
+  deletePaymentMethod: (id: string) =>
+    apiClient.delete<ApiResponse<{ id: string }>>(`/wallet/saved-payment-methods/${id}/`).then((r) => r.data),
+
+  // ── Withdrawal automations ──────────────────────────────────────────────
+  getAutomations: () =>
+    apiClient.get<ApiResponse<WithdrawalAutomation[]>>('/wallet/withdrawal-automations/').then((r) => r.data),
+
+  createAutomation: (data: {
+    saved_payment_method_id: string;
+    trigger: 'interval' | 'minimum';
+    minimum_allowed?: number | string;
+    interval_days?: number;
+    source?: 'regular' | 'creator';
+    artifact_type?: string;
+    quantity?: number;
+  }) =>
+    apiClient.post<ApiResponse<WithdrawalAutomation>>('/wallet/withdrawal-automations/', data).then((r) => r.data),
+
+  updateAutomation: (id: string, data: Partial<Pick<WithdrawalAutomation, 'is_active'>>) =>
+    apiClient.patch<ApiResponse<WithdrawalAutomation>>(`/wallet/withdrawal-automations/${id}/`, data).then((r) => r.data),
+
+  deleteAutomation: (id: string) =>
+    apiClient.delete<ApiResponse<{ id: string }>>(`/wallet/withdrawal-automations/${id}/`).then((r) => r.data),
+
+  runAutomation: (id: string) =>
+    apiClient.post<ApiResponse<WithdrawalAutomation>>(`/wallet/withdrawal-automations/${id}/run/`, {}).then((r) => r.data),
 };

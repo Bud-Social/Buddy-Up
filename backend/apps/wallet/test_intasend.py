@@ -168,11 +168,31 @@ class IntaSendProviderRoutingTests(SimpleTestCase):
         INTASEND_PUBLISHABLE_KEY=PUBLISHABLE,
         INTASEND_SECRET_KEY=SECRET,
     )
-    def test_auto_never_silently_switches_to_intasend(self):
-        # Auto-routing keeps its existing providers: IntaSend only appears when
-        # the customer picks it, so enabling it cannot change default behaviour.
-        for method in ('card', 'paypal', 'bank_transfer'):
+    def test_auto_prefers_intasend_for_supported_collection_methods(self):
+        # Product policy: the provider is hidden from users and auto-routing
+        # picks IntaSend as the primary rail for card/M-Pesa collections.
+        self.assertEqual(pick_provider(method='card'), 'intasend')
+        self.assertEqual(pick_provider(method='mpesa'), 'intasend')
+        # PayPal and bank are not IntaSend collection rails here.
+        self.assertNotEqual(pick_provider(method='paypal'), 'intasend')
+        self.assertNotEqual(pick_provider(method='bank_transfer'), 'intasend')
+
+    @override_settings(
+        PAYMENT_ENABLED_PROVIDERS=['flutterwave', 'paystack', 'stripe', 'intasend'],
+        INTASEND_PUBLISHABLE_KEY=PUBLISHABLE,
+        INTASEND_SECRET_KEY=SECRET,
+    )
+    def test_auto_prefers_intasend_for_mpesa_payouts_only(self):
+        self.assertEqual(pick_provider(method='mpesa', rail='payout'), 'intasend')
+        self.assertNotEqual(pick_provider(method='paypal', rail='payout'), 'intasend')
+        self.assertNotEqual(pick_provider(method='bank_transfer', rail='payout'), 'intasend')
+
+    def test_auto_keeps_legacy_routing_without_intasend_keys(self):
+        # conftest blanks ambient keys; with no IntaSend credentials auto must
+        # behave exactly as before (never raise, never select IntaSend).
+        for method in ('card', 'mpesa', 'paypal', 'bank_transfer'):
             self.assertNotEqual(pick_provider(method=method), 'intasend')
+            self.assertNotEqual(pick_provider(method=method, rail='payout'), 'intasend')
 
 
 def _authed_client(user):
