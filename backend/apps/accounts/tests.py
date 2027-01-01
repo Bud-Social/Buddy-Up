@@ -597,6 +597,102 @@ class PasswordResetTwoFactorTests(TestCase):
         )
 
 
+class PasswordResetPurposeTests(TestCase):
+    """A reset code is matched against reset codes only.
+
+    Every flow writes `channel='email'`, so before `purpose` existed the
+    confirm view's unscoped `latest('created_at')` returned whichever email
+    OTP arrived last. A login attempt made while the user sat on the reset
+    screen therefore shadowed the correct code: the right code came back
+    "Invalid or expired", and three misses later `attempts >= 3` made
+    `is_valid()` agree.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.request_url = '/api/v1/auth/forgot-password/'
+        self.confirm_url = '/api/v1/auth/reset-password/'
+        self.user = User.objects.create_user(
+            email='reset-purpose@example.com', password='TestPass123!',
+        )
+
+    def _request_reset(self):
+        res = self.client.post(self.request_url, {'email': self.user.email}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.data)
+        token = OTPToken.objects.filter(
+            user=self.user, purpose='password_reset',
+        ).latest('created_at')
+        # Backdate so the decoy below is unambiguously the newest row — the
+        # whole point is that `latest('created_at')` would pick the decoy.
+        OTPToken.objects.filter(pk=token.pk).update(
+            created_at=timezone.now() - timedelta(minutes=5),
+        )
+        token.refresh_from_db()
+        return token
+
+    @staticmethod
+    def _other_code(reset_code):
+        for candidate in ('654321', '111111', '000000'):
+            if candidate != reset_code:
+                return candidate
+        raise AssertionError('no distinct decoy code available')
+
+    def _newer_unrelated_email_otp(self, reset_code):
+        return OTPToken.objects.create(
+            user=self.user,
+            code=self._other_code(reset_code),
+            channel='email',
+            purpose='login',
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+
+    def test_newer_login_otp_does_not_shadow_the_reset_code(self):
+        reset = self._request_reset()
+        decoy = self._newer_unrelated_email_otp(reset.code)
+        self.assertGreater(decoy.created_at, reset.created_at)
+
+        response = self.client.post(self.confirm_url, {
+            'email': self.user.email,
+            'token': reset.code,
+            'new_password': 'BrandNewPass123!',
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('BrandNewPass123!'))
+
+    def test_unrelated_otp_is_not_accepted_as_a_reset_code(self):
+        reset = self._request_reset()
+        decoy = self._newer_unrelated_email_otp(reset.code)
+
+        response = self.client.post(self.confirm_url, {
+            'email': self.user.email,
+            'token': decoy.code,
+            'new_password': 'BrandNewPass123!',
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        # Password untouched: the decoy is a login code, never a reset code.
+        self.assertTrue(self.user.check_password('TestPass123!'))
+
+    def test_reset_code_is_single_use(self):
+        reset = self._request_reset()
+        first = self.client.post(self.confirm_url, {
+            'email': self.user.email,
+            'token': reset.code,
+            'new_password': 'BrandNewPass123!',
+        }, format='json')
+        self.assertEqual(first.status_code, status.HTTP_200_OK, first.data)
+
+        second = self.client.post(self.confirm_url, {
+            'email': self.user.email,
+            'token': reset.code,
+            'new_password': 'AnotherPass123!',
+        }, format='json')
+        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+
+
 class FriendlyErrorTests(TestCase):
     """Validation failures surface human sentences, not developer JSON."""
 

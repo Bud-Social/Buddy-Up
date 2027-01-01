@@ -526,6 +526,7 @@ class RegisterView(views.APIView):
             user=user,
             code=_generate_otp(),
             channel='email',
+            purpose='registration',
             expires_at=timezone.now() + timedelta(minutes=10),
         )
 
@@ -954,6 +955,7 @@ class LoginView(views.APIView):
                     user=user,
                     code=otp,
                     channel='email',
+                    purpose='registration',
                     expires_at=timezone.now() + timedelta(minutes=10),
                 )
                 send_otp_email.delay(str(user.id), pending.code, 'registration')
@@ -1004,6 +1006,7 @@ class LoginView(views.APIView):
             user=user,
             code=otp,
             channel='email',
+            purpose='login',
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         send_otp_email.delay(str(user.id), otp, 'login')
@@ -1082,6 +1085,7 @@ class VerifyLoginOTPView(views.APIView):
                 user=user,
                 code=otp,
                 channel='email',
+                purpose='login',
                 expires_at=timezone.now() + timedelta(minutes=10),
             )
             send_otp_email.delay(str(user.id), otp, 'login')
@@ -1111,6 +1115,7 @@ class VerifyLoginOTPView(views.APIView):
                 user=user,
                 code=otp,
                 channel='email',
+                purpose='login',
                 expires_at=timezone.now() + timedelta(minutes=10),
             )
             send_otp_email.delay(str(user.id), otp, 'login')
@@ -1589,6 +1594,7 @@ def _finalize_social_login(user, method, request):
             user=user,
             code=otp,
             channel='email',
+            purpose='login',
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         send_otp_email.delay(str(user.id), otp, 'login')
@@ -2175,6 +2181,7 @@ class ResendOTPView(views.APIView):
             user=request.user,
             code=otp,
             channel=data['channel'],
+            purpose='registration',
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         if data['channel'] == 'email':
@@ -2232,6 +2239,7 @@ class ResendRegistrationOTPView(views.APIView):
             user=user,
             code=otp,
             channel=data['channel'],
+            purpose='registration',
             expires_at=timezone.now() + timedelta(minutes=10),
         )
         if data['channel'] == 'email':
@@ -2276,6 +2284,7 @@ class PasswordResetRequestView(views.APIView):
             user=user,
             code=otp,
             channel='email',
+            purpose='password_reset',
             expires_at=timezone.now() + timedelta(minutes=30),
         )
         send_otp_email.delay(str(user.id), otp, 'password_reset')
@@ -2298,8 +2307,14 @@ class PasswordResetConfirmView(views.APIView):
 
         try:
             user = User.objects.get(email__iexact=data['email'])
+            # Scoped to this flow on purpose: `channel='email'` is shared with
+            # registration and login codes, so an unscoped `latest('created_at')`
+            # can return a *newer* unrelated code — the user then types the
+            # correct reset code, it never matches, and three misses later
+            # `is_valid()` reports "expired". Reset codes only.
             otp_token = OTPToken.objects.filter(
                 user=user, channel='email', is_used=False,
+                purpose='password_reset',
             ).latest('created_at')
         except (User.DoesNotExist, OTPToken.DoesNotExist):
             return Response({

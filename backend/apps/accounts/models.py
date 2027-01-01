@@ -199,10 +199,21 @@ class AccountStanding(TimestampedModel):
 
 class OTPToken(TimestampedModel):
     CHANNEL_CHOICES = [('email', 'Email'), ('phone', 'Phone')]
+    # What a code was issued for. Readers that must not confuse their code
+    # with an unrelated one — password reset above all — filter on this:
+    # every flow shares `channel='email'`, so `latest('created_at')` alone can
+    # hand back a login or registration code the user never asked for.
+    PURPOSE_CHOICES = [
+        ('', 'Unspecified'),
+        ('registration', 'Registration'),
+        ('login', 'Login'),
+        ('password_reset', 'Password reset'),
+    ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='otp_tokens')
     code = models.CharField(max_length=6)
     channel = models.CharField(max_length=5, choices=CHANNEL_CHOICES)
+    purpose = models.CharField(max_length=32, choices=PURPOSE_CHOICES, default='', blank=True)
     is_used = models.BooleanField(default=False)
     expires_at = models.DateTimeField()
     attempts = models.IntegerField(default=0)
@@ -211,6 +222,7 @@ class OTPToken(TimestampedModel):
         db_table = 'accounts_otp_token'
         indexes = [
             models.Index(fields=['user', 'channel']),
+            models.Index(fields=['user', 'channel', 'purpose']),
             models.Index(fields=['code', 'is_used']),
         ]
 
