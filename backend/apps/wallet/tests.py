@@ -276,6 +276,12 @@ class WithdrawalSafetyTests(TestCase):
             data={'id': 'transfer-1', 'status': 'NEW'}, flutterwave_ref='transfer-1',
         )
 
+        # Kenyan bank transfer is expected in KES; the profile must carry the KES
+        # location (without location consent the currency resolves to USD).
+        self.profile.location_country = 'KE'
+        self.profile.location_consent = True
+        self.profile.save(update_fields=['location_country', 'location_consent'])
+
         response = self.client.post('/api/v1/wallet/withdraw/', {
             'artifact_type': 'champion',
             'quantity': 1,
