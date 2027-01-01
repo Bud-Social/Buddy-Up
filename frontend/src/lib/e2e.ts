@@ -96,6 +96,11 @@ export function publicKeyFromB64(b64str: string): Uint8Array {
   return unb64(b64str);
 }
 
+// Derive an X25519 public key from a private key (call after ensureSodium).
+function privateKeyToPublic(privateKey: Uint8Array): Uint8Array {
+  return impl.crypto_scalarmult_base(privateKey);
+}
+
 /** Persist this device's private key (v1: localStorage). */
 export function storePrivateKey(privateKey: Uint8Array): void {
   try {
@@ -114,6 +119,27 @@ export function loadPrivateKey(): Uint8Array | null {
 
 export function clearPrivateKey(): void {
   try { localStorage.removeItem(PRIVATE_KEY_STORAGE); } catch { /* noop */ }
+}
+
+const KEY_ID_STORAGE = 'buddyup:e2e:key:id';
+
+/** My key id + private key together (v1: localStorage). */
+export function getMyKey(): { keyId: string; privateKey: Uint8Array } | null {
+  try {
+    const priv = localStorage.getItem(PRIVATE_KEY_STORAGE);
+    const keyId = localStorage.getItem(KEY_ID_STORAGE);
+    if (!priv || !keyId) return null;
+    return { keyId, privateKey: privateKeyFromB64(priv) };
+  } catch {
+    return null;
+  }
+}
+
+function storeMyKey(keyId: string, privateKey: Uint8Array): void {
+  try {
+    localStorage.setItem(KEY_ID_STORAGE, keyId);
+    localStorage.setItem(PRIVATE_KEY_STORAGE, privateKeyToB64(privateKey));
+  } catch { /* storage unavailable */ }
 }
 
 export interface E2EEnvelope {
@@ -164,6 +190,27 @@ export async function encryptMessage(
  * Decrypt an envelope using the recipient's private key and the sender's public
  * key. Returns the plaintext, or null if decryption fails.
  */
+/**
+ * Synchronous encrypt (assumes ensureSodium resolved — call after the key is
+ * loaded). Returns the envelope, or null on failure. Used on the send hot path
+ * to avoid an await before the request goes out.
+ */
+export function encryptMessageSync(
+  plaintext: string,
+  myPrivateKey: Uint8Array,
+  recipientPublicKeyB64: string,
+  senderKeyId: string,
+): string | null {
+  try {
+    const recipientPublicKey = publicKeyFromB64(recipientPublicKeyB64);
+    const nonce = impl.randombytes_buf(impl.crypto_box_NONCEBYTES);
+    const ct = impl.crypto_box_easy(impl.from_string(plaintext), nonce, recipientPublicKey, myPrivateKey);
+    return `${ENVELOPE_PREFIX}${senderKeyId}:${b64(_concat(nonce, ct))}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function decryptMessage(
   envelope: string,
   myPrivateKey: Uint8Array,
@@ -184,3 +231,67 @@ export async function decryptMessage(
 }
 
 export const E2E_SUPPORTED = true;
+
+// ── Key management + per-message helpers (used by the app) ──────────────────
+
+// Caller supplies the messaging API for key registration/retrieval so this
+// module stays UI-agnostic.
+export interface E2EKeyApi {
+  registerKey(keyId: string, publicKeyB64: string): Promise<void>;
+  getPublicKey(username: string): Promise<{ key_id: string; public_key: string } | null>;
+}
+
+const peerKeyCache = new Map<string, { keyId: string; publicKey: Uint8Array }>();
+
+/** Generate a key pair and register the public key if we don't already have a
+ *  private key locally. Returns my keys (with keyId), or null on failure. */
+export async function ensureMyKeyRegistered(api: E2EKeyApi): Promise<E2EKeyPair | null> {
+  await ensureSodium();
+  const existing = getMyKey();
+  if (existing) {
+    return {
+      keyId: existing.keyId,
+      publicKey: privateKeyToPublic(existing.privateKey),
+      privateKey: existing.privateKey,
+    };
+  }
+  const kp = await generateKeyPair();
+  try {
+    await api.registerKey(kp.keyId, publicKeyToB64(kp.publicKey));
+  } catch { /* registration failure; callers fall back to plaintext */ }
+  storeMyKey(kp.keyId, kp.privateKey);
+  return kp;
+}
+
+/** Load my private key (null if none). */
+export function getMyPrivateKey(): Uint8Array | null {
+  return getMyKey()?.privateKey ?? null;
+}
+
+/** Fetch (and cache) a peer's E2E public key by username. */
+export async function getPeerPublicKey(
+  username: string,
+  api: E2EKeyApi,
+): Promise<Uint8Array | null> {
+  await ensureSodium();
+  const cached = peerKeyCache.get(username);
+  if (cached) return cached.publicKey;
+  try {
+    const pub = await api.getPublicKey(username);
+    if (!pub) return null;
+    const key = { keyId: pub.key_id, publicKey: publicKeyFromB64(pub.public_key) };
+    peerKeyCache.set(username, key);
+    return key.publicKey;
+  } catch {
+    return null;
+  }
+}
+
+/** Decrypt a single E2E message body given my private key and the sender's pub. */
+export async function decryptE2EBody(
+  envelope: string,
+  myPrivateKey: Uint8Array,
+  senderPublicKey: Uint8Array,
+): Promise<string | null> {
+  return decryptMessage(envelope, myPrivateKey, senderPublicKey);
+}

@@ -116,6 +116,8 @@ export interface Message {
   metadata: Record<string, unknown>;
   is_read: boolean;
   deleted_for: string[];
+  /** E2E: body is an opaque ciphertext envelope (server never decrypts). */
+  is_encrypted?: boolean;
   /** View-once media: the recipient may open the payload exactly once. */
   view_once?: boolean;
   view_once_opened_at?: string | null;
@@ -490,6 +492,17 @@ export const messagingApi = {
     apiClient
       .patch<ApiResponse<Conversation>>(`/messaging/conversations/${conversationId}/rename/`, { group_name })
       .then((r) => r.data),
+
+  registerE2EKey: (keyId: string, publicKey: string) =>
+    apiClient
+      .post<ApiResponse<{ key_id: string }>>('/messaging/keys/', { key_id: keyId, public_key: publicKey })
+      .then((r) => r.data),
+
+  getE2EKey: (username: string) =>
+    apiClient
+      .get<ApiResponse<{ key_id: string; public_key: string }>>(`/messaging/keys/${encodeURIComponent(username)}/`)
+      .then((r) => r.data)
+      .catch(() => null),
 
   reactToMessage: (messageId: string, emoji: string) =>
     apiClient

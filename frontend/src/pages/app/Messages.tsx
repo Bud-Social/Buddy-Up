@@ -34,6 +34,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useChatSocket } from '@/hooks/useChatSocket';
 import type { ChatEvent } from '@/hooks/useChatSocket';
 import { useLiveKitCall, parseIncomingCallPayload } from '@/hooks/useLiveKitCall';
+import { ensureMyKeyRegistered, getMyPrivateKey, getPeerPublicKey, decryptE2EBody, isE2EEnvelope, publicKeyFromB64, encryptMessageSync, type E2EKeyApi } from '@/lib/e2e';
 import { useCallStore } from '@/store/callStore';
 import { usePresence, formatLastSeen } from '@/hooks/usePresence';
 import { AttachmentMenu } from '@/components/chat/AttachmentMenu';
@@ -603,6 +604,34 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   const handleChatEvent = useCallback((event: ChatEvent) => {
     if (event.type === 'message') {
       const msg = event as unknown as MsgType & { type: string };
+      // E2E: decrypt before reconciling/appending. My own echo shows the client
+      // plaintext mirror; others' is decrypted with their public key.
+      if (msg.is_encrypted) {
+        prepareIncoming(msg).then((decrypted) => {
+          setMessages((prev) => {
+            if (prev.find((m) => m.id === decrypted.id)) return prev;
+            if (decrypted.sender_id === profile?.user_id) {
+              // Own E2E echo: reconcile the optimistic temp with the plaintext mirror.
+              const tempId = pendingE2ETempRef.current.length
+                ? pendingE2ETempRef.current[pendingE2ETempRef.current.length - 1]
+                : prev.find((m) => m.id.startsWith('temp_') && m.sender_id === decrypted.sender_id && m.message_type === decrypted.message_type)?.id ?? null;
+              if (tempId) {
+                const plain = ownE2EPlainRef.current.get(tempId);
+                const withPlain = plain ? { ...decrypted, body: plain, is_encrypted: false } : decrypted;
+                if (plain) ownE2EPlainRef.current.set(decrypted.id, plain);
+                if (plain) pendingE2ETempRef.current = pendingE2ETempRef.current.filter((t) => t !== tempId);
+                return reconcileMessage(prev, tempId, withPlain);
+              }
+              return [...prev, decrypted];
+            }
+            return [...prev, decrypted];
+          });
+          if (activeConvoRef.current && decrypted.conversation_id === activeConvoRef.current.id && decrypted.sender_id !== profile?.user_id) {
+            sendReadRef.current(decrypted.id);
+          }
+        });
+        return;
+      }
       setMessages((prev) => {
         // Already have this exact message (by real ID) — skip
         if (prev.find((m) => m.id === msg.id)) return prev;
@@ -731,6 +760,95 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
   });
 
   useEffect(() => { sendReadRef.current = sendRead; }, [sendRead]);
+
+  // ── E2E (1:1 text) wiring ─────────────────────────────────────────────────
+  // Outgoing 1:1 text is encrypted to the peer (ciphertext on the wire/server);
+  // incoming E2E text is decrypted on receipt. My own E2E messages display a
+  // client-side plaintext mirror (the sender can't decrypt its own box). Media,
+  // groups, forward/reaction-on-encrypted and forward secrecy are not E2E in v1.
+  const e2ePrivRef = useRef<Uint8Array | null>(null);
+  const peerPubRef = useRef<Map<string, string>>(new Map()); // username -> publicKeyB64
+  const ownE2EPlainRef = useRef<Map<string, string>>(new Map()); // id(temp|server)->plaintext for my E2E
+  const pendingE2ETempRef = useRef<string[]>([]); // tempIds I sent E2E (own-echo reconcile)
+  const e2eApiRef = useRef<E2EKeyApi>({
+    registerKey: async (keyId, publicKey) => { await messagingApi.registerE2EKey(keyId, publicKey); },
+    getPublicKey: async (username) => {
+      const r: any = await messagingApi.getE2EKey(username);
+      if (!r) return null;
+      return ('public_key' in r ? r : r.data) ?? null;
+    },
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const kp = await ensureMyKeyRegistered(e2eApiRef.current);
+      if (cancelled) return;
+      if (kp) e2ePrivRef.current = kp.privateKey;
+    })().catch(() => { /* E2E unavailable; fall back to plaintext */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  const isOneOnOne = useCallback(
+    (convo: Conversation | null | undefined) => !!convo && !convo.is_group && (convo.participants_data?.length ?? 0) === 2,
+    [],
+  );
+
+  const otherParticipant = useCallback((convo: Conversation | null) => {
+    if (!convo) return null;
+    return convo.participants_data?.find((p) => p.user_id !== profile?.user_id) ?? null;
+  }, [profile?.user_id]);
+
+  const getPeerPubB64 = useCallback(async (username: string): Promise<string | null> => {
+    const cached = peerPubRef.current.get(username);
+    if (cached) return cached;
+    try {
+      const pub: any = await messagingApi.getE2EKey(username);
+      const data = pub && 'public_key' in pub ? pub : pub?.data;
+      if (data?.public_key) { peerPubRef.current.set(username, data.public_key); return data.public_key; }
+    } catch { /* noop */ }
+    return null;
+  }, []);
+
+  // Preload the peer's E2E public key for the open 1:1 so sending can encrypt
+  // synchronously and incoming messages can be decrypted.
+  useEffect(() => {
+    if (!activeConvo || !isOneOnOne(activeConvo)) return;
+    const other = otherParticipant(activeConvo);
+    if (!other?.username) return;
+    let cancelled = false;
+    (async () => {
+      const pubB64 = await getPeerPubB64(other.username);
+      if (cancelled || !pubB64) return;
+      peerPubRef.current.set(other.username, pubB64);
+    })().catch(() => { /* noop */ });
+    return () => { cancelled = true; };
+  }, [activeConvo?.id, isOneOnOne, otherParticipant, getPeerPubB64]);
+
+  // Decrypt an incoming message for display (1:1 E2E text; own via plaintext mirror).
+  const prepareIncoming = useCallback(async (msg: MsgType): Promise<MsgType> => {
+    if (!msg.is_encrypted || msg.message_type !== 'text') return msg;
+    if (msg.sender_id === profile?.user_id) {
+      const plain = ownE2EPlainRef.current.get(msg.id);
+      if (plain) return { ...msg, body: plain, is_encrypted: false };
+      return msg;
+    }
+    const username = msg.sender_data?.username;
+    const priv = e2ePrivRef.current;
+    if (username && priv) {
+      const pubB64 = await getPeerPubB64(username);
+      if (pubB64) {
+        const plain = await decryptE2EBody(msg.body, priv, publicKeyFromB64(pubB64));
+        if (plain != null) return { ...msg, body: plain, is_encrypted: false };
+      }
+    }
+    return { ...msg, body: '🔒 Encrypted message', is_encrypted: true };
+  }, [profile?.user_id, getPeerPubB64]);
+
+  const decryptList = useCallback(async (list: MsgType[]): Promise<MsgType[]> => {
+    if (!list.some((m) => m.is_encrypted)) return list;
+    return Promise.all(list.map((m) => prepareIncoming(m)));
+  }, [prepareIncoming]);
 
   // Requesting is a socket signal + a pending flag (Flutter parity); the
   // REST switch call happens when the other side answers (accept/decline),
@@ -991,7 +1109,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     try {
       const res = await messagingApi.getMessages(convo.id);
       if (activeConvoRef.current?.id === convo.id) {
-        setMessages(res.data ?? []);
+        void decryptList(res.data ?? []).then(setMessages);
         messagingApi.markRead(convo.id).catch(() => {});
       }
     } catch { /* silent */ }
@@ -1012,7 +1130,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       if (!convo) return;
       messagingApi.getMessages(convo.id, undefined, attachmentFilterRef.current || undefined)
         .then((res) => {
-          if (activeConvoRef.current?.id === convo.id) setMessages(res.data ?? []);
+          if (activeConvoRef.current?.id === convo.id) void decryptList(res.data ?? []).then(setMessages);
         })
         .catch(() => { /* keep the current list */ });
     };
@@ -1275,6 +1393,23 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
     };
 
     if (onceFlag) setViewOnce(false);
+
+    // E2E: encrypt 1:1 text before it goes out (synchronous when the peer key is
+// cached); keep a plaintext mirror for my own bubble. Non-1:1 / media /
+// view-once stay plaintext (documented v1 limits).
+    if (finalType === 'text' && !mediaUrl && !onceFlag && e2ePrivRef.current && activeConvo) {
+      const other = otherParticipant(activeConvo);
+      const myPriv = e2ePrivRef.current;
+      const peerB64 = other?.username ? peerPubRef.current.get(other.username) : undefined;
+      if (peerB64) {
+        const envelope = encryptMessageSync(text, myPriv, peerB64, '');
+        if (envelope) {
+          outgoing.body = envelope;
+          ownE2EPlainRef.current.set(tempId, text);
+          pendingE2ETempRef.current.push(tempId);
+        }
+      }
+    }
 
     if (syncMode === 'offline') {
       const ownerId2 = profile?.user_id;
@@ -2308,7 +2443,7 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
                   if (activeConvo) {
                     try {
                       const res = await messagingApi.getMessages(activeConvo.id, undefined, chip.value || undefined);
-                      setMessages(res.data ?? []);
+                      void decryptList(res.data ?? []).then(setMessages);
                     } catch {}
                   }
                 }}

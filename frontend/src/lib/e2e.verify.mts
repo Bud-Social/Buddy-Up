@@ -9,18 +9,18 @@ import assert from 'node:assert/strict';
 await sodium.ready;
 
 const PREFIX = 'e2e:v2:';
-const b64 = (b) => { let s=''; for (const x of b) s+=String.fromCharCode(x); return btoa(s); };
-const unb64 = (s) => { const bin=atob(s); const o=new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) o[i]=bin.charCodeAt(i); return o; };
-const _concat = (a,b)=>{ const o=new Uint8Array(a.length+b.length); o.set(a,0); o.set(b,a.length); return o; };
+const b64 = (b: Uint8Array): string => { let s=''; for (const x of b) s+=String.fromCharCode(x); return btoa(s); };
+const unb64 = (s: string): Uint8Array => { const bin=atob(s); const o=new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) o[i]=bin.charCodeAt(i); return o; };
+const _concat = (a: Uint8Array, b: Uint8Array): Uint8Array =>{ const o=new Uint8Array(a.length+b.length); o.set(a,0); o.set(b,a.length); return o; };
 
-function newKeyId() { return Array.from(sodium.randombytes_buf(8)).map(x=>x.toString(16).padStart(2,'0')).join(''); }
+function newKeyId(): string { return Array.from(sodium.randombytes_buf(8)).map(x=>x.toString(16).padStart(2,'0')).join(''); }
 
-async function encrypt(plaintext, myPriv, recipientPub, senderKeyId) {
+async function encrypt(plaintext: string, myPriv: Uint8Array, recipientPub: Uint8Array, senderKeyId: string): Promise<string> {
   const nonce = sodium.randombytes_buf(sodium.crypto_box_NONCEBYTES);
   const ct = sodium.crypto_box_easy(sodium.from_string(plaintext), nonce, recipientPub, myPriv);
   return `${PREFIX}${senderKeyId}:${b64(_concat(nonce, ct))}`;
 }
-async function decrypt(envelope, myPriv, senderPub) {
+async function decrypt(envelope: string, myPriv: Uint8Array, senderPub: Uint8Array): Promise<string | null> {
   if (!envelope.startsWith(PREFIX)) return null;
   const parts = envelope.split(':');
   if (parts.length !== 4) return null;
