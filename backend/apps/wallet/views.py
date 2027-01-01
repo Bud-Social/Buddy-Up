@@ -1138,7 +1138,6 @@ class IntaSendWebhookView(views.APIView):
     permission_classes = []
 
     def post(self, request):
-        import hmac as hmac_module
 
         try:
             event = json.loads(request.body)

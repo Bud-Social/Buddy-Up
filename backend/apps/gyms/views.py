@@ -1210,7 +1210,7 @@ class JoinGymView(views.APIView):
                             user=request.user.profile, transaction_type='platform_cut',
                             artifact_type=at, quantity=cut_qty, direction='debit',
                             status='completed',
-                            description=f'Platform fee (20%) on gym join fee',
+                            description='Platform fee (20%) on gym join fee',
                         )
                 Gym.objects.filter(id=gym.id).update(wallet_balance=gym_wallet)
             GymMembership.objects.create(
@@ -1453,7 +1453,7 @@ class GymMembershipCheckoutView(views.APIView):
                     user=request.user.profile, transaction_type='platform_cut',
                     artifact_type=at, quantity=cut_qty, direction='debit',
                     status='completed',
-                    description=f'Platform fee (20%) on gym subscription fee',
+                    description='Platform fee (20%) on gym subscription fee',
                 )
         Gym.objects.filter(id=gym.id).update(wallet_balance=gym_wallet)
 
