@@ -42,7 +42,7 @@ class CallCallingScreen extends StatefulWidget {
     required this.name,
     this.avatarUrl = '',
     this.onCancel,
-    this.statusLabel = 'Ringing…',
+    this.statusLabel = 'Calling…',
   });
 
   @override

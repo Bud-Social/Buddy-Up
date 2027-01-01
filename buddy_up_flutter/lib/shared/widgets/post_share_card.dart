@@ -39,7 +39,7 @@ enum ShareLayout {
 class ShareCardOptions {
   const ShareCardOptions({
     this.highlightFilePath,
-    this.mapMode = ShareMapMode.actual,
+    this.mapMode = ShareMapMode.grid,
     this.layout = ShareLayout.classic,
   });
 

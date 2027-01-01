@@ -54,6 +54,7 @@ void main() {
         (label: 'Pace', value: '5:00/km', orange: false),
         (label: 'Steps', value: '1,234', orange: false),
         (label: 'Calories', value: '320', orange: true),
+        (label: 'Avg speed', value: '12 km/h', orange: false),
       ]);
       // Route points are Offset(lng, lat).
       expect(result.routePoints, [
