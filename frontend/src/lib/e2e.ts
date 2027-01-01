@@ -24,10 +24,18 @@ async function ensureSodium(): Promise<void> {
   if (!ready) {
     ready = (async () => {
       await sodium.ready;
-      if (!(sodium as unknown as { crypto_box_keypair?: unknown }).crypto_box_keypair) {
+      const full =
+        (sodium as unknown as { crypto_box_keypair?: unknown; crypto_scalarmult?: unknown })
+          .crypto_box_keypair &&
+        (sodium as unknown as { crypto_scalarmult?: unknown }).crypto_scalarmult;
+      if (!full) {
         const esm = (await import('libsodium-wrappers')) as { default?: typeof sodium };
         const cand = (esm.default ?? esm) as typeof sodium;
-        if (typeof (cand as unknown as { crypto_box_keypair?: unknown }).crypto_box_keypair === 'function') {
+        const candFull =
+          (cand as unknown as { crypto_box_keypair?: unknown; crypto_scalarmult?: unknown })
+            .crypto_box_keypair &&
+          (cand as unknown as { crypto_scalarmult?: unknown }).crypto_scalarmult;
+        if (candFull) {
           impl = cand;
         }
       }
@@ -161,6 +169,69 @@ export function isE2EEnvelope(body: string): boolean {
   return body.startsWith(ENVELOPE_PREFIX);
 }
 
+// ── Web Crypto AES-256-GCM symmetric layer (interops with Flutter's E2E) ────
+// The shared secret is the raw X25519 output (32 bytes) from libsodium's
+// crypto_scalarmult, used directly as the AES-256 key. The wire layout is
+// nonce (12) || ciphertext || tag (16), identical to the Flutter E2E helper's
+// SecretBox.concatenation(), so web and Flutter can exchange envelopes.
+
+const NONCE_LENGTH = 12;
+const TAG_LENGTH = 16;
+
+function newNonce(): Uint8Array {
+  return globalThis.crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
+}
+
+async function importAesKey(sharedSecret: Uint8Array): Promise<CryptoKey> {
+  return globalThis.crypto.subtle.importKey(
+    'raw',
+    new Uint8Array(sharedSecret),
+    { name: 'AES-GCM' },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+async function aesGcmEncrypt(
+  sharedSecret: Uint8Array,
+  plaintext: string,
+  nonce: Uint8Array,
+): Promise<Uint8Array> {
+  const key = await importAesKey(sharedSecret);
+  const ct = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: new Uint8Array(nonce) },
+    key,
+    new TextEncoder().encode(plaintext),
+  );
+  return new Uint8Array(ct); // ciphertext || tag
+}
+
+async function aesGcmDecrypt(
+  sharedSecret: Uint8Array,
+  nonce: Uint8Array,
+  ciphertextWithTag: Uint8Array,
+): Promise<string | null> {
+  try {
+    const key = await importAesKey(sharedSecret);
+    const pt = await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: new Uint8Array(nonce) },
+      key,
+      new Uint8Array(ciphertextWithTag),
+    );
+    return new TextDecoder().decode(pt);
+  } catch {
+    return null;
+  }
+}
+
+function deriveSharedSecret(
+  myPrivateKey: Uint8Array,
+  theirPublicKey: Uint8Array,
+): Uint8Array {
+  // X25519 raw shared secret (32 bytes), same derivation Flutter performs.
+  return new Uint8Array(impl.crypto_scalarmult(myPrivateKey, theirPublicKey));
+}
+
 /**
  * Encrypt a plaintext message to a recipient using the sender's private key and
  * the recipient's public key. Returns the envelope string, or null on failure.
@@ -171,15 +242,10 @@ export async function encryptMessage(
   recipientPublicKey: Uint8Array,
   senderKeyId: string,
 ): Promise<string | null> {
-  await ensureSodium();
   try {
-    const nonce = impl.randombytes_buf(impl.crypto_box_NONCEBYTES);
-    const ct = impl.crypto_box_easy(
-      impl.from_string(plaintext),
-      nonce,
-      recipientPublicKey,
-      myPrivateKey,
-    );
+    const shared = deriveSharedSecret(myPrivateKey, recipientPublicKey);
+    const nonce = newNonce();
+    const ct = await aesGcmEncrypt(shared, plaintext, nonce);
     return `${ENVELOPE_PREFIX}${senderKeyId}:${b64(_concat(nonce, ct))}`;
   } catch {
     return null;
@@ -190,41 +256,19 @@ export async function encryptMessage(
  * Decrypt an envelope using the recipient's private key and the sender's public
  * key. Returns the plaintext, or null if decryption fails.
  */
-/**
- * Synchronous encrypt (assumes ensureSodium resolved — call after the key is
- * loaded). Returns the envelope, or null on failure. Used on the send hot path
- * to avoid an await before the request goes out.
- */
-export function encryptMessageSync(
-  plaintext: string,
-  myPrivateKey: Uint8Array,
-  recipientPublicKeyB64: string,
-  senderKeyId: string,
-): string | null {
-  try {
-    const recipientPublicKey = publicKeyFromB64(recipientPublicKeyB64);
-    const nonce = impl.randombytes_buf(impl.crypto_box_NONCEBYTES);
-    const ct = impl.crypto_box_easy(impl.from_string(plaintext), nonce, recipientPublicKey, myPrivateKey);
-    return `${ENVELOPE_PREFIX}${senderKeyId}:${b64(_concat(nonce, ct))}`;
-  } catch {
-    return null;
-  }
-}
-
 export async function decryptMessage(
   envelope: string,
   myPrivateKey: Uint8Array,
   senderPublicKey: Uint8Array,
 ): Promise<string | null> {
-  await ensureSodium();
   const parsed = parseEnvelope(envelope);
   if (!parsed) return null;
   try {
     const { nonceAndCiphertext } = parsed;
-    const nonce = nonceAndCiphertext.slice(0, impl.crypto_box_NONCEBYTES);
-    const ct = nonceAndCiphertext.slice(impl.crypto_box_NONCEBYTES);
-    const pt = impl.crypto_box_open_easy(ct, nonce, senderPublicKey, myPrivateKey);
-    return impl.to_string(pt);
+    const nonce = nonceAndCiphertext.slice(0, NONCE_LENGTH);
+    const ct = nonceAndCiphertext.slice(NONCE_LENGTH);
+    const shared = deriveSharedSecret(myPrivateKey, senderPublicKey);
+    return await aesGcmDecrypt(shared, nonce, ct);
   } catch {
     return null;
   }

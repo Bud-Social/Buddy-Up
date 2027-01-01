@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseEnvelope, isE2EEnvelope, publicKeyToB64, privateKeyFromB64, privateKeyToB64,
-} from './e2e';
+} from './e2e.ts';
 
-// NOTE: the crypto round-trip/tamper/wrong-key assertions live in e2e.verify.mts
-// (run under true ESM with libsodium's ESM build, which the browser uses); the
-// tsx/node-CJS runner resolves a libsodium build lacking crypto_box_*.
+// NOTE: the crypto round-trip/tamper/wrong-key/format-parity assertions live in
+// e2e.verify.mts (run under true ESM with libsodium's ESM build via
+// `node --test`), exercising the real ./e2e module.
 
 test('parseEnvelope: valid envelope parses', () => {
   const envelope = `e2e:v2:keyid1:${Buffer.from([1,2,3,4]).toString('base64')}`;

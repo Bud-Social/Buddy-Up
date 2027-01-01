@@ -34,7 +34,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useChatSocket } from '@/hooks/useChatSocket';
 import type { ChatEvent } from '@/hooks/useChatSocket';
 import { useLiveKitCall, parseIncomingCallPayload } from '@/hooks/useLiveKitCall';
-import { ensureMyKeyRegistered, getMyPrivateKey, getPeerPublicKey, decryptE2EBody, isE2EEnvelope, publicKeyFromB64, encryptMessageSync, type E2EKeyApi } from '@/lib/e2e';
+import { ensureMyKeyRegistered, getMyPrivateKey, getPeerPublicKey, decryptE2EBody, isE2EEnvelope, publicKeyFromB64, encryptMessage, type E2EKeyApi } from '@/lib/e2e';
 import { useCallStore } from '@/store/callStore';
 import { usePresence, formatLastSeen } from '@/hooks/usePresence';
 import { AttachmentMenu } from '@/components/chat/AttachmentMenu';
@@ -1402,7 +1402,12 @@ export default function Messages({ scope = 'all' }: MessagesProps = {}) {
       const myPriv = e2ePrivRef.current;
       const peerB64 = other?.username ? peerPubRef.current.get(other.username) : undefined;
       if (peerB64) {
-        const envelope = encryptMessageSync(text, myPriv, peerB64, '');
+        const envelope = await encryptMessage(
+          text,
+          myPriv,
+          publicKeyFromB64(peerB64),
+          '',
+        );
         if (envelope) {
           outgoing.body = envelope;
           ownE2EPlainRef.current.set(tempId, text);
