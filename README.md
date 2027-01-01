@@ -22,7 +22,7 @@
 
 - Docker Desktop 24+
 - Docker Compose v2
-- Node 20 (for local frontend without Docker)
+- Node 24 (for local frontend without Docker)
 - Python 3.12 (for local backend without Docker)
 
 ## Quick Start

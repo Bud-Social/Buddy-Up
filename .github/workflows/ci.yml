@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Install
         run: cd frontend && npm ci
       - name: Lint
@@ -92,7 +92,7 @@ jobs:
           # Two reporters: the human-readable one on stdout, plus a machine-
           # readable file. The file is uploaded on failure below so a red run
           # can be diagnosed without needing Actions log access.
-          npm run test -- --reporter=verbose --reporter=json \
+          npx vitest --reporter=verbose --reporter=json \
             --outputFile=vitest-report.json || true
           if [ -f vitest-report.json ]; then
             node -e "const r=require('./vitest-report.json');
@@ -103,6 +103,8 @@ jobs:
             echo "vitest produced no report -- the run failed before the tests started"
           fi
           test -f vitest-report.json || exit 1
+          # node --test e2e files (they are node:test files, excluded from vitest)
+          node --test src/lib/e2e.test.ts src/lib/e2e.verify.mts
           node -e "process.exit(require('./vitest-report.json').numFailedTests ? 1 : 0)"
       - name: Upload test report
         if: failure()
