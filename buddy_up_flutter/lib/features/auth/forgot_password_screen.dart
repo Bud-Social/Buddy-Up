@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/auth_models.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -49,7 +50,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       setState(() => _sent = true);
       showToast(context, 'If that email is registered, a reset code was sent.', type: ToastType.success);
     } catch (e) {
-      if (mounted) showToast(context, 'Failed to send reset code.', type: ToastType.error);
+      if (mounted) {
+        showToast(
+          context,
+          // The backend's own sentence (throttle, validation, outage) beats a
+          // fixed string that would read as "your code was wrong".
+          apiErrorMessage(e, fallback: 'Failed to send reset code.'),
+          type: ToastType.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -81,7 +90,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       showToast(context, 'Password reset. Please sign in.', type: ToastType.success);
       Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) showToast(context, 'Invalid or expired reset code.', type: ToastType.error);
+      if (mounted) {
+        // Surface the server's real reason — a 429 throttle or a 422 must not
+        // masquerade as "your code was wrong".
+        showToast(
+          context,
+          apiErrorMessage(e, fallback: 'Invalid or expired reset code.'),
+          type: ToastType.error,
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
