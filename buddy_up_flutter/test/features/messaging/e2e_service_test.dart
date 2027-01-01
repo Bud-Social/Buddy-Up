@@ -55,7 +55,7 @@ void main() {
     final bob = await E2E.generateKeyPair();
     final me = E2EService(initialMyKey: alice);
 
-    final plaintext = 'format parity';
+    const plaintext = 'format parity';
     final env = await me.encryptWithPeerKey(plaintext, bob.publicKey);
     final parts = env.split(':');
     expect(parts.length, 4);

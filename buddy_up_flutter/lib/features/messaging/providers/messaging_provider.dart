@@ -10,12 +10,17 @@ import '../../../core/auth/auth_provider.dart';
 import '../../../core/offline/offline_providers.dart';
 import '../../../core/chat/chat_socket.dart';
 import '../services/user_channel_socket.dart';
-import '../utils/message_identity.dart' show normalizeUserId;
+import '../utils/message_identity.dart' show normalizeUserId, isMineSenderId;
 import 'livekit_call_provider.dart';
+import '../e2e_service.dart';
 
 final messagingRepositoryProvider = Provider<MessagingRepository>((ref) {
   final dio = ref.watch(apiClientProvider4).dio;
   return MessagingRepository(dio);
+});
+
+final e2eServiceProvider = Provider<E2EService>((ref) {
+  return E2EService(dio: ref.watch(apiClientProvider4).dio);
 });
 
 final apiClientProvider4 = Provider<ApiClient>((_) => ApiClient());
@@ -397,7 +402,7 @@ class MessagesNotifier extends Notifier<MessagesState> {
       final known = state.messages.map((m) => m.id).toSet();
       final ack = findServerAckForTemp(temp, serverMsgs, known);
       if (ack != null) {
-        replaceOptimisticMessage(tempId, ack);
+        replaceOptimisticMessage(tempId, await _decryptMessage(ack));
         return;
       }
     } catch (_) {
@@ -408,6 +413,47 @@ class MessagesNotifier extends Notifier<MessagesState> {
 
   MessagingRepository get _repository => ref.read(messagingRepositoryProvider);
 
+  E2EService get _e2e => ref.read(e2eServiceProvider);
+
+  /// Plaintext mirror for my own outgoing E2E messages, keyed by client temp
+  /// id. The envelope on the wire is encrypted to the peer, so the sender can't
+  /// re-decrypt it; the mirror lets the echo/history show plaintext.
+  final Map<String, String> _ownE2E = {};
+
+  List<String> _myIds() {
+    final auth = ref.read(authProvider);
+    return [auth.user?.id, auth.profile?.userId]
+        .where((e) => e != null && e.isNotEmpty)
+        .cast<String>()
+        .toList();
+  }
+
+  void rememberOwnE2E(String clientTempId, String plaintext) =>
+      _ownE2E[clientTempId] = plaintext;
+
+  Future<Message> _decryptMessage(Message m) async {
+    if (m.messageType != 'text' || !_e2e.isE2E(m.body)) return m;
+    final clientTempId = m.metadata[kClientTempIdKey];
+    if (isMineSenderId(m.senderId, _myIds())) {
+      final plain = clientTempId == null ? null : _ownE2E[clientTempId];
+      return plain == null ? m : m.copyWith(body: plain);
+    }
+    try {
+      final plain = await _e2e.decryptFromSender(m.body, m.senderData.username);
+      return plain == null ? m : m.copyWith(body: plain);
+    } catch (_) {
+      return m;
+    }
+  }
+
+  Future<List<Message>> _decryptList(List<Message> msgs) async =>
+      [for (final m in msgs) await _decryptMessage(m)];
+
+  /// Decrypt an incoming message before it lands in the thread (live socket).
+  Future<void> addMessageDecrypted(Message m) async {
+    addMessage(await _decryptMessage(m));
+  }
+
   Future<void> loadMessages() async {
     final hasMessages = state.messages.isNotEmpty;
     state = state.copyWith(isLoading: !hasMessages, error: null);
@@ -415,7 +461,7 @@ class MessagesNotifier extends Notifier<MessagesState> {
       final raw = await _repository.getMessages(conversationId);
       final data = raw['data'];
       final pagination = raw['pagination'] as Map<String, dynamic>?;
-      final msgs = _parseMsgList(data);
+      final msgs = await _decryptList(_parseMsgList(data));
       // Keep still-pending optimistic bubbles (queued offline or uploading)
       // that the server list has not acked yet, ahead of server rows.
       final ackedTempIds = {
@@ -504,7 +550,7 @@ class MessagesNotifier extends Notifier<MessagesState> {
         conversationId,
         before: state.beforeCursor,
       );
-      final msgs = _parseMsgList(raw['data']);
+      final msgs = await _decryptList(_parseMsgList(raw['data']));
       state = state.copyWith(
         messages: [...state.messages, ...msgs],
         isLoadingMore: false,

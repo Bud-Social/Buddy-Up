@@ -52,14 +52,14 @@ class E2E {
   }) async {
     final secret = await me.sharedSecretWith(their);
     final key = SecretKey(secret);
-    final nonce = await _aead.newNonce();
+    final nonce = _aead.newNonce();
     final box = await _aead.encrypt(
       utf8.encode(plaintext),
       secretKey: key,
       nonce: nonce,
     );
     final payload = box.concatenation();
-    return '${envelopePrefix}${me.keyId}:${base64Encode(payload)}';
+    return '$envelopePrefix${me.keyId}:${base64Encode(payload)}';
   }
 
   /// Decrypt a [envelope] in the web/backend format using the sender's public

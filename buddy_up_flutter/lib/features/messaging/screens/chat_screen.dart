@@ -867,12 +867,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _socketSub?.cancel();
     _socketSub = socket.events.listen((event) {
       event.when(
-        message: (data) {
+        message: (data) async {
           final msg = Message.fromJson(data);
           final mine = isMineSenderId(msg.senderId, _myIds);
-          ref
+          await ref
               .read(messagesProvider(widget.conversationId).notifier)
-              .addMessage(msg);
+              .addMessageDecrypted(msg);
           if (!mine) {
             HapticFeedback.lightImpact();
             SystemSound.play(SystemSoundType.click);
@@ -1062,6 +1062,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.dispose();
   }
 
+  String? _peerUsername() {
+    final convo = ref
+        .read(conversationsProvider)
+        .conversations
+        .where((c) => c.id == widget.conversationId)
+        .firstOrNull;
+    if (convo == null || convo.isGroup) return null;
+    final myIds = <String>{
+      ref.read(authProvider).user?.id ?? '',
+      ref.read(authProvider).profile?.userId ?? '',
+    }.where((e) => e.isNotEmpty);
+    for (final p in convo.participantsData) {
+      if (!myIds.contains(p.userId)) return p.username;
+    }
+    return null;
+  }
+
   Future<void> _sendMessage() async {
     // A pending attachment sends with the send button, exactly like the web.
     if (_pendingMedia != null) {
@@ -1149,6 +1166,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           .read(messagesProvider(widget.conversationId).notifier)
           .markQueuedOffline(tempId);
       return;
+    }
+
+    // E2E: encrypt 1:1 text before it goes out; keep a plaintext mirror so my own
+    // bubble/echo shows plaintext (the wire envelope is encrypted to the peer).
+    final peerUsername = _peerUsername();
+    if (peerUsername != null) {
+      final enc = await ref
+          .read(e2eServiceProvider)
+          .encryptToPeer(body, peerUsername);
+      if (enc != null) {
+        payload['body'] = enc;
+        ref
+            .read(messagesProvider(widget.conversationId).notifier)
+            .rememberOwnE2E(tempId, body);
+      }
     }
 
     if (connected && socket != null) {

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,7 +77,7 @@ void main() {
     // Flutter helper to prove the shared wire format.
     final secret = await alice.sharedSecretWith(bob.publicKey);
     final aead = AesGcm.with256bits();
-    final nonce = await aead.newNonce();
+    final nonce = aead.newNonce();
     final box = await aead.encrypt(
       utf8.encode('web to flutter'),
       secretKey: SecretKey(secret),
