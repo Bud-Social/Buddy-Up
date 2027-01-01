@@ -34,7 +34,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useChatSocket } from '@/hooks/useChatSocket';
 import type { ChatEvent } from '@/hooks/useChatSocket';
 import { useLiveKitCall, parseIncomingCallPayload } from '@/hooks/useLiveKitCall';
-import { ensureMyKeyRegistered, getMyPrivateKey, getPeerPublicKey, decryptE2EBody, isE2EEnvelope, publicKeyFromB64, encryptMessage, type E2EKeyApi } from '@/lib/e2e';
+import { ensureMyKeyRegistered, decryptE2EBody, publicKeyFromB64, encryptMessage, type E2EKeyApi } from '@/lib/e2e';
 import { useCallStore } from '@/store/callStore';
 import { usePresence, formatLastSeen } from '@/hooks/usePresence';
 import { AttachmentMenu } from '@/components/chat/AttachmentMenu';

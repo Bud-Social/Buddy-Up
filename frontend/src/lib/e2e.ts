@@ -176,7 +176,6 @@ export function isE2EEnvelope(body: string): boolean {
 // SecretBox.concatenation(), so web and Flutter can exchange envelopes.
 
 const NONCE_LENGTH = 12;
-const TAG_LENGTH = 16;
 
 function newNonce(): Uint8Array {
   return globalThis.crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
