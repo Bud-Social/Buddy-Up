@@ -588,6 +588,12 @@ INTASEND_WEBHOOK_SECRET = os.environ.get('INTASEND_WEBHOOK_SECRET', '')
 INTASEND_API_URL = os.environ.get('INTASEND_API_URL', '')
 INTASEND_CALLBACK_URL = os.environ.get('INTASEND_CALLBACK_URL', '')
 
+# Creator cash payouts. The flow is implemented and safe (reserve → Flutterwave
+# bank transfer → verified settlement via process_withdrawal, double-entry, or
+# refund on failure), but it is OFF by default until the payout reconciliation
+# the team flagged is finalized; flip PAYOUTS_ENABLED=true to go live.
+PAYOUTS_ENABLED = os.environ.get('PAYOUTS_ENABLED', 'false').lower() == 'true'
+
 # Payment behavior
 PAYMENT_TEST_MODE = os.environ.get('PAYMENT_TEST_MODE', 'true').lower() == 'true'
 PAYMENT_DEFAULT_PROVIDER = os.environ.get('PAYMENT_DEFAULT_PROVIDER', 'flutterwave')

@@ -1643,11 +1643,26 @@ class ExchangeRateView(views.APIView):
 
 
 class PayoutRequestView(views.APIView):
+    """Creator cash payout to a bank account.
+
+    Safe by construction: reserves the creator's value, creates a Flutterwave
+    bank-transfer recipient + transfer, and completes ONLY via a verified
+    provider result (process_withdrawal → _complete_withdrawal double-entry),
+    refunding through the one refund path on any failure. No fake instant
+    completion. Gated by PAYOUTS_ENABLED (default off pending reconciliation).
+    """
+
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        profile = request.user.profile
+        if not getattr(settings, 'PAYOUTS_ENABLED', False):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Creator cash payouts are disabled while settlement reconciliation is finalized.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
+        profile = request.user.profile
         if profile.verification_status not in ('id', 'trainer', 'practitioner', 'shop', 'gym'):
             return Response({
                 'success': False, 'data': None,
@@ -1655,17 +1670,127 @@ class PayoutRequestView(views.APIView):
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_403_FORBIDDEN)
 
-        # This endpoint previously deducted a mixture of creator artifacts and
-        # then marked the payout as successful without a provider settlement.
-        # Keep the unsafe legacy route closed until the payout service has a
-        # double-entry settlement account and verified provider callback.
+        data = request.data
+        method = normalize_method(data.get('method', 'bank_transfer'))
+        if method != 'bank_transfer':
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Only bank-transfer payouts are supported for cash payouts.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            amount = round(float(data.get('amount')), 2)
+        except (TypeError, ValueError):
+            return Response({
+                'success': False, 'data': None,
+                'message': 'A valid amount is required.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if amount <= 0:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Amount must be greater than zero.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        artifact_type = data.get('artifact_type', 'session')
+        if artifact_type not in ARTIFACT_VALUES:
+            return Response({
+                'success': False, 'data': None,
+                'message': f'Unknown artifact_type {artifact_type!r}.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        unit = float(ARTIFACT_VALUES[artifact_type])
+        quantity = int(round(amount / unit)) if unit else 0
+        if quantity <= 0:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'Amount is below the minimum for the selected artifact.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        source = data.get('source', 'creator')
+        if source not in ('creator', 'regular'):
+            source = 'creator'
+
+        bank_account = data.get('bank_account', '')
+        bank_code = data.get('bank_code', '')
+        account_name = data.get('account_name', '') or 'BuddyUp Fit User'
+        if not bank_account or not bank_code:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'bank_account and bank_code are required.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Reserve value (double-entry escrow) exactly like a withdrawal.
+        tx_ref = f'payout-{uuid.uuid4().hex[:12]}'
+        tx = reserve_withdrawal(
+            profile,
+            source=source,
+            artifact_type=artifact_type,
+            quantity=quantity,
+            fiat_amount=amount,
+            fiat_currency='USD',
+            method='bank_transfer',
+            bank_account=bank_account,
+            tx_ref=tx_ref,
+        )
+        if tx is None:
+            wallet_label = 'creator wallet' if source == 'creator' else 'wallet'
+            return Response({
+                'success': False, 'data': None,
+                'message': f'Insufficient {ARTIFACT_LABELS[artifact_type]} tokens in {wallet_label}.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Mark as a payout (reserve_withdrawal creates a 'withdrawal' row).
+        tx.transaction_type = 'payout'
+        tx.description = 'Cash payout to bank; awaiting provider confirmation'
+        tx.save(update_fields=['transaction_type', 'description'])
+
+        fw = FlutterwaveClient()
+        recipient_resp = fw.create_transfer_recipient(
+            bank_code=bank_code, account_number=bank_account, name=account_name,
+        )
+        if not (recipient_resp.success and recipient_resp.data):
+            from .tasks import _refund_failed_withdrawal
+            _refund_failed_withdrawal(tx, reason='payout recipient creation failed')
+            return Response({
+                'success': False, 'data': None,
+                'message': recipient_resp.message or 'Could not create payout recipient.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        recipient_id = recipient_resp.data.get('id')
+        transfer_resp = fw.initiate_transfer(recipient_id, float(tx.fiat_amount))
+        tx.flutterwave_id = transfer_resp.flutterwave_ref or ''
+        tx.flutterwave_response = {
+            **(tx.flutterwave_response or {}),
+            'usd_value': float(tx.fiat_amount),
+            'initiation': transfer_resp.data,
+            'payout': True,
+        }
+        if transfer_resp.success:
+            tx.description = 'Cash payout submitted; awaiting provider confirmation'
+            tx.save(update_fields=['description', 'flutterwave_id', 'flutterwave_response'])
+            from .tasks import process_withdrawal
+            process_withdrawal.delay(str(tx.id))
+            return Response({
+                'success': True,
+                'data': ArtifactTransactionSerializer(tx).data,
+                'message': 'Cash payout submitted; settlement is pending provider confirmation.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_201_CREATED)
+
+        from .tasks import _refund_failed_withdrawal
+        _refund_failed_withdrawal(tx, reason='payout transfer initiation failed')
         return Response({
-            'success': False,
-            'data': None,
-            'message': 'Creator cash payouts are temporarily disabled while settlement reconciliation is finalized.',
-            'errors': None,
-            'pagination': None,
-        }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            'success': False, 'data': None,
+            'message': transfer_resp.message or 'Payout transfer failed. Funds returned to balance.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_402_PAYMENT_REQUIRED)
 
 
 class PayoutHistoryView(views.APIView):
