@@ -52,13 +52,15 @@ const EMPTY: BusinessRoles = {
  * mocked/faked method throws synchronously — which is exactly what happens in
  * tests and in a jsdom render with no server.
  */
-function probe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+function probe<T, F = T>(fn: () => Promise<T>, fallback: F): Promise<T | F> {
   try {
     return Promise.resolve(fn()).catch(() => fallback);
   } catch {
     return Promise.resolve(fallback);
   }
 }
+
+type RolePatch = Partial<Omit<BusinessRoles, 'loading'>>;
 
 export function useBusinessRoles(): BusinessRoles {
   const userId = useAuthStore((s) => s.user?.id);
@@ -81,7 +83,16 @@ export function useBusinessRoles(): BusinessRoles {
     let cancelled = false;
     setRoles({ ...EMPTY, loading: true });
 
-    Promise.all([
+    const apply = (patch: RolePatch) => {
+      if (cancelled) return;
+      setRoles((prev) => ({ ...prev, ...patch }));
+    };
+
+    // Each probe writes its own signal as soon as it settles. Waiting for all
+    // six before rendering anything would hide every entry — including a courier
+    // whose own summary already resolved — while one unrelated probe is slow, so
+    // the sidebar must not use a single all-settle barrier for rendering.
+    const tasks: Array<Promise<RolePatch>> = [
       // A shop OR any created listing both mean "you sell here".
       probe(async () => {
         const [shops, services] = await Promise.all([
@@ -95,14 +106,14 @@ export function useBusinessRoles(): BusinessRoles {
         const hasSold = Boolean(
           svc && [svc.meal_plans, svc.programmes, svc.events, svc.products].some((l) => Array.isArray(l) && l.length > 0),
         );
-        return hasOwnedShop || hasSold;
-      }, false),
+        return { hasShop: hasOwnedShop || hasSold };
+      }, { hasShop: false }),
       // 403 for a non-organiser is the expected answer and reads as "no events".
       probe(async () => {
         const res = await marketplaceApi.getOrganisedEvents();
         const rows = Array.isArray(res?.data) ? res.data : ((res?.data as { results?: unknown[] })?.results ?? []);
-        return rows.length > 0;
-      }, false),
+        return { hasEvents: rows.length > 0 };
+      }, { hasEvents: false }),
       // `my: true` returns every gym the user belongs to; ownership is decided
       // by the role the caller already holds, not by membership alone.
       probe(async () => {
@@ -113,20 +124,20 @@ export function useBusinessRoles(): BusinessRoles {
         const owned = rows.find(
           (g) => g?.membership_role === 'owner' || g?.membership_role === 'co_owner',
         );
-        return owned ? { slug: owned.handle, name: owned.name } : null;
-      }, null as { slug: string; name: string } | null),
+        return owned ? { gymSlug: owned.handle, gymName: owned.name } : { gymSlug: null, gymName: null };
+      }, { gymSlug: null, gymName: null }),
       // Ownership is derived from the list response itself — no per-row probe.
       probe(async () => {
         const res = await stationsApi.list();
         const rows = Array.isArray(res?.data) ? res.data : ((res?.data as { results?: never[] })?.results ?? []);
-        return deriveOwnedStations(rows as never[], identity).length > 0;
-      }, false),
+        return { hasStation: deriveOwnedStations(rows as never[], identity).length > 0 };
+      }, { hasStation: false }),
       // The delivery summary 404s for anyone without a DeliveryPersonnel row,
       // which is precisely the "not a courier" answer.
       probe(async () => {
         await marketplaceApi.getCourierSummary();
-        return true;
-      }, false),
+        return { isCourier: true };
+      }, { isCourier: false }),
       // Any authored post makes the user a creator; an insights payload with
       // at least one item is the honest probe. Empty payload ⇒ no entry.
       probe(async () => {
@@ -137,19 +148,22 @@ export function useBusinessRoles(): BusinessRoles {
           : (payload && typeof payload === 'object' && Array.isArray((payload as { items?: unknown[] }).items)
             ? (payload as { items: unknown[] }).items
             : []);
-        return items.length > 0;
-      }, false),
-    ]).then(([hasShop, hasEvents, gym, hasStation, isCourier, hasCreator]) => {
-      if (cancelled) return;
-      setRoles({
-        loading: false,
-        hasShop,
-        hasEvents,
-        gymSlug: gym?.slug ?? null,
-        gymName: gym?.name ?? null,
-        hasStation,
-        isCourier,
-        hasCreator,
+        return { hasCreator: items.length > 0 };
+      }, { hasCreator: false }),
+    ];
+
+    let pending = tasks.length;
+    const settle = () => {
+      pending -= 1;
+      if (pending === 0 && !cancelled) {
+        setRoles((prev) => ({ ...prev, loading: false }));
+      }
+    };
+
+    tasks.forEach((task) => {
+      task.then((patch) => {
+        apply(patch);
+        settle();
       });
     });
 

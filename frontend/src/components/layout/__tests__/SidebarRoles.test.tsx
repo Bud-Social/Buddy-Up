@@ -201,6 +201,11 @@ describe('Sidebar — business entries are gated on real ownership data', () => 
     renderSidebar();
 
     await waitFor(() => expect(screen.getByText('Your business')).toBeInTheDocument(), { timeout: 8000 });
+    // Entries render as each probe settles, so wait for the whole set before
+    // asserting the exact list rather than the first entry to appear.
+    for (const label of ['Shop', 'My Events', 'My Gyms', 'My Stations', 'Courier']) {
+      await waitFor(() => expect(screen.getByRole('link', { name: label })).toBeInTheDocument(), { timeout: 8000 });
+    }
     expect(hrefs().filter((h) => h && isBusinessHref(h)).sort()).toEqual([
       '/marketplace/creator',
       '/marketplace/delivery',
@@ -306,7 +311,9 @@ describe('Sidebar — role switcher', () => {
     renderSidebar();
 
     const switcher = await screen.findByLabelText('Switch between your roles', undefined, { timeout: 8000 });
-    const labels = Array.from(switcher.querySelectorAll('option')).map((o) => o.textContent);
-    expect(labels).toEqual(['Switch role…', 'Shop', 'Events', 'Courier']);
+    await waitFor(() => {
+      const labels = Array.from(switcher.querySelectorAll('option')).map((o) => o.textContent);
+      expect(labels).toEqual(['Switch role…', 'Shop', 'Events', 'Courier']);
+    });
   });
 });
