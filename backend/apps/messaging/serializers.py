@@ -46,7 +46,7 @@ class MessageSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'conversation_id', 'sender_id', 'message_type', 'body',
             'media_url', 'media_mime', 'file_name',
-            'reply_to_id', 'metadata', 'is_read', 'deleted_for',
+            'reply_to_id', 'metadata', 'is_read', 'deleted_for', 'is_encrypted',
             'view_once', 'view_once_opened_at',
             'sender_data', 'reply_data', 'reactions', 'created_at',
         ]

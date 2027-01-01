@@ -32,6 +32,7 @@
     "leaflet": "^1.9.4",
     "livekit-client": "^2.20.0",
     "lucide-react": "^0.400",
+    "libsodium-wrappers": "^0.7.15",
     "qrcode.react": "^4.2.0",
     "react": "^18.3",
     "react-dom": "^18.3",

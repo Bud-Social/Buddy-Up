@@ -239,6 +239,9 @@ class Message(TimestampedModel, SoftDeleteModel):
     # payload exactly once. The sender keeps their own copy.
     view_once = models.BooleanField(default=False)
     view_once_opened_at = models.DateTimeField(null=True, blank=True)
+    # E2E (client-side) envelope flag. The body holds an opaque ciphertext
+    # envelope; the server stores and relays it but never decrypts it.
+    is_encrypted = models.BooleanField(default=False)
     # Per-user soft delete: list of user_ids who have deleted this message for themselves
     deleted_for = models.JSONField(default=list)
 
@@ -249,6 +252,28 @@ class Message(TimestampedModel, SoftDeleteModel):
             models.Index(fields=['conversation', '-created_at']),
             models.Index(fields=['sender']),
         ]
+
+
+class E2EKey(TimestampedModel):
+    """A user's X25519 E2E public key (registered by the client).
+
+    Only the PUBLIC key lives here; the private key stays on the client's
+    secure storage. The server uses these to relay envelopes but never
+    holds the material needed to decrypt them.
+    """
+    profile = models.OneToOneField(
+        'profiles.Profile', on_delete=models.CASCADE, related_name='e2e_key',
+    )
+    key_id = models.CharField(max_length=64, unique=True)
+    # Base64-encoded raw X25519 public key (32 bytes).
+    public_key = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'messaging_e2e_key'
+
+    def __str__(self):
+        return f'E2EKey {self.profile.username} ({self.key_id})'
 
 
 class MessageReaction(TimestampedModel):

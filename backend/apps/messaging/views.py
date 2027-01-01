@@ -35,7 +35,7 @@ from .models import (
     ConversationMembership, CommunityPost, CommunityPostLike, CommunityPostComment,
     CommunityPostCommentLike,
     CommunityPostRepost, CommunityPostSave, CommunityPostReaction, CommunityPostShare,
-    CallSession, CallParticipant,
+    CallSession, CallParticipant, E2EKey,
 )
 from .serializers import (
     ConversationSerializer, MessageSerializer,
@@ -565,6 +565,15 @@ class ConversationRenameView(views.APIView):
         })
 
 
+# E2E envelope prefix produced by clients (X25519 + AEAD). The server only
+# detects/relays it — it never holds private keys or decrypts.
+E2E_ENVELOPE_PREFIX = 'e2e:v2:'
+
+
+def _is_e2e_envelope(body) -> bool:
+    return isinstance(body, str) and body.startswith(E2E_ENVELOPE_PREFIX)
+
+
 class MessageListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -663,6 +672,7 @@ class MessageListView(views.APIView):
             reply_to_id=reply_to_id,
             metadata=data.get('metadata', {}),
             view_once=bool(data.get('view_once')),
+            is_encrypted=_is_e2e_envelope(data.get('body', '')),
         )
         conv.last_message_text = msg.body[:200] if msg.body else msg.message_type
         conv.last_message_at = timezone.now()
@@ -681,6 +691,76 @@ class MessageListView(views.APIView):
             'message': 'Message sent.',
             'errors': None, 'pagination': None,
         }, status=status.HTTP_201_CREATED)
+
+
+class E2EKeyRegisterView(views.APIView):
+    """Register/refresh the caller's X25519 E2E public key (public only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        profile = request.user.profile
+        key_id = (request.data.get('key_id') or '').strip()
+        public_key = (request.data.get('public_key') or '').strip()
+        if not key_id or not public_key:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'key_id and public_key are required.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_400_BAD_REQUEST)
+        E2EKey.objects.update_or_create(
+            profile=profile,
+            defaults={'key_id': key_id, 'public_key': public_key},
+        )
+        return Response({
+            'success': True, 'data': {'key_id': key_id},
+            'message': 'E2E public key registered.', 'errors': None, 'pagination': None,
+        })
+
+
+class E2EKeyByUsernameView(views.APIView):
+    """Fetch another user's E2E public key (public only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, username):
+        profile = Profile.objects.filter(username=username).first()
+        if profile is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'User not found.', 'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        key = E2EKey.objects.filter(profile=profile).first()
+        if key is None:
+            return Response({
+                'success': False, 'data': None,
+                'message': 'No E2E key for this user yet.', 'errors': None, 'pagination': None,
+            }, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            'success': True,
+            'data': {'key_id': key.key_id, 'public_key': key.public_key},
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
+
+
+class ConversationKeysView(views.APIView):
+    """Public E2E keys of every participant in a conversation (public only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, conversation_id):
+        conv = get_object_or_404(
+            Conversation, id=conversation_id, participants=request.user.profile,
+        )
+        keys = []
+        for p in conv.participants.all():
+            k = E2EKey.objects.filter(profile=p).first()
+            if k is not None:
+                keys.append({'username': p.username, 'key_id': k.key_id, 'public_key': k.public_key})
+        return Response({
+            'success': True, 'data': {'keys': keys},
+            'message': 'OK', 'errors': None, 'pagination': None,
+        })
 
 
 def _ensure_confirmed_buddy(a: Profile, b: Profile) -> bool:
