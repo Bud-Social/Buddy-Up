@@ -12,6 +12,8 @@ import '../../../shared/widgets/avatar.dart';
 import '../../../shared/widgets/button.dart';
 import '../../../shared/widgets/input.dart' show BuddyInput;
 import '../../../shared/navigation/main_header.dart';
+import '../../../core/api/api_error.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 final _walletProfileRepoProvider = Provider<ProfileRepository>((ref) {
   return ProfileRepository(ApiClient().dio);
@@ -574,11 +576,21 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
         setState(() => _message = 'Paystack checkout created. Open: ${data['authorization_url']} then confirm payment.');
       } else if (provider == 'stripe') {
         setState(() => _message = 'Stripe payment initialized (test). Ref: ${data['payment_intent_id'] ?? data['tx_ref']}. Complete payment then confirm.');
+      } else if (provider == 'intasend' && data['checkout_url'] != null) {
+        // IntaSend hosts the checkout page — hand the user straight to it, then
+        // let "Confirm payment" verify the invoice on return.
+        final uri = Uri.tryParse(data['checkout_url'].toString());
+        if (uri != null) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+        setState(() => _message = 'IntaSend checkout opened. Complete the payment, then tap "Confirm payment".');
       } else {
         setState(() => _message = 'Payment initialized (${provider.toUpperCase()}). Complete checkout then tap "Confirm payment". Ref: ${_txRef ?? ''}');
       }
     } catch (e) {
-      setState(() => _message = 'Failed: $e');
+      // Surface the server's own message (e.g. "IntaSend payouts are not
+      // configured") instead of Dio's generic exception string.
+      setState(() => _message = apiErrorMessage(e, fallback: 'Could not start the payment.'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -589,14 +601,24 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
     setState(() { _loading = true; });
     try {
       final repo = ref.read(walletRepositoryProvider);
-      await repo.confirmPurchase({'tx_ref': _txRef, 'flutterwave_id': '', 'provider': _provider, 'provider_ref': _providerRef.isNotEmpty ? _providerRef : _txRef});
+      final raw = await repo.confirmPurchase({'tx_ref': _txRef, 'flutterwave_id': '', 'provider': _provider, 'provider_ref': _providerRef.isNotEmpty ? _providerRef : _txRef});
+      // HTTP 200 with success:false is the server saying "not settled yet"
+      // (IntaSend's PENDING/PROCESSING states) — not a confirmation.
+      if (raw is Map && raw['success'] == false) {
+        final data = raw['data'] is Map ? Map<String, dynamic>.from(raw['data'] as Map) : const <String, dynamic>{};
+        final message = (raw['message'] ?? '').toString();
+        setState(() => _message = data['payment_state'] == 'pending'
+            ? (message.isNotEmpty ? message : 'Payment is still pending. Complete the checkout, then confirm again.')
+            : (message.isNotEmpty ? message : 'Confirmation failed. Try again shortly.'));
+        return;
+      }
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deposit confirmed.')));
         ref.read(balanceProvider.notifier).loadBalance();
       }
     } catch (e) {
-      setState(() => _message = 'Confirmation failed/pending: $e');
+      setState(() => _message = apiErrorMessage(e, fallback: 'Confirmation failed. Try again shortly.'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -630,7 +652,7 @@ class _PurchaseDialogState extends ConsumerState<_PurchaseDialog> {
             const Text('Provider', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final p in ['auto', 'flutterwave', 'paystack', 'stripe'])
+              for (final p in ['auto', 'flutterwave', 'paystack', 'stripe', 'intasend'])
                 ChoiceChip(label: Text(p), selected: _provider == p, onSelected: (_) => setState(() => _provider = p)),
             ]),
             if (_method == 'mpesa') ...[
@@ -1112,8 +1134,11 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
         'idempotency_key': 'wd-${DateTime.now().millisecondsSinceEpoch}',
       });
       if (mounted) {
+        final serverMessage = (raw is Map ? (raw['message'] ?? '').toString() : '').trim();
         final msg = (raw is Map && (raw['data'] is Map) && (raw['data']['status'] == 'pending'))
-            ? 'Withdrawal submitted. Funds reserved; settlement pending confirmation.'
+            ? (serverMessage.isNotEmpty
+                ? serverMessage
+                : 'Withdrawal submitted. Funds reserved; settlement pending confirmation.')
             : 'Withdrawal request submitted!';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
         _artifactTypeCtrl.clear();
@@ -1125,7 +1150,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Withdrawal failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apiErrorMessage(e, fallback: 'Withdrawal failed.'))));
       }
     } finally {
       if (mounted) setState(() => _isWithdrawing = false);
@@ -1200,7 +1225,7 @@ class _WithdrawTabState extends ConsumerState<_WithdrawTab> {
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final p in ['auto', 'flutterwave', 'paystack', 'stripe'])
+            for (final p in ['auto', 'flutterwave', 'paystack', 'stripe', 'intasend'])
               ChoiceChip(label: Text(p), selected: _provider == p, onSelected: (_) => setState(() => _provider = p)),
           ]),
           const SizedBox(height: 16),

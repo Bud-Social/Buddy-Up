@@ -64,6 +64,39 @@ def process_withdrawal(self, withdrawal_id: str):
         method = 'unsupported'
 
     try:
+        if tx.payment_provider == 'intasend':
+            # Send Money batches settle through the webhook, but the callback
+            # is sent once and never retried — poll the batch here so a missed
+            # delivery still releases (or returns) the reserved artifacts.
+            from .intasend import IntaSendClient, payout_outcome
+
+            stored = (tx.flutterwave_response or {}).get('intasend') or {}
+            tracking = tx.provider_ref or tx.flutterwave_id or str(stored.get('tracking_id') or '')
+            if not tracking:
+                logger.warning('IntaSend withdrawal %s has no batch reference', withdrawal_id)
+                return
+            result = IntaSendClient().payout_status(tracking)
+            if result.transport_error:
+                raise self.retry(Exception(result.message))
+            payload = result.data if isinstance(result.data, dict) else {}
+            if not result.success and not payload:
+                # Unknown batch (wrong environment) — leave it pending rather
+                # than refunding a payout that may well have gone out.
+                tx.description = f'IntaSend payout {tracking} not found; awaiting webhook'
+                tx.save(update_fields=['description'])
+                return
+            outcome = payout_outcome(payload)
+            if outcome == 'complete':
+                _complete_withdrawal(tx, payload)
+            elif outcome == 'failed':
+                _refund_failed_withdrawal(tx, reason='IntaSend payout failed')
+            else:
+                tx.description = (
+                    f'M-Pesa payout via IntaSend pending ({payload.get("status") or payload.get("status_code") or "processing"})'
+                )
+                tx.save(update_fields=['description'])
+            return
+
         if method != 'Bank Transfer':
             # There is no implemented outbound M-Pesa/PayPal transfer call.
             # Never represent an unexecuted payout as completed.

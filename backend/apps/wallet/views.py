@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction as db_transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -26,7 +27,7 @@ from apps.guardians.services import guardian_blocks_spends
 from apps.profiles.models import Profile
 from .flutterwave import FlutterwaveClient
 from .currency import local_currency_for_profile
-from .intasend import IntaSendClient
+from .intasend import IntaSendClient, PAID_STATES, PENDING_STATES, payout_outcome
 from .payments import (
     get_client, kes_from_usd, minor_units, money, normalize_method,
     pick_provider, provider_public_config, verify_payment,
@@ -608,6 +609,78 @@ class InitializePurchaseView(views.APIView):
                 'errors': None, 'pagination': None,
             })
 
+        if effective_provider == 'intasend':
+            # IntaSend hosts the checkout page; we hand back its URL and keep
+            # the checkout id as the reference used to verify the payment.
+            client = IntaSendClient()
+            if not client.is_configured():
+                tx.status = 'failed'
+                tx.save(update_fields=['status'])
+                return Response({
+                    'success': False, 'data': None,
+                    'message': 'IntaSend is not configured on this deployment.',
+                    'errors': {'provider': [
+                        'INTASEND_PUBLISHABLE_KEY / INTASEND_SECRET_KEY are missing.',
+                    ]},
+                    'pagination': None,
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # The purchase quote is denominated in USD (see _build_purchase_quote:
+            # only mpesa converts to KES), so the ledger row must say USD too —
+            # otherwise the webhook's amount/currency check rejects the charge.
+            if str(tx.fiat_currency or '').upper() != 'USD':
+                tx.fiat_currency = 'USD'
+                tx.save(update_fields=['fiat_currency'])
+
+            frontend = (getattr(settings, 'PUBLIC_FRONTEND_URL', '') or '').rstrip('/')
+            profile = request.user.profile
+            name = (getattr(profile, 'display_name', '') or '').split()
+            checkout = client.initiate_checkout(
+                amount=fiat_amount,
+                currency='USD',
+                email=request.user.email,
+                first_name=name[0] if name else (request.user.email.split('@')[0] or 'BuddyUp'),
+                last_name=' '.join(name[1:]) if len(name) > 1 else '',
+                country='KE',
+                redirect_url=f'{frontend}/wallet' if frontend else '',
+                api_ref=tx_ref,
+                metadata={
+                    'tx_ref': tx_ref, 'purpose': purpose,
+                    'artifact_type': artifact_type, 'quantity': quantity,
+                },
+            )
+            checkout_data = checkout.data or {}
+            if checkout.success and checkout_data.get('url'):
+                tx.provider_ref = str(checkout_data.get('id') or '')
+                tx.provider_response = {
+                    **(tx.provider_response or {}),
+                    'intasend': checkout_data,
+                }
+                tx.save(update_fields=['provider_ref', 'provider_response'])
+                return Response({
+                    'success': True,
+                    'data': {
+                        'tx_ref': tx_ref,
+                        'provider': 'intasend',
+                        'payment_method': payment_method,
+                        'amount': fiat_amount,
+                        'currency': 'USD',
+                        'checkout_url': checkout_data.get('url'),
+                        'checkout_id': checkout_data.get('id'),
+                        'public_key': getattr(settings, 'INTASEND_PUBLISHABLE_KEY', ''),
+                        'status': 'pending',
+                    },
+                    'message': 'IntaSend checkout created. Complete the payment, then confirm.',
+                    'errors': None, 'pagination': None,
+                })
+            tx.status = 'failed'
+            tx.save(update_fields=['status'])
+            return Response({
+                'success': False, 'data': None,
+                'message': checkout.message or 'IntaSend initialization failed.',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_402_PAYMENT_REQUIRED)
+
         if payment_method == 'mpesa':
             phone = data.get('mpesa_phone', '')
             if not phone:
@@ -711,6 +784,39 @@ class InitializePurchaseView(views.APIView):
         })
 
 
+def _intasend_reference(tx, fallback: str) -> str:
+    """Invoice id for an IntaSend payment, resolving its checkout session.
+
+    At checkout time only the checkout id exists, while ``payment/status/``
+    wants the invoice id — which the session gains as ``tracking_id`` once the
+    customer starts paying. The stored session (id + signature) bridges the
+    two, so a confirm press can verify a payment the webhook has not arrived
+    for yet.
+    """
+    stored = (tx.provider_response or {}).get('intasend')
+    if not isinstance(stored, dict):
+        return fallback
+    for key in ('invoice_id', 'tracking_id'):
+        value = str(stored.get(key) or '')
+        if value:
+            return value
+    checkout_id = str(stored.get('id') or '')
+    signature = str(stored.get('signature') or '')
+    if not (checkout_id and signature):
+        return fallback
+    details = IntaSendClient().checkout_details(checkout_id, signature)
+    if details.success and isinstance(details.data, dict):
+        tracking = str(details.data.get('tracking_id') or '')
+        if tracking:
+            tx.provider_response = {
+                **(tx.provider_response or {}),
+                'intasend': {**stored, 'tracking_id': tracking, 'invoice_id': tracking},
+            }
+            tx.save(update_fields=['provider_response'])
+            return tracking
+    return fallback
+
+
 class ConfirmPurchaseView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -754,6 +860,8 @@ class ConfirmPurchaseView(views.APIView):
 
         provider = (data.get('provider') or tx.payment_provider or 'flutterwave').lower()
         provider_ref = data.get('provider_ref') or data.get('flutterwave_id') or tx.provider_ref or tx.flutterwave_id or tx.tx_ref
+        if provider == 'intasend':
+            provider_ref = _intasend_reference(tx, provider_ref)
         verification = verify_payment(provider=provider, reference=provider_ref)
 
         if verification.transport_error:
@@ -766,6 +874,92 @@ class ConfirmPurchaseView(views.APIView):
                            'still pending; try again shortly.',
                 'errors': None, 'pagination': None,
             }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        if provider == 'intasend':
+            # IntaSend reports a real invoice state (PENDING → PROCESSING →
+            # COMPLETE), so "not paid yet" has to stay pending instead of being
+            # marked failed the way a Flutterwave-style verify would — a card
+            # session the customer has not finished is not a failed payment.
+            vdata = verification.data if isinstance(verification.data, dict) else {}
+            invoice = vdata if 'state' in vdata else (vdata.get('invoice') or {})
+            if not isinstance(invoice, dict):
+                invoice = {}
+            state = str(invoice.get('state') or '').upper()
+
+            if verification.status == 'error' and not invoice:
+                # A rejected key or a bad reference tells us nothing about the
+                # charge: leave it pending so the webhook can still settle it.
+                return Response({
+                    'success': False, 'data': {
+                        'transaction': ArtifactTransactionSerializer(tx).data,
+                        'payment_state': 'unknown',
+                    },
+                    'message': verification.message or 'Could not reach IntaSend. Try again shortly.',
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+            if verification.status == 'pending' or not state or state in PENDING_STATES:
+                return Response({
+                    'success': False, 'data': {
+                        'transaction': ArtifactTransactionSerializer(tx).data,
+                        'new_balance': _get_profile_balance(request.user.profile),
+                        'payment_state': 'pending',
+                        'invoice_state': state or 'UNKNOWN',
+                    },
+                    'message': (
+                        'Payment received. Waiting for IntaSend to confirm…'
+                        if state in ('PROCESSING', 'RETRY', 'PARTIAL', 'ON-HOLD')
+                        else 'Waiting for payment. Complete the IntaSend checkout, then confirm again.'
+                    ),
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_200_OK)
+
+            paid_ok = state in PAID_STATES
+            verified_amount = float(invoice.get('value') or 0)
+            verified_currency = str(invoice.get('currency') or '').upper()
+            expected_amount = float(tx.fiat_amount)
+            api_ref = str(invoice.get('api_ref') or '')
+            if (not paid_ok
+                    or abs(verified_amount - expected_amount) > 0.01
+                    or (api_ref and api_ref not in (tx.tx_ref, provider_ref, str(tx.provider_ref or '')))
+                    or (verified_currency and verified_currency != str(tx.fiat_currency or '').upper())):
+                tx.status = 'failed'
+                tx.flutterwave_response = invoice
+                tx.provider_response = {**(tx.provider_response or {}), 'verification': invoice}
+                tx.save(update_fields=['status', 'flutterwave_response', 'provider_response'])
+                return Response({
+                    'success': False, 'data': None,
+                    'message': (
+                        'Amount mismatch. Transaction flagged.' if paid_ok
+                        else str(invoice.get('failed_reason') or 'Payment did not complete.')
+                    ),
+                    'errors': None, 'pagination': None,
+                }, status=status.HTTP_402_PAYMENT_REQUIRED)
+
+            with db_transaction.atomic():
+                tx = ArtifactTransaction.objects.select_for_update().get(pk=tx.pk)
+                if tx.status != 'completed':
+                    credit_artifacts(
+                        request.user.profile, tx.artifact_type, tx.quantity,
+                        idempotency_key=f'purchase:{tx.tx_ref}', reference_id=tx.tx_ref,
+                    )
+                    tx.status = 'completed'
+                    tx.flutterwave_id = str(invoice.get('invoice_id') or provider_ref)
+                    tx.flutterwave_response = invoice
+                    tx.provider_response = {**(tx.provider_response or {}), 'verification': invoice}
+                    tx.save(update_fields=[
+                        'status', 'flutterwave_id', 'flutterwave_response', 'provider_response',
+                    ])
+
+            return Response({
+                'success': True,
+                'data': {
+                    'transaction': ArtifactTransactionSerializer(tx).data,
+                    'new_balance': _get_profile_balance(request.user.profile),
+                },
+                'message': f'Purchased {tx.quantity} {ARTIFACT_LABELS.get(tx.artifact_type, tx.artifact_type)}(s).',
+                'errors': None, 'pagination': None,
+            }, status=status.HTTP_201_CREATED)
 
         if verification.success and verification.data:
             vdata = verification.data or {}
@@ -1131,9 +1325,11 @@ class StripeWebhookView(views.APIView):
 class IntaSendWebhookView(views.APIView):
     """IntaSend payment webhook → settles a pending purchase / withdrawal.
 
-    Signature is validated via INTASEND_WEBHOOK_SECRET when configured;
-    the transaction amount is always re-verified against the pending ledger
-    entry before any artifacts are credited.
+    IntaSend webhooks are unsigned — there is no HMAC. The only proof of
+    origin is the plain-text ``challenge`` echoed in the body, which must
+    equal INTASEND_WEBHOOK_SECRET, and the transaction amount is always
+    re-verified against the pending ledger entry before any artifacts are
+    credited.
     """
     permission_classes = []
 
@@ -1143,26 +1339,84 @@ class IntaSendWebhookView(views.APIView):
             event = json.loads(request.body)
         except (json.JSONDecodeError, AttributeError):
             event = request.data
+        if not isinstance(event, dict):
+            return Response({'status': 'invalid'}, status=status.HTTP_400_BAD_REQUEST)
 
         secret = getattr(settings, 'INTASEND_WEBHOOK_SECRET', '')
-        signature = request.headers.get('x-intasend-signature', '') or request.headers.get('Signature', '')
-        if secret and signature:
-            client = IntaSendClient()
-            if not client.validate_webhook(event, signature):
-                logger.warning('IntaSend webhook rejected: bad signature')
-                return Response(status=status.HTTP_403_FORBIDDEN)
+        if not secret:
+            # With nothing to compare against, accepting the body would let
+            # anyone credit artifacts. Refuse loudly instead: the dashboard
+            # records the delivery as failed, which surfaces the misconfig.
+            logger.error('IntaSend webhook rejected: INTASEND_WEBHOOK_SECRET is not set')
+            return Response(
+                {'status': 'misconfigured', 'detail': 'INTASEND_WEBHOOK_SECRET is not set.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        if not IntaSendClient().validate_challenge(event):
+            logger.warning('IntaSend webhook rejected: challenge mismatch')
+            return Response({'status': 'unauthorized'}, status=status.HTTP_401_UNAUTHORIZED)
 
-        event_data = event.get('data', {}) if isinstance(event.get('data'), dict) else {}
-        invoice = str(event_data.get('invoice') or event_data.get('api_ref') or event_data.get('reference') or '')
-        tx_status = str(event_data.get('status') or event_data.get('state') or '').lower()
+        # The invoice resource is the top level of the body (plus `topic` and
+        # `challenge`); a nested `data` copy is accepted too.
+        nested = event.get('data')
+        event_data = nested if isinstance(nested, dict) and (
+            'invoice_id' in nested or 'state' in nested or 'tracking_id' in nested
+        ) else event
+
+        raw_invoice = event_data.get('invoice')
+        invoice = str(
+            event_data.get('invoice_id')
+            or (raw_invoice.get('invoice_id') if isinstance(raw_invoice, dict) else '')
+            or (raw_invoice if isinstance(raw_invoice, str) else '')
+            or event_data.get('reference')
+            or ''
+        )
+        api_ref = str(event_data.get('api_ref') or event_data.get('batch_reference') or '')
+        tracking_id = str(event_data.get('tracking_id') or '')
+        checkout_id = str(event_data.get('checkout_id') or event_data.get('file_id') or '')
+
+        # A Send Money (payout) delivery reports batch and per-transaction
+        # status codes instead of an invoice `state`, and its amounts are KES
+        # while the ledger row holds USD — so the outcome comes from the codes
+        # and the amount check below is skipped (the challenge plus the
+        # reference match are what authorise the settlement).
+        payout_event = bool(tracking_id) or isinstance(event_data.get('transactions'), list)
+        payout_state = payout_outcome(event_data) if payout_event else None
+
+        tx_status = str(event_data.get('state') or event_data.get('status') or '').lower()
+        if payout_state == 'complete':
+            tx_status = 'complete'
+        elif payout_state == 'failed':
+            tx_status = 'failed'
+        # Webhook amounts are strings ("100.00"); REST returns numbers.
+        charged_amount = None if payout_event else event_data.get('value', event_data.get('amount'))
+
+        # Match on whichever reference the delivery carries: the invoice id
+        # (set after payment), the api_ref we sent (= tx_ref), the payout
+        # batch's tracking id, or the checkout id stored at initialization.
+        # Events can also arrive before the confirm button resolves an invoice.
+        keys = [k for k in (invoice, api_ref, tracking_id, checkout_id) if k]
+
+        def pending_tx():
+            if not keys:
+                return None
+            return (
+                ArtifactTransaction.objects.select_for_update()
+                .filter(status='pending')
+                .filter(Q(provider_ref__in=keys) | Q(tx_ref__in=keys))
+                .order_by('-created_at')
+                .first()
+            )
 
         if tx_status in ('complete', 'completed', 'success', 'successful', 'paid'):
             try:
                 with db_transaction.atomic():
-                    tx = ArtifactTransaction.objects.select_for_update().get(
-                        provider_ref=invoice, status='pending',
-                    )
-                    charged_amount = event_data.get('amount')
+                    tx = pending_tx()
+                    if tx is None:
+                        # Already settled, or never ours: ack without touching
+                        # the ledger (IntaSend does not retry, and a 200 keeps
+                        # the delivery out of the failed list).
+                        return Response({'status': 'ignored'})
                     currency = str(event_data.get('currency') or tx.fiat_currency).upper()
                     amount_ok = True
                     try:
@@ -1187,23 +1441,33 @@ class IntaSendWebhookView(views.APIView):
                             idempotency_key=f'purchase:{tx.tx_ref}', reference_id=tx.tx_ref,
                         )
                         tx.status = 'completed'
-                        tx.provider_ref = invoice
+                        if invoice:
+                            tx.provider_ref = invoice
                         tx.provider_response = {**(tx.provider_response or {}), 'intasend_webhook': event_data}
                         tx.save(update_fields=['status', 'provider_ref', 'provider_response'])
-            except ArtifactTransaction.DoesNotExist:
-                pass
+            except Exception:
+                # Settlement failed after the challenge passed — surface it in
+                # the webhook log instead of acking a delivery we did not apply.
+                logger.exception('IntaSend webhook settlement failed invoice=%s', invoice)
+                return Response({'status': 'error'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        elif tx_status in ('failed', 'cancelled', 'reversed'):
+        elif tx_status in ('failed', 'cancelled', 'canceled', 'reversed', 'expired'):
             try:
-                tx = ArtifactTransaction.objects.get(
-                    provider_ref=invoice, transaction_type='withdrawal', status='pending',
-                )
-                from .tasks import _refund_failed_withdrawal
-                tx.provider_response = {**(tx.provider_response or {}), 'intasend_webhook': event_data}
-                tx.save(update_fields=['provider_response'])
-                _refund_failed_withdrawal(tx, reason=tx_status)
-            except ArtifactTransaction.DoesNotExist:
-                pass
+                with db_transaction.atomic():
+                    tx = (
+                        ArtifactTransaction.objects.select_for_update()
+                        .filter(transaction_type='withdrawal', status='pending')
+                        .filter(Q(provider_ref__in=keys) | Q(tx_ref__in=keys))
+                        .first()
+                    )
+                    if tx is None:
+                        return Response({'status': 'ignored'})
+                    tx.provider_response = {**(tx.provider_response or {}), 'intasend_webhook': event_data}
+                    tx.save(update_fields=['provider_response'])
+                    from .tasks import _refund_failed_withdrawal
+                    _refund_failed_withdrawal(tx, reason=tx_status)
+            except Exception:
+                logger.exception('IntaSend webhook withdrawal refund failed invoice=%s', invoice)
 
         return Response({'status': 'ok'})
 
@@ -1423,6 +1687,111 @@ class GiftArtifactsView(views.APIView):
         })
 
 
+def _mpesa_account(raw: str) -> str:
+    """Kenyan MSISDN in the digits-only form IntaSend's MPESA-B2C wants.
+
+    Accepts ``+254712345678``, ``0712345678`` and ``712345678``; anything
+    that cannot be canonicalised comes back empty so the caller can refuse
+    it rather than open a payout batch against a malformed account.
+    """
+    digits = ''.join(ch for ch in str(raw or '') if ch.isdigit())
+    if digits.startswith('00254'):
+        digits = digits[5:]
+    if digits.startswith('254') and len(digits) == 12:
+        return digits
+    if digits.startswith('0') and len(digits) == 10:
+        return '254' + digits[1:]
+    if len(digits) == 9 and digits[0] in '17':
+        return '254' + digits
+    return ''
+
+
+def _start_intasend_payout(tx, *, source: str, usd_value, destination: str):
+    """Disburse a reserved withdrawal over IntaSend's Send Money rail.
+
+    Returns ``None`` once the batch is open (the caller answers 201), or a
+    ``Response`` after handing the reserved artifacts back — every failure
+    path releases the escrow, or the user's tokens stay locked with nothing
+    on the way to them.
+    """
+    from .tasks import _refund_failed_withdrawal, process_withdrawal
+
+    account = _mpesa_account(destination)
+    if not account:
+        _refund_failed_withdrawal(tx, reason='invalid M-Pesa number')
+        return Response({
+            'success': False, 'data': None,
+            'message': 'Enter a valid M-Pesa phone number (e.g. 0712345678).',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    # MPESA-B2C pays out of a KES wallet, while the ledger stores the
+    # canonical USD value — convert here instead of trusting the display
+    # currency the user happens to be seeing.
+    amount_kes = kes_from_usd(usd_value)
+    if amount_kes < 10:
+        # The rail's floor: refusing here beats opening a batch the provider
+        # would reject after the wallet has already been debited.
+        _refund_failed_withdrawal(tx, reason='below M-Pesa minimum')
+        return Response({
+            'success': False, 'data': None,
+            'message': f'The minimum M-Pesa payout is KES 10 (this withdrawal is KES {amount_kes}).',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    client = IntaSendClient()
+    if not client.is_configured():
+        _refund_failed_withdrawal(tx, reason='intasend not configured')
+        return Response({
+            'success': False, 'data': None,
+            'message': 'IntaSend payouts are not configured on this deployment.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    result = client.initiate_payout(
+        amount=amount_kes,
+        account=account,
+        currency='KES',
+        provider='MPESA-B2C',
+        narrative=f'BuddyUp Fit withdrawal {tx.tx_ref}',
+        idempotency_key=f'wd:{tx.tx_ref}',
+        batch_reference=tx.tx_ref,
+        callback_url=getattr(settings, 'INTASEND_CALLBACK_URL', '') or '',
+    )
+    batch = result.data if isinstance(result.data, dict) else {}
+    tracking = str(batch.get('tracking_id') or '')
+    if not result.success or not tracking:
+        _refund_failed_withdrawal(tx, reason='intasend initiate failed')
+        return Response({
+            'success': False, 'data': None,
+            'message': result.message or 'IntaSend could not start the payout. Funds returned to your balance.',
+            'errors': None, 'pagination': None,
+        }, status=status.HTTP_402_PAYMENT_REQUIRED)
+
+    tx.provider_ref = tracking
+    tx.flutterwave_id = tracking
+    tx.flutterwave_response = {
+        **(tx.flutterwave_response or {}),
+        'wallet_source': source,
+        'usd_value': float(usd_value),
+        'destination': destination,
+        'intasend': {
+            'tracking_id': tracking,
+            'file_id': str(batch.get('file_id') or ''),
+            'nonce': str(batch.get('nonce') or ''),
+            'status_code': str(batch.get('status_code') or ''),
+            'amount': amount_kes,
+            'currency': 'KES',
+        },
+    }
+    tx.description = 'M-Pesa payout submitted via IntaSend; pending settlement.'
+    tx.save(update_fields=['provider_ref', 'flutterwave_id', 'flutterwave_response', 'description'])
+    # Belt and braces beside the webhook: this task polls the batch and
+    # settles (or refunds) from the provider's own status codes.
+    process_withdrawal.delay(str(tx.id))
+    return None
+
+
 class WithdrawView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -1506,7 +1875,8 @@ class WithdrawView(views.APIView):
             # We reserve funds, record a pending withdrawal, and complete only after
             # provider/manual settlement confirmation (no fake instant completion).
             destination = data.get('phone_number', '') if method == 'mpesa' else data.get('paypal_email', '')
-            tx.payment_provider = pick_provider(method=method, provider=data.get('provider'))
+            provider = pick_provider(method=method, provider=data.get('provider'))
+            tx.payment_provider = provider
             tx.flutterwave_response = {
                 **(tx.flutterwave_response or {}),
                 'wallet_source': source,
@@ -1514,10 +1884,41 @@ class WithdrawView(views.APIView):
                 'destination': destination,
                 'manual_settlement_required': True,
             }
+            tx.save(update_fields=['payment_provider', 'flutterwave_response'])
+
+            if provider == 'intasend':
+                # IntaSend's Send Money rail pays M-Pesa only — its batch
+                # payload has nowhere to put a PayPal address, so the other
+                # methods fall through to manual settlement below.
+                if method != 'mpesa':
+                    from .tasks import _refund_failed_withdrawal
+                    _refund_failed_withdrawal(tx, reason='intasend pays M-Pesa only')
+                    return Response({
+                        'success': False, 'data': None,
+                        'message': 'IntaSend payouts are M-Pesa only. Pick another provider for this method.',
+                        'errors': None, 'pagination': None,
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                started = _start_intasend_payout(
+                    tx, source=source, usd_value=fiat_value, destination=destination,
+                )
+                if isinstance(started, Response):
+                    return started
+                return Response({
+                    'success': True,
+                    'data': {
+                        **ArtifactTransactionSerializer(tx).data,
+                        'status': 'pending',
+                        'requires_provider_settlement': True,
+                    },
+                    'message': 'M-Pesa payout submitted via IntaSend. Funds are reserved and are released once IntaSend confirms the transfer.',
+                    'errors': None,
+                    'pagination': None,
+                }, status=status.HTTP_201_CREATED)
+
             tx.description = (
                 f'{method.upper()} withdrawal submitted; pending provider settlement confirmation.'
             )
-            tx.save(update_fields=['description', 'payment_provider', 'flutterwave_response'])
+            tx.save(update_fields=['description'])
             return Response({
                 'success': True,
                 'data': {

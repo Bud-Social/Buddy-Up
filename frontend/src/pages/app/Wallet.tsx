@@ -211,7 +211,7 @@ function BuyTab({ refetch }: { refetch: () => void }) {
   const [bundles, setBundles] = useState<BundleInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [method, setMethod] = useState<'card' | 'mpesa' | 'paypal'>('card');
-  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe'>('auto');
+  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe' | 'intasend'>('auto');
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [success, setSuccess] = useState('');
@@ -266,6 +266,15 @@ function BuyTab({ refetch }: { refetch: () => void }) {
       if (method === 'mpesa') {
         setPendingTxRef(data.tx_ref);
         setIsPurchasing(false);
+        return;
+      }
+
+      // IntaSend hosts the checkout page: open it, then let Confirm verify.
+      if (data.provider === 'intasend' && data.checkout_url) {
+        window.open(String(data.checkout_url), '_blank', 'noopener,noreferrer');
+        setPendingTxRef(data.tx_ref);
+        setIsPurchasing(false);
+        setError('IntaSend checkout opened in a new tab. Complete the payment, then press Confirm payment.');
         return;
       }
 
@@ -330,7 +339,7 @@ function BuyTab({ refetch }: { refetch: () => void }) {
       const res = await walletApi.confirmPurchase(pendingTxRef, '', { provider: pendingProvider, provider_ref: pendingTxRef });
       const tx = (res.data as any).transaction || (res.data as any);
       if ((res.data as any)?.payment_state === 'pending') {
-        setError('Payment is still pending. If you completed it, wait a moment and confirm again.');
+        setError(res.message || 'Payment is still pending. If you completed it, wait a moment and confirm again.');
         return;
       }
       setSuccess(`Deposited ${tx?.quantity ?? ''} ${tx?.artifact_type ?? 'tokens'} successfully.`);
@@ -444,11 +453,11 @@ function BuyTab({ refetch }: { refetch: () => void }) {
       <div>
         <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Provider</label>
         <div className="flex gap-2 flex-wrap">
-          {(['auto', 'flutterwave', 'paystack', 'stripe'] as const).map((p) => (
+          {(['auto', 'flutterwave', 'paystack', 'stripe', 'intasend'] as const).map((p) => (
             <button key={p} onClick={() => setProvider(p)} className={`px-3 py-2 rounded-lg border text-xs ${provider === p ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>{p === 'auto' ? 'Auto (recommended)' : p[0].toUpperCase() + p.slice(1)}</button>
           ))}
         </div>
-        <p className="text-[10px] text-buddy-text-secondary mt-1">Cards/PayPal: Flutterwave, Paystack, or Stripe. M-Pesa: Daraja/Flutterwave. Test keys active.</p>
+        <p className="text-[10px] text-buddy-text-secondary mt-1">Cards/PayPal: Flutterwave, Paystack, or Stripe. M-Pesa: Daraja/Flutterwave/IntaSend. Test keys active.</p>
       </div>
 
       {method === 'mpesa' && <Input label="M-Pesa Phone Number" value={mpesaPhone} onChange={(e) => setMpesaPhone(e.target.value)} placeholder="+254 712 345 678" />}
@@ -787,7 +796,7 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
   const [artifactType, setArtifactType] = useState('dumbbell');
   const [quantity, setQuantity] = useState(10);
   const [method, setMethod] = useState<'mpesa' | 'bank_transfer' | 'paypal'>('mpesa');
-  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe'>('auto');
+  const [provider, setProvider] = useState<'auto' | 'flutterwave' | 'paystack' | 'stripe' | 'intasend'>('auto');
   const [phone, setPhone] = useState('');
   const [paypalEmail, setPaypalEmail] = useState('');
   const [source, setSource] = useState<'regular' | 'creator'>('regular');
@@ -866,7 +875,7 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
       const data = (res as any).data || res;
       setReview(null);
       setSuccess(data?.status === 'pending'
-        ? `Withdrawal submitted (${quantity} ${artifactType}). Funds reserved — settlement is pending confirmation.`
+        ? (res.message || `Withdrawal submitted (${quantity} ${artifactType}). Funds reserved — settlement is pending confirmation.`)
         : `Withdrawal of ${quantity} ${artifactType}(s) processed!`);
       refetch();
     } catch (err: unknown) {
@@ -970,7 +979,7 @@ function WithdrawTab({ balance, refetch }: { balance: BalanceResponse | null; re
       <div>
         <label className="block text-sm font-medium text-buddy-text-secondary mb-2">Provider</label>
         <div className="flex gap-2 flex-wrap">
-          {(['auto','flutterwave','paystack','stripe'] as const).map((p) => (
+          {(['auto','flutterwave','paystack','stripe','intasend'] as const).map((p) => (
             <button key={p} onClick={() => setProvider(p)} className={`px-3 py-2 rounded-lg border text-xs ${provider === p ? 'border-buddy-green bg-buddy-green/5' : 'border-buddy-surface'}`}>{p === 'auto' ? 'Auto' : p[0].toUpperCase()+p.slice(1)}</button>
           ))}
         </div>

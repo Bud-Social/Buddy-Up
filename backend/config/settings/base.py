@@ -598,7 +598,12 @@ PAYOUTS_ENABLED = os.environ.get('PAYOUTS_ENABLED', 'false').lower() == 'true'
 PAYMENT_TEST_MODE = os.environ.get('PAYMENT_TEST_MODE', 'true').lower() == 'true'
 PAYMENT_DEFAULT_PROVIDER = os.environ.get('PAYMENT_DEFAULT_PROVIDER', 'flutterwave')
 PAYMENT_ENABLED_PROVIDERS = [
-    p.strip() for p in os.environ.get('PAYMENT_ENABLED_PROVIDERS', 'flutterwave,paystack,stripe').split(',') if p.strip()
+    p.strip() for p in os.environ.get(
+        # intasend is listed so the provider picker can offer it; the wallet
+        # view refuses it with a clear message when the keys are absent, since
+        # `pick_provider` silently rewrites unknown providers to flutterwave.
+        'PAYMENT_ENABLED_PROVIDERS', 'flutterwave,paystack,stripe,intasend'
+    ).split(',') if p.strip()
 ]
 
 # Direct M-Pesa via Daraja (Lipa Na M-Pesa / STK Push). Disabled unless

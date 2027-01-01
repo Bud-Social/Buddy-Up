@@ -33,7 +33,7 @@ class InitializePurchaseSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
     payment_method = serializers.ChoiceField(choices=['card', 'mpesa', 'bank_transfer', 'paypal'])
     provider = serializers.ChoiceField(
-        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja'],
+        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja', 'intasend'],
         required=False, default='auto',
     )
     bundle = serializers.CharField(required=False, allow_blank=True)
@@ -58,7 +58,7 @@ class ConfirmPurchaseSerializer(serializers.Serializer):
     # callback settles them. Flutterwave/Paystack/Stripe purchases send provider ref.
     flutterwave_id = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
     provider = serializers.ChoiceField(
-        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja'],
+        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja', 'intasend'],
         required=False, default='auto',
     )
     provider_ref = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
@@ -74,8 +74,11 @@ class WithdrawSerializer(serializers.Serializer):
     artifact_type = serializers.ChoiceField(choices=['dumbbell', 'barbell', 'burpee', 'squat', 'sprint', 'pr', 'champion'])
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
     method = serializers.ChoiceField(choices=['bank_transfer', 'mpesa', 'paypal'])
+    # `intasend` is a payout rail for M-Pesa only (Send Money / MPESA-B2C);
+    # the view refuses it for the other methods rather than reserving funds
+    # no task would ever disburse.
     provider = serializers.ChoiceField(
-        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja'],
+        choices=['auto', 'flutterwave', 'paystack', 'stripe', 'daraja', 'intasend'],
         required=False, default='auto',
     )
     phone_number = serializers.CharField(required=False, allow_blank=True)

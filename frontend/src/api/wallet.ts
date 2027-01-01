@@ -47,6 +47,8 @@ export interface InitializeResponse {
   provider?: 'flutterwave' | 'paystack' | 'stripe' | 'daraja' | 'intasend' | string;
   payment_method?: 'card' | 'mpesa' | 'paypal' | 'bank_transfer' | string;
   authorization_url?: string;
+  checkout_url?: string;
+  checkout_id?: string;
   access_code?: string;
   reference?: string;
   client_secret?: string;
